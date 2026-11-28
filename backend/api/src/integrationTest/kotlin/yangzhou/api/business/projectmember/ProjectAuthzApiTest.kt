@@ -328,4 +328,128 @@ class ProjectAuthzApiTest : AbstractApiTest() {
             .delete().uri("/api/members/$catId/capabilities/K")
             .exchange().expectStatus().isNoContent()
     }
+
+    // ---------- 切片 c(YPJ-301):§4.4 两端点(spec 0181) ----------
+
+    private fun createAccount(
+        client: RestTestClient,
+        displayName: String,
+        username: String,
+        password: String = "secret123",
+        grantEditor: Boolean? = null,
+    ) = client
+        .post()
+        .uri("/api/projects/PAG/members/account")
+        .body(
+            buildMap {
+                put("displayName", displayName)
+                put("username", username)
+                put("password", password)
+                if (grantEditor != null) put("grantEditor", grantEditor)
+            },
+        )
+        .exchange()
+
+    @Test
+    fun `项目内建号 grantEditor两态 负例族 门`() {
+        val admin = bootstrapAndAuth()
+        createProject(admin, "PAG")
+        val editorId = insertMember("bee", "beepass123")
+        addPoolMember(admin, "PAG", editorId)
+        setRole(admin, "PAG", editorId, "editor").expectStatus().isOk()
+        val editor = clientFor("bee", "beepass123")
+
+        // grantEditor=true → 201;入池+editor 行(whoami 与池列表双证;池含 admin/bee,按名定位不靠索引)
+        createAccount(editor, "小李", "xiaoli01", grantEditor = true).expectStatus().isCreated()
+        val li = clientFor("xiaoli01", "secret123")
+        assertEquals("editor", whoami(li)["projectRoles"][0]["role"].asText())
+        fun poolRole(name: String) = pool(editor, "PAG").last { it["displayName"].asText() == name }["role"].asText()
+        assertEquals("editor", poolRole("小李"))
+
+        // grantEditor=false/缺省 → 仅池(role=member);管理端点 403
+        createAccount(editor, "小王", "xiaowang01").expectStatus().isCreated()
+        assertEquals("member", poolRole("小王"))
+        val wang = clientFor("xiaowang01", "secret123")
+        createMilestone(wang, "PAG", "M1").expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
+
+        // 负例族:缺 username 400 / 弱密码 400 / username 占用 409 / displayName 重名 409
+        editor
+            .post().uri("/api/projects/PAG/members/account")
+            .body(mapOf("displayName" to "张三", "password" to "secret123"))
+            .exchange().expectStatus().isBadRequest()
+        createAccount(editor, "张三", "zhangsan01", password = "1234567").expectStatus().isBadRequest()
+        createAccount(editor, "张三", "xiaoli01").expectStatus().isEqualTo(409)
+        createAccount(editor, "小李", "zhangsan01").expectStatus().isEqualTo(409)
+
+        // 门:纯池成员建号 403(开放决策 1);项目不存在 404
+        createAccount(wang, "赵六", "zhaoliu01").expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
+        editor
+            .post().uri("/api/projects/NOPE/members/account")
+            .body(mapOf("displayName" to "赵六", "username" to "zhaoliu01", "password" to "secret123"))
+            .exchange().expectStatus().isNotFound()
+    }
+
+    @Test
+    fun `池内重置凭据 踢会话 池外404 虚拟409 门403 admin兜底`() {
+        val admin = bootstrapAndAuth()
+        createProject(admin, "PAG")
+        val editorId = insertMember("bee", "beepass123")
+        addPoolMember(admin, "PAG", editorId)
+        setRole(admin, "PAG", editorId, "editor").expectStatus().isOk()
+        val editor = clientFor("bee", "beepass123")
+
+        createAccount(editor, "小李", "xiaoli01").expectStatus().isCreated()
+        val oldLi = clientFor("xiaoli01", "secret123")
+        val liId = whoami(oldLi)["memberId"].asText()
+
+        // 同秒竞态:黑名单判「踢出秒 > iat 秒」严格大于(§4.3 同秒互视为新,防同秒重登误杀自锁)——
+        // 竞速对是 login↔重置,越秒须落在两者之间(不是重置之后;S1/S2 的「禁用」场景由 status 拒,
+        // sleep 未被真考验;纯黑名单踢出按 AuthApiTest 同款节奏越秒)
+        Thread.sleep(1100)
+
+        // editor 重置池内真人 → 200;旧 token 即刻 401(踢会话,§4.3);新密码可登
+        editor
+            .put().uri("/api/projects/PAG/members/$liId/credentials")
+            .body(mapOf("password" to "newpass456"))
+            .exchange().expectStatus().isOk()
+        oldLi.get().uri("/api/members/me").exchange().expectStatus().isUnauthorized()
+        clientFor("xiaoli01", "newpass456")
+
+        // 弱密码 400;池外真账号 404(开放决策 2 寻址域)
+        editor
+            .put().uri("/api/projects/PAG/members/$liId/credentials")
+            .body(mapOf("password" to "1234567"))
+            .exchange().expectStatus().isBadRequest()
+        val catId = insertMember("cat", "catpass1234")
+        editor
+            .put().uri("/api/projects/PAG/members/$catId/credentials")
+            .body(mapOf("password" to "newpass456"))
+            .exchange().expectStatus().isNotFound()
+
+        // 虚拟成员(入池)409(开放决策 2:升级是 admin 全局端点语义)
+        val ghostId =
+            json
+                .readTree(
+                    admin
+                        .post().uri("/api/members").body(mapOf("displayName" to "ghost"))
+                        .exchange().expectStatus().isCreated()
+                        .expectBody(String::class.java).returnResult().responseBody!!,
+                )["memberId"].asText()
+        addPoolMember(admin, "PAG", ghostId)
+        editor
+            .put().uri("/api/projects/PAG/members/$ghostId/credentials")
+            .body(mapOf("password" to "newpass456"))
+            .exchange().expectStatus().isEqualTo(409)
+
+        // 门:纯池成员重置他人 403;admin 兜底全通
+        val li = clientFor("xiaoli01", "newpass456")
+        li
+            .put().uri("/api/projects/PAG/members/$editorId/credentials")
+            .body(mapOf("password" to "newpass456"))
+            .exchange().expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
+        admin
+            .put().uri("/api/projects/PAG/members/$liId/credentials")
+            .body(mapOf("password" to "secret123"))
+            .exchange().expectStatus().isOk()
+    }
 }

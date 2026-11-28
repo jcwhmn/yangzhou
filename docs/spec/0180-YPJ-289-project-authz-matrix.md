@@ -136,8 +136,8 @@
 | POST /api/projects/{key}/members | E | 21 | a |
 | DELETE /api/projects/{key}/members/{memberId} | E(出池即撤角色) | 21 | a |
 | PUT /api/projects/{key}/members/{memberId}/role | E;editor\|viewer\|member 三值;虚拟 400 | 21/Q19 | a |
-| POST /api/projects/{key}/members/account | E(必带凭据;username 唯一/重名 409) | §4.4 开放决策1 | **c 待做** |
-| PUT /api/projects/{key}/members/{memberId}/credentials | E(目标池内 404;虚拟 409) | §4.4 开放决策2 | **c 待做** |
+| POST /api/projects/{key}/members/account | E(必带凭据;username 唯一/重名 409) | 22/开放决策1 | c(spec 0181) |
+| PUT /api/projects/{key}/members/{memberId}/credentials | E(目标池内 404;虚拟 409) | 23/C5/开放决策2 | c(spec 0181) |
 
 ### workflow / itemtype / itemgroup / release / github / milestone(写门,均为 a 片 requireLeader→requireEditor 平移)
 
@@ -163,4 +163,4 @@
 
 ### item 级(行 9-15)与看板读端点 | 无门 | 9-15 | S4(YPJ-294)全量接线
 
-S3 欠账清零:除上表「c 待做」两条(归 YPJ-301)与「未接线/S4」既有范围外,矩阵行 1-31 已标门端点全部落地。
+S3 欠账清零:除上表「未接线/S4」既有范围外,矩阵行 1-31 已标门端点全部落地(c 片两端点落地见 spec 0181,待其验收勾选)。

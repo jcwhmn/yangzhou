@@ -59,6 +59,7 @@ class MemberServiceUnitTest {
     private val projectMembers = mockk<ProjectMemberRepository>(relaxed = true)
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val adminGuard = mockk<AdminGuard>(relaxed = true)
+    private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
     private val service =
         MemberService(
             members,
@@ -78,6 +79,7 @@ class MemberServiceUnitTest {
             projectMembers,
             projects,
             adminGuard,
+            projectGuard,
         )
 
     private val wsId = UUID(0, 9)
@@ -535,6 +537,83 @@ class MemberServiceUnitTest {
             every { memberRoles.findByMemberIdAndRoleAndProjectIdIsNull(7L, MemberRole.ROLE_ADMIN) } returns MemberRole(id = 9L, memberId = 7L, role = MemberRole.ROLE_ADMIN)
             every { adminGuard.countWorkspaceAdmins() } returns 1
             assertFailsWith<ConflictException> { service.setAdmin(target.objectId, false) }
+        }
+    }
+
+    @Nested
+    inner class ProjectAccount {
+        // spec 0181(YPJ-301)§4.4 两端点;校验链复用 create,仅验本票新增分支
+        private val pagObjectId = UUID(0, 20)
+
+        private fun stubGuardAndProject(key: String = "PAG") {
+            every { projects.findByKey(key) } returns
+                Project(id = 7L, objectId = pagObjectId, workspaceObjectId = wsId, key = key, name = key)
+        }
+
+        private fun stubCreatePath() {
+            every { members.findByWorkspaceObjectId(wsId) } returns emptyList()
+            every { members.findAll() } returns emptyList()
+            every { members.save(any()) } answers { firstArg<Member>().copy(id = 5L, objectId = UUID(0, 5)) }
+            every { members.findByUsername("xiaoli") } returns null
+            every { memberRoles.save(any()) } answers { firstArg<MemberRole>() } // mockk 坑:relaxed 泛型 save 返回 Object 会 CCE,显式 firstArg
+            every { projectMembers.save(any()) } answers { firstArg<ProjectMember>() }
+            every { projectMembers.existsByProjectObjectIdAndMemberObjectId(pagObjectId, UUID(0, 5)) } returns false
+            every { members.findByObjectId(UUID(0, 5)) } returns
+                member(id = 5L, name = "xiaoli", passwordHash = "h").copy(username = "xiaoli")
+        }
+
+        @Test
+        fun grantEditorFallsRowOnFreshMember() {
+            stubGuardAndProject()
+            stubCreatePath()
+            service.createProjectAccount("PAG", "小李", "xiaoli", "password8", grantEditor = true)
+            verify {
+                memberRoles.save(match<MemberRole> { it.memberId == 5L && it.role == "editor" && it.projectId == 7L })
+            }
+            verify { projectMembers.save(any()) } // 创建即入池(C8 链路复用)
+        }
+
+        @Test
+        fun noGrantSkipsEditorRow() {
+            stubGuardAndProject()
+            stubCreatePath()
+            service.createProjectAccount("PAG", "小李", "xiaoli", "password8", grantEditor = false)
+            verify(exactly = 0) { memberRoles.save(any()) }
+        }
+
+        @Test
+        fun resetOutsidePoolRejected404() {
+            stubGuardAndProject()
+            every { members.findByObjectId(UUID(0, 5)) } returns member(id = 5L, name = "cat", passwordHash = "h")
+            every {
+                projectMembers.findByProjectObjectIdAndMemberObjectId(pagObjectId, UUID(0, 5))
+            } returns null
+            assertFailsWith<NotFoundException> { service.resetProjectCredentials("PAG", UUID(0, 5), "password8") }
+        }
+
+        @Test
+        fun resetVirtualRejected409() {
+            stubGuardAndProject()
+            val ghost = member(id = 5L, name = "ghost", passwordHash = null)
+            every { members.findByObjectId(ghost.objectId) } returns ghost
+            every {
+                projectMembers.findByProjectObjectIdAndMemberObjectId(pagObjectId, ghost.objectId)
+            } returns ProjectMember(projectObjectId = pagObjectId, memberObjectId = ghost.objectId)
+            assertFailsWith<ConflictException> { service.resetProjectCredentials("PAG", ghost.objectId, "password8") }
+        }
+
+        @Test
+        fun resetPoolMemberResetsAndKicks() {
+            stubGuardAndProject()
+            val target = member(id = 5L, name = "xiaoli", passwordHash = "h")
+            every { members.findByObjectId(target.objectId) } returns target
+            every {
+                projectMembers.findByProjectObjectIdAndMemberObjectId(pagObjectId, target.objectId)
+            } returns ProjectMember(projectObjectId = pagObjectId, memberObjectId = target.objectId)
+            every { encoder.encode(any()) } returns "hashed"
+            every { members.save(any()) } answers { firstArg<Member>() }
+            service.resetProjectCredentials("PAG", target.objectId, "password8")
+            verify { blacklist.upsert(5L) } // §4.3 踢全部会话
         }
     }
 }

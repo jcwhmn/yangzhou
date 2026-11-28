@@ -10,6 +10,7 @@ import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
 import yangzhou.api.guard.AdminGuard
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
 import yangzhou.persistence.MemberStatus
@@ -50,6 +51,7 @@ class MemberService(
     private val projectMembers: ProjectMemberRepository,
     private val projects: ProjectRepository,
     private val adminGuard: AdminGuard,
+    private val projectGuard: ProjectGuard,
 ) {
     data class MemberResponse(
         val memberId: UUID,
@@ -246,6 +248,57 @@ class MemberService(
             val name = username?.trim()?.ifEmpty { null } ?: throw BadRequestException("虚拟成员升级需同时提供 username")
             members.findByUsername(name)?.let { if (it.objectId != member.objectId) throw ConflictException("用户名已被占用:$name") }
             return members.save(member.copy(username = name, passwordHash = encoder.encode(password), updatedAt = Instant.now())).toResponse()
+        }
+        val saved = members.save(member.copy(passwordHash = encoder.encode(password), updatedAt = Instant.now()))
+        blacklist.upsert(member.id!!)
+        return saved.toResponse()
+    }
+
+    /**
+     * S3-c(spec 0181)§4.4 项目内建号(行 22,R7 checkbox):editor 专属;必带凭据由 DTO 保证(开放决策 1,
+     * 防绕开「建虚拟仅 admin」Q19)。校验链/池写入复用 [create](重名/占用/成对/C8 全同源);
+     * grantEditor=true 追加 (member, editor, project) 行(新成员无旧角色行,直接落)。
+     */
+    @Transactional
+    fun createProjectAccount(
+        projectKey: String,
+        displayName: String,
+        username: String,
+        password: String,
+        grantEditor: Boolean,
+    ): MemberResponse {
+        projectGuard.requireEditor(projectKey)
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val saved = create(displayName, username, password, listOf(project.objectId!!))
+        if (grantEditor) {
+            memberRoles.save(
+                MemberRole(
+                    memberId = members.findByObjectId(saved.memberId)!!.id!!, // create 刚落库,必在
+                    role = MemberRole.ROLE_EDITOR,
+                    projectId = project.id!!, // FK 保证在
+                ),
+            )
+        }
+        return saved
+    }
+
+    /**
+     * S3-c(spec 0181)§4.4 重置池内真人凭据(行 23/C5):池内是寻址域(开放决策 2,池外 404);
+     * 虚拟 409(升级是 admin 全局端点语义);成功踢该成员全部会话(§4.3 黑名单)。
+     */
+    @Transactional
+    fun resetProjectCredentials(
+        projectKey: String,
+        memberId: UUID,
+        password: String,
+    ): MemberResponse {
+        projectGuard.requireEditor(projectKey)
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val member = requireMember(memberId)
+        projectMembers.findByProjectObjectIdAndMemberObjectId(project.objectId!!, member.objectId!!)
+            ?: throw NotFoundException("该成员不在项目成员中")
+        if (member.passwordHash == null) {
+            throw ConflictException("虚拟成员凭据升级请由 admin 在全局端点操作")
         }
         val saved = members.save(member.copy(passwordHash = encoder.encode(password), updatedAt = Instant.now()))
         blacklist.upsert(member.id!!)
