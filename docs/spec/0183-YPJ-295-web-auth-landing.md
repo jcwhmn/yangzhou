@@ -166,8 +166,8 @@ else                                      → router.replace("/")   // 403 不�
 
 - [x] **a/302**:`npm run build`(e2e webServer 隐含)+ `npm run format` 绿;e2e auth.spec 全绿含 E1(用户环境 2026-11-29「e2e 测试已全过」);手测 M-295-1~5 绿(dev,同日「手工测试全过 perfect」)
 - [x] **b/303**:`gradle build` + 全量 `integrationTest` 绿(agent 78 类 361 条;用户 2026-11-29 复跑 integrationTest + api.http + e2e「全过」);手测 M-295-6 驱逐半段 dev 用户实跑,回池恢复半段集成测试覆盖(留痕正本 manual-test-cases §YPJ-295)
-- [ ] c/304:`npm run build` + `format` 绿;e2e E2 绿;手测 M-295-7~12
-- [ ] 主 spec §8 M-166-1 web 侧(a 已覆盖:新号登录仅见所挂项目)/ M-166-4 web 侧(c 的 M-295-11)
+- [x] **c/304**:`npm run build` + `format` 绿;e2e E2 绿(用户 2026-11-29「e2e 全过」);手测 M-295-7~12 绿(M-295-8 agent 代跑 CLI,其余用户 dev 实跑;留痕正本 manual-test-cases §YPJ-295)
+- [x] 主 spec §8 M-166-1 web 侧(a 已覆盖:新号登录仅见所挂项目)/ M-166-4 web 侧(c 的 M-295-11,2026-11-29 dev 用户实跑)
 - [x] **本文档经用户 review 通过后才编码**(2026-11-29「已阅,全部同意」;切片拆分同日拍板,见 §0)
 
 ## As-built — 切片 a / YPJ-302(2026-11-29)
@@ -183,6 +183,14 @@ else                                      → router.replace("/")   // 403 不�
 - `FavoriteService.list()`:`filter { visible == null || it.projectObjectId in visible }`,收藏行不删;`PUT/DELETE /projects/{key}/favorite` 写端点不动(开放决策 3「挂门另议」维持)。web 零改动;REST 形状不变,api.http 无 favorite 断言不受影响。
 - 测试:单测 `FavoriteServiceUnitTest.invisibleProjectsFiltered`;集成 `FavoriteApiTest`「被驱逐项目的收藏不可见 重新入池恢复」(`POST /api/members {projectIds}` 建号即入池 → `DELETE /projects/{k}/members/{id}` 出池 → 列表不含 → 回池 → 恢复);`ProjectServiceUnitTest` 既有 stub 对齐新调用形态。
 - 验证:`gradle ktlintFormat build` + 全量 `integrationTest` 78 类 361 条绿(agent + 用户复跑);api.http / e2e 回归绿(用户)。
+
+## As-built — 切片 c / YPJ-304(2026-11-29)
+
+- 零偏移:`AppNav.tsx` 右端「退出登录」按钮 → 「当前用户 ▾」(`aria-label=账号`,显 whoami displayName,取失败显「账号」)+ Menu(修改密码 / 退出登录,退出行为不变);`components/ChangePasswordDialog.tsx` 新建,按 §2.2 真值表(三空 / <8 位 / 两次不一致 → 按钮禁用 + helperText;busy 忽略取消/Esc/遮罩;204 → onClose → `clearToken()` → `router.push("/login?reason=password-changed")`;401 顶部红字「原密码错误」不登出;400 透传后端 message);`lib/api.ts` `changeMyPassword()` 用模块私有 `fetchWithRetry` 直调,**不走 `api()` 的 401 清 token/跳转**;登录页 `useEffect` 读 `?reason=password-changed` → `<Alert severity="success">`;文案全部外置 `lib/texts.ts`。后端零改动(端点 `PUT /api/members/me/password` 为 S1 既有:204 / 原密错 401 / <8 位 400)。
+- 实现细节修正(非架构偏离):§2.2 写「mount 时 GET /api/members/me 一次」——AppNav 是根 layout 持久挂载,登录页无 token 取不到、登录成功走 `router.replace` 不重挂载,`[ ]` 效应会让名字一直停在「账号」;改为以 `[onLogin]`(离开登录页)为触发点,语义仍是「每次进入应用取一次」。
+- e2e:`auth.spec.ts` +E2(建号 → UI 登录 → 账号菜单 → 改密 → URL 带 `reason=password-changed` + 绿提示可见 → 旧密 `/api/auth/login` 401 → 新密 UI 重登落 home → 删号);**V13-S2 同步改**:退出登录迁入菜单,改点「账号」→ menuitem「退出登录」(断言不变)。
+- 已知限制:401「原密错」与会话失效同码,web 不区分(§2.2 已接受);改密成功瞬间若 30s 铃铛轮询恰好撞上 401,`api()` 的 `window.location.href="/login"` 可能抢在带 `?reason` 的跳转前把绿提示冲掉(窗口极窄,手测未见)。
+- 验证:`tsc --noEmit` 0 错 + `format` 绿(agent);e2e 全绿含 E2(用户);手测 M-295-7~12 绿(M-295-8 agent 代跑 CLI,其余用户 dev 实跑)。
 
 ## 开放决策(请拍板)
 

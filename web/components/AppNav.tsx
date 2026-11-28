@@ -5,13 +5,16 @@ import {
   Box,
   Button,
   Menu,
+  MenuItem,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
+import ExpandMore from "@mui/icons-material/ExpandMore";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { api } from "@/lib/api";
 import { subscribeUnread } from "@/lib/notifications-store";
 import { t } from "@/lib/texts";
@@ -27,6 +30,19 @@ export function AppNav() {
   const [favs, setFavs] = useState<Fav[]>([]);
   const [jump, setJump] = useState("");
   const [jumpErr, setJumpErr] = useState(false);
+  // YPJ-304(spec 0183 §2.2):「当前用户 ▾」菜单——whoami displayName 挂载取一次,失败只显菜单不显名字;
+  // 根 layout 持久挂载,登录页无 token 取不到 → 以「离开登录页」为触发点(登录成功 router.replace 不重挂载)
+  const onLogin = pathname === "/login";
+  const [userAnchor, setUserAnchor] = useState<HTMLElement | null>(null);
+  const [displayName, setDisplayName] = useState("");
+  const [pwdOpen, setPwdOpen] = useState(false);
+
+  useEffect(() => {
+    if (onLogin) return;
+    api<{ displayName: string }>("/api/members/me")
+      .then((me) => setDisplayName(me.displayName))
+      .catch(() => {});
+  }, [onLogin]);
 
   // 项目上下文预填(Y63 补充):/p/{key} 页内预置 "KEY-",只输编号回车即达;清空可跨项目输全号
   const projectKey = pathname.match(/^\/p\/([^/]+)/)?.[1]?.toUpperCase();
@@ -91,11 +107,12 @@ export function AppNav() {
   }
 
   function logout() {
+    setUserAnchor(null);
     localStorage.removeItem("yz-token");
     router.push("/login");
   }
 
-  if (pathname === "/login") return null;
+  if (onLogin) return null;
 
   const links = [
     { href: "/", label: t.nav.home },
@@ -169,9 +186,31 @@ export function AppNav() {
           🔔
         </Badge>
       </Typography>
-      <Button color="inherit" size="small" onClick={logout}>
-        {t.nav.logout}
+      <Button
+        color="inherit"
+        size="small"
+        endIcon={<ExpandMore />}
+        onClick={(e) => setUserAnchor(e.currentTarget)}
+        aria-label={t.nav.account}
+      >
+        {displayName || t.nav.account}
       </Button>
+      <Menu
+        anchorEl={userAnchor}
+        open={userAnchor !== null}
+        onClose={() => setUserAnchor(null)}
+      >
+        <MenuItem
+          onClick={() => {
+            setUserAnchor(null);
+            setPwdOpen(true);
+          }}
+        >
+          {t.nav.changePassword}
+        </MenuItem>
+        <MenuItem onClick={logout}>{t.nav.logout}</MenuItem>
+      </Menu>
+      <ChangePasswordDialog open={pwdOpen} onClose={() => setPwdOpen(false)} />
 
       <Menu
         anchorEl={favAnchor}

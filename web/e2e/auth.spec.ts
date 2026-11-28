@@ -68,8 +68,9 @@ test("V13-S2 退出登录 + 悬空 last-project 回首页", async ({ page }) => 
   await expect(
     page.getByRole("heading", { name: "项目", exact: true }),
   ).toBeVisible();
-  // 退出登录:token 清掉,回 /login
-  await page.getByRole("button", { name: "退出登录" }).click();
+  // 退出登录:token 清掉,回 /login(YPJ-304 起在「账号 ▾」菜单内)
+  await page.getByRole("button", { name: "账号" }).click();
+  await page.getByRole("menuitem", { name: "退出登录" }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect(
     await page.evaluate(() => localStorage.getItem("yz-token")),
@@ -90,6 +91,44 @@ test("spec 0183 E1 新号无 last-project 登录落 home(所挂项目可见)", a
     // whoami lastProjectKey 为空 → 不直达,落 home;C8 所挂项目可见
     await expect(page).toHaveURL(/\/$/);
     await expect(page.locator(`a[href="/p/${key}"]`)).toBeVisible();
+  } finally {
+    await apiDeleteAccount(memberId).catch(() => {});
+  }
+});
+
+test("spec 0183 E2 改密成功被踢回登录页(绿提示),旧密失效、新密可重登", async ({
+  page,
+}) => {
+  const key = uniqueKey();
+  await apiCreateProject(key);
+  const username = `pw${Date.now()}`;
+  const memberId = await apiCreateAccount(username, "secret123", [
+    await apiProjectId(key),
+  ]);
+  try {
+    await uiLoginAs(page, username, "secret123");
+    await expect(page).toHaveURL(/\/$/);
+    await page.getByRole("button", { name: "账号" }).click();
+    await page.getByRole("menuitem", { name: "修改密码" }).click();
+    const dialog = page.getByRole("dialog", { name: "修改密码" });
+    await dialog.getByLabel("旧密码").fill("secret123");
+    await dialog.getByLabel("新密码", { exact: true }).fill("newpass456");
+    await dialog.getByLabel("确认新密码").fill("newpass456");
+    await dialog.getByRole("button", { name: "确认修改" }).click();
+    await expect(page).toHaveURL(/\/login\?reason=password-changed$/);
+    await expect(
+      page.getByText("密码已修改,请使用新密码重新登录"),
+    ).toBeVisible();
+    // 旧密失效(改密 + 全会话 blacklist)
+    const oldLogin = await fetch(`${config.apiURL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password: "secret123" }),
+    });
+    expect(oldLogin.status).toBe(401);
+    // 新密重登
+    await uiLoginAs(page, username, "newpass456");
+    await expect(page).toHaveURL(/\/$/);
   } finally {
     await apiDeleteAccount(memberId).catch(() => {});
   }

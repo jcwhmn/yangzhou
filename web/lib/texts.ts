@@ -22,6 +22,8 @@ export const t = {
     standup: "站会",
     recycle_bin: "回收站",
     logout: "退出登录",
+    account: "账号",
+    changePassword: "修改密码",
     jump_placeholder: "编号跳转,如 YPJ-59",
     jump_hint: "格式:项目KEY-编号",
   },
@@ -38,6 +40,19 @@ export const t = {
     submit: "登录",
     hint: "全新服务器将以首个账号自动初始化",
     failed: "登录失败",
+    passwordChanged: "密码已修改,请使用新密码重新登录",
+  },
+  // spec 0183 §2.2 自助改密(YPJ-304)
+  changePassword: {
+    title: "修改密码",
+    old: "旧密码",
+    new: "新密码",
+    confirm: "确认新密码",
+    tooShort: "至少 8 位",
+    mismatch: "两次输入的新密码不一致",
+    kickNote: "修改成功后所有设备(含 CLI)都需重新登录",
+    cancel: "取消",
+    submit: "确认修改",
   },
   projects: {
     title: "项目",

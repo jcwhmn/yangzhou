@@ -71,6 +71,32 @@ export async function api<T = unknown>(
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
+/** spec 0183 §2.2 自助改密:直调 fetchWithRetry,不走 api() 的 401 清 token/跳转分支——401 = 原密码错,就地抛给对话框;400 透传后端 message。 */
+export async function changeMyPassword(
+  oldPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const token = localStorage.getItem("yz-token");
+  const res = await fetchWithRetry("/api/members/me/password", {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ oldPassword, newPassword }),
+  });
+  if (res.status === 401) throw new ApiError(401, "原密码错误");
+  if (!res.ok) {
+    let message = `${res.status}`;
+    try {
+      message = ((await res.json()).message as string) ?? message;
+    } catch {
+      /* 非 JSON 错误体 */
+    }
+    throw new ApiError(res.status, message);
+  }
+}
+
 export function setToken(token: string) {
   localStorage.setItem("yz-token", token);
 }
