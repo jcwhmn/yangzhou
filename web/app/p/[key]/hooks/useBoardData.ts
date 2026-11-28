@@ -17,16 +17,11 @@ export default function useBoardData(key: string) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // V11-S1:记录最后访问的项目
+  // V11-S1:记录最后访问的项目(spec 0183 §2.4:改走 api(),401 与页面其它请求一致踢出)
   useEffect(() => {
-    const token = localStorage.getItem("yz-token");
-    if (token && key) {
-      fetch(`/api/members/me/last-project`, {
+    if (localStorage.getItem("yz-token") && key) {
+      api(`/api/members/me/last-project`, {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify({ key: String(key) }),
       }).catch(() => {});
     }

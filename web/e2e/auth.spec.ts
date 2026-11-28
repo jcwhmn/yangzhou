@@ -1,7 +1,15 @@
 // 登录/会话/上次项目——本文件走 UI 登录(登录行为本身是被测对象)
 import { expect, test } from "@playwright/test";
 import { config } from "./config";
-import { apiCreateProject, apiToken, uniqueKey } from "./support/helpers";
+import {
+  apiCreateAccount,
+  apiCreateProject,
+  apiDeleteAccount,
+  apiProjectId,
+  apiToken,
+  uiLoginAs,
+  uniqueKey,
+} from "./support/helpers";
 
 async function uiLogin(page: import("@playwright/test").Page) {
   await page.goto("/login");
@@ -66,4 +74,23 @@ test("V13-S2 退出登录 + 悬空 last-project 回首页", async ({ page }) => 
   expect(
     await page.evaluate(() => localStorage.getItem("yz-token")),
   ).toBeNull();
+});
+
+test("spec 0183 E1 新号无 last-project 登录落 home(所挂项目可见)", async ({
+  page,
+}) => {
+  const key = uniqueKey();
+  await apiCreateProject(key);
+  const username = `pw${Date.now()}`;
+  const memberId = await apiCreateAccount(username, "secret123", [
+    await apiProjectId(key),
+  ]);
+  try {
+    await uiLoginAs(page, username, "secret123");
+    // whoami lastProjectKey 为空 → 不直达,落 home;C8 所挂项目可见
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator(`a[href="/p/${key}"]`)).toBeVisible();
+  } finally {
+    await apiDeleteAccount(memberId).catch(() => {});
+  }
 });
