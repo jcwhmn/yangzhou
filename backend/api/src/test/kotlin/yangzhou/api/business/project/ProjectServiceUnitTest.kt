@@ -167,24 +167,24 @@ class ProjectServiceUnitTest {
             every { projects.findAll() } returns listOf(che, other)
             assertEquals(listOf("CHE", "OTH"), service.list().map { it.key })
 
-            // 非 admin:池行∪角色行过滤(OTH 无行不可见;workspace admin 行 projectId=null 不计入可见性)
+            // 非 admin:池行∪角色行过滤(workspace admin 行 projectId=null 不计入可见性)
             every { adminGuard.isAdmin() } returns false
-            every { projects.findAll() } returns listOf(che, other)
             every { projectMembers.findByMemberObjectId(UUID(0, 5)) } returns
                 listOf(yangzhou.persistence.ProjectMember(projectObjectId = UUID(0, 1), memberObjectId = UUID(0, 5)))
-            every { projects.findByObjectId(UUID(0, 1)) } returns che
             every { memberRoles.findByMemberId(5L) } returns
                 listOf(
                     yangzhou.persistence.MemberRole(memberId = 5L, role = "admin", projectId = null),
                     yangzhou.persistence.MemberRole(memberId = 5L, role = "viewer", projectId = 2L),
                 )
-            every { projects.findAllById(setOf(1L, 2L)) } returns listOf(che, other)
+            every { projects.findAllById(listOf(2L)) } returns listOf(other)
+            every { projects.findAllByObjectIdIn(setOf(UUID(0, 1), UUID(0, 2))) } returns listOf(che, other)
             assertEquals(listOf("CHE", "OTH"), service.list().map { it.key })
 
             // 角色行交集剔除:OTH viewer 行改无(仅池行 CHE)
             every { memberRoles.findByMemberId(5L) } returns
                 listOf(yangzhou.persistence.MemberRole(memberId = 5L, role = "admin", projectId = null))
-            every { projects.findAllById(setOf(1L)) } returns listOf(che)
+            every { projects.findAllById(emptyList()) } returns emptyList()
+            every { projects.findAllByObjectIdIn(setOf(UUID(0, 1))) } returns listOf(che)
             assertEquals(listOf("CHE"), service.list().map { it.key })
         }
 
