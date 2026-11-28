@@ -4060,3 +4060,352 @@ Authorization: Bearer {{token}}
 ### 清场:删 s3cat
 DELETE {{host}}/api/members/{{s3CatId}}
 Authorization: Bearer {{token}}
+
+
+### ============ 25. spec 0181(YPJ-301)§4.4 项目内建号与池内重置凭据(节内自含:自建项目/账号,节末清场;跑过「登录」后可单跑本节) ============
+### 前置:8082 必须已重建为含 S3-c 代码的 jar(两端点是本票新增;旧 jar 必级联 404)
+### ============================================================
+### 分支真值表见 spec 0181 ①;handler 规矩同 §24({% %} 包裹、脚本内不用 {{run}})。
+
+### 节首自登录(admin)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "me",
+  "password": "secret123"
+}
+
+> {% client.global.set("token", response.body.token); %}
+
+### admin 建基础项目 S3X
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "S3X{{run}}",
+  "name": "S3-c 项目内建号"
+}
+
+> {%
+    client.global.set("s3cProjectId", response.body.projectId);
+    client.global.set("s3cProjectKey", response.body.key);
+ %}
+
+### admin 建真账号 s3ceditor(挂池,C8)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "S3c编辑{{run}}",
+  "username": "s3ceditor{{run}}",
+  "password": "secret123",
+  "projectIds": ["{{s3cProjectId}}"]
+}
+
+> {% client.global.set("s3cEditorId", response.body.memberId); %}
+
+### admin 授 s3ceditor editor
+PUT {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cEditorId}}/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "role": "editor"
+}
+
+### s3ceditor 自登录
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "s3ceditor{{run}}",
+  "password": "secret123"
+}
+
+> {% client.global.set("s3cEditorToken", response.body.token); %}
+
+### editor 项目内建号 grantEditor=true → 201(行 22)
+POST {{host}}/api/projects/{{s3cProjectKey}}/members/account
+Authorization: Bearer {{s3cEditorToken}}
+Content-Type: application/json
+
+{
+  "displayName": "S3c小李{{run}}",
+  "username": "s3cli{{run}}",
+  "password": "secret123",
+  "grantEditor": true
+}
+
+> {%
+    client.global.set("s3cLiId", response.body.memberId);
+    client.assert(response.body.virtual === false, "项目内建号应为真账号");
+ %}
+
+### 小李自登录
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "s3cli{{run}}",
+  "password": "secret123"
+}
+
+> {% client.global.set("s3cLiToken", response.body.token); %}
+
+### 小李 whoami(断言恰一行 editor=授予生效)
+GET {{host}}/api/members/me
+Authorization: Bearer {{s3cLiToken}}
+
+> {%
+    const roles = response.body.projectRoles;
+    client.assert(roles.length === 1 && roles[0].role === "editor", "小李应恰一行 editor,实际 " + JSON.stringify(roles));
+ %}
+
+### editor 建号 grantEditor 缺省(false)→ 201 仅池
+POST {{host}}/api/projects/{{s3cProjectKey}}/members/account
+Authorization: Bearer {{s3cEditorToken}}
+Content-Type: application/json
+
+{
+  "displayName": "S3c小王{{run}}",
+  "username": "s3cwang{{run}}",
+  "password": "secret123"
+}
+
+> {% client.global.set("s3cWangId", response.body.memberId); %}
+
+### 小王自登录
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "s3cwang{{run}}",
+  "password": "secret123"
+}
+
+> {% client.global.set("s3cWangToken", response.body.token); %}
+
+### 池列表:小李 editor / 小王 member(行 22 checkbox 两态)
+GET {{host}}/api/projects/{{s3cProjectKey}}/members
+Authorization: Bearer {{s3cEditorToken}}
+
+> {%
+    const li = response.body.find(m => m.displayName.startsWith("S3c小李"));
+    const wang = response.body.find(m => m.displayName.startsWith("S3c小王"));
+    client.assert(li && li.role === "editor", "小李应 editor");
+    client.assert(wang && wang.role === "member", "小王应 member(仅池)");
+ %}
+
+### [负例] 小王(纯池成员)建号 403(行 22 门=requireEditor)
+POST {{host}}/api/projects/{{s3cProjectKey}}/members/account
+Authorization: Bearer {{s3cWangToken}}
+Content-Type: application/json
+
+{
+  "displayName": "S3c赵六{{run}}",
+  "username": "s3czhao{{run}}",
+  "password": "secret123"
+}
+
+> {% client.assert(response.status === 403, "纯池成员建号应 403,实际 " + response.status); %}
+
+### [负例] 缺 username 400(开放决策 1:必带凭据)
+POST {{host}}/api/projects/{{s3cProjectKey}}/members/account
+Authorization: Bearer {{s3cEditorToken}}
+Content-Type: application/json
+
+{
+  "displayName": "S3c赵六{{run}}",
+  "password": "secret123"
+}
+
+> {% client.assert(response.status === 400, "缺 username 应 400,实际 " + response.status); %}
+
+### [负例] password 7 位 400
+POST {{host}}/api/projects/{{s3cProjectKey}}/members/account
+Authorization: Bearer {{s3cEditorToken}}
+Content-Type: application/json
+
+{
+  "displayName": "S3c赵六{{run}}",
+  "username": "s3czhao{{run}}",
+  "password": "1234567"
+}
+
+> {% client.assert(response.status === 400, "弱密码应 400,实际 " + response.status); %}
+
+### [负例] username 占用 409
+POST {{host}}/api/projects/{{s3cProjectKey}}/members/account
+Authorization: Bearer {{s3cEditorToken}}
+Content-Type: application/json
+
+{
+  "displayName": "S3c赵六{{run}}",
+  "username": "s3cli{{run}}",
+  "password": "secret123"
+}
+
+> {% client.assert(response.status === 409, "username 占用应 409,实际 " + response.status); %}
+
+### [负例] displayName 重名 409
+POST {{host}}/api/projects/{{s3cProjectKey}}/members/account
+Authorization: Bearer {{s3cEditorToken}}
+Content-Type: application/json
+
+{
+  "displayName": "S3c小李{{run}}",
+  "username": "s3czhao{{run}}",
+  "password": "secret123"
+}
+
+> {% client.assert(response.status === 409, "重名应 409,实际 " + response.status); %}
+
+### [负例] 项目不存在 404
+POST {{host}}/api/projects/ZZ{{run}}/members/account
+Authorization: Bearer {{s3cEditorToken}}
+Content-Type: application/json
+
+{
+  "displayName": "S3c赵六{{run}}",
+  "username": "s3czhao{{run}}",
+  "password": "secret123"
+}
+
+> {% client.assert(response.status === 404, "未知项目应 404,实际 " + response.status); %}
+
+### editor 重置池内小李密码 → 200(行 23/C5)
+PUT {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cLiId}}/credentials
+Authorization: Bearer {{s3cEditorToken}}
+Content-Type: application/json
+
+{
+  "password": "newpass456"
+}
+
+> {% client.assert(response.status === 200, "重置池内真人应 200,实际 " + response.status); %}
+
+### [踢会话] 小李旧 token 即刻 401(§4.3 黑名单)
+GET {{host}}/api/members/me
+Authorization: Bearer {{s3cLiToken}}
+
+> {% client.assert(response.status === 401, "重置后旧 token 应 401,实际 " + response.status); %}
+
+### 小李新密码自登录(新密码可登)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "s3cli{{run}}",
+  "password": "newpass456"
+}
+
+> {% client.global.set("s3cLiToken", response.body.token); %}
+
+### admin 建真账号 cat(先挂池;后续移出转池外)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "S3cCat{{run}}",
+  "username": "s3ccat{{run}}",
+  "password": "secret123",
+  "projectIds": ["{{s3cProjectId}}"]
+}
+
+> {% client.global.set("s3cCatId", response.body.memberId); %}
+
+### admin 建虚拟成员 ghost(displayName only,行 30)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "S3cGhost{{run}}"
+}
+
+> {% client.global.set("s3cGhostId", response.body.memberId); %}
+
+### admin 把 ghost 入池
+POST {{host}}/api/projects/{{s3cProjectKey}}/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "memberId": "{{s3cGhostId}}"
+}
+
+### [负例] editor 重置池内虚拟成员 409(开放决策 2:升级是 admin 全局端点语义)
+PUT {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cGhostId}}/credentials
+Authorization: Bearer {{s3cEditorToken}}
+Content-Type: application/json
+
+{
+  "password": "newpass456"
+}
+
+> {% client.assert(response.status === 409, "虚拟成员重置应 409,实际 " + response.status); %}
+
+### admin 把 cat 移出池(转成池外真账号)
+DELETE {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cCatId}}
+Authorization: Bearer {{token}}
+
+### [负例] editor 重置池外 cat → 404(开放决策 2:池内是寻址域)
+PUT {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cCatId}}/credentials
+Authorization: Bearer {{s3cEditorToken}}
+Content-Type: application/json
+
+{
+  "password": "newpass456"
+}
+
+> {% client.assert(response.status === 404, "池外目标应 404,实际 " + response.status); %}
+
+### [负例] 小王(纯池成员)重置小李 → 403
+PUT {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cLiId}}/credentials
+Authorization: Bearer {{s3cWangToken}}
+Content-Type: application/json
+
+{
+  "password": "newpass456"
+}
+
+> {% client.assert(response.status === 403, "纯池成员重置他人应 403,实际 " + response.status); %}
+
+### admin 兜底重置 → 200
+PUT {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cLiId}}/credentials
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "password": "secret123"
+}
+
+> {% client.assert(response.status === 200, "admin 兜底重置应 200,实际 " + response.status); %}
+
+### 清场:删项目(物理删)
+DELETE {{host}}/api/projects/{{s3cProjectKey}}?force=true
+Authorization: Bearer {{token}}
+
+### 清场:删 s3ceditor
+DELETE {{host}}/api/members/{{s3cEditorId}}
+Authorization: Bearer {{token}}
+
+### 清场:删小李
+DELETE {{host}}/api/members/{{s3cLiId}}
+Authorization: Bearer {{token}}
+
+### 清场:删小王
+DELETE {{host}}/api/members/{{s3cWangId}}
+Authorization: Bearer {{token}}
+
+### 清场:删 cat
+DELETE {{host}}/api/members/{{s3cCatId}}
+Authorization: Bearer {{token}}
+
+### 清场:删 ghost
+DELETE {{host}}/api/members/{{s3cGhostId}}
+Authorization: Bearer {{token}}

@@ -56,6 +56,22 @@ class MemberController(
         return memberService.resetCredentials(memberId, request.username, request.password)
     }
 
+    /** S3-c(spec 0181)§4.4:项目内建号(行 22;必带凭据=开放决策 1;勾「授予 editor」=入池+editor 行)。 */
+    @PostMapping("/projects/{key}/members/account")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun createProjectAccount(
+        @PathVariable key: String,
+        @Valid @RequestBody request: ProjectAccountCreateRequest,
+    ): MemberService.MemberResponse = memberService.createProjectAccount(key, request.displayName.trim(), request.username.trim(), request.password, request.grantEditor)
+
+    /** S3-c(spec 0181)§4.4:重置池内真人凭据(行 23/C5;踢该成员全部会话);虚拟 409(开放决策 2)。 */
+    @PutMapping("/projects/{key}/members/{memberId}/credentials")
+    fun resetProjectCredentials(
+        @PathVariable key: String,
+        @PathVariable memberId: UUID,
+        @Valid @RequestBody request: ProjectCredentialResetRequest,
+    ): MemberService.MemberResponse = memberService.resetProjectCredentials(key, memberId, request.password)
+
     /** S2 §4.4:禁用/复职(黑名单写语义);最后 admin 不可禁用自己。 */
     @PutMapping("/members/{memberId}/status")
     fun setStatus(
@@ -178,6 +194,23 @@ data class SetLastProjectRequest(
 
 data class SetGithubUsernameRequest(
     val githubUsername: String?,
+)
+
+/** S3-c(spec 0181):项目内建号(必带凭据=开放决策 1;勾「授予 editor」=行 22 checkbox)。 */
+data class ProjectAccountCreateRequest(
+    @field:NotBlank val displayName: String,
+    @field:NotBlank val username: String,
+    @field:NotBlank
+    @field:Size(min = 8, message = "密码至少 8 位")
+    val password: String,
+    val grantEditor: Boolean = false,
+)
+
+/** S3-c(spec 0181):重置池内真人凭据(仅密码;虚拟 409=开放决策 2)。 */
+data class ProjectCredentialResetRequest(
+    @field:NotBlank
+    @field:Size(min = 8, message = "密码至少 8 位")
+    val password: String,
 )
 
 /** 自助改密(§4.4):≥8 位管创建/重置;登录不校验强度(YPJ-68 兼容)。 */
