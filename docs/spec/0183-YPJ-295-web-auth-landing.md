@@ -165,7 +165,7 @@ else                                      → router.replace("/")   // 403 不�
 ## 验收(按切片;总纲全勾 = 三片全绿)
 
 - [x] **a/302**:`npm run build`(e2e webServer 隐含)+ `npm run format` 绿;e2e auth.spec 全绿含 E1(用户环境 2026-11-29「e2e 测试已全过」);手测 M-295-1~5 绿(dev,同日「手工测试全过 perfect」)
-- [ ] b/303:`gradle build` + `integrationTest` 绿;手测 M-295-6
+- [x] **b/303**:`gradle build` + 全量 `integrationTest` 绿(agent 78 类 361 条;用户 2026-11-29 复跑 integrationTest + api.http + e2e「全过」);手测 M-295-6 驱逐半段 dev 用户实跑,回池恢复半段集成测试覆盖(留痕正本 manual-test-cases §YPJ-295)
 - [ ] c/304:`npm run build` + `format` 绿;e2e E2 绿;手测 M-295-7~12
 - [ ] 主 spec §8 M-166-1 web 侧(a 已覆盖:新号登录仅见所挂项目)/ M-166-4 web 侧(c 的 M-295-11)
 - [x] **本文档经用户 review 通过后才编码**(2026-11-29「已阅,全部同意」;切片拆分同日拍板,见 §0)
@@ -176,6 +176,13 @@ else                                      → router.replace("/")   // 403 不�
 - e2e:auth.spec +E1(新号无 last-project 落 home 且所挂项目可见);helpers +`apiProjectId/apiCreateAccount/apiDeleteAccount/uiLoginAs`(S2 建号 `projectIds` 为 UUID 列表);既有 V11-S1/V13-S2 不改即回归。删号清理 best-effort。
 - dev 手测数据(仅 dev 8081,测完可删):账号 `alice`(DEMO1107 池成员 + S5DEMO)/ `bob`(仅 S5DEMO),密码用户持有;对照项目 `S5DEMO`「S5 登录落地测试(可删)」。303/304 手测可复用。
 - 已知行为变化:`useBoardData` last-project 写入在 token 失效时不再静默——与页面其它请求一致由 api.ts 踢出到 /login(之前裸 fetch 吞 401)。
+
+## As-built — 切片 b / YPJ-303(2026-11-29)
+
+- 零偏移(开放决策 3 方案 A):`ProjectService.visibleProjectObjectIds(): Set<UUID>?`(admin → null 全量;否则池行 projectObjectId ∪ 角色行 → project objectId)自 `list()` 内联抽出,`list()` 与 `FavoriteService.list()` 共用;`ProjectRepository.findAllByObjectIdIn` +1 行派生查询(仓内 Member/AttributeDefinition/Status/Item 同形先例)。
+- `FavoriteService.list()`:`filter { visible == null || it.projectObjectId in visible }`,收藏行不删;`PUT/DELETE /projects/{key}/favorite` 写端点不动(开放决策 3「挂门另议」维持)。web 零改动;REST 形状不变,api.http 无 favorite 断言不受影响。
+- 测试:单测 `FavoriteServiceUnitTest.invisibleProjectsFiltered`;集成 `FavoriteApiTest`「被驱逐项目的收藏不可见 重新入池恢复」(`POST /api/members {projectIds}` 建号即入池 → `DELETE /projects/{k}/members/{id}` 出池 → 列表不含 → 回池 → 恢复);`ProjectServiceUnitTest` 既有 stub 对齐新调用形态。
+- 验证:`gradle ktlintFormat build` + 全量 `integrationTest` 78 类 361 条绿(agent + 用户复跑);api.http / e2e 回归绿(用户)。
 
 ## 开放决策(请拍板)
 

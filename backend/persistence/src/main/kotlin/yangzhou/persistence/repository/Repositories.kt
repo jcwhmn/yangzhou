@@ -174,6 +174,8 @@ interface ProjectRepository : CrudRepository<Project, Long> {
 
     fun findByObjectId(objectId: UUID): Project?
 
+    fun findAllByObjectIdIn(objectIds: Collection<UUID>): List<Project>
+
     fun existsByKey(key: String): Boolean
 }
 

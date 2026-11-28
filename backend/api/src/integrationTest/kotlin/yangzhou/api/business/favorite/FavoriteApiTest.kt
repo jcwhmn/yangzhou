@@ -91,4 +91,39 @@ class FavoriteApiTest : AbstractApiTest() {
         println("DEBUG_DEL_CHE=" + String(delChe.expectBody(ByteArray::class.java).returnResult().responseBody ?: ByteArray(0)))
         delChe.expectStatus().isNoContent()
     }
+
+    /** YPJ-303(spec 0183 §2.3 A):被驱逐项目的收藏不出现在列表,行不删,重新入池自动恢复。 */
+    @Test
+    fun `被驱逐项目的收藏不可见 重新入池恢复`() {
+        val admin = bootstrapAndAuth()
+        createProject(admin, "FAV")
+        createProject(admin, "STAY")
+        fun projectId(key: String): String = json.readTree(
+            admin.get().uri("/api/projects/$key").exchange().expectStatus().isOk()
+                .expectBody(String::class.java).returnResult().responseBody!!,
+        )["projectId"].asText()
+        val beeId =
+            json.readTree(
+                admin.post().uri("/api/members")
+                    .body(mapOf("displayName" to "bee", "username" to "bee", "password" to "secret123", "projectIds" to listOf(projectId("FAV"), projectId("STAY"))))
+                    .exchange().expectStatus().isCreated()
+                    .expectBody(String::class.java).returnResult().responseBody!!,
+            )["memberId"].asText()
+        val bee = rest.mutate().defaultHeaders { it.setBearerAuth(login("bee", "secret123")["token"].asText()) }.build()
+        fun favKeys(): List<String> = json.readTree(
+            bee.get().uri("/api/favorites").exchange().expectStatus().isOk()
+                .expectBody(String::class.java).returnResult().responseBody!!,
+        ).map { it["key"].asText() }
+
+        listOf("FAV", "STAY").forEach { bee.put().uri("/api/projects/$it/favorite").exchange().expectStatus().isOk() }
+        assertEquals(listOf("FAV", "STAY"), favKeys())
+
+        // 出池(驱逐):收藏行不删,但列表不含 FAV
+        admin.delete().uri("/api/projects/FAV/members/$beeId").exchange().expectStatus().isNoContent()
+        assertEquals(listOf("STAY"), favKeys())
+
+        // 重新入池:无需重新收藏,自动恢复
+        addPoolMember(admin, "FAV", beeId)
+        assertEquals(listOf("FAV", "STAY"), favKeys())
+    }
 }
