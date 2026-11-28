@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -10,7 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, bootstrapOrLogin, setToken } from "@/lib/api";
 import { t } from "@/lib/texts";
 
@@ -20,6 +21,17 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // spec 0183 §2.2:改密成功被踢回登录页时顶部绿提示;其它 reason 忽略
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    if (
+      new URLSearchParams(window.location.search).get("reason") ===
+      "password-changed"
+    ) {
+      setNotice(t.login.passwordChanged);
+    }
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -58,6 +70,7 @@ export default function LoginPage() {
             <Typography variant="h5" textAlign="center">
               {t.appName}
             </Typography>
+            {notice && <Alert severity="success">{notice}</Alert>}
             <TextField
               label={t.login.username}
               value={username}
