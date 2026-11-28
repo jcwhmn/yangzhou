@@ -402,6 +402,11 @@ class ProjectAuthzApiTest : AbstractApiTest() {
         val oldLi = clientFor("xiaoli01", "secret123")
         val liId = whoami(oldLi)["memberId"].asText()
 
+        // 同秒竞态:黑名单判「踢出秒 > iat 秒」严格大于(§4.3 同秒互视为新,防同秒重登误杀自锁)——
+        // 竞速对是 login↔重置,越秒须落在两者之间(不是重置之后;S1/S2 的「禁用」场景由 status 拒,
+        // sleep 未被真考验;纯黑名单踢出按 AuthApiTest 同款节奏越秒)
+        Thread.sleep(1100)
+
         // editor 重置池内真人 → 200;旧 token 即刻 401(踢会话,§4.3);新密码可登
         editor
             .put().uri("/api/projects/PAG/members/$liId/credentials")
