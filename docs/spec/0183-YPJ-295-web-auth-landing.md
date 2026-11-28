@@ -162,13 +162,20 @@ else                                      → router.replace("/")   // 403 不�
 - E2「改密成功被踢并可重登」:建号 → UI 登录 → 菜单改密 → 登录页提示可见 → 新密重登成功 → 清号(best-effort)。
 - 既有 V11-S1 / V13-S2 不改(落地换 whoami 后语义不变,即为回归)。
 
-## 验收
+## 验收(按切片;总纲全勾 = 三片全绿)
 
-- [ ] `npm run build` + `npm run format`(web)绿;若采 3-A:`gradle build` + `integrationTest` 绿
-- [ ] e2e E1 / E2 绿(8082),既有 auth.spec 不红
-- [ ] 手测 M-295-1~12 用户主路径绿(逐条留痕)
-- [ ] 主 spec §8 M-166-1 / M-166-4 web 侧覆盖(见开放决策 4)
-- [ ] **本文档经用户 review 通过后才编码**(2026-11-29「已阅,全部同意」;切片拆分同日拍板,见 §0)
+- [x] **a/302**:`npm run build`(e2e webServer 隐含)+ `npm run format` 绿;e2e auth.spec 全绿含 E1(用户环境 2026-11-29「e2e 测试已全过」);手测 M-295-1~5 绿(dev,同日「手工测试全过 perfect」)
+- [ ] b/303:`gradle build` + `integrationTest` 绿;手测 M-295-6
+- [ ] c/304:`npm run build` + `format` 绿;e2e E2 绿;手测 M-295-7~12
+- [ ] 主 spec §8 M-166-1 web 侧(a 已覆盖:新号登录仅见所挂项目)/ M-166-4 web 侧(c 的 M-295-11)
+- [x] **本文档经用户 review 通过后才编码**(2026-11-29「已阅,全部同意」;切片拆分同日拍板,见 §0)
+
+## As-built — 切片 a / YPJ-302(2026-11-29)
+
+- 零偏移:`bootstrapOrLogin` 两处 body `clientType:"web"`;登录页落地 = `api('/api/members/me')` → `lastProjectKey` 空→home;非空 `api('/api/projects/{key}')` 2xx→直达,否则(403/404/网络)→home;`useBoardData` last-project PUT 改 `api()`。
+- e2e:auth.spec +E1(新号无 last-project 落 home 且所挂项目可见);helpers +`apiProjectId/apiCreateAccount/apiDeleteAccount/uiLoginAs`(S2 建号 `projectIds` 为 UUID 列表);既有 V11-S1/V13-S2 不改即回归。删号清理 best-effort。
+- dev 手测数据(仅 dev 8081,测完可删):账号 `alice`(DEMO1107 池成员 + S5DEMO)/ `bob`(仅 S5DEMO),密码用户持有;对照项目 `S5DEMO`「S5 登录落地测试(可删)」。303/304 手测可复用。
+- 已知行为变化:`useBoardData` last-project 写入在 token 失效时不再静默——与页面其它请求一致由 api.ts 踢出到 /login(之前裸 fetch 吞 401)。
 
 ## 开放决策(请拍板)
 
