@@ -29,7 +29,7 @@ class DependencyServiceUnitTest {
     private val items = mockk<ItemRepository>(relaxed = true)
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val statuses = mockk<StatusRepository>(relaxed = true)
-    private val service = DependencyService(dependencies, items, projects, statuses)
+    private val service = DependencyService(dependencies, items, projects, statuses, mockk(relaxed = true))
 
     private val projA = UUID(0, 1)
     private val projB = UUID(0, 2)

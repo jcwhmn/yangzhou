@@ -66,6 +66,12 @@ class ProjectGuard(
         throw ForbiddenException(MESSAGE_EDIT)
     }
 
+    /** 角色查询(非断言):当前用户在该项目是否 editor∨admin(admin 兑底仍在守卫内,单缝纪律)。viewer 去向强制(行 9/R7)用。 */
+    fun isEditor(project: Project): Boolean {
+        if (adminGuard.isAdmin()) return true
+        return hasProjectRole(project, currentMember(), MemberRole.ROLE_EDITOR)
+    }
+
     /** 全局成员目录/建项目门(行 3b/25):admin ∨ 持有 ≥1 条 (editor, project) 行。 */
     fun requireEditorAnywhere() {
         if (adminGuard.isAdmin()) return

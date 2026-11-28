@@ -24,13 +24,14 @@ class AttachmentServiceTest {
             mockk {
                 every { id } returns 1L
                 every { objectId } returns UUID(0, 1)
+                every { projectObjectId } returns UUID(0, 100) // spec 0182:门在验证前,需 project 解析
             },
     ): AttachmentService {
         val items = mockk<ItemRepository>()
         every { items.findByObjectId(any()) } returns item
         val attachments = mockk<AttachmentRepository>(relaxed = true)
         every { attachments.save(any()) } answers { firstArg() }
-        return AttachmentService(attachments, items, storage, props)
+        return AttachmentService(attachments, items, storage, props, mockk(relaxed = true))
     }
 
     @Test

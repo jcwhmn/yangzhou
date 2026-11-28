@@ -16,6 +16,7 @@ import java.util.UUID
 class ChecklistService(
     private val checklists: ChecklistItemRepository,
     private val items: ItemRepository,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
     data class EntryDto(
         val checklistItemId: UUID,
@@ -31,6 +32,7 @@ class ChecklistService(
 
     fun list(itemObjectId: UUID): ChecklistDto {
         val item = items.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 6/7:项目内成员可读
         return toDto(checklists.findByItemObjectIdOrderByPositionAscIdAsc(item.objectId!!))
     }
 
@@ -40,6 +42,7 @@ class ChecklistService(
         text: String,
     ): EntryDto {
         val item = items.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10:item 级作业
         val position = checklists.findByItemObjectIdOrderByPositionAscIdAsc(item.objectId!!).maxOfOrNull { it.position + 1 } ?: 0
         val saved =
             checklists.save(
@@ -55,6 +58,7 @@ class ChecklistService(
         done: Boolean?,
     ): EntryDto {
         val entry = checklists.findByObjectId(entryObjectId) ?: throw NotFoundException("条目不存在")
+        projectGuard.requireMember(items.findByObjectId(entry.itemObjectId)?.projectObjectId ?: throw NotFoundException("item 不存在")) // 行 10:item 级作业
         val newDone = done ?: entry.done
         val newText =
             when {
@@ -69,6 +73,7 @@ class ChecklistService(
     @Transactional
     fun remove(entryObjectId: UUID) {
         val entry = checklists.findByObjectId(entryObjectId) ?: throw NotFoundException("条目不存在")
+        projectGuard.requireMember(items.findByObjectId(entry.itemObjectId)?.projectObjectId ?: throw NotFoundException("item 不存在")) // 行 10:item 级作业
         checklists.delete(entry)
     }
 

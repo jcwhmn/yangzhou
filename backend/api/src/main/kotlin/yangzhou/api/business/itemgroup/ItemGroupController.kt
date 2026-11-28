@@ -20,13 +20,17 @@ import java.util.UUID
 @RequestMapping("/api")
 class ItemGroupController(
     private val service: ItemGroupService,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
     // ---------- 类型 ----------
 
     @GetMapping("/projects/{key}/group-types")
     fun listTypes(
         @PathVariable key: String,
-    ): List<ItemGroupService.GroupTypeDto> = service.listTypes(key)
+    ): List<ItemGroupService.GroupTypeDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.listTypes(key)
+    }
 
     @PostMapping("/projects/{key}/group-types")
     @ResponseStatus(HttpStatus.CREATED)
@@ -53,7 +57,10 @@ class ItemGroupController(
     fun workflow(
         @PathVariable key: String,
         @PathVariable typeKey: String,
-    ): List<GroupWorkflowService.GroupStatusDto> = service.workflow(key, typeKey)
+    ): List<GroupWorkflowService.GroupStatusDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.workflow(key, typeKey)
+    }
 
     @PutMapping("/projects/{key}/group-types/{typeKey}/workflow")
     fun updateWorkflow(
@@ -70,7 +77,10 @@ class ItemGroupController(
         @RequestParam(required = false) type: String?,
         @RequestParam(required = false) level: Int?,
         @RequestParam(required = false) parentId: UUID?,
-    ): List<ItemGroupService.GroupDto> = service.listGroups(key, type, level, parentId)
+    ): List<ItemGroupService.GroupDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.listGroups(key, type, level, parentId)
+    }
 
     @PostMapping("/projects/{key}/groups")
     @ResponseStatus(HttpStatus.CREATED)
@@ -83,13 +93,19 @@ class ItemGroupController(
     fun getGroup(
         @PathVariable key: String,
         @PathVariable groupId: UUID,
-    ): ItemGroupService.GroupDto = service.getGroup(key, groupId)
+    ): ItemGroupService.GroupDto {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.getGroup(key, groupId)
+    }
 
     @GetMapping("/projects/{key}/groups/{groupId}/timeline")
     fun timeline(
         @PathVariable key: String,
         @PathVariable groupId: UUID,
-    ): List<ItemGroupService.GroupTimelineDto> = service.getGroupTimeline(key, groupId)
+    ): List<ItemGroupService.GroupTimelineDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.getGroupTimeline(key, groupId)
+    }
 
     @PatchMapping("/projects/{key}/groups/{groupId}")
     fun updateGroup(
@@ -118,19 +134,28 @@ class ItemGroupController(
     fun items(
         @PathVariable key: String,
         @PathVariable groupId: UUID,
-    ): List<ItemService.ItemDto> = service.items(key, groupId)
+    ): List<ItemService.ItemDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.items(key, groupId)
+    }
 
     // ---------- 派生视图 ----------
 
     @GetMapping("/projects/{key}/backlog")
     fun backlog(
         @PathVariable key: String,
-    ): List<ItemService.ItemDto> = service.backlog(key)
+    ): List<ItemService.ItemDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.backlog(key)
+    }
 
     @GetMapping("/projects/{key}/board")
     fun board(
         @PathVariable key: String,
-    ): ItemGroupService.BoardDto = service.board(key)
+    ): ItemGroupService.BoardDto {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.board(key)
+    }
 
     /** 归属替换(按组类型正交):{groupId|null, groupType}。 */
     @PutMapping("/items/{itemId}/group-membership")

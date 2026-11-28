@@ -42,11 +42,15 @@ data class UpdateReleaseRequest(
 @RequestMapping("/api")
 class ReleaseController(
     private val service: ReleaseService,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
     @GetMapping("/projects/{key}/releases")
     fun list(
         @PathVariable key: String,
-    ): List<ReleaseService.ReleaseDto> = service.list(key)
+    ): List<ReleaseService.ReleaseDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.list(key)
+    }
 
     @PostMapping("/projects/{key}/releases")
     @ResponseStatus(HttpStatus.CREATED)
@@ -86,5 +90,8 @@ class ReleaseController(
     fun history(
         @PathVariable key: String,
         @PathVariable releaseId: UUID,
-    ) = service.history(key, releaseId)
+    ): List<ReleaseService.ReleaseItemHistoryDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.history(key, releaseId)
+    }
 }

@@ -228,7 +228,11 @@ class ReleaseService(
     }
 
     /** 当前归属真相(spec 0133):live 挂接 = 指向存在的 release;历史行(released 后被换挂)永不删。 */
-    fun getMembership(itemId: UUID): ReleaseMembershipDto = membershipDto(itemId)
+    fun getMembership(itemId: UUID): ReleaseMembershipDto {
+        val item = items.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 6/7 读门(spec 0182)
+        return membershipDto(itemId)
+    }
 
     @Transactional
     fun setMembership(
@@ -236,6 +240,7 @@ class ReleaseService(
         request: SetReleaseMembershipRequest,
     ): ReleaseMembershipDto {
         val item = items.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireEditor(item.projectObjectId) // 归置类 editor+(spec 0182;行 14/15 同语义)
         if (item.deletedAt != null) throw BadRequestException("item 已删除")
         val actor = memberService.current().objectId
         val current = liveRows(item.objectId!!)

@@ -41,6 +41,7 @@ class TimeEntryServiceUnitTest {
     private val members = mockk<MemberRepository>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
     private val projectMembers = mockk<ProjectMemberService>(relaxed = true)
+    private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
     private val githubCommits = mockk<GithubCommitService>(relaxed = true)
     private val commitSnapshots = mockk<ItemCommitSnapshotRepository>(relaxed = true)
     private val objectMapper = ObjectMapper()
@@ -55,6 +56,7 @@ class TimeEntryServiceUnitTest {
             projects,
             members,
             memberService,
+            projectGuard,
             projectMembers,
             githubCommits,
             commitSnapshots,

@@ -23,11 +23,15 @@ import java.util.UUID
 @RequestMapping("/api")
 class MilestoneController(
     private val service: MilestoneService,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
     @GetMapping("/projects/{key}/milestones")
     fun list(
         @PathVariable key: String,
-    ): List<MilestoneService.MilestoneDto> = service.list(key)
+    ): List<MilestoneService.MilestoneDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.list(key)
+    }
 
     @PostMapping("/projects/{key}/milestones")
     @ResponseStatus(HttpStatus.CREATED)
@@ -54,7 +58,10 @@ class MilestoneController(
     fun gateItems(
         @PathVariable key: String,
         @PathVariable milestoneId: UUID,
-    ): List<MilestoneService.GateItemDto> = service.gateItems(key, milestoneId)
+    ): List<MilestoneService.GateItemDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.gateItems(key, milestoneId)
+    }
 
     @PutMapping("/projects/{key}/milestones/{milestoneId}/items")
     fun setGateItems(

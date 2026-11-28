@@ -738,6 +738,7 @@ class ItemGroupService(
         request: MembershipRequest,
     ): ItemService.ItemDto {
         val item = itemRepo.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireEditor(item.projectObjectId) // 行 15:归置(sprint 归属变更)editor+(spec 0182)
         val typeKey: String
         var target: ItemGroup? = null
         if (request.groupId != null) {
@@ -800,6 +801,16 @@ class ItemGroupService(
     /** spec 0099 起步,0117 收窄:拉入=S0 置标记 / 有组挂 sprint(最早 active → 无则最早 planned **并激活**,零 sprint 409);退回 = 清标记 + 移出全部非 completed sprint 成员行(复用归属移出,历史不可变)。 */
     @Transactional
     fun boardMembership(
+        itemObjectId: UUID,
+        request: BoardMembershipRequest,
+    ): ItemService.ItemDto {
+        val item = itemRepo.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireEditor(item.projectObjectId) // 行 14:拉入/退回看板 editor+(spec 0182)
+        return boardMembershipInternal(itemObjectId, request)
+    }
+
+    /** 拉入/退板核心(无门):ItemService viewer 建号直落(spec 0182 行 9/R7)与上端点共用;门归调用方。 */
+    fun boardMembershipInternal(
         itemObjectId: UUID,
         request: BoardMembershipRequest,
     ): ItemService.ItemDto {

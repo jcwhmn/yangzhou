@@ -18,6 +18,7 @@ class AttachmentService(
     private val items: ItemRepository,
     private val storage: ObjectStorage,
     private val props: AttachmentProperties,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
     private val log = LoggerFactory.getLogger(AttachmentService::class.java)
 
@@ -29,6 +30,7 @@ class AttachmentService(
         sizeBytes: Long,
     ): AttachmentUploadedResponse {
         val item = items.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10:item 级作业
         val name = filename.trim()
         if (name.isEmpty() || name.length > 255) throw BadRequestException("文件名非法")
         val ext = name.substringAfterLast('.', "").lowercase()
@@ -63,6 +65,7 @@ class AttachmentService(
     @Transactional(readOnly = true)
     fun list(itemObjectId: UUID): List<AttachmentResponse> {
         val item = items.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 6/7:项目内成员可读
         return attachments.findByItemObjectId(item.objectId!!).map { it.toResponse() }
     }
 
@@ -71,6 +74,8 @@ class AttachmentService(
         itemObjectId: UUID,
         attachmentObjectId: UUID,
     ): AttachmentDownloadResponse {
+        val item = items.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 6/7:项目内成员可读
         val row = requireRow(itemObjectId, attachmentObjectId)
         return AttachmentDownloadResponse(downloadUrl = storage.presignGet(row.objectKey))
     }
@@ -80,6 +85,8 @@ class AttachmentService(
         itemObjectId: UUID,
         attachmentObjectId: UUID,
     ) {
+        val item = items.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10 松读(spec 0182 开放决策 3):item 级内容操作
         val row = requireRow(itemObjectId, attachmentObjectId)
         attachments.delete(row)
         runCatching { storage.delete(row.objectKey) }

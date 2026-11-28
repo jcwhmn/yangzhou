@@ -21,7 +21,7 @@ import kotlin.test.assertFailsWith
 class ChecklistServiceUnitTest {
     private val checklists = mockk<ChecklistItemRepository>(relaxed = true)
     private val items = mockk<ItemRepository>(relaxed = true)
-    private val service = ChecklistService(checklists, items)
+    private val service = ChecklistService(checklists, items, mockk(relaxed = true))
 
     private val item =
         Item(
