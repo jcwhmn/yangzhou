@@ -108,10 +108,17 @@ admin 兜底:两端点对 admin 全通(无池行无角色行亦可)。
 
 ## 验收
 
-- [ ] `gradle build` + `integrationTest` 双绿(§4.4 两端点全分支)
-- [ ] api.http §25 全绿(8082);全文件 421+N 请求 0 失败(CLI 复刻)
-- [ ] 0180 审计表「c 待做」两条销账(随本票 PR 改 done)
-- [ ] **本文档经用户 review 通过(编码前置门,2026-11-29 定)**
+- [x] `gradle build` + `integrationTest` 双绿(§4.4 两端点全分支;用户环境 integrationTest 绿 2026-11-29,踢会话竞速修复后确认;单测+build agent 侧绿)
+- [x] api.http §25 全绿(8082);全文件 455 请求 0 失败(CLI 复刻,agent 侧,test 容器 rebuild 含切片 c jar)
+- [x] 0180 审计表「c 待做」两条销账(随本票 PR 改 done,#279)
+- [x] **本文档经用户 review 通过(2026-11-29 "go" 后编码)**
+
+## As-built 注记(2026-11-29,随 PR #279)
+
+- 端点/门/校验顺序与 §② 设计一致,零偏移:两端点均 `projectGuard.requireEditor`;建号复用 S2 `create(displayName, username, password, [projectId])` 校验链(错误文案同源),grantEditor 落 `(editor, project)` 行;重置凭据顺序 项目404→成员404→池外404→虚拟409→改密+`blacklist.upsert` 踢会话。
+- 实现落点:`MemberController`/`MemberService`(同包 `business.member`);DTO `ProjectAccountCreateRequest`(password `@Size(min=8)`)/`ProjectCredentialResetRequest`;无迁移、无 schema 变更、无 web 改动。
+- 验证实况:用户环境 `gradle integrationTest` 绿(2026-11-29,竞速修复 `d43b795` 后);agent 侧单测+集成+api.http 全文件 455 请求 0 失败。踢会话断言节奏:login↔重置之间 sleep 越秒(iat↔kick 严格大于,同秒互视为新),先例 `AuthApiTest`。
+- 0180 审计表两行已改「c(spec 0181)」done。
 
 ## 开放决策
 
