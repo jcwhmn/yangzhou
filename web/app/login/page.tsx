@@ -11,7 +11,7 @@ import {
 } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { bootstrapOrLogin, setToken } from "@/lib/api";
+import { api, bootstrapOrLogin, setToken } from "@/lib/api";
 import { t } from "@/lib/texts";
 
 export default function LoginPage() {
@@ -27,24 +27,15 @@ export default function LoginPage() {
     setError("");
     try {
       setToken(await bootstrapOrLogin(username, password));
-      // V11-S1:登录后进入上次项目
+      // spec 0183 §2.1 登录落地(0177 §2 拍板):whoami 取 lastProjectKey——仍可见→直达;
+      // 不可见(403 被驱逐)/已删(404,V13-S2)→home;游客无 lastProjectKey→home 空列表
       try {
-        const token = localStorage.getItem("yz-token");
-        const me = await fetch("/api/members", {
-          headers: { Authorization: `Bearer ${token}` },
-        }).then((r) => r.json());
-        const last = Array.isArray(me)
-          ? me.find((m: { virtual: boolean }) => !m.virtual)?.lastProjectKey
-          : undefined;
-        // V13-S2(b):回放前验项目存在——悬空 key(项目被删/E2E 冲写)停留首页
-        if (
-          last &&
-          (
-            await fetch(`/api/projects/${last}`, {
-              headers: { Authorization: `Bearer ${token}` },
-            })
-          ).ok
-        ) {
+        const me = await api<{ lastProjectKey: string | null }>(
+          "/api/members/me",
+        );
+        const last = me.lastProjectKey;
+        if (last) {
+          await api(`/api/projects/${last}`); // 非 2xx 抛 ApiError → 落 home
           router.replace(`/p/${last}`);
           return;
         }

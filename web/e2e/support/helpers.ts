@@ -148,6 +148,44 @@ export async function apiMeId(): Promise<string> {
   return members.find((m) => !m.virtual)!.memberId;
 }
 
+/** spec 0183 E1:项目 UUID(建号挂池 C8 要 projectId) */
+export async function apiProjectId(key: string): Promise<string> {
+  const p = await apiCall<{ projectId: string }>("GET", `/api/projects/${key}`);
+  return p.projectId;
+}
+
+/** spec 0183 E1/E2:一次性登录账号(S2 全局建号,必挂 ≥1 项目 C8);返回 memberId */
+export async function apiCreateAccount(
+  username: string,
+  password: string,
+  projectIds: string[],
+): Promise<string> {
+  const me = await apiCall<{ memberId: string }>("POST", "/api/members", {
+    displayName: username,
+    username,
+    password,
+    projectIds,
+  });
+  return me.memberId;
+}
+
+/** 删号(admin;非终态 assignee/引用 409,调用方按需吞) */
+export async function apiDeleteAccount(memberId: string): Promise<void> {
+  await apiCall("DELETE", `/api/members/${memberId}`);
+}
+
+/** 以指定账号走 UI 登录(auth.spec 的 uiLogin 变体,供一次性账号用) */
+export async function uiLoginAs(
+  page: Page,
+  username: string,
+  password: string,
+): Promise<void> {
+  await page.goto("/login");
+  await page.getByLabel("用户名").fill(username);
+  await page.getByLabel("密码").fill(password);
+  await page.getByRole("button", { name: "登录" }).click();
+}
+
 export async function apiCreateSprint(
   key: string,
   name: string,

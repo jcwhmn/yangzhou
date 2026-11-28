@@ -84,18 +84,18 @@ export async function bootstrapOrLogin(
   username: string,
   password: string,
 ): Promise<string> {
-  const post = () =>
-    fetchWithRetry("/api/auth/bootstrap", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-  let res = await post();
+  // spec 0177 §4.1:web 端显式 ct=web(TTL 8h);后端缺省同值,显式优于隐式
+  const body = JSON.stringify({ username, password, clientType: "web" });
+  let res = await fetchWithRetry("/api/auth/bootstrap", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+  });
   if (res.status === 409) {
     res = await fetchWithRetry("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
+      body,
     });
   }
   if (!res.ok) {
