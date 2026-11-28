@@ -161,17 +161,23 @@ class ProjectService(
         return get(key)
     }
 
-    /** 可见性(矩阵行 6):admin 全量;否则角色行∪池行过滤(私有可见性,组装前先按 id 筛,省全量组装)。 */
+    /** 可见性(矩阵行 6):admin → null(全量);否则池行∪角色行的 project objectId 集。 */
+    fun visibleProjectObjectIds(): Set<UUID>? {
+        if (adminGuard.isAdmin()) return null
+        val me = members.current()
+        val poolIds = projectMembers.findByMemberObjectId(me.objectId!!).map { it.projectObjectId }
+        val roleIds = memberRoles.findByMemberId(me.id!!).mapNotNull { it.projectId }
+        return (poolIds + projects.findAllById(roleIds).mapNotNull { it.objectId }).toSet()
+    }
+
+    /** 私有可见性,组装前先按 id 筛,省全量组装。 */
     fun list(): List<ProjectDto> {
+        val visible = visibleProjectObjectIds()
         val candidates =
-            if (adminGuard.isAdmin()) {
+            if (visible == null) {
                 projects.findAll()
             } else {
-                val me = members.current()
-                val poolIds = projectMembers.findByMemberObjectId(me.objectId!!)
-                    .mapNotNull { projects.findByObjectId(it.projectObjectId)?.id }
-                val roleIds = memberRoles.findByMemberId(me.id!!).mapNotNull { it.projectId }
-                projects.findAllById((poolIds + roleIds).toSet()).sortedBy { it.id } // 与 findAll 同为建项序
+                projects.findAllByObjectIdIn(visible).sortedBy { it.id } // 与 findAll 同为建项序
             }
         return candidates.map { it.key }.mapNotNull { key ->
             runCatching { get(key) }

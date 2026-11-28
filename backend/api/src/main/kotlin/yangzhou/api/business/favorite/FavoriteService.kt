@@ -3,6 +3,7 @@ package yangzhou.api.business.favorite
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.business.member.MemberService
+import yangzhou.api.business.project.ProjectService
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Favorite
 import yangzhou.persistence.repository.FavoriteRepository
@@ -15,6 +16,7 @@ class FavoriteService(
     private val favorites: FavoriteRepository,
     private val projects: ProjectRepository,
     private val memberService: MemberService,
+    private val projectService: ProjectService,
 ) {
     data class FavoriteDto(
         val projectId: UUID,
@@ -42,8 +44,11 @@ class FavoriteService(
 
     fun list(): List<FavoriteDto> {
         val meId = memberService.current().objectId!!
-        return favorites.findByMemberObjectIdOrderByCreatedAtAsc(meId).mapNotNull { f ->
-            projects.findByObjectId(f.projectObjectId)?.let { FavoriteDto(it.objectId, it.key, it.name) }
-        }
+        val visible = projectService.visibleProjectObjectIds()
+        return favorites.findByMemberObjectIdOrderByCreatedAtAsc(meId)
+            .filter { visible == null || it.projectObjectId in visible } // 被驱逐项目的收藏行不删,重新入池自动恢复(spec 0183 §2.3)
+            .mapNotNull { f ->
+                projects.findByObjectId(f.projectObjectId)?.let { FavoriteDto(it.objectId, it.key, it.name) }
+            }
     }
 }

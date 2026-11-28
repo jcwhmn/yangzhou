@@ -7,6 +7,7 @@ import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import yangzhou.api.business.member.MemberService
+import yangzhou.api.business.project.ProjectService
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Favorite
 import yangzhou.persistence.Project
@@ -22,7 +23,8 @@ class FavoriteServiceUnitTest {
     private val favorites = mockk<FavoriteRepository>(relaxed = true)
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
-    private val service = FavoriteService(favorites, projects, memberService)
+    private val projectService = mockk<ProjectService>(relaxed = true)
+    private val service = FavoriteService(favorites, projects, memberService, projectService)
 
     private val meId = UUID(0, 5)
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
@@ -31,6 +33,7 @@ class FavoriteServiceUnitTest {
     fun setup() {
         clearMocks(favorites, projects, memberService)
         every { memberService.current().objectId } returns meId
+        every { projectService.visibleProjectObjectIds() } returns null
         every { projects.findByKey("CHE") } returns project
     }
 
@@ -89,6 +92,21 @@ class FavoriteServiceUnitTest {
             every { projects.findByObjectId(UUID(0, 1)) } returns (project)
             every { projects.findByObjectId(UUID(0, 99)) } returns null
             assertEquals(listOf("CHE"), service.list().map { it.key })
+        }
+
+        /** YPJ-303:被驱逐项目(不在可见集)的收藏行不返回,行不删。 */
+        @Test
+        fun invisibleProjectsFiltered() {
+            val other = project.copy(id = 2L, objectId = UUID(0, 2), key = "OTHER", name = "OTHER")
+            every { projectService.visibleProjectObjectIds() } returns setOf(UUID(0, 2))
+            every { favorites.findByMemberObjectIdOrderByCreatedAtAsc(meId) } returns
+                listOf(
+                    Favorite(id = 1L, objectId = UUID(0, 1), memberObjectId = meId, projectObjectId = UUID(0, 1)),
+                    Favorite(id = 2L, objectId = UUID(0, 2), memberObjectId = meId, projectObjectId = UUID(0, 2)),
+                )
+            every { projects.findByObjectId(UUID(0, 1)) } returns project
+            every { projects.findByObjectId(UUID(0, 2)) } returns other
+            assertEquals(listOf("OTHER"), service.list().map { it.key })
         }
     }
 }
