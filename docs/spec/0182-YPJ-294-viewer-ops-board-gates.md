@@ -46,7 +46,7 @@ create(key, ..., sprintId):
 
 ### 2.3 读门口径
 
-- requireMember = 池行∪角色行∪admin(守卫既有);池外用户:项目不存在 404(NotFound 先行)/存在无权 403,与行 7/8 直访一致。
+- requireMember = 池行∪角色行∪admin(守卫既有);直访口径(S3 #278 既有):项目不存在 404(NotFound 先行)、存在但无权 403。
 - 回收站 list(全局路径无 project):挂 requireAdmin?矩阵无行——**现状不动**(仅记开放决策 3),本票只接 restore/purge 的 editor 门(service 内 item→project)。
 
 ## ③ 手工测试用例(api.http §26,用户 build/debug 阶段执行;环境 8082)
@@ -64,12 +64,21 @@ create(key, ..., sprintId):
 
 ## 验收
 
-- [ ] `gradle build` + `integrationTest` 双绿(行 9-15 全分支+读门抽样)
-- [ ] viewer 建 item→看板直落→editor 归置 全链路测试(集成)
-- [ ] api.http §26 全绿(8082);全文件 CLI 复刻 0 失败
-- [ ] **本文档经用户 review 通过(编码前置门)**
+- [x] `gradle build` + `integrationTest` 双绿(行 9-15 全分支+读门抽样;用户环境确认 2026-11-29「所有测试全部过了」)
+- [x] viewer 建 item→看板直落→editor 归置 全链路测试(集成,ItemOpsAuthzApiTest 9 用例全绿)
+- [x] api.http §26 全绿(8082);全文件 CLI 复刻 **496 请求 0 失败**(agent 侧 2026-11-29)
+- [x] **本文档经用户 review 通过(2026-11-29 "已阅 go",开放决策 4 条随批)**
 
-## 开放决策(请 review 时拍板)
+## As-built 注记(2026-11-29,随 PR)
+
+- 门挂点实况:key 在路径 → Controller 级(Item/ItemGroup/Time/Release/Milestone/Workflow/ItemType/Project 八控制器);itemId/entryId 解析 → Service 级(Item/Comment/Time/Dependency/Checklist/Attachment/ItemGroup/Release 八服务);守卫单缝纪律不破(admin 兑底仅在守卫内)。
+- **拉入语义拆门**:`ItemGroupService.boardMembership`(行 14 editor 门)与 `boardMembershipInternal`(无门核心)拆分——viewer 直落调无门核心,语义零复制;同事务,无 sprint 可挂 409 整体回滚(开放决策 1 实测验证,S4Y 有类型无组)。
+- `ProjectGuard.isEditor(project)` 新增查询(editor∨admin);`@Lazy` 破 ItemService→ItemGroupService 构造环(代码库首例,仅此一处)。
+- 读门口径实测:池成员(viewer/池角色)200;池外存在项目无权 **403**(直访口径,NotFound 先行——S3 #278 既有语义,非 404)。
+- ProjectAuthzApiTest 池成员建号用例补种 sprint 组(直落语义后建号必入看板,fixture 对齐)。
+- 单测:ItemServiceUnitTest +CreateDestination 3 用例(viewer 403/直落 verify/editor 不触发);七个既有单测构造器同步 projectGuard(relaxed);api.http 新 §26(43 请求,节内自含含清场;S4Y 需显式补种组类型,否则 S0 通道不触发 409——已注记在节首)。
+
+## 开放决策(已拍板,2026-11-29 "go")
 
 1. **直落 409**:有组项目无 active/planned sprint 时 viewer 建 item → 409(严格读 R7「仅看板去向」+ 与 boardMembership 同语义)。备选:退化入 backlog(破 R7 不采用)。**若嫌 UX 硬请拍板改退化**。
 2. **board-order/apply(整列重排)按行 13 requireMember**:看板作业松读;若认为重排=归置( editor)请改 E。

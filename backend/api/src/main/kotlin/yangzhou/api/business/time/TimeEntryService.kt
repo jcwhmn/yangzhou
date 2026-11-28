@@ -37,6 +37,7 @@ class TimeEntryService(
     private val projects: yangzhou.persistence.repository.ProjectRepository,
     private val members: MemberRepository,
     private val memberService: MemberService,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
     private val projectMembers: ProjectMemberService,
     private val githubCommits: GithubCommitService,
     private val commitSnapshots: ItemCommitSnapshotRepository,
@@ -84,6 +85,7 @@ class TimeEntryService(
             throw BadRequestException("起止需成对:startedAt 与 endedAt 都要给")
         }
         val item = items.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 12:工时项目内成员可作业
         val me = memberService.current()
         projectMembers.assertAssignable(item.projectObjectId, me.objectId!!)
 
@@ -121,6 +123,8 @@ class TimeEntryService(
     fun stop(entryId: UUID): TimeEntryDto {
         val meId = memberService.current().objectId!!
         val entry = timeEntries.findByObjectId(entryId) ?: throw NotFoundException("工时记录不存在")
+        val stopItem = items.findByObjectId(entry.itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(stopItem.projectObjectId) // 行 12:工时项目内成员可作业
         if (entry.memberObjectId != meId) throw NotFoundException("工时记录不存在")
         if (entry.endedAt != null) throw ConflictException("计时已结束")
         val saved = timeEntries.save(entry.copy(endedAt = Instant.now()))
@@ -130,6 +134,7 @@ class TimeEntryService(
 
     fun listForItem(itemId: UUID): ItemTimeLog {
         val item = items.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 12:工时项目内成员可作业
         val rows = timeEntries.findByItemObjectIdOrderByStartedAtDesc(item.objectId!!)
         val memberMap = members.findAllByObjectIdIn(rows.map { it.memberObjectId }.toSet()).associateBy { it.objectId }
         val entries = rows.map { toDto(it, memberMap[it.memberObjectId]?.displayName ?: "?") }
@@ -215,6 +220,8 @@ class TimeEntryService(
 
     /** V16-3 工时建议:分支 commit 时间轴 ≈ 工作记录(首 commit ≈ 开工,末 commit ≈ 收工);只出草稿,不落账。 */
     fun suggest(itemId: UUID): List<SuggestedEntry> {
+        val item = items.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 6/7:项目内成员可读
         val live = githubCommits.commitsForItem(itemId) // 副作用:读时缓存快照(YPJ-184)
         val segments = buildSuggestions(live)
         val doneRefs = segments.map { it.repo to it.ref }.toSet()

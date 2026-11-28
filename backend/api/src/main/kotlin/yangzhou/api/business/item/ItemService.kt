@@ -1,11 +1,13 @@
 package yangzhou.api.business.item
 
 import jakarta.validation.constraints.NotBlank
+import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.business.workday.WorkdayCalculator
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
+import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
 import yangzhou.api.general.DisplayEnum
 import yangzhou.persistence.Item
@@ -67,6 +69,9 @@ class ItemService(
     private val milestoneItems: MilestoneItemRepository,
     private val itemFinalize: ItemFinalizeService,
     private val timeEntries: yangzhou.persistence.repository.TimeEntryRepository,
+    // @Lazy 破环:itemgroup→item 既有依赖,spec 0182 起反向需要拉入语义(仅 viewer 建号直落调用)
+    @Lazy private val itemGroups: yangzhou.api.business.itemgroup.ItemGroupService,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
     private val clock: Clock,
 ) {
     data class RequirementDto(
@@ -144,6 +149,9 @@ class ItemService(
         estimateUnit: String? = null,
     ): ItemDto {
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        projectGuard.requireMember(project.objectId!!) // 行 7:项目内成员可建(池∪角色∪admin)
+        val editor = projectGuard.isEditor(project) // 行 9/R7:viewer 去向强制判定
+        if (!editor && sprintId != null) throw ForbiddenException("viewer/池成员建 item 仅看板去向,归置由 editor 评审")
         // YPJ-186(spec 0128):预估解析先于取号锁(fail fast);required=立票必须非空
         val estimate = EstimateInput.parse(estimateValue, estimateUnit)
         if (project.estimateRequired && (estimate == null || estimate.first == null)) {
@@ -217,6 +225,9 @@ class ItemService(
             if (groupTypes.findByProjectObjectIdAndTypeKey(projectObjectId, sprint.type)?.timed == true) {
                 applySprintPullSchedule(item, null, null)
             }
+        }
+        if (!editor) { // 行 9/R7 直落:viewer 建号必入看板(拉入语义零复制;无 sprint 可挂 409 时同事务整体回滚)
+            itemGroups.boardMembershipInternal(item.objectId!!, yangzhou.api.business.itemgroup.ItemGroupService.BoardMembershipRequest(onBoard = true))
         }
         return get(item.objectId)
     }
@@ -460,6 +471,7 @@ class ItemService(
 
     fun get(itemId: UUID): ItemDto {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 6/7:项目内成员可读(内部调用方均在己方 editor 门后)
         val project = projectOf(item.projectObjectId)
         val ctx = buildCtx(project, listOf(item))
         // 已软删 item 不在 list()(回收站预览语义):toDto 内加 [已删除] 前缀
@@ -495,6 +507,7 @@ class ItemService(
         closeNote: String? = null,
     ): ItemDto {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10:编辑/状态迁移项目内成员可作业
         val project = projectOf(item.projectObjectId)
         var current = item
 
@@ -751,6 +764,7 @@ class ItemService(
         requirements: List<RequirementDto>,
     ): ItemDto {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10/12:item 级作业
         val project = projectOf(item.projectObjectId)
         projects.lockByObjectId(item.projectObjectId) // YPJ-128 统一锁序:第一把锁必须是 project 行(spec 0096)
         val rowId = item.objectId!!
@@ -772,6 +786,7 @@ class ItemService(
         values: List<ItemAttributeDto>,
     ): ItemDto {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10/12:item 级作业
         val project = projectOf(item.projectObjectId)
         val rowId = item.objectId!!
         val resolved = resolveAttributes(project.workspaceObjectId, values)
@@ -818,6 +833,7 @@ class ItemService(
         assigneeItemObjectId: UUID?,
     ): ItemDto {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10:指派=字段编辑,项目内成员可作业
         val actorId = memberService.current().objectId!!
         val oldName = item.assigneeObjectId?.let { oid -> members.findByObjectId(oid)?.displayName }
         if (assigneeItemObjectId != null) {
@@ -908,6 +924,7 @@ class ItemService(
     @Transactional
     fun delete(itemId: UUID) {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireEditor(item.projectObjectId) // 行 11/C4:删除 editor+
         projects.lockByObjectId(item.projectObjectId) // YPJ-128 统一锁序:第一把锁必须是 project 行(spec 0096)
         softDeleteSubtree(item.id!!, clock.instant()) // 触碰即迁移:原裸 Instant.now() 历史债(spec 0049)
         feasibilityService.recomputeProjectSignal(item.projectObjectId) // V9-S1
@@ -982,6 +999,7 @@ class ItemService(
     @Transactional
     fun restore(itemId: UUID) {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireEditor(item.projectObjectId) // 行 11 延伸(spec 0182 开放决策 3):回收站恢复 editor+
         if (item.deletedAt == null) throw ConflictException("该 item 不在回收站")
         restoreSubtree(item.id!!)
     }
@@ -989,6 +1007,7 @@ class ItemService(
     @Transactional
     fun purge(itemId: UUID) {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireEditor(item.projectObjectId) // 行 11/C4:彻底删 editor+
         if (item.deletedAt == null) throw ConflictException("该 item 不在回收站")
         projects.lockByObjectId(item.projectObjectId) // YPJ-128 统一锁序:第一把锁必须是 project 行(spec 0096)
         purgeSubtree(item.id!!)
@@ -1024,6 +1043,7 @@ class ItemService(
 
     fun activity(itemId: UUID): List<ActivityDto> {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 6/7:项目内成员可读
         return activityRepo
             .findByItemObjectIdOrderByCreatedAtDesc(item.objectId!!)
             .map { ActivityDto(it.objectId, it.kind, it.oldValue, it.newValue, it.actorMemberObjectId, it.createdAt) }

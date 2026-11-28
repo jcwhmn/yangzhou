@@ -25,7 +25,8 @@ class CommentServiceUnitTest {
     private val itemRepo = mockk<ItemRepository>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
     private val notificationService = mockk<NotificationService>(relaxed = true)
-    private val service = CommentService(comments, itemRepo, memberService, notificationService)
+    private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
+    private val service = CommentService(comments, itemRepo, memberService, projectGuard, notificationService)
 
     private val item =
         Item(id = 1L, objectId = UUID(0, 1), projectObjectId = UUID(0, 1), number = 1, title = "t", statusObjectId = UUID.randomUUID())

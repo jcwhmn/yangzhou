@@ -32,7 +32,7 @@ class AttachmentServiceUnitTest {
             maxSizeMb = 1,
             allowedExtensions = listOf("pdf", "png"),
         )
-    private val service = AttachmentService(attachments, items, storage, props)
+    private val service = AttachmentService(attachments, items, storage, props, mockk(relaxed = true))
 
     private val item =
         Item(id = 1L, objectId = UUID(0, 1), projectObjectId = UUID(0, 1), number = 1, title = "t", statusObjectId = UUID.randomUUID())

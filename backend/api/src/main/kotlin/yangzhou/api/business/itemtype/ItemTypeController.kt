@@ -16,11 +16,15 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api")
 class ItemTypeController(
     private val service: ItemTypeService,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
     @GetMapping("/projects/{key}/item-types")
     fun list(
         @PathVariable key: String,
-    ): List<ItemTypeService.ItemTypeDto> = service.list(key)
+    ): List<ItemTypeService.ItemTypeDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.list(key)
+    }
 
     @PostMapping("/projects/{key}/item-types")
     @ResponseStatus(HttpStatus.CREATED)

@@ -15,6 +15,7 @@ import java.util.UUID
 @RequestMapping("/api")
 class TimeEntryController(
     private val service: TimeEntryService,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
     @PostMapping("/items/{itemId}/time-entries")
     @ResponseStatus(HttpStatus.CREATED)
@@ -36,7 +37,10 @@ class TimeEntryController(
     @GetMapping("/projects/{key}/time-summary")
     fun summary(
         @PathVariable key: String,
-    ): List<TimeEntryService.MemberSummary> = service.summary(key)
+    ): List<TimeEntryService.MemberSummary> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.summary(key)
+    }
 
     /** YPJ-179(spec 0124):项目工时报表(byMember/byType/byDay;from/to ISO-8601 闭区间,groupId 限组成员 item)。 */
     @GetMapping("/projects/{key}/time-report")
@@ -45,7 +49,10 @@ class TimeEntryController(
         @RequestParam from: String?,
         @RequestParam to: String?,
         @RequestParam groupId: UUID?,
-    ): TimeReportDto = service.report(key, from, to, groupId)
+    ): TimeReportDto {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.report(key, from, to, groupId)
+    }
 
     @GetMapping("/items/{itemId}/time-entry-suggestions")
     fun suggestions(

@@ -19,37 +19,47 @@ import java.util.UUID
 @RequestMapping("/api")
 class ItemController(
     private val service: ItemService,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
     @PostMapping("/projects/{key}/items")
     @ResponseStatus(HttpStatus.CREATED)
     fun create(
         @PathVariable key: String,
         @Valid @RequestBody request: CreateItemRequest,
-    ): ItemService.ItemDto = service.create(
-        projectKey = key,
-        title = request.title.trim(),
-        description = request.description,
-        type = request.type,
-        parentItemId = request.parentItemId,
-        statusItemId = request.statusItemId,
-        externalRef = request.externalRef,
-        sprintId = request.sprintId,
-        estimateValue = request.estimateValue,
-        estimateUnit = request.estimateUnit,
-        requirements = request.requirements.map { ItemService.RequirementDto(it.attribute.trim(), it.minLevel) },
-    )
+    ): ItemService.ItemDto {
+        projectGuard.requireMember(key) // 行 9:项目内成员可建(viewer 去向强制在 service 内)
+        return service.create(
+            projectKey = key,
+            title = request.title.trim(),
+            description = request.description,
+            type = request.type,
+            parentItemId = request.parentItemId,
+            statusItemId = request.statusItemId,
+            externalRef = request.externalRef,
+            sprintId = request.sprintId,
+            estimateValue = request.estimateValue,
+            estimateUnit = request.estimateUnit,
+            requirements = request.requirements.map { ItemService.RequirementDto(it.attribute.trim(), it.minLevel) },
+        )
+    }
 
     @GetMapping("/projects/{key}/items")
     fun list(
         @PathVariable key: String,
-    ): List<ItemService.ItemDto> = service.list(key)
+    ): List<ItemService.ItemDto> {
+        projectGuard.requireMember(key) // 行 6/7:项目内成员可读(spec 0182 读门)
+        return service.list(key)
+    }
 
     /** YPJ-238(spec 0166 §3.1):看板列内箭头排序(move 交换);响应带该列全序。 */
     @PostMapping("/projects/{key}/board-order/move")
     fun moveBoardOrder(
         @PathVariable key: String,
         @RequestBody request: MoveBoardOrderRequest,
-    ) = service.moveBoardOrder(key, request.itemId, request.dir)
+    ): ItemService.MoveBoardOrderResponse {
+        projectGuard.requireMember(key) // 行 13:看板列间移动,项目内成员可作业
+        return service.moveBoardOrder(key, request.itemId, request.dir)
+    }
 
     data class MoveBoardOrderRequest(
         val itemId: UUID,
@@ -61,7 +71,10 @@ class ItemController(
     fun applyBoardOrder(
         @PathVariable key: String,
         @Valid @RequestBody request: ApplyBoardOrderRequest,
-    ) = service.applyBoardOrder(key, request.itemIds)
+    ): ItemService.ApplyBoardOrderResponse {
+        projectGuard.requireMember(key) // 行 13:看板作业(整列重排,spec 0182 开放决策 2)
+        return service.applyBoardOrder(key, request.itemIds)
+    }
 
     data class ApplyBoardOrderRequest(
         @field:NotEmpty val itemIds: List<UUID>,

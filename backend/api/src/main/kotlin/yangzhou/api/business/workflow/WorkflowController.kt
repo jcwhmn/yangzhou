@@ -18,6 +18,7 @@ import java.util.UUID
 @RequestMapping("/api")
 class WorkflowController(
     private val service: WorkflowService,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
     @PostMapping("/projects/{key}/statuses")
     @ResponseStatus(HttpStatus.CREATED)
@@ -41,7 +42,10 @@ class WorkflowController(
     @GetMapping("/projects/{key}/transitions")
     fun listTransitions(
         @PathVariable key: String,
-    ): List<WorkflowService.TransitionDto> = service.listTransitions(key)
+    ): List<WorkflowService.TransitionDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.listTransitions(key)
+    }
 
     @PutMapping("/projects/{key}/transitions")
     fun replaceTransitions(

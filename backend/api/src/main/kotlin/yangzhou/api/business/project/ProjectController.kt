@@ -67,13 +67,17 @@ class ProjectController(
         @PathVariable key: String,
         @RequestParam(defaultValue = "board") scope: String,
         @RequestParam(required = false) scopeIds: String?,
-    ): ProjectService.GanttDto = service.gantt(key, scope, scopeIds)
+    ): ProjectService.GanttDto {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.gantt(key, scope, scopeIds)
+    }
 
     @GetMapping("/projects/{key}/export.xlsx")
     fun exportXlsx(
         @PathVariable key: String,
         response: jakarta.servlet.http.HttpServletResponse,
     ) {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
         val file = excelExportService.export(key)
         response.contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         response.setHeader("Content-Disposition", "attachment; filename=\"${file.filename}\"")

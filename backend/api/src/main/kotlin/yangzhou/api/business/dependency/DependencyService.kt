@@ -23,6 +23,7 @@ class DependencyService(
     private val items: ItemRepository,
     private val projects: ProjectRepository,
     private val statuses: StatusRepository,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
     data class DependencyDto(
         val dependencyItemId: UUID, // 行 object_id(删除用)
@@ -40,6 +41,7 @@ class DependencyService(
 
     fun list(itemId: UUID): DependencyListDto {
         val item = items.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 6/7:项目内成员可读
         val projectObjectId = item.projectObjectId
         val project = projects.findByObjectId(projectObjectId)
         val statusById = statuses.findByProjectObjectIdOrderByPosition(projectObjectId).associateBy { it.objectId }
@@ -66,6 +68,7 @@ class DependencyService(
     ): DependencyDto {
         if (itemId == dependsOnItemId) throw BadRequestException("item 不能依赖自己")
         val item = items.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10:item 级作业
         val target = items.findByObjectId(dependsOnItemId) ?: throw BadRequestException("被依赖 item 不存在")
         if (target.projectObjectId != item.projectObjectId) throw BadRequestException("依赖仅限同项目 item")
         val itemObjectIdLong = item.objectId!!
@@ -91,6 +94,8 @@ class DependencyService(
     @Transactional
     fun remove(rowObjectId: UUID) {
         val row = dependencies.findByObjectId(rowObjectId) ?: throw NotFoundException("依赖不存在")
+        val item = items.findByObjectId(row.itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10:item 级作业
         dependencies.delete(row)
     }
 

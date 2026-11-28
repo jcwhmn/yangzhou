@@ -16,6 +16,7 @@ class CommentService(
     private val comments: CommentRepository,
     private val itemRepo: ItemRepository,
     private val memberService: MemberService,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
     private val notificationService: yangzhou.api.business.notification.NotificationService,
 ) {
     data class CommentDto(
@@ -27,6 +28,7 @@ class CommentService(
 
     fun list(itemObjectId: UUID): List<CommentDto> {
         val item = itemRepo.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 12:项目内成员可读
         val author = memberService.current()
         return comments
             .findByItemObjectIdOrderByCreatedAtDesc(item.objectId!!)
@@ -39,6 +41,7 @@ class CommentService(
         body: String,
     ): CommentDto {
         val item = itemRepo.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 12:评论项目内成员可作业
         val member = memberService.current()
         val saved = comments.save(Comment(itemObjectId = item.objectId!!, authorMemberObjectId = member.objectId!!, body = body.trim()))
         notificationService.notifyComment(item, member.objectId!!, saved.body.take(200))
@@ -48,6 +51,8 @@ class CommentService(
     @Transactional
     fun delete(commentId: UUID) {
         val c = comments.findByObjectId(commentId) ?: throw NotFoundException("评论不存在")
+        val item = itemRepo.findByObjectId(c.itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 12 松读(spec 0182 开放决策 3):删除不设作者-only
         comments.delete(c)
     }
 }

@@ -4409,3 +4409,429 @@ Authorization: Bearer {{token}}
 ### 清场:删 ghost
 DELETE {{host}}/api/members/{{s3cGhostId}}
 Authorization: Bearer {{token}}
+
+### ============ 26. spec 0182(YPJ-294)viewer 作业语义与看板/归置门(节内自含:自建项目/账号,节末清场;跑过「登录」后可单跑本节) ============
+### 前置:8082 必须已重建为含 S4 代码的 jar(读门/归置门是本票新增;旧 jar 会 200 级联)
+### ============================================================
+### 分支真值表见 spec 0182 ①;handler 规矩同 §24/§25({% %} 包裹、脚本内不用 {{run}})。
+
+### 节首自登录(admin)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "me",
+  "password": "secret123"
+}
+
+> {% client.global.set("token", response.body.token); %}
+
+### admin 建基础项目 S4X(sprint 类型随后显式补种——POST /projects 不种子组类型)
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "S4X{{run}}",
+  "name": "S4 viewer 语义"
+}
+
+> {%
+    client.global.set("s4xProjectId", response.body.projectId);
+    client.global.set("s4xKey", response.body.key);
+ %}
+
+### admin 建对照项目 S4Y(不建组——直落无 sprint 可挂)
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "S4Y{{run}}",
+  "name": "S4 无组对照"
+}
+
+> {%
+    client.global.set("s4yProjectId", response.body.projectId);
+    client.global.set("s4yKey", response.body.key);
+ %}
+
+### admin 补种 S4Y 的 sprint 组类型(无组对照仍需 L1 类型,否则 S0 走标记通道而非 409)
+POST {{host}}/api/projects/{{s4yKey}}/group-types
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "Sprint",
+  "timed": true
+}
+
+> {% client.assert(response.status === 201, "S4Y 组类型应 201,实际 " + response.status); %}
+
+### admin 补种 S4X 的 sprint 组类型(对齐集成测试 createProject(seedSprint=true))
+POST {{host}}/api/projects/{{s4xKey}}/group-types
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "Sprint",
+  "timed": true
+}
+
+> {% client.assert(response.status === 201, "组类型应 201,实际 " + response.status); %}
+
+### admin 建 sprint 组 S1(planned)——viewer 直落的挂靠目标
+POST {{host}}/api/projects/{{s4xKey}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "S1"
+}
+
+> {%
+    client.global.set("s4xSprintId", response.body.groupId);
+    client.assert(response.status === 201, "S1 应 201,实际 " + response.status);
+ %}
+
+### admin 建真账号 s4xeditor(挂 S4X+S4Y 池,C8)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "S4编辑{{run}}",
+  "username": "s4xeditor{{run}}",
+  "password": "secret123",
+  "projectIds": ["{{s4xProjectId}}", "{{s4yProjectId}}"]
+}
+
+> {% client.global.set("s4xEditorId", response.body.memberId); %}
+
+### admin 建真账号 s4xviewer(挂 S4X+S4Y 池,C8)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "S4视图{{run}}",
+  "username": "s4xviewer{{run}}",
+  "password": "secret123",
+  "projectIds": ["{{s4xProjectId}}", "{{s4yProjectId}}"]
+}
+
+> {% client.global.set("s4xViewerId", response.body.memberId); %}
+
+### admin 建真账号 s4xout(只挂 S4Y 池——对 S4X 池外;C8 必挂 ≥1)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "S4池外{{run}}",
+  "username": "s4xout{{run}}",
+  "password": "secret123",
+  "projectIds": ["{{s4yProjectId}}"]
+}
+
+> {% client.global.set("s4xOutId", response.body.memberId); %}
+
+### admin 授 s4xeditor editor
+PUT {{host}}/api/projects/{{s4xKey}}/members/{{s4xEditorId}}/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "role": "editor"
+}
+
+### admin 授 s4xviewer viewer
+PUT {{host}}/api/projects/{{s4xKey}}/members/{{s4xViewerId}}/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "role": "viewer"
+}
+
+### s4xeditor 自登录
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "s4xeditor{{run}}",
+  "password": "secret123"
+}
+
+> {% client.global.set("s4xEditorToken", response.body.token); %}
+
+### s4xviewer 自登录
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "s4xviewer{{run}}",
+  "password": "secret123"
+}
+
+> {% client.global.set("s4xViewerToken", response.body.token); %}
+
+### s4xout 自登录
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "s4xout{{run}}",
+  "password": "secret123"
+}
+
+> {% client.global.set("s4xOutToken", response.body.token); %}
+
+### [负例] viewer 建 item 带 sprintId → 403(行 9/R7 去向强制)
+POST {{host}}/api/projects/{{s4xKey}}/items
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "title": "v票带去向",
+  "type": "task",
+  "sprintId": "{{s4xSprintId}}"
+}
+
+> {% client.assert(response.status === 403, "viewer 带 sprintId 应 403,实际 " + response.status); %}
+
+### editor 建 item 带 sprintId → 201 任意去向
+POST {{host}}/api/projects/{{s4xKey}}/items
+Authorization: Bearer {{s4xEditorToken}}
+Content-Type: application/json
+
+{
+  "title": "e票带去向",
+  "type": "task",
+  "sprintId": "{{s4xSprintId}}"
+}
+
+> {%
+    client.global.set("s4xEditorItemId", response.body.itemId);
+    client.assert(response.status === 201, "editor 任意去向应 201,实际 " + response.status);
+ %}
+
+### viewer 建 item 无归属 → 201 且直落看板(挂 S1)
+POST {{host}}/api/projects/{{s4xKey}}/items
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "title": "v票直落",
+  "type": "task"
+}
+
+> {%
+    client.global.set("s4xViewerItemId", response.body.itemId);
+    client.assert(response.status === 201, "viewer 无归属应 201,实际 " + response.status);
+ %}
+
+### 直落断言:v 票已在 S1 组内
+GET {{host}}/api/projects/{{s4xKey}}/groups/{{s4xSprintId}}/items
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.body.some(function(i){ return i.itemId === client.global.get("s4xViewerItemId"); }), "v 票应直落 S1 组内"); %}
+
+### [负例] S4Y viewer 建 item → 409(无 active/planned sprint 可挂,开放决策 1)
+POST {{host}}/api/projects/{{s4yKey}}/items
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "title": "v票无组",
+  "type": "task"
+}
+
+> {% client.assert(response.status === 409, "无 sprint 可挂应 409,实际 " + response.status); %}
+
+### S4Y editor 建 item → 201(editor 不受限,落 backlog)
+POST {{host}}/api/projects/{{s4yKey}}/items
+Authorization: Bearer {{s4xEditorToken}}
+Content-Type: application/json
+
+{
+  "title": "e票无组",
+  "type": "task"
+}
+
+### viewer 改 item 标题 → 200(行 10 作业放行)
+PATCH {{host}}/api/items/{{s4xViewerItemId}}
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "title": "v票直落改"
+}
+
+> {% client.assert(response.status === 200, "viewer 编辑应 200,实际 " + response.status); %}
+
+### viewer 评论 → 201(行 12)
+POST {{host}}/api/items/{{s4xViewerItemId}}/comments
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "body": "viewer 评论"
+}
+
+> {% client.assert(response.status === 201, "viewer 评论应 201,实际 " + response.status); %}
+
+### viewer 记工时 → 201(行 12)
+POST {{host}}/api/items/{{s4xViewerItemId}}/time-entries
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "minutes": 30
+}
+
+> {% client.assert(response.status === 201, "viewer 工时应 201,实际 " + response.status); %}
+
+### viewer 读 item 列表 → 200(读门,池∪角色)
+GET {{host}}/api/projects/{{s4xKey}}/items
+Authorization: Bearer {{s4xViewerToken}}
+
+> {% client.assert(response.status === 200, "viewer 读列表应 200,实际 " + response.status); %}
+
+### [负例] viewer 删 item → 403(行 11/C4)
+DELETE {{host}}/api/items/{{s4xEditorItemId}}
+Authorization: Bearer {{s4xViewerToken}}
+
+> {% client.assert(response.status === 403, "viewer 删应 403,实际 " + response.status); %}
+
+### editor 删 item → 204
+DELETE {{host}}/api/items/{{s4xEditorItemId}}
+Authorization: Bearer {{s4xEditorToken}}
+
+> {% client.assert(response.status === 204, "editor 删应 204,实际 " + response.status); %}
+
+### [负例] viewer 拉入看板 → 403(行 14;退回同样 403)
+PUT {{host}}/api/items/{{s4xViewerItemId}}/board-membership
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "onBoard": false
+}
+
+> {% client.assert(response.status === 403, "viewer 拉入/退回应 403,实际 " + response.status); %}
+
+### editor 退回 v 票 → 200(行 14 放行)
+PUT {{host}}/api/items/{{s4xViewerItemId}}/board-membership
+Authorization: Bearer {{s4xEditorToken}}
+Content-Type: application/json
+
+{
+  "onBoard": false
+}
+
+> {% client.assert(response.status === 200, "editor 退回应 200,实际 " + response.status); %}
+
+### [负例] viewer 归组 sprint → 403(行 15)
+PUT {{host}}/api/items/{{s4xViewerItemId}}/group-membership
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "groupId": "{{s4xSprintId}}",
+  "groupType": "sprint"
+}
+
+> {% client.assert(response.status === 403, "viewer 归组应 403,实际 " + response.status); %}
+
+### editor 归置 v 票进 sprint → 200(行 15 放行)
+PUT {{host}}/api/items/{{s4xViewerItemId}}/group-membership
+Authorization: Bearer {{s4xEditorToken}}
+Content-Type: application/json
+
+{
+  "groupId": "{{s4xSprintId}}",
+  "groupType": "sprint"
+}
+
+> {% client.assert(response.status === 200, "editor 归置应 200,实际 " + response.status); %}
+
+### admin 建 release R1(归置 release-membership 用)
+POST {{host}}/api/projects/{{s4xKey}}/releases
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "R1"
+}
+
+> {% client.global.set("s4xReleaseId", response.body.releaseId); %}
+
+### [负例] viewer 归 release → 403(归置类,spec 0182 §2.1)
+PUT {{host}}/api/items/{{s4xViewerItemId}}/release-membership
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "releaseId": "{{s4xReleaseId}}"
+}
+
+> {% client.assert(response.status === 403, "viewer 归 release 应 403,实际 " + response.status); %}
+
+### editor 归 release → 200
+PUT {{host}}/api/items/{{s4xViewerItemId}}/release-membership
+Authorization: Bearer {{s4xEditorToken}}
+Content-Type: application/json
+
+{
+  "releaseId": "{{s4xReleaseId}}"
+}
+
+> {% client.assert(response.status === 200, "editor 归 release 应 200,实际 " + response.status); %}
+
+### [负例] 池外读 item 列表 → 403(直访口径:存在无权)
+GET {{host}}/api/projects/{{s4xKey}}/items
+Authorization: Bearer {{s4xOutToken}}
+
+> {% client.assert(response.status === 403, "池外读列表应 403,实际 " + response.status); %}
+
+### [负例] 池外读看板 → 403
+GET {{host}}/api/projects/{{s4xKey}}/board
+Authorization: Bearer {{s4xOutToken}}
+
+> {% client.assert(response.status === 403, "池外读看板应 403,实际 " + response.status); %}
+
+### 全链路收尾:editor 把 v 票归置出 sprint(评审归置)
+PUT {{host}}/api/items/{{s4xViewerItemId}}/group-membership
+Authorization: Bearer {{s4xEditorToken}}
+Content-Type: application/json
+
+{
+  "groupId": null,
+  "groupType": "sprint"
+}
+
+> {% client.assert(response.status === 200, "editor 归置出组应 200,实际 " + response.status); %}
+
+### 清场:删项目 S4X(物理删)
+DELETE {{host}}/api/projects/{{s4xKey}}?force=true
+Authorization: Bearer {{token}}
+
+### 清场:删项目 S4Y(物理删)
+DELETE {{host}}/api/projects/{{s4yKey}}?force=true
+Authorization: Bearer {{token}}
+
+### 清场:删 s4xeditor
+DELETE {{host}}/api/members/{{s4xEditorId}}
+Authorization: Bearer {{token}}
+
+### 清场:删 s4xviewer
+DELETE {{host}}/api/members/{{s4xViewerId}}
+Authorization: Bearer {{token}}
+
+### 清场:删 s4xout
+DELETE {{host}}/api/members/{{s4xOutId}}
+Authorization: Bearer {{token}}

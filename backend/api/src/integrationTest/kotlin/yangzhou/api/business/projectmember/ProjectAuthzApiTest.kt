@@ -133,7 +133,11 @@ class ProjectAuthzApiTest : AbstractApiTest() {
         // R2 废除反证:即使项目无任何 editor 行(去角色化后常态),池成员仍不可管理
         jdbc.update("delete from member_role where project_id is not null")
         createStatus(poolOnly, "PAG", "评审").expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
-        // 干活与读:放行(item 级门接线归 S4;直访/池列表门=YPJ-300 requireMember,池行放行)
+        // 干活与读:放行(item 级门接线=S4 spec 0182;直访/池列表门=YPJ-300 requireMember,池行放行)
+        // S4 直落语义:池成员建号必入看板 → 项目需有可挂 sprint 组(spec 0182 开放决策 1,无组 409)
+        admin
+            .post().uri("/api/projects/PAG/groups").body(mapOf("typeKey" to "sprint", "name" to "S1"))
+            .exchange().expectStatus().isCreated()
         poolOnly
             .post().uri("/api/projects/PAG/items").body(mapOf("title" to "b-item"))
             .exchange().expectStatus().isCreated()

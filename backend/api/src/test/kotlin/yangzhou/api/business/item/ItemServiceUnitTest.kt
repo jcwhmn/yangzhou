@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
+import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
@@ -91,6 +92,11 @@ class ItemServiceUnitTest {
 
     private val itemTypes = mockk<yangzhou.persistence.repository.ItemTypeRepository>(relaxed = true)
 
+    // spec 0182:守卫为 relaxed mock(requireMember=Unit 直过);isEditor 需显式 stub(非空 Boolean,relaxed 默认 false)
+    private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
+
+    private val itemGroups = mockk<yangzhou.api.business.itemgroup.ItemGroupService>(relaxed = true)
+
     private val allMocks =
         arrayOf(
             projects,
@@ -109,6 +115,8 @@ class ItemServiceUnitTest {
             definitions,
             membersRepo,
             itemAttributes,
+            projectGuard,
+            itemGroups,
         )
 
     // YPJ-238:排序行查询需显式 stub,提为字段
@@ -143,6 +151,8 @@ class ItemServiceUnitTest {
             milestoneItems = mockk(relaxed = true),
             itemFinalize = mockk(relaxed = true),
             timeEntries = mockk(relaxed = true),
+            itemGroups = itemGroups,
+            projectGuard = projectGuard,
             boardOrders = boardOrders,
             clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
         )
@@ -222,6 +232,8 @@ class ItemServiceUnitTest {
         }
 
         every { projects.findByKey("CHE") } returns project
+
+        every { projectGuard.isEditor(any()) } returns true // 存量用例均按 editor/admin 语境;viewer 分支专测显式 stub false
 
         every { projects.findByObjectId(projectObjectId) } returns (project) // D3:projectOf 直取(spec 0052)
 
@@ -1362,6 +1374,45 @@ class ItemServiceUnitTest {
             every { itemRepo.findByObjectId(any()) } returns null
 
             assertFailsWith<NotFoundException> { service.activity(UUID.randomUUID()) }
+        }
+    }
+
+    // ---------- 创建去向强制(spec 0182,行 9/R7) ----------
+
+    @Nested
+    inner class CreateDestination {
+        @Test
+        fun `viewer 携带 sprintId——403 且不落库`() {
+            every { projectGuard.isEditor(any()) } returns false
+
+            assertFailsWith<ForbiddenException> {
+                service.create("CHE", "v 票", null, "task", null, null, emptyList(), sprintId = UUID(0, 42))
+            }
+
+            verify(exactly = 0) { itemGroups.boardMembershipInternal(any(), any()) }
+        }
+
+        @Test
+        fun `viewer 无归属——直落看板(拉入语义复用 boardMembershipInternal)`() {
+            every { projectGuard.isEditor(any()) } returns false
+
+            service.create("CHE", "v 票", null, "task", null, null, emptyList())
+
+            verify(exactly = 1) {
+                itemGroups.boardMembershipInternal(row.objectId!!, yangzhou.api.business.itemgroup.ItemGroupService.BoardMembershipRequest(onBoard = true))
+            }
+        }
+
+        @Test
+        fun `editor 携带 sprintId——任意去向,不触发直落`() {
+            every { projectGuard.isEditor(any()) } returns true
+            every { groups.findByProjectObjectIdAndObjectId(any(), any()) } returns null // sprint 归属校验:不存在 404,但不触发直落
+
+            assertFailsWith<NotFoundException> {
+                service.create("CHE", "e 票", null, "task", null, null, emptyList(), sprintId = UUID(0, 42))
+            }
+
+            verify(exactly = 0) { itemGroups.boardMembershipInternal(any(), any()) }
         }
     }
 }
