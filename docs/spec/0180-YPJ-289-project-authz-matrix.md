@@ -33,8 +33,8 @@
 
 ### 非目标(归 S4+)
 
-- item 级门全量接线(item CRUD/评论/工时/看板列间 requireMember;拉入拉出/归置/删除门 requireEditor;viewer 建号去向强制)→ S4(YPJ-294)
-- milestone 之外的其余项目数据**读门**全量接线(items/board/groups/releases 等直访)→ S4 随 item 级门一起
+- item 级门全量接线(item CRUD/评论/工时/看板列间 requireMember;拉入拉出/归置/删除门 requireEditor;viewer 建号去向强制)→ S4(YPJ-294;**已落**,spec 0182 / #280)
+- milestone 之外的其余项目数据**读门**全量接线(items/board/groups/releases 等直访)→ S4 随 item 级门一起(**已落**,spec 0182 / #280)
 - attribute 词表 admin 门(行 31)→ 本票顺手落(一行守卫,见开放决策 5)
 - web 全部(S5/S6/S7);refresh(defer)
 
@@ -90,7 +90,7 @@
 - [x] `rg "requireLeader|WorkspaceGuard" backend --g '*.kt'` 清零(a 片验,b 片复核 2026-11-29)
 - [x] api.http §24 全绿(8082);既有节回归不破(421 请求 0 失败,agent 复刻+用户 CLI 双确认)
 - [x] 开放决策 1–5 经用户确认(2026-11-28 拍板)
-- [ ] §4.4 两端点全分支(c 片 YPJ-301,验收随该票)
+- [x] §4.4 两端点全分支(c 片 YPJ-301,验收随该票;spec 0181 清单已勾,#279 合入)
 
 ## As-built 审计表:全端点 × 门(S3 落地实况,2026-11-29;b 片合并后补)
 
@@ -126,7 +126,7 @@
 | PATCH /api/projects/{key}/settings | 无门(现状;矩阵无行,归类待定) | — | 未接线 |
 | GET /api/projects/{key}/deletion-preview | 无门(CLI admin 链路;删项目本身有门) | — | 未接线 |
 | DELETE /api/projects/{key} | admin(C3) | 26 | a |
-| GET /api/projects/{key}/gantt、export.xlsx | 无门(读门归 S4) | — | 未接线(S4) |
+| GET /api/projects/{key}/gantt、export.xlsx | M(读门) | 6/7 | S4(spec 0182) |
 
 ### 项目池 ProjectMemberController
 
@@ -145,14 +145,14 @@
 |---|---|---|---|
 | POST /api/projects/{key}/statuses;PATCH/DELETE /api/statuses/{statusId} | E | 17 | WorkflowService ×3 |
 | PUT /api/projects/{key}/transitions | E | 18 | WorkflowService ×1 |
-| GET /api/projects/{key}/transitions、statuses 读 | 无门(读门归 S4) | — | |
-| POST/PATCH/DELETE /api/projects/{key}/item-types[/{typeKey}] | E | 19 | ItemTypeService ×3;GET 无门 |
-| POST /api/projects/{key}/group-types;PATCH/DELETE /{typeKey};PUT /{typeKey}/workflow | E | 20 | ItemGroupService ×4;GET 无门 |
-| POST /api/projects/{key}/groups;PATCH/DELETE /{groupId};POST /{groupId}/actions/{function} | E | 20 | ItemGroupService ×4;GET 无门 |
-| PUT /api/items/{itemId}/group-membership、/board-membership | 无门(item 级) | 13 | S4 |
-| POST/PATCH/DELETE /api/projects/{key}/releases[/{releaseId}] | E | 22 | ReleaseService ×3;GET/history/membership 读无门;PUT /items/{id}/release-membership 无门(S4) |
+| GET /api/projects/{key}/transitions、statuses 读 | M(读门) | 6/7 | S4(spec 0182) |
+| POST/PATCH/DELETE /api/projects/{key}/item-types[/{typeKey}] | E | 19 | ItemTypeService ×3;GET M(读门,S4) |
+| POST /api/projects/{key}/group-types;PATCH/DELETE /{typeKey};PUT /{typeKey}/workflow | E | 20 | ItemGroupService ×4;GET M(读门,S4) |
+| POST /api/projects/{key}/groups;PATCH/DELETE /{groupId};POST /{groupId}/actions/{function} | E | 20 | ItemGroupService ×4;GET M(读门,S4) |
+| PUT /api/items/{itemId}/group-membership、/board-membership | E(service 级) | 15/14 | S4(spec 0182) |
+| POST/PATCH/DELETE /api/projects/{key}/releases[/{releaseId}] | E | 22 | ReleaseService ×3;GET/history/membership 读 M(S4);PUT /items/{id}/release-membership E(S4,service 级) |
 | POST /api/projects/{key}/repos;DELETE /{repoId};PUT /api/projects/{key}/workflow-rules | E | 23 | GithubConfigService ×3;GET/列表无门;workspace github-token 三端点 workspace 级无门(矩阵无行) |
-| POST/PATCH/DELETE /api/projects/{key}/milestones[/{id}];PUT /{id}/items(归置) | E(a 片补门,原无门) | 16 | MilestoneService ×4;GET 两读端点无门(S4) |
+| POST/PATCH/DELETE /api/projects/{key}/milestones[/{id}];PUT /{id}/items(归置) | E(a 片补门,原无门) | 16 | MilestoneService ×4;GET 两读端点 M(读门,S4) |
 
 ### attribute 词表 AttributeController
 
@@ -161,6 +161,6 @@
 | POST/PATCH/DELETE /api/attributes[...] | admin | 31 | a |
 | GET 词表 | 登录即可 | 31 注 | a(开放决策 5) |
 
-### item 级(行 9-15)与看板读端点 | 无门 | 9-15 | S4(YPJ-294)全量接线
+### item 级(行 9-15)与看板读端点 | M(作业/读)∨E(行 14/15 归置、删除 C4) | 9-15 | S4(YPJ-294,spec 0182)已接线
 
-S3 欠账清零:除上表「未接线/S4」既有范围外,矩阵行 1-31 已标门端点全部落地(c 片两端点落地见 spec 0181,待其验收勾选)。
+S3 欠账清零:除上表「未接线」既有范围外,矩阵行 1-31 已标门端点全部落地(c 片两端点见 spec 0181;S4 item 级/归置/读门接线见 spec 0182,#280 合入后 2026-11-29 销账)。
