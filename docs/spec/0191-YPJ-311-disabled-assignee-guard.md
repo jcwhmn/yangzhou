@@ -141,3 +141,7 @@ chip 显隐:
 - 不动 schema / domain / `domain.puml`(门与过滤全在 api 层)
 
 ## As-built(完工后补)
+
+## As-built(2026-11-29)
+
+实现与设计零偏差,D1(全场景剔除)/D2(chip×5)按放行落地。两处实施注记:①前端类型实际加在 5 个文件(设计列 3 个;backlog 页内联 Item 与 sprint/[id]/types.ts 为 tsc 实际引用面);②同分支附带 A64 处置(e2e helpers `authFetch` 401 自愈 / member.spec 成员名唯一化 / testing.md 运行纪律),非本票范围,见 `docs/planning/2026-11-29-A64-e2e-401风暴-分析.md`。验证:集成×2 + e2e×2 新绿,全量 e2e 149/149(A64 处置前后各一轮),tsc/format 绿;用户验收「自动化测试和手工测试都已通过」(M-311-1~4 全勾,归因见 manual-test-cases)。
