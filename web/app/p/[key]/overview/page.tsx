@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { useMe } from "@/lib/me-store";
 import { t } from "@/lib/texts";
 import { listSprints } from "@/lib/sprints";
 import { signalColor, type Signal } from "@/components/Verdict";
@@ -34,7 +35,6 @@ type Item = {
   blocked: boolean;
 };
 type Sprint = { sprintId: string; name: string; status: string };
-type Member = { memberId: string; displayName: string; virtual: boolean };
 type SprintBrief = {
   sprintId: string;
   name: string;
@@ -45,13 +45,13 @@ type SprintBrief = {
 
 /**
  * V13-S1 项目 Overview:纯前端聚合现有 API(零新表零新端点),五区块——
- * 状态分布 / 可行性信号 / 我的 / 风险 / Sprint 概况。当前用户 = 唯一非虚拟成员。
+ * 状态分布 / 可行性信号 / 我的 / 风险 / Sprint 概况。当前用户 = whoami(me-store;多账号后「第一个非虚拟成员」不再是我)。
  */
 export default function OverviewPage() {
   const { key } = useParams<{ key: string }>();
   const [statuses, setStatuses] = useState<Status[]>([]);
   const [items, setItems] = useState<Item[]>([]);
-  const [me, setMe] = useState<string | null>(null);
+  const me = useMe()?.displayName ?? null;
   const [sprint, setSprint] = useState<SprintBrief | null>(null);
   // YPJ-150 案B:无 level-1 类型 → 整段隐藏;段头/空态用类型名
   const [l1, setL1] = useState<{ name: string } | null>(null);
@@ -59,11 +59,10 @@ export default function OverviewPage() {
 
   const load = useCallback(async () => {
     try {
-      const [proj, its, sps, mems] = await Promise.all([
+      const [proj, its, sps] = await Promise.all([
         api<{ statuses: Status[] }>(`/api/projects/${key}`),
         api<Item[]>(`/api/projects/${key}/items`),
         listSprints(key),
-        api<Member[]>(`/api/members`),
       ]);
       const finalByName = new Map(
         proj.statuses.map((s) => [s.name, s.statusType === "FINAL"]),
@@ -75,7 +74,6 @@ export default function OverviewPage() {
         .catch(() => setL1(null));
       setStatuses(proj.statuses);
       setItems(its);
-      setMe(mems.find((m) => !m.virtual)?.displayName ?? null);
       const active = sps.find((s) => s.status === "active");
       if (!active) {
         setSprint(null);

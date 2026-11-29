@@ -34,6 +34,7 @@ import {
 } from "@/lib/sprints";
 import type { Milestone } from "@/components/MilestonePage";
 import { ProjectSettingsDialog } from "@/components/ProjectSettingsDialog";
+import { useMe } from "@/lib/me-store";
 import {
   ProjectToolbar,
   ProjectToolbarContext,
@@ -108,6 +109,18 @@ export default function ProjectLayout({
   } | null>(null);
   // YPJ-168(spec 0119):项目名(null=未加载/失败,不渲染名行防闪)
   const [projName, setProjName] = useState<string | null>(null);
+  // YPJ-308:设置入口按 admin || 该项目 editor 显隐;me.projectRoles 按 projectId 匹配
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const me = useMe();
+  const canManage =
+    !!me &&
+    (me.admin ||
+      me.projectRoles.some(
+        (r) =>
+          projectId !== null &&
+          r.projectId === projectId &&
+          r.role === "editor",
+      ));
   // YPJ-187:设置单一入口
   const [settingsHubOpen, setSettingsHubOpen] = useState(false);
   const slotRef = useRef<HTMLDivElement | null>(null);
@@ -154,11 +167,13 @@ export default function ProjectLayout({
 
   const loadFlags = () => {
     api<{
+      projectId: string;
       name: string;
       releaseEnabled: boolean;
       milestoneEnabled: boolean;
     }>(`/api/projects/${key}`)
       .then((p) => {
+        setProjectId(p.projectId);
         setProjName(p.name ?? null);
         setFlags({ release: p.releaseEnabled, milestone: p.milestoneEnabled });
       })
@@ -641,7 +656,9 @@ export default function ProjectLayout({
               projectKey={String(key)}
               fav={fav}
               onToggleFav={toggleFav}
-              onOpenSettings={() => setSettingsHubOpen(true)}
+              onOpenSettings={
+                canManage ? () => setSettingsHubOpen(true) : undefined
+              }
             />
           )}
           <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>

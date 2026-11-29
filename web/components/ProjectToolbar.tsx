@@ -29,7 +29,8 @@ export function ToolbarActions({
   projectKey: string;
   fav: boolean | null;
   onToggleFav: () => void;
-  onOpenSettings: () => void;
+  /** YPJ-308:undefined = 无管理权(admin / editor 之外),齿轮不渲染。 */
+  onOpenSettings?: () => void;
 }) {
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
@@ -53,13 +54,15 @@ export function ToolbarActions({
           <StarBorderIcon fontSize="small" />
         )}
       </IconButton>
-      <IconButton
-        size="small"
-        aria-label={t.settings.title}
-        onClick={onOpenSettings}
-      >
-        <SettingsOutlinedIcon fontSize="small" />
-      </IconButton>
+      {onOpenSettings && (
+        <IconButton
+          size="small"
+          aria-label={t.settings.title}
+          onClick={onOpenSettings}
+        >
+          <SettingsOutlinedIcon fontSize="small" />
+        </IconButton>
+      )}
     </Box>
   );
 }
@@ -73,7 +76,7 @@ export function ProjectToolbar({
   projectKey: string;
   fav: boolean | null;
   onToggleFav: () => void;
-  onOpenSettings: () => void;
+  onOpenSettings?: () => void;
 }) {
   const { slotRef } = useProjectToolbarSlot();
   return (

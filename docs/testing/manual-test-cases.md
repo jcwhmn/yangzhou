@@ -499,3 +499,20 @@
 
 - [x] M-313-1 —— 用户整批自述(2026-11-29「全部测试都过了」,未逐条点名);后端文案由集成测试 `MemberAdminApiTest`「有审计记录 409 指向禁用,禁用放行」覆盖;前端 body 文案零自动化覆盖
 - [x] M-313-2 —— 整批自述,未单独点名;干净删号由 `MemberAdminApiTest`「删后 token 失效 自删 409」+ e2e N4 覆盖;进行中 item 文案由 `ProjectDeletionApiTest` 覆盖
+
+## YPJ-308 项目成员面板角色管理 + 设置入口 editor+ 显隐(spec 0189;YPJ-291 切片 a;已留痕 2026-11-29,待 review)
+
+前置:dev 环境 web 3001 + api 8081(镜像含本票代码);admin = bootstrap;第二浏览器上下文 = zhang。与 spec 0189 §③ 同表;M-166-2 为 0177 §8 主路径。
+
+| # | 场景 | 步骤 | 预期 |
+|---|---|---|---|
+| M-166-2 | **主路径**·授 editor / viewer / 收回 | admin `/p/YPJ` ⚙ → 项目成员池 → zhang 行「授 editor」;zhang 硬刷新;进 ⚙ 建 milestone;再「授 viewer」;zhang 硬刷新;再「收回」 | chip editor;zhang 见 ⚙;milestone 建成功;chip viewer;⚙ 消失;chip 仅池 |
+| M-308-1 | 自撤 | 授 zhang editor → zhang 登录 ⚙ → 自己行「收回」;再点面板任意按钮 | chip 变仅池,顶栏 ⚙ 即时消失(refreshMe);面板红字 403 原文,不跳页 |
+| M-308-2 | 回归 | 仅池 / viewer 账号登录 `/p/YPJ`;池加 / 移;看 🟢/⚪ 与虚拟行 | 无 ⚙;加移照常;色点照常;虚拟行无角色按钮 |
+
+验收留痕:
+
+- [x] M-166-2 —— 用户整批自述(2026-11-29「全部同意,go」,未逐条点名);授 editor → 对方见 ⚙ + 可建 milestone(接口级)由 e2e N6 覆盖;授 viewer / 收回 UI 段零自动化覆盖
+- [x] M-308-1 —— 整批自述,未单独点名;零自动化覆盖(refreshMe 为 0184 me-store 既有机制)
+- [x] M-308-2 —— 整批自述;「viewer 无 ⚙」由 N6 覆盖(bob 登录 → 项目设置按钮 count 0);池加移 / 色点为既有功能零改动
+- 开放决策 1(editor 行保留「授 viewer」直切)—— 用户 2026-11-29「全部同意」拍板

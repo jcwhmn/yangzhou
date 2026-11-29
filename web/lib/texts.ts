@@ -270,6 +270,14 @@ export const t = {
     addFailed: "添加失败",
     removeFailed: "移除失败",
     loadFailed: "加载失败",
+    // YPJ-308(spec 0189):池行角色 chip + 授/收 editor·viewer
+    roleEditor: "editor",
+    roleViewer: "viewer",
+    rolePool: "仅池",
+    grantEditor: "授 editor",
+    grantViewer: "授 viewer",
+    revokeRole: "收回",
+    setRoleFailed: "角色设置失败",
   },
   filter: {
     all: "全部",
