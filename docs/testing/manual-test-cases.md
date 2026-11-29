@@ -412,3 +412,18 @@
 - [x] M-295-1~5(切片 a YPJ-302;2026-11-29 dev 3001+8081 用户实跑「手工测试全过 perfect」,含 2b 同浏览器串号用例;P=DEMO1107 两级组演示、Q=S5DEMO 对照项目;账号 alice/bob 为本票建的 dev 测试号,密码用户持有)
 - [x] M-295-6(切片 b YPJ-303;2026-11-29 dev 3001+8081 用户实跑驱逐半段「admin 移出 DEMO1107 后 alice 重登,收藏不含 DEMO1107」;回池恢复半段未手点,由集成测试 `FavoriteApiTest`「被驱逐项目的收藏不可见 重新入池恢复」在真 Postgres 覆盖——如需补验:admin 回池 alice → alice 开收藏下拉应再见 DEMO1107,无需重新收藏)
 - [x] M-295-7~12(切片 c YPJ-304;2026-11-29 dev 3001+8081。**用户实跑**:M-295-7 改密成功、M-295-9 原密错仍登录态、M-295-10 校验不发请求、M-295-11 web 侧(admin 禁用 alice → alice 点导航跳 /login → 重登红字「账号已禁用」→ 复职 → 可登录;禁用/复职的 API 动作由 agent 代做,web 无禁用 UI 属 S6/YPJ-290)。**agent 代跑**(用户指派):M-295-8 踢 CLI——一次性账号 `cli1795902377` 挂 S5DEMO,yz 指 8081 登录 → `PUT /api/members/me/password` 204 → `yz items list S5DEMO` 401「未认证」、旧 token 401;账号已删,8081 session 文件与 `current`(8080)已还原。**e2e 覆盖**:M-295-12 退出登录(V13-S2 改走账号菜单)。e2e auth.spec 全绿含 E2(用户))
+
+## YPJ-305 web me 基座 + 导航门 + 403 页(spec 0184;YPJ-290 切片 a;开发中,待 review)
+
+前置:dev 环境 web 3001 + api 8081(镜像含本票代码);admin = bootstrap 账号;非 admin = `alice`(纯池成员,密码用户持有)。与 spec 0184 §③ 同表(编号 M-305-x)。
+
+| # | 场景 | 步骤 | 预期 |
+|---|---|---|---|
+| M-305-1 | 导航门·非 admin | alice 登录 → 看 AppNav | 无「成员」「词表」;有「我的能力」「站会」「回收站」;账号按钮显 alice |
+| M-305-2 | 403·直访 | alice 地址栏直访 `/members` | 403 块「无权访问该页面。」;URL 仍 `/members`;「返回上一页」回首页;Network 无 `/api/members` `/api/teams` 请求 |
+| M-305-3 | admin 不变 + store 切换 | admin 登录 → nav 有「成员」「词表」;`/members` 既有功能可用 → 退出 → alice 登录 → 退出 → admin 登录 | admin 侧零回归;每次登录后账号名与入口即时正确,无残留 |
+| M-305-4 | 硬刷新观察 | admin 在 `/members` 按 F5 | 首帧 nav 短暂无「成员/词表」后出现(≤1 请求);页面内容正常 |
+
+验收留痕:
+
+- [ ] M-305-1~4
