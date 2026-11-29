@@ -16,6 +16,7 @@ export function EstimateField({
   unit,
   onChange,
   size = "small",
+  disabled = false,
 }: {
   scales: EstimateScale[];
   required: boolean;
@@ -23,6 +24,7 @@ export function EstimateField({
   unit: string; // "" = 未填
   onChange: (value: string, unit: string) => void;
   size?: "small" | "medium";
+  disabled?: boolean; // YPJ-310:保存→回填期间外层锁
 }) {
   // YPJ-244(spec 0151):unit 非空也算自定义态——未填直接选「自定义」时数值框才出现(原判定 value!=="" 导致无档位项目无法录预估,台账 A31)
   const custom =
@@ -46,6 +48,7 @@ export function EstimateField({
         label={t.estimate.label}
         size={size}
         value={selectValue}
+        disabled={disabled}
         onChange={(e) => pick(e.target.value)}
         sx={{ minWidth: 150 }}
       >
@@ -66,6 +69,7 @@ export function EstimateField({
             size={size}
             type="number"
             value={value}
+            disabled={disabled}
             error={invalid}
             onChange={(e) => onChange(e.target.value, unit)}
             sx={{ width: 90 }}
@@ -75,6 +79,7 @@ export function EstimateField({
             label={t.estimate.unitLabel}
             size={size}
             value={unit || "hour"}
+            disabled={disabled}
             onChange={(e) => onChange(value, e.target.value)}
             sx={{ width: 90 }}
           >
