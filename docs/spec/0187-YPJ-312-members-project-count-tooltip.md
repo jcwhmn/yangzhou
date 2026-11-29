@@ -88,8 +88,8 @@
 
 ## 验收
 
-- [ ] tsc --noEmit + format 绿;e2e N3/N5 绿(8082 + 3002)
-- [ ] 手测 M-312-1 / 2 / 3
+- [x] tsc --noEmit + format 绿;e2e N3/N5 绿(8082 + 3002)——agent 实跑 + 用户 2026-11-29「全部测试都过了」
+- [x] 手测 M-312-1 / 2 / 3 —— 用户整批自述(未逐条点名;1/2 由 e2e N3/N5 覆盖,归因见 `docs/testing/manual-test-cases.md` §YPJ-312)
 
 ## 开放决策
 
