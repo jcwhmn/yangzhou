@@ -126,3 +126,4 @@ props `{ projectKey, onClose, onDone }`;挂载即开、关闭即卸载。字段:
 - **本分支基于 main(308 未合)**:面板改动与 308 的池行区域相邻,**308 合并后需 rebase** 并重跑 N6 / N7。
 - N7 三次首红全是**用例**问题:①账号框关后 `getByRole("dialog").last()` 落到设置中枢框 → 按框标题 `filter({hasText})` 定位;②游客在 admin 页同 context 登录——`injectToken` 的 init script 每次导航把 admin token 塞回 → 新 `browser.newContext()`(N5/N6 先例);③同上。产品代码首版即过。
 - 验证:tsc 0 错 + format 绿;`auth.spec.ts` 11/11 绿(含 N7;8082+3002)。全量 e2e / 手测留用户。
+- **并入 fix 2(A63)**:e2e helper `apiMeId()` 取「第一个非虚拟成员」当我 → 改 `GET /api/members/me`;用户全量 e2e 7 红全消,**全量两轮 146/146**(8082+3002,agent)。
