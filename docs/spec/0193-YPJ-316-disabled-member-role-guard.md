@@ -128,4 +128,4 @@ if (member.status == MemberStatus.DISABLED) throw ConflictException("成员已�
 - [x] `gradle :api:integrationTest --tests ProjectAuthzApiTest` 12/12 绿(含新用例)
 - [x] `gradle integrationTest` 全量绿(7m11s)+ `gradle build` 绿
 - [x] `gradle ktlintFormat` / `npm run format` / `npx tsc --noEmit` 干净
-- [ ] 全量 e2e + 手测 = 用户验收(bootRun 启动检查未单独跑:本票无迁移/无配置变更,integrationTest 已全链起 Spring+HTTP;默认 profile bootRun 会直连 yangzhou 库跑 Flyway,不代跑)
+- [x] 全量 e2e + 手测 = 用户验收绿(2026-11-30「自动化测试和手工测试全过」,含新用例;首轮用例口径错已修并记 A67)(bootRun 启动检查未单独跑:本票无迁移/无配置变更,integrationTest 已全链起 Spring+HTTP;默认 profile bootRun 会直连 yangzhou 库跑 Flyway,不代跑)
