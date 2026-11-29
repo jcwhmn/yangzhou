@@ -119,18 +119,22 @@ AppNav(非admin)扬州  主页  我的能力          (无)    站会  回收站
 
 ## 验收
 
-- [ ] `tsc --noEmit` 0 错 + `npm run format` 绿(agent)
-- [ ] e2e N1/N2 绿 + auth.spec 既有 E1/E2/V13-S2 回归绿(用户)
-- [ ] M-305-1~4 用户 dev 实跑绿,按条留痕 `docs/testing/manual-test-cases.md` §YPJ-305
-- [ ] 自动化只打 8082
+- [x] `tsc --noEmit` 0 错 + `npm run format` 绿(agent,2026-11-29)
+- [x] e2e N1/N2 绿 + auth.spec 既有 E1/E2/V13-S2 回归绿(用户 2026-11-29「e2e passed」)
+- [x] M-305-1~4(2026-11-29 dev 3001;用户实跑 M-305-2/3,M-305-1/4 由 e2e N1/N2 覆盖;归因到条见 `manual-test-cases.md` §YPJ-305)
+- [x] 自动化只打 8082
 
-## 开放决策(请拍板)
+## 开放决策(已拍板)
 
-1. **403 块形态**:票面写「独立路由(仿 not-found.tsx)」,但 `not-found.tsx` 本身不是路由而是内联渲染。**推荐内联组件** `<Forbidden />`:页面直接渲染,URL 保持、无 `router.replace` 竞态、少一个文件、309 的 `/p/[key]` 同样直接复用。若坚持独立路由 `/403`:改 `app/403/page.tsx` + 守卫 `useEffect(() => me && !me.admin && router.replace("/403"))`,多一次导航与首帧 Skeleton。
+1. **403 块形态 → 内联组件 `<Forbidden />`(2026-11-29 用户拍板)**。票面写「独立路由(仿 not-found.tsx)」,但 `not-found.tsx` 本身不是路由而是内联渲染;内联 URL 保持、无 `router.replace` 竞态、少一个文件,309 的 `/p/[key]` 同样直接复用。(备选独立路由 `/403`:`app/403/page.tsx` + 守卫 `useEffect(() => me && !me.admin && router.replace("/403"))`,多一次导航与首帧 Skeleton——未采用。)
 
-## As-built
+## As-built(2026-11-29,commit `de849b4`)
 
-(完工后补)
+- 开放决策 1 = 内联 `components/Forbidden.tsx`,无 `/403` 路由。
+- `Me` 类型比 §2.1 草图多 `lastProjectKey: string | null`:login 页既有 whoami 调用改用 `Me` 对齐类型,零额外请求(响应本就带)。
+- `lib/me-store.ts` 导出 `useMe / subscribeMe / refreshMe / setMe / clearMe / Me`;`refreshMe` 以 `inflight` 防重,`subscribeMe` 在 `me===null` 时拉一次;`setMe` 由 login 页喂(§2.5),`clearMe` 由 AppNav `logout()` 调(§2.2)。304 的 `[onLogin]` 局部 fetch 已删。
+- `members/page.tsx`:守卫早返回放在全部 hooks 之后;`load` 效应依赖 `[load, me?.admin]`,非 admin 不发任何 admin API。
+- e2e `auth.spec.ts` +N1/N2;全绿(用户 2026-11-29)。文件:`lib/me-store.ts`(新)、`components/Forbidden.tsx`(新)、`AppNav.tsx`、`app/members/page.tsx`、`app/login/page.tsx`、`lib/texts.ts`、`e2e/auth.spec.ts`;+167/−18;无后端改动。
 
 ## 非目标
 
