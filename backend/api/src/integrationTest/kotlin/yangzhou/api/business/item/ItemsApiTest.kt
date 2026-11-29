@@ -280,6 +280,111 @@ class ItemsApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `负责人停用禁启动——去进行态 409 文案透传,回起点与终态放行,复职即解(YPJ-311)`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CHE")
+        val project =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/projects/CHE")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        val toDo = project["statuses"][0]["statusId"].asText()
+        val dev = project["statuses"][1]["statusId"].asText()
+        val done = project["statuses"].first { it["name"].asText() == "Done" }["statusId"].asText()
+        // 负责人用非当前会话人:禁用会进黑名单,踢的是被禁者 token,当前 admin 不受影响
+        val assignee =
+            json
+                .readTree(
+                    authed
+                        .post()
+                        .uri("/api/members")
+                        .body(mapOf("displayName" to "小李"))
+                        .exchange()
+                        .expectStatus()
+                        .isCreated()
+                        .expectBody(String::class.java)
+                        .returnResult()
+                        .responseBody!!,
+                )["memberId"]
+                .asText()
+        val item = createItem(authed, "CHE", "停用负责人票")
+        // 0047:池=合法指派范围,指派前先入池
+        addPoolMember(authed, "CHE", assignee)
+        authed
+            .put()
+            .uri("/api/items/${item["itemId"].asText()}/assignee")
+            .body(mapOf("assigneeItemId" to assignee))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        // 负责人启用中:启动放行
+        authed
+            .patch()
+            .uri("/api/items/${item["itemId"].asText()}")
+            .body(mapOf("statusItemId" to dev))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        // 禁用后:回起点放行
+        authed
+            .put()
+            .uri("/api/members/$assignee/status")
+            .body(mapOf("status" to "disabled"))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        authed
+            .patch()
+            .uri("/api/items/${item["itemId"].asText()}")
+            .body(mapOf("statusItemId" to toDo))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        // 再启动:409 文案透传
+        val blocked =
+            authed
+                .patch()
+                .uri("/api/items/${item["itemId"].asText()}")
+                .body(mapOf("statusItemId" to dev))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!
+        assertTrue(json.readTree(blocked)["message"].asText().contains("负责人已停用"))
+        // 终态放行;复职后启动放行
+        authed
+            .patch()
+            .uri("/api/items/${item["itemId"].asText()}")
+            .body(mapOf("statusItemId" to done))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        authed
+            .put()
+            .uri("/api/members/$assignee/status")
+            .body(mapOf("status" to "active"))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        authed
+            .patch()
+            .uri("/api/items/${item["itemId"].asText()}")
+            .body(mapOf("statusItemId" to dev))
+            .exchange()
+            .expectStatus()
+            .isOk()
+    }
+
+    @Test
     fun `删除 item——V9 软删连子树,回收站可恢复,物理删后 404`() {
         val authed = bootstrapAndAuth()
         createSkillAttribute(authed, "Java")

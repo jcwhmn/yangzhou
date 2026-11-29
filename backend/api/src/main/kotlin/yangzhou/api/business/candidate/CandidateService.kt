@@ -7,6 +7,7 @@ import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.NotFoundException
 import yangzhou.domain.matching.MatchingEngine
 import yangzhou.domain.matching.Verdict
+import yangzhou.persistence.MemberStatus
 import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.MemberRepository
 import java.util.UUID
@@ -47,7 +48,11 @@ class CandidateService(
         val item = items.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
         val domainItem = feasibility.itemToDomain(item)
         val workspaceMembers = members.findByWorkspaceObjectId(workspaceService.required().objectId!!)
-        val scopedMembers = workspaceMembers.filter { it.objectId in projectMembers.restrictedPool(item.projectObjectId) }
+        val scopedMembers =
+            workspaceMembers
+                .filter { it.objectId in projectMembers.restrictedPool(item.projectObjectId) }
+                // YPJ-311(spec 0191):禁用成员不进指派候选(池内外一致,复职即恢复)
+                .filter { it.status != MemberStatus.DISABLED }
         memberService.current() // 确保已初始化(与可行性端点语义一致)
         // 预计算 持久层↔domain 配对(每成员一次装配;值相等的两成员视为同位,天然一致)
         val domainOf = LinkedHashMap<yangzhou.persistence.Member, yangzhou.domain.Member>()
