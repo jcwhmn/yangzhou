@@ -160,6 +160,7 @@ export default function ItemDetailPage() {
   const [milestones, setMilestones] = useState<MilestoneLite[]>([]);
 
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false); // YPJ-310(A53):保存→load() 回填期间锁基础字段,窗口内键入不再被覆盖
 
   // YPJ-275:关闭理由弹窗——mode move=转终态(带目标状态) / edit=终态票改理由
   const [closeAsk, setCloseAsk] = useState<{
@@ -394,6 +395,7 @@ export default function ItemDetailPage() {
 
   async function saveBasics() {
     if (estInvalid) return;
+    setSaving(true); // 直到 load() 回填落地才解锁(见 finally)
     // YPJ-244(spec 0151):due 与 estimate 都被改时,后改字段后发 PATCH(API 后写者为准;
     // 单改/未改维持单 PATCH——同值重发不触发互算,0150 通用门)。start 恒随第一个 PATCH。
     const base = {
@@ -441,6 +443,8 @@ export default function ItemDetailPage() {
       // V13-S4:409 等业务错误浮出(如「开工前请先指派负责人」)
 
       setError(e instanceof Error ? e.message : "保存失败");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -622,6 +626,7 @@ export default function ItemDetailPage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               fullWidth
+              disabled={saving}
             />
 
             <TextField
@@ -631,6 +636,7 @@ export default function ItemDetailPage() {
               multiline
               minRows={2}
               fullWidth
+              disabled={saving}
             />
 
             <Stack direction="row" spacing={1} alignItems="center">
@@ -820,6 +826,7 @@ export default function ItemDetailPage() {
           estInvalid={estInvalid}
           onSave={saveBasics}
           saved={saved}
+          saving={saving}
           sprintHint={sprintHint}
           feasibility={feasibility}
           timeLog={timeLog}

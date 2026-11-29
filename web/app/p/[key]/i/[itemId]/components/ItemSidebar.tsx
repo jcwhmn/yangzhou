@@ -67,6 +67,7 @@ export function ItemSidebar({
   estInvalid,
   onSave,
   saved,
+  saving,
   sprintHint,
   feasibility,
   timeLog,
@@ -109,6 +110,7 @@ export function ItemSidebar({
   estInvalid: boolean;
   onSave: () => void;
   saved: boolean;
+  saving: boolean;
   sprintHint: string;
   feasibility: Feasibility | null;
   timeLog: { entries: TimeEntry[]; totalMinutes: number } | null;
@@ -117,6 +119,8 @@ export function ItemSidebar({
   const isFinal =
     statuses.find((s) => s.name === item.status)?.statusType === "FINAL";
   const runningEntry = timeLog?.entries.find((e) => e.endedAt === null) ?? null;
+  // YPJ-310(A53):保存→load() 回填期间与时间线锁同锁,窗口内键入不被覆盖
+  const basicsLocked = timelineLocked || saving;
 
   return (
     <Box sx={{ width: 280, flexShrink: 0 }} data-testid="item-sidebar">
@@ -188,7 +192,7 @@ export function ItemSidebar({
           value={startDate}
           onChange={onStartDate}
           sx={{ width: "100%" }}
-          disabled={timelineLocked}
+          disabled={basicsLocked}
         />
         <TextField
           label="开始时刻"
@@ -198,7 +202,7 @@ export function ItemSidebar({
           onChange={(e) => onStartTime(e.target.value)}
           sx={{ width: "100%" }}
           slotProps={{ inputLabel: { shrink: true } }}
-          disabled={timelineLocked}
+          disabled={basicsLocked}
         />
         <DateInput
           label="截止日期"
@@ -206,7 +210,7 @@ export function ItemSidebar({
           value={dueDate}
           onChange={onDueDate}
           sx={{ width: "100%" }}
-          disabled={timelineLocked}
+          disabled={basicsLocked}
         />
         <TextField
           label="截止时刻"
@@ -216,7 +220,7 @@ export function ItemSidebar({
           onChange={(e) => onDueTime(e.target.value)}
           sx={{ width: "100%" }}
           slotProps={{ inputLabel: { shrink: true } }}
-          disabled={timelineLocked}
+          disabled={basicsLocked}
         />
         {timelineLocked && (
           <Typography variant="caption" color="text.secondary">
@@ -233,6 +237,7 @@ export function ItemSidebar({
           value={estValue}
           unit={estUnit}
           onChange={onEstimateChange}
+          disabled={saving}
         />
       </Stack>
 
@@ -242,6 +247,7 @@ export function ItemSidebar({
           size="small"
           value={priority}
           onChange={onPriorityChange}
+          disabled={saving}
           sx={{ width: 140 }}
           options={[
             { value: "", label: "无" },
@@ -313,6 +319,7 @@ export function ItemSidebar({
           label={t.item.type}
           value={type}
           onChange={onTypeChange}
+          disabled={saving}
           sx={{ width: 240 }}
           options={
             // YPJ-177:动态定义(name 显示);历史值不在定义内时兜底回显
@@ -365,7 +372,11 @@ export function ItemSidebar({
 
       {/* 保存行(载荷不变,批量 PATCH 含主列 title/description;YPJ-282 再做即时保存) */}
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 2 }}>
-        <Button variant="contained" onClick={onSave} disabled={estInvalid}>
+        <Button
+          variant="contained"
+          onClick={onSave}
+          disabled={estInvalid || saving}
+        >
           {t.item.save}
         </Button>
         {saved && (
