@@ -409,3 +409,84 @@ test("spec 0186 N5 停用候选提示;授 admin→对方硬刷新 nav 出现「�
     await apiDeleteAccount(memberId).catch(() => {});
   }
 });
+
+test("spec 0189 N6 面板授 editor→对方见⚙且可建 milestone;viewer 无设置入口", async ({
+  page,
+  browser,
+}) => {
+  const key = uniqueKey();
+  await apiCreateProject(key);
+  const pid = await apiProjectId(key);
+  const alice = `ed${Date.now()}`;
+  const bob = `vw${Date.now()}`;
+  const aliceId = await apiCreateAccount(alice, "secret123", [pid]);
+  const bobId = await apiCreateAccount(bob, "secret123", [pid]);
+  const ctxA = await browser.newContext();
+  const ctxB = await browser.newContext();
+  try {
+    // bob 经 API 直接设 viewer(接口契约 S3 已覆盖);alice 走 UI 授 editor
+    await apiCall("PUT", `/api/projects/${key}/members/${bobId}/role`, {
+      role: "viewer",
+    });
+    await injectToken(page);
+    await page.goto(`/p/${key}`);
+    await page.getByRole("button", { name: "项目设置", exact: true }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByText("项目成员池", { exact: true }).click();
+    // 面板是 Stack 不是表格:取「含该名且含『移除』」的最深 Stack 即该行(移除恒在,授权后按钮集会变)
+    const rowOf = (name: string) =>
+      dlg
+        .locator(".MuiStack-root")
+        .filter({ hasText: name })
+        .filter({
+          has: page.getByRole("button", { name: "移除", exact: true }),
+        })
+        .last();
+    const aliceRow = rowOf(alice);
+    await aliceRow
+      .getByRole("button", { name: "授 editor", exact: true })
+      .click();
+    await expect(aliceRow.getByText("editor", { exact: true })).toBeVisible();
+    await expect(aliceRow.getByText("仅池", { exact: true })).toHaveCount(0);
+    const bobRow = rowOf(bob);
+    await expect(bobRow.getByText("viewer", { exact: true })).toBeVisible();
+
+    // alice:⚙ 可见;接口级佐证可建 milestone
+    const pa = await ctxA.newPage();
+    await uiLoginAs(pa, alice, "secret123");
+    await expect(pa).toHaveURL(/\/$/); // 等登录落地再导航(否则撞上登录中的跳转被送回 /login)
+    await pa.goto(`/p/${key}`);
+    await expect(
+      pa.getByRole("button", { name: "项目设置", exact: true }),
+    ).toBeVisible();
+    const loginRes = await fetch(`${config.apiURL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: alice, password: "secret123" }),
+    });
+    const aliceToken = ((await loginRes.json()) as { token: string }).token;
+    const ms = await fetch(`${config.apiURL}/api/projects/${key}/milestones`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${aliceToken}`,
+      },
+      body: JSON.stringify({ name: "editor 建的站", targetDate: "2027-06-01" }),
+    });
+    expect(ms.status).toBe(201);
+
+    // bob(viewer):⚙ 不渲染
+    const pb = await ctxB.newPage();
+    await uiLoginAs(pb, bob, "secret123");
+    await expect(pb).toHaveURL(/\/$/);
+    await pb.goto(`/p/${key}`);
+    await expect(
+      pb.getByRole("button", { name: "项目设置", exact: true }),
+    ).toHaveCount(0);
+  } finally {
+    await ctxA.close();
+    await ctxB.close();
+    await apiDeleteAccount(aliceId).catch(() => {});
+    await apiDeleteAccount(bobId).catch(() => {});
+  }
+});

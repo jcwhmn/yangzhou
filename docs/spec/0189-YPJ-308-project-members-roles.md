@@ -118,6 +118,10 @@
 
 309 全部范围;旧面板文案外迁;前端按 actor 预判隐藏按钮;`/members` 全局页;CLI。
 
-## As-built
+## As-built(2026-11-29)
 
-(完工后补)
+- 改动:`ProjectToolbar.tsx`(`onOpenSettings?`,为空不渲染齿轮)· `app/p/[key]/layout.tsx`(`useMe` + `projectId` state + `canManage`)· `ProjectMembersPanel.tsx`(`PoolMember.role` / 角色 chip / 三按钮 / `setRole` + `refreshMe`)· `texts.ts` membersPanel +7 · `auth.spec.ts` +N6。后端零改动。
+- **开放决策 1 按推荐实施**:editor 行保留「授 viewer」(直切)。★ 用户未单独拍板,手测时请顺带看一眼。
+- N6 两次首红都是**用例**问题,非产品缺陷:①行 locator 用「授 editor」按钮锚定,授权后按钮集变了 filter 漂到外层 → 改用恒在的「移除」;②`uiLoginAs` 后直接 `goto(/p/key)` 撞上登录中的跳转被送回 /login → 补 `toHaveURL(/\/$/)` 等落地(N5 先例)。
+- 「可建 milestone」用接口级断言(alice token `POST /milestones` 201),UI 建 milestone 由 `milestone.spec.ts` 既有覆盖。
+- 验证:tsc 0 错 + format 绿;`auth.spec.ts` 11/11 绿(本机 8082+3002)。全量 e2e / 手测留用户。

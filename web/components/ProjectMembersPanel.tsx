@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { refreshMe } from "@/lib/me-store";
 import { t } from "@/lib/texts";
 
 type Member = {
@@ -20,7 +21,13 @@ type Member = {
   username: string | null;
   virtual: boolean;
 };
-type PoolMember = { memberId: string; displayName: string; virtual: boolean };
+// YPJ-308:role ∈ editor | viewer | member(仅池);虚拟成员恒 member(后端 Q19 只进池)
+type PoolMember = {
+  memberId: string;
+  displayName: string;
+  virtual: boolean;
+  role: string;
+};
 type StatusLite = { name: string; statusType: string };
 type ItemLite = { assignee: string | null; status: string };
 
@@ -105,6 +112,25 @@ export function ProjectMembersPanel({
     }
   }
 
+  // YPJ-308:授/收角色;后端守门(403 / 400 原文就地),自己收回自己后入口要即时消失 → refreshMe
+  async function setRole(
+    memberId: string,
+    role: "editor" | "viewer" | "member",
+  ) {
+    setError("");
+    try {
+      await api(`/api/projects/${projectKey}/members/${memberId}/role`, {
+        method: "PUT",
+        body: JSON.stringify({ role }),
+      });
+      await load();
+      onChanged();
+      void refreshMe();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.membersPanel.setRoleFailed);
+    }
+  }
+
   const inPool = new Set(pool.map((p) => p.memberId));
   const candidates = all.filter((m) => !inPool.has(m.memberId));
 
@@ -143,14 +169,52 @@ export function ProjectMembersPanel({
                 {m.virtual && (
                   <Chip size="small" label="虚拟" variant="outlined" />
                 )}
+                <Chip
+                  size="small"
+                  color={m.role === "editor" ? "primary" : "default"}
+                  variant={m.role === "member" ? "outlined" : "filled"}
+                  label={
+                    m.role === "editor"
+                      ? t.membersPanel.roleEditor
+                      : m.role === "viewer"
+                        ? t.membersPanel.roleViewer
+                        : t.membersPanel.rolePool
+                  }
+                />
               </Stack>
-              <Button
-                size="small"
-                color="error"
-                onClick={() => remove(m.memberId)}
-              >
-                移除
-              </Button>
+              <Stack direction="row" spacing={0.5}>
+                {!m.virtual && m.role !== "editor" && (
+                  <Button
+                    size="small"
+                    onClick={() => setRole(m.memberId, "editor")}
+                  >
+                    {t.membersPanel.grantEditor}
+                  </Button>
+                )}
+                {!m.virtual && m.role !== "viewer" && (
+                  <Button
+                    size="small"
+                    onClick={() => setRole(m.memberId, "viewer")}
+                  >
+                    {t.membersPanel.grantViewer}
+                  </Button>
+                )}
+                {!m.virtual && m.role !== "member" && (
+                  <Button
+                    size="small"
+                    onClick={() => setRole(m.memberId, "member")}
+                  >
+                    {t.membersPanel.revokeRole}
+                  </Button>
+                )}
+                <Button
+                  size="small"
+                  color="error"
+                  onClick={() => remove(m.memberId)}
+                >
+                  移除
+                </Button>
+              </Stack>
             </Stack>
           ))}
           {pool.length === 0 && (
