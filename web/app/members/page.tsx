@@ -151,7 +151,7 @@ export default function MembersPage() {
     setMenuAnchor(null);
   };
   const openDlg = (kind: "reset" | "status" | "delete", m: Member) => {
-    closeMenu();
+    closeMenu(); // MUI Menu 不因点 MenuItem 自动关,每条菜单项都要自己关
     setDlg({ kind, m });
   };
   async function deleteAccount(m: Member) {
@@ -723,7 +723,12 @@ export default function MembersPage() {
               </MenuItem>
             )}
             {(menuFor.admin || menuFor.memberId !== me.memberId) && (
-              <MenuItem onClick={() => toggleAdmin(menuFor)}>
+              <MenuItem
+                onClick={() => {
+                  toggleAdmin(menuFor);
+                  closeMenu(); // MUI Menu 不因点 MenuItem 自动关
+                }}
+              >
                 {menuFor.admin ? t.members.revokeAdmin : t.members.grantAdmin}
               </MenuItem>
             )}
