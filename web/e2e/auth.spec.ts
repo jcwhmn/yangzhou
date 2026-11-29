@@ -200,15 +200,18 @@ test("spec 0185 N3 UI 建号→新号仅见所挂项目;同用户名再建 409 �
   // 前端镜像规则:未勾项目时「创建」禁用
   await page.getByRole("button", { name: "新建账号", exact: true }).click();
   const dlg = page.getByRole("dialog");
-  await dlg.getByLabel("显示名", { exact: true }).fill(username);
-  await dlg.getByLabel("用户名", { exact: true }).fill(username);
-  await dlg.getByLabel("密码", { exact: true }).fill("secret123");
+  // MUI required 的星号 aria-hidden:可访问名 = 「显示名」,但 label 文本是「显示名 *」→ getByLabel exact 对不上,按 role+name 定位
+  const field = (name: string) =>
+    dlg.getByRole("textbox", { name, exact: true });
+  await field("显示名").fill(username);
+  await field("用户名").fill(username);
+  await field("密码").fill("secret123");
   await expect(
     dlg.getByRole("button", { name: "创建", exact: true }),
   ).toBeDisabled();
   await selectOption(page, "项目(至少 1 个)", optA);
-  // 多选菜单点选项不自动关;点框标题收起(不用 Escape,免连带关框)
-  await dlg.getByRole("heading", { name: "新建登录账号" }).click();
+  // 多选菜单点选项不自动关;Escape 只关栈顶 modal(菜单,MUI useModal isTopModal + stopPropagation),Dialog 不受影响
+  await page.keyboard.press("Escape");
   await dlg.getByRole("button", { name: "创建", exact: true }).click();
   await expect(dlg).toHaveCount(0);
   const row = page.getByRole("row").filter({ hasText: username });
@@ -220,14 +223,14 @@ test("spec 0185 N3 UI 建号→新号仅见所挂项目;同用户名再建 409 �
 
   // 409 透传:同 username(displayName 换个以避开重名 409)→ 框内红字、框不关、表单保留
   await page.getByRole("button", { name: "新建账号", exact: true }).click();
-  await dlg.getByLabel("显示名", { exact: true }).fill(`${username}2`);
-  await dlg.getByLabel("用户名", { exact: true }).fill(username);
-  await dlg.getByLabel("密码", { exact: true }).fill("secret123");
+  await field("显示名").fill(`${username}2`);
+  await field("用户名").fill(username);
+  await field("密码").fill("secret123");
   await selectOption(page, "项目(至少 1 个)", optA);
-  await dlg.getByRole("heading", { name: "新建登录账号" }).click();
+  await page.keyboard.press("Escape");
   await dlg.getByRole("button", { name: "创建", exact: true }).click();
   await expect(dlg.getByText(`用户名已被占用:${username}`)).toBeVisible();
-  await expect(dlg.getByLabel("用户名", { exact: true })).toHaveValue(username);
+  await expect(field("用户名")).toHaveValue(username);
   await dlg.getByRole("button", { name: "取消", exact: true }).click();
   await expect(dlg).toHaveCount(0);
 
