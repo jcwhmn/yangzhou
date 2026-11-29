@@ -15,6 +15,7 @@ import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
 import yangzhou.persistence.MemberStatus
 import yangzhou.persistence.ProjectMember
+import yangzhou.persistence.Role
 import yangzhou.persistence.repository.CapabilityRepository
 import yangzhou.persistence.repository.CommentRepository
 import yangzhou.persistence.repository.ItemActivityRepository
@@ -262,7 +263,8 @@ class MemberService(
     /**
      * S3-c(spec 0181)§4.4 项目内建号(行 22,R7 checkbox):editor 专属;必带凭据由 DTO 保证(开放决策 1,
      * 防绕开「建虚拟仅 admin」Q19)。校验链/池写入复用 [create](重名/占用/成对/C8 全同源);
-     * grantEditor=true 追加 (member, editor, project) 行(新成员无旧角色行,直接落)。
+     * grantEditor=true 追加 (member, lead, project) 行(新成员无旧角色行,直接落)。
+     * shortcut: 请求字段名 grantEditor 沿用历史名(现授予的是 lead),改名 = 契约变更,待专门票。
      */
     @Transactional
     fun createProjectAccount(
@@ -279,7 +281,7 @@ class MemberService(
             memberRoles.save(
                 MemberRole(
                     memberId = members.findByObjectId(saved.memberId)!!.id!!, // create 刚落库,必在
-                    role = MemberRole.ROLE_EDITOR,
+                    role = Role.LEAD.value,
                     projectId = project.id!!, // FK 保证在
                 ),
             )
@@ -346,12 +348,12 @@ class MemberService(
     ): MemberResponse {
         val member = requireMember(memberId)
         val targetId = member.id!!
-        val existing = memberRoles.findByMemberIdAndRoleAndProjectIdIsNull(targetId, MemberRole.ROLE_ADMIN)
+        val existing = memberRoles.findByMemberIdAndRoleAndProjectIdIsNull(targetId, Role.ADMIN.value)
         if (admin) {
-            if (existing == null) memberRoles.save(MemberRole(memberId = targetId, role = MemberRole.ROLE_ADMIN))
+            if (existing == null) memberRoles.save(MemberRole(memberId = targetId, role = Role.ADMIN.value))
         } else if (existing != null) {
             if (adminGuard.countWorkspaceAdmins() == 1) throw ConflictException("最后 admin 不可收")
-            memberRoles.deleteByMemberIdAndRoleAndProjectIdIsNull(targetId, MemberRole.ROLE_ADMIN)
+            memberRoles.deleteByMemberIdAndRoleAndProjectIdIsNull(targetId, Role.ADMIN.value)
         }
         return member.toResponse()
     }

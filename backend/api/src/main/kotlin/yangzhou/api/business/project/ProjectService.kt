@@ -16,6 +16,7 @@ import yangzhou.api.guard.AdminGuard
 import yangzhou.persistence.MemberRole
 import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectWorkflowRule
+import yangzhou.persistence.Role
 import yangzhou.persistence.Status
 import yangzhou.persistence.StatusType
 import yangzhou.persistence.repository.MemberRoleRepository
@@ -150,7 +151,7 @@ class ProjectService(
             ),
         )
         memberRoles.save(
-            yangzhou.persistence.MemberRole(memberId = me.id!!, role = MemberRole.ROLE_EDITOR, projectId = project.id!!),
+            yangzhou.persistence.MemberRole(memberId = me.id!!, role = Role.LEAD.value, projectId = project.id!!),
         )
         // YPJ-165(spec 0131):不再种子 release 组类型(旧组实现已拆,Release 将以独立实体重建,PRD v1.2);
         // 组结构由用户「加 level」自配

@@ -13,8 +13,8 @@ import yangzhou.api.error.ConflictException
 import yangzhou.api.security.ClientType
 import yangzhou.api.security.JwtService
 import yangzhou.persistence.Member
-import yangzhou.persistence.MemberRole
 import yangzhou.persistence.MemberStatus
+import yangzhou.persistence.Role
 import yangzhou.persistence.Workspace
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.MemberRoleRepository
@@ -80,7 +80,7 @@ class AuthServiceUnitTest {
                 memberRoles.save(
                     withArg {
                         assertEquals(1L, it.memberId)
-                        assertEquals(MemberRole.ROLE_ADMIN, it.role)
+                        assertEquals(Role.ADMIN.value, it.role)
                         assertEquals(null, it.projectId)
                     },
                 )

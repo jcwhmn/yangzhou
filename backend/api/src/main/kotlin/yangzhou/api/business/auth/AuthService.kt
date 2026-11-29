@@ -12,6 +12,7 @@ import yangzhou.api.security.JwtService
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
 import yangzhou.persistence.MemberStatus
+import yangzhou.persistence.Role
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.MemberRoleRepository
 import yangzhou.persistence.repository.WorkspaceRepository
@@ -51,7 +52,7 @@ class AuthService(
                 ),
             )
         // spec 0177(S1):首账号必然全权——同时落 (admin, NULL) 行(§2.3 A 表;R7 admin 兕底)
-        memberRoles.save(MemberRole(memberId = member.id!!, role = MemberRole.ROLE_ADMIN))
+        memberRoles.save(MemberRole(memberId = member.id!!, role = Role.ADMIN.value))
         return tokenFor(member, clientType)
     }
 

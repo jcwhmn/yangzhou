@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me-store";
+import { Role } from "@/lib/roles";
 import { t } from "@/lib/texts";
 import type { Signal } from "@/components/Verdict";
 
@@ -86,10 +87,10 @@ type DashboardDto = { standup: Standup; live: LiveGroup[] };
 
 export default function ProjectsPage() {
   const [projects, setProjects] = useState<ProjectDto[]>([]);
-  // YPJ-309:创建表单只对 admin / 任一项目 editor(0177 行 25,C2);游客空态按 projectRoles 空判;me 未知 fail-closed
+  // YPJ-309 → YPJ-314:创建表单只对 admin / 任一项目 lead(0177 行 25,C2);游客空态按 projectRoles 空判;me 未知 fail-closed
   const me = useMe();
   const canCreate =
-    !!me && (me.admin || me.projectRoles.some((r) => r.role === "editor"));
+    !!me && (me.admin || me.projectRoles.some((r) => r.role === Role.lead));
   const isGuest = !!me && !me.admin && me.projectRoles.length === 0;
   const [shortfallList, setShortfallList] = useState<Shortfall[]>([]);
   const [favKeys, setFavKeys] = useState<string[]>([]);

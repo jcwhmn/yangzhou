@@ -9,6 +9,7 @@ import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
 import yangzhou.persistence.ProjectMember
+import yangzhou.persistence.Role
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.MemberRoleRepository
 import yangzhou.persistence.repository.ProjectMemberRepository
@@ -21,7 +22,7 @@ import java.util.UUID
  * 指派(ItemService)与候选(CandidateService)共用 [restrictedPool]。
  *
  * S3(YPJ-299,spec 0177 §3.2/§5):池表去角色化——池行只表成员资格(可见性+item 级门),
- * editor/viewer 授/收写 member_role;矩阵行 21。「最后 leader 保护」随 R2 废除删除(admin 兜底)。
+ * lead 授/收写 member_role(YPJ-314 改名 editor→lead,viewer 并入池基础 member);矩阵行 21。「最后 leader 保护」随 R2 废除删除(admin 兜底)。
  */
 @Service
 class ProjectMemberService(
@@ -35,7 +36,7 @@ class ProjectMemberService(
         val memberId: UUID,
         val displayName: String,
         val virtual: Boolean,
-        /** editor | viewer | [ROLE_POOL](池成员无角色;item 级待遇同 viewer,无管理权)。 */
+        /** [Role.LEAD] 或 [Role.MEMBER](池基础,无角色行;item 级待遇,无管理权)(YPJ-314)。 */
         val role: String,
     )
 
@@ -54,7 +55,7 @@ class ProjectMemberService(
         return member.toDto()
     }
 
-    /** 按加入顺序(id 自增即加入序)。行 3a:池列表读门 requireMember(池成员/viewer/editor/admin 可读)。 */
+    /** 按加入顺序(id 自增即加入序)。行 3a:池列表读门 requireMember(池成员/lead/admin 可读)。 */
     fun list(projectKey: String): List<MemberDto> {
         projectGuard.requireMember(projectKey)
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
@@ -77,13 +78,13 @@ class ProjectMemberService(
             projectMembers.findByProjectObjectIdAndMemberObjectId(project.objectId!!, member.objectId!!)
                 ?: throw NotFoundException("该成员不在项目成员中")
         projectMembers.delete(row)
-        // 出池即撤角色(旧模型池行=角色行,语义等价;角色行保留会孤立出「出池仍 editor」的怪态)
+        // 出池即撤角色(旧模型池行=角色行,语义等价;角色行保留会孤立出「出池仍 lead」的怪态)
         memberRoles.findByMemberIdAndProjectId(member.id!!, project.id!!)
-            .filter { it.role == MemberRole.ROLE_EDITOR || it.role == MemberRole.ROLE_VIEWER }
+            .filter { it.role == Role.LEAD.value }
             .forEach { memberRoles.delete(it) }
     }
 
-    /** S3 授/收角色:editor|viewer = upsert member_role 行(同项目唯一,先清后插);[ROLE_POOL] = 撤角色(删行,池行保留)。 */
+    /** S3 授/收角色:lead = upsert member_role 行(同项目唯一,先清后插);member = 撤角色(删行,池行保留)(YPJ-314)。 */
     @Transactional
     fun setRole(
         projectKey: String,
@@ -91,23 +92,23 @@ class ProjectMemberService(
         role: String,
     ): MemberDto {
         projectGuard.requireEditor(projectKey)
-        if (role != MemberRole.ROLE_EDITOR && role != MemberRole.ROLE_VIEWER && role != ROLE_POOL) {
-            throw BadRequestException("role 只能是 editor、viewer 或 member")
+        if (role != Role.LEAD.value && role != Role.MEMBER.value) {
+            throw BadRequestException("role 只能是 lead 或 member")
         }
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
         val member = members.findByObjectId(memberId) ?: throw NotFoundException("成员不存在")
         projectMembers.findByProjectObjectIdAndMemberObjectId(project.objectId!!, member.objectId!!)
             ?: throw NotFoundException("该成员不在项目成员中")
-        if (member.passwordHash == null && role != ROLE_POOL) {
+        if (member.passwordHash == null && role != Role.MEMBER.value) {
             throw BadRequestException("虚拟成员只进池不进 role(Q19)") // 开放决策 3
         }
         memberRoles.findByMemberIdAndProjectId(member.id!!, project.id!!)
-            .filter { it.role == MemberRole.ROLE_EDITOR || it.role == MemberRole.ROLE_VIEWER }
+            .filter { it.role == Role.LEAD.value }
             .forEach { memberRoles.delete(it) }
-        if (role != ROLE_POOL) {
+        if (role != Role.MEMBER.value) {
             memberRoles.save(MemberRole(memberId = member.id!!, role = role, projectId = project.id!!))
         }
-        return member.toDto(if (role == ROLE_POOL) ROLE_POOL else role)
+        return member.toDto(role)
     }
 
     /** 池规则共用点(0047 严格化):恒返回池内成员 id;空池 = 无人可指派/无候选。 */
@@ -122,12 +123,7 @@ class ProjectMemberService(
     }
 
     private fun poolRoleOf(projectId: Long, memberId: Long): String = memberRoles.findByMemberIdAndProjectId(memberId, projectId)
-        .firstOrNull { it.role == MemberRole.ROLE_EDITOR || it.role == MemberRole.ROLE_VIEWER }?.role ?: ROLE_POOL
+        .firstOrNull { it.role == Role.LEAD.value }?.role ?: Role.MEMBER.value
 
-    private fun Member.toDto(role: String = ROLE_POOL) = MemberDto(objectId, displayName, virtual = passwordHash == null, role = role)
-
-    companion object {
-        /** 池成员无角色哨兵值(非 member_role 角色枚举)。 */
-        const val ROLE_POOL = "member"
-    }
+    private fun Member.toDto(role: String = Role.MEMBER.value) = MemberDto(objectId, displayName, virtual = passwordHash == null, role = role)
 }

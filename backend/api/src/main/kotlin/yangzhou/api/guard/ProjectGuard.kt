@@ -5,8 +5,8 @@ import org.springframework.stereotype.Service
 import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Member
-import yangzhou.persistence.MemberRole
 import yangzhou.persistence.Project
+import yangzhou.persistence.Role
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.MemberRoleRepository
 import yangzhou.persistence.repository.ProjectMemberRepository
@@ -15,10 +15,10 @@ import java.util.UUID
 
 /**
  * 项目级授权门(spec 0177 §5 三级守卫之二,YPJ-299 新立):
- * - requireMember = 池行∪(editor/viewer)角色行∪admin,item 级操作与项目直访的门(行 7/8;item 级全量接线归 S4);
- * - requireEditor = (me, editor, project) 行∪admin,管理门(行 16-22);
- * - requireEditorAnywhere = admin∨≥1 条 editor 行,全局目录/建项目门(行 3b/25);
- * - requirePoolEditor = admin∨我与目标池行项目的 editor 交集,他人能力档案编辑门(行 5,C1)。
+ * - requireMember = 池行∪(lead)角色行∪admin,item 级操作与项目直访的门(行 7/8;item 级全量接线归 S4);
+ * - requireEditor = (me, lead, project) 行∪admin,管理门(行 16-22);
+ * - requireEditorAnywhere = admin∨≥1 条 lead 行,全局目录/建项目门(行 3b/25);
+ * - requirePoolEditor = admin∨我与目标池行项目的 lead 交集,他人能力档案编辑门(行 5,C1)。
  * admin 兜底单缝纪律:一律走 AdminGuard.isAdmin(),业务代码禁止散落 admin 判断。身份取 JWT principal
  * (LeaderGuard 先例,不用 MemberService.current()——那是「唯一凭据者」,多登录者时会身份错认)。
  * NotFound 先于 403:项目不存在一律 404,不泄露存在性(项目级 403 文案区分:read 门「无权访问该项目」/edit 门「需要项目 editor 权限」)。
@@ -45,7 +45,7 @@ class ProjectGuard(
         if (adminGuard.isAdmin()) return
         val me = currentMember()
         if (projectMembers.existsByProjectObjectIdAndMemberObjectId(project.objectId!!, me.objectId!!)) return
-        if (hasProjectRole(project, me, MemberRole.ROLE_EDITOR, MemberRole.ROLE_VIEWER)) return
+        if (hasProjectRole(project, me, Role.LEAD.value)) return
         throw ForbiddenException(MESSAGE_ACCESS)
     }
 
@@ -62,21 +62,21 @@ class ProjectGuard(
     private fun requireEditor(project: Project) {
         if (adminGuard.isAdmin()) return
         val me = currentMember()
-        if (hasProjectRole(project, me, MemberRole.ROLE_EDITOR)) return
+        if (hasProjectRole(project, me, Role.LEAD.value)) return
         throw ForbiddenException(MESSAGE_EDIT)
     }
 
-    /** 角色查询(非断言):当前用户在该项目是否 editor∨admin(admin 兑底仍在守卫内,单缝纪律)。viewer 去向强制(行 9/R7)用。 */
+    /** 角色查询(非断言):当前用户在该项目是否 lead∨admin(admin 兑底仍在守卫内,单缝纪律)。viewer 去向强制(行 9/R7)用。 */
     fun isEditor(project: Project): Boolean {
         if (adminGuard.isAdmin()) return true
-        return hasProjectRole(project, currentMember(), MemberRole.ROLE_EDITOR)
+        return hasProjectRole(project, currentMember(), Role.LEAD.value)
     }
 
     /** 全局成员目录/建项目门(行 3b/25):admin ∨ 持有 ≥1 条 (editor, project) 行。 */
     fun requireEditorAnywhere() {
         if (adminGuard.isAdmin()) return
         val me = currentMember()
-        if (memberRoles.findByMemberId(me.id!!).any { it.role == MemberRole.ROLE_EDITOR }) return
+        if (memberRoles.findByMemberId(me.id!!).any { it.role == Role.LEAD.value }) return
         throw ForbiddenException(MESSAGE_EDIT)
     }
 
@@ -86,7 +86,7 @@ class ProjectGuard(
         val me = currentMember()
         val myEditorProjectIds =
             memberRoles.findByMemberId(me.id!!)
-                .filter { it.role == MemberRole.ROLE_EDITOR && it.projectId != null }
+                .filter { it.role == Role.LEAD.value && it.projectId != null }
                 .mapNotNull { it.projectId }
         if (myEditorProjectIds.isEmpty()) throw ForbiddenException(MESSAGE_EDIT)
         val targetPoolProjectIds = projectMembers.findByMemberObjectId(targetMemberObjectId)

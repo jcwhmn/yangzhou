@@ -20,6 +20,7 @@ import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
 import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectMember
+import yangzhou.persistence.Role
 import yangzhou.persistence.Status
 import yangzhou.persistence.Workspace
 import yangzhou.persistence.repository.CapabilityRepository
@@ -400,7 +401,7 @@ class MemberServiceUnitTest {
                 UsernamePasswordAuthenticationToken(me.objectId.toString(), null, emptyList())
             every { members.findByObjectId(me.objectId) } returns me
             every { adminGuard.isAdmin() } returns true
-            every { memberRoles.findByMemberId(1L) } returns listOf(MemberRole(id = 1L, memberId = 1L, role = MemberRole.ROLE_ADMIN))
+            every { memberRoles.findByMemberId(1L) } returns listOf(MemberRole(id = 1L, memberId = 1L, role = Role.ADMIN.value))
             val dto = service.whoami()
             assertEquals(true, dto.admin)
             assertEquals(false, dto.virtual)
@@ -505,7 +506,7 @@ class MemberServiceUnitTest {
         fun grantInsertsAdminRow() {
             val target = member(id = 7L, name = "dev2", passwordHash = "h")
             every { members.findByObjectId(target.objectId) } returns target
-            every { memberRoles.findByMemberIdAndRoleAndProjectIdIsNull(7L, MemberRole.ROLE_ADMIN) } returns null
+            every { memberRoles.findByMemberIdAndRoleAndProjectIdIsNull(7L, Role.ADMIN.value) } returns null
             every { memberRoles.save(any()) } answers { firstArg<MemberRole>() }
             service.setAdmin(target.objectId, true)
             verify { memberRoles.save(any()) }
@@ -515,7 +516,7 @@ class MemberServiceUnitTest {
         fun grantIdempotentNoExtraRow() {
             val target = member(id = 7L, name = "dev2", passwordHash = "h")
             every { members.findByObjectId(target.objectId) } returns target
-            every { memberRoles.findByMemberIdAndRoleAndProjectIdIsNull(7L, MemberRole.ROLE_ADMIN) } returns MemberRole(id = 9L, memberId = 7L, role = MemberRole.ROLE_ADMIN)
+            every { memberRoles.findByMemberIdAndRoleAndProjectIdIsNull(7L, Role.ADMIN.value) } returns MemberRole(id = 9L, memberId = 7L, role = Role.ADMIN.value)
             service.setAdmin(target.objectId, true)
             verify(exactly = 0) { memberRoles.save(any()) }
         }
@@ -524,17 +525,17 @@ class MemberServiceUnitTest {
         fun removeDeletesRow() {
             val target = member(id = 7L, name = "dev2", passwordHash = "h")
             every { members.findByObjectId(target.objectId) } returns target
-            every { memberRoles.findByMemberIdAndRoleAndProjectIdIsNull(7L, MemberRole.ROLE_ADMIN) } returns MemberRole(id = 9L, memberId = 7L, role = MemberRole.ROLE_ADMIN)
+            every { memberRoles.findByMemberIdAndRoleAndProjectIdIsNull(7L, Role.ADMIN.value) } returns MemberRole(id = 9L, memberId = 7L, role = Role.ADMIN.value)
             every { adminGuard.countWorkspaceAdmins() } returns 2
             service.setAdmin(target.objectId, false)
-            verify { memberRoles.deleteByMemberIdAndRoleAndProjectIdIsNull(7L, MemberRole.ROLE_ADMIN) }
+            verify { memberRoles.deleteByMemberIdAndRoleAndProjectIdIsNull(7L, Role.ADMIN.value) }
         }
 
         @Test
         fun lastAdminRemoveRejected() {
             val target = member(id = 7L, name = "dev2", passwordHash = "h")
             every { members.findByObjectId(target.objectId) } returns target
-            every { memberRoles.findByMemberIdAndRoleAndProjectIdIsNull(7L, MemberRole.ROLE_ADMIN) } returns MemberRole(id = 9L, memberId = 7L, role = MemberRole.ROLE_ADMIN)
+            every { memberRoles.findByMemberIdAndRoleAndProjectIdIsNull(7L, Role.ADMIN.value) } returns MemberRole(id = 9L, memberId = 7L, role = Role.ADMIN.value)
             every { adminGuard.countWorkspaceAdmins() } returns 1
             assertFailsWith<ConflictException> { service.setAdmin(target.objectId, false) }
         }
@@ -568,7 +569,7 @@ class MemberServiceUnitTest {
             stubCreatePath()
             service.createProjectAccount("PAG", "小李", "xiaoli", "password8", grantEditor = true)
             verify {
-                memberRoles.save(match<MemberRole> { it.memberId == 5L && it.role == "editor" && it.projectId == 7L })
+                memberRoles.save(match<MemberRole> { it.memberId == 5L && it.role == Role.LEAD.value && it.projectId == 7L })
             }
             verify { projectMembers.save(any()) } // 创建即入池(C8 链路复用)
         }

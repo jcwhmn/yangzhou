@@ -123,7 +123,7 @@ class ProjectServiceUnitTest {
             verify {
                 memberRoles.save(
                     match<yangzhou.persistence.MemberRole> {
-                        it.memberId == 5L && it.role == "editor" && it.projectId == 1L
+                        it.memberId == 5L && it.role == yangzhou.persistence.Role.LEAD.value && it.projectId == 1L
                     },
                 )
             } // YPJ-300 创建即管 (creator, editor, project)
@@ -174,13 +174,13 @@ class ProjectServiceUnitTest {
             every { memberRoles.findByMemberId(5L) } returns
                 listOf(
                     yangzhou.persistence.MemberRole(memberId = 5L, role = "admin", projectId = null),
-                    yangzhou.persistence.MemberRole(memberId = 5L, role = "viewer", projectId = 2L),
+                    yangzhou.persistence.MemberRole(memberId = 5L, role = yangzhou.persistence.Role.LEAD.value, projectId = 2L),
                 )
             every { projects.findAllById(listOf(2L)) } returns listOf(other)
             every { projects.findAllByObjectIdIn(setOf(UUID(0, 1), UUID(0, 2))) } returns listOf(che, other)
             assertEquals(listOf("CHE", "OTH"), service.list().map { it.key })
 
-            // 角色行交集剔除:OTH viewer 行改无(仅池行 CHE)
+            // 角色行交集剔除:OTH lead 行改无(仅池行 CHE)
             every { memberRoles.findByMemberId(5L) } returns
                 listOf(yangzhou.persistence.MemberRole(memberId = 5L, role = "admin", projectId = null))
             every { projects.findAllById(emptyList()) } returns emptyList()

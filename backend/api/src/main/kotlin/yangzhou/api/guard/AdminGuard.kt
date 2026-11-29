@@ -4,7 +4,7 @@ import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
 import yangzhou.api.error.ForbiddenException
 import yangzhou.persistence.Member
-import yangzhou.persistence.MemberRole
+import yangzhou.persistence.Role
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.MemberRoleRepository
 import java.util.UUID
@@ -31,14 +31,14 @@ class AdminGuard(
     }
 
     /** workspace 级 admin 行数(最后 admin 守卫用)。 */
-    fun countWorkspaceAdmins(): Int = memberRoles.findByRoleAndProjectIdIsNull(MemberRole.ROLE_ADMIN).size
+    fun countWorkspaceAdmins(): Int = memberRoles.findByRoleAndProjectIdIsNull(Role.ADMIN.value).size
 
     /** YPJ-306:目录批量标 admin——workspace 级 admin 行的 member 内部 id 全集(判定单缝,service 不散落查叉表)。 */
-    fun workspaceAdminMemberIds(): Set<Long> = memberRoles.findByRoleAndProjectIdIsNull(MemberRole.ROLE_ADMIN).mapTo(HashSet()) { it.memberId }
+    fun workspaceAdminMemberIds(): Set<Long> = memberRoles.findByRoleAndProjectIdIsNull(Role.ADMIN.value).mapTo(HashSet()) { it.memberId }
 
     private fun isAdminMember(member: Member): Boolean = memberRoles
         .findByMemberId(member.id!!)
-        .any { it.role == MemberRole.ROLE_ADMIN && it.projectId == null }
+        .any { it.role == Role.ADMIN.value && it.projectId == null }
 
     private fun currentMemberObjectId(): UUID {
         val principal =
