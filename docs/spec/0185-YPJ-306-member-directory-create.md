@@ -141,14 +141,22 @@ private fun Member.toResponse() = toResponses().single()
 
 ## 验收
 
-- [ ] `gradle build` + `integrationTest` 绿;`api.http` 成员段绿
-- [ ] `tsc --noEmit` 0 错 + `npm run format` 绿;e2e N3 绿 + auth.spec 既有用例回归绿
-- [ ] M-306-1~4(M-306-1 = M-166-1 主路径)
-- [ ] 自动化只打 8082
+- [x] `gradle build` + `integrationTest` 绿;`api.http` 成员段绿 —— agent 全量 `build integrationTest` 7m41s 绿(`cef2636` 后)+ 用户 2026-11-29 复跑全过;`api.http` §成员段两字段 `client.assert` 已加,agent 未实跑、用户未点名
+- [x] `tsc --noEmit` 0 错 + `npm run format` 绿;e2e N3 绿 + auth.spec 既有用例回归绿 —— agent 全量 e2e 143/143(8082+3002,3.4m)+ 合入 main 后 tsc 复绿(`9d84bcd`)+ 用户 2026-11-29 全过
+- [x] M-306-1~4(M-306-1 = M-166-1 主路径)—— 用户 2026-11-29 整批自述全过,逐条归因(实跑 / 由 N3·集成覆盖 / 无自动化覆盖)见 `docs/testing/manual-test-cases.md` §YPJ-306
+- [x] 自动化只打 8082 —— agent 全程 8082+3002;一次漏设变量复用了 prod 前端 3000,test token 对 prod API 401 即跳 /login,零写入
 
-## 开放决策
+## 开放决策(已拍板)
 
-1. **「账号/虚拟」是否另立列 → 推荐沿用既有名称旁 chip,不另加列**(label 已是「登录账号」/「虚拟」,信息已在;307 还要加治理动作列,表宽有限)。备选:独立「类型」列文本「账号 / 虚拟」。**待用户过目 spec 时拍板;未否决即按推荐实施。**
+1. **「账号/虚拟」是否另立列 → 沿用既有名称旁 chip,不另加列**(2026-11-29 用户「全部同意」)。备选独立「类型」列未采用;实施一致(`97be676`)。
+
+## As-built(2026-11-29;`cef2636` 后端 → `97be676` 前端 → `804cc04`/`f10ff89` e2e N3 三修)
+
+- 开放决策 1 = 沿用名称旁 chip,不另加列。
+- **后端**与 §2.1 一致:`MemberResponse` += `admin` / `projectIds`(无默认值 → 编译器逼全出口填真值);唯一构造点改批量出口 `List<Member>.toResponses()`,`Member.toResponse() = listOf(this).toResponses().single()` → 单成员端点同形状;`AdminGuard.workspaceAdminMemberIds(): Set<Long>`;`ProjectMemberRepository.findByMemberObjectIdIn(Collection<UUID>)`。**集成测试预期修正**:bootstrap 建项目者入池(`ProjectService.create` L148)→ `me` 行 `projectIds=[S2P]` 而非 §2.1 写的 `[]`(真值表「bootstrap 无池行 → 0」作为规则仍成立;dev 环境 bootstrap 项目数按实际池行显示,M-306-2「= 实际池数」已兼容)。`MemberAdminApiTest` 加 `directory(admin)` helper + 两处断言。
+- **前端偏差 1(实现细节,非架构偏离)**:§2.2 写「同文件内联 `Dialog`,不拆组件」并称「仓内 `ProjectToolbar` 等对话框均页内联」——勘察不准,仓内 `components/` 零内联、先例全是 `app/p/[key]/components/*Dialog.tsx` → 独立 `app/members/CreateAccountDialog.tsx`,**挂载即开、关闭即卸载**(`{acctOpen && <CreateAccountDialog />}`),表单/错误态免手动 reset;`onCreated` 由页面包 `load().catch(setError)`。多选 `TextField select SelectProps={{ multiple, renderValue }}`,`onChange` 需 `as unknown as string[]`。admin 列非 admin 显「—」。
+- **e2e N3**(`auth.spec.ts` 尾)与 §自动化草图的差异:未单断「B 未勾」——`pickProject` 以 `toHaveText(opt)` 整值匹配隐含;新号登录走**同 context 新页** `uiLoginAs` 而非退出重登(避 `injectToken` 的 per-page init script);再建同 username 时 displayName 加 2(避重名 409 抢先)。**MUI 7.3.11 定位坑三条**(待沉淀 `docs/agent/testing.md`):① `TextField required` 星号 `aria-hidden` → 可访问名无星号,`getByLabel(…, { exact: true })` 永不匹配,用 `getByRole("textbox", { name, exact: true })`;② Select combobox 可访问名状态相关(空=标签 / 有值=标签+值 / 打开=空,label 被 aria-hidden)→ `selectOption` 按 name 回读不可用于多选,改框内唯一 `getByRole("combobox")` → 点 option → `Escape` → `toHaveText`;③ Escape 只关栈顶 modal(`useModal` `isTopModal`),Select 菜单开着的 Dialog 不受连带。
+- 文件:`CreateAccountDialog.tsx`(新,+156)、`app/members/page.tsx`(+54)、`lib/texts.ts`(+16)、`e2e/auth.spec.ts`(+75)、`MemberService.kt` / `AdminGuard.kt` / `Repositories.kt` / `MemberAdminApiTest.kt`(+26)/ `api.http`。
 
 ## 非目标
 
