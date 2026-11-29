@@ -81,3 +81,9 @@ PageShell(全宽,YPJ-30 不动)
 - `npm run format` + `tsc`(廉价项)
 - e2e N1-N7 全量 + 手测 M-315-1..5(用户 build/debug 阶段;agent 本地绿 ≠ 验收)
 - texts.ts 与 main 已合流(314/316 改动在本分支基线上),无合并残留
+
+## As-built(2026-12-01,编码轮)
+
+- 实装与设计一致;实现层落地差异:① 行高定 52(非 44,适配 GitHub 输入框/控高),表头 36×2/72 不变;② 左区 rowSpan=2 格加占位行(height 36、border 0)撑头部;③ MUI v7 的 Switch/Checkbox aria-label 必须走 `slotProps.input`(挂 root 不进 input,无可访问名);④ 受控 checkbox 的 e2e 用 `click()` 而非 `check()`(翻转要等 PUT+重拉)。
+- 顺手修:`e2e/config.ts` dotenv loader 键名正则 `[A-Z_]` → `[A-Z0-9_]`(键含数字从未匹配过,.env 是死代码;见台账 A68);本地 `.env` 钉死 3002。page.tsx 死 import `AddIcon` 清除。
+- 验证:auth 项目 12/12 → 全量 150/150 两轮绿(smoke 首轮红 = A68);format/tsc 绿;后端零改动未跑 gradle。
