@@ -263,7 +263,7 @@ export const t = {
     title: "项目成员池",
     poolConfigured: "已配置池:仅池内成员可被指派/进候选。",
     poolEmpty:
-      "未配置池:全 workspace 成员可被指派。添加成员后,仅池内成员可被指派/进候选。",
+      "未配置池:全 workspace 成员可被指派。添加成员后,仅池内成员可被指派/进候选;授予 editor / viewer 前先把成员加入池。",
     addable: "可添加的成员",
     busyLegend: "🟢 有进行中 item · ⚪ 空闲",
     allInPool: "(全员已在池中)",
