@@ -9,7 +9,6 @@ import {
   apiProjectId,
   injectToken,
   apiToken,
-  selectOption,
   uiLoginAs,
   uniqueKey,
 } from "./support/helpers";
@@ -203,15 +202,22 @@ test("spec 0185 N3 UI 建号→新号仅见所挂项目;同用户名再建 409 �
   // MUI required 的星号 aria-hidden:可访问名 = 「显示名」,但 label 文本是「显示名 *」→ getByLabel exact 对不上,按 role+name 定位
   const field = (name: string) =>
     dlg.getByRole("textbox", { name, exact: true });
+  // 多选不走 selectOption:其回读按 combobox 可访问名找元素,而 MUI 7 的名字状态相关(空=标签 / 有值=标签+选中值 / 打开=空),会反复点选项翻转选中态;框内唯一 combobox 不按名字定位
+  const pickProject = async (opt: string) => {
+    const combo = dlg.getByRole("combobox");
+    await combo.click();
+    await page.getByRole("option", { name: opt }).click();
+    // Escape 只关栈顶 modal(菜单,MUI useModal isTopModal + stopPropagation),Dialog 不受影响
+    await page.keyboard.press("Escape");
+    await expect(combo).toHaveText(opt);
+  };
   await field("显示名").fill(username);
   await field("用户名").fill(username);
   await field("密码").fill("secret123");
   await expect(
     dlg.getByRole("button", { name: "创建", exact: true }),
   ).toBeDisabled();
-  await selectOption(page, "项目(至少 1 个)", optA);
-  // 多选菜单点选项不自动关;Escape 只关栈顶 modal(菜单,MUI useModal isTopModal + stopPropagation),Dialog 不受影响
-  await page.keyboard.press("Escape");
+  await pickProject(optA);
   await dlg.getByRole("button", { name: "创建", exact: true }).click();
   await expect(dlg).toHaveCount(0);
   const row = page.getByRole("row").filter({ hasText: username });
@@ -226,8 +232,7 @@ test("spec 0185 N3 UI 建号→新号仅见所挂项目;同用户名再建 409 �
   await field("显示名").fill(`${username}2`);
   await field("用户名").fill(username);
   await field("密码").fill("secret123");
-  await selectOption(page, "项目(至少 1 个)", optA);
-  await page.keyboard.press("Escape");
+  await pickProject(optA);
   await dlg.getByRole("button", { name: "创建", exact: true }).click();
   await expect(dlg.getByText(`用户名已被占用:${username}`)).toBeVisible();
   await expect(field("用户名")).toHaveValue(username);
