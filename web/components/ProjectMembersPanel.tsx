@@ -10,6 +10,9 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import ResetPasswordDialog from "@/app/members/ResetPasswordDialog";
+import { ProjectAccountDialog } from "@/components/ProjectAccountDialog";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { refreshMe } from "@/lib/me-store";
@@ -52,6 +55,9 @@ export function ProjectMembersPanel({
   const [all, setAll] = useState<Member[]>([]);
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
+  // YPJ-309:项目内建号框 / 池内重置密码框(挂载即开、关闭即卸载)
+  const [acctOpen, setAcctOpen] = useState(false);
+  const [resetFor, setResetFor] = useState<PoolMember | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -207,6 +213,11 @@ export function ProjectMembersPanel({
                     {t.membersPanel.revokeRole}
                   </Button>
                 )}
+                {!m.virtual && (
+                  <Button size="small" onClick={() => setResetFor(m)}>
+                    {t.membersPanel.resetPassword}
+                  </Button>
+                )}
                 <Button
                   size="small"
                   color="error"
@@ -224,9 +235,20 @@ export function ProjectMembersPanel({
           )}
         </Stack>
 
-        <Typography variant="subtitle2" gutterBottom>
-          {t.membersPanel.addable}
-        </Typography>
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+        >
+          <Typography variant="subtitle2">{t.membersPanel.addable}</Typography>
+          <Button
+            size="small"
+            startIcon={<AddIcon />}
+            onClick={() => setAcctOpen(true)}
+          >
+            {t.membersPanel.createAccount}
+          </Button>
+        </Stack>
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
           {candidates.map((m) => (
             <Chip
@@ -245,6 +267,32 @@ export function ProjectMembersPanel({
       <DialogActions>
         <Button onClick={onClose}>关闭</Button>
       </DialogActions>
+      {acctOpen && (
+        <ProjectAccountDialog
+          projectKey={projectKey}
+          onClose={() => setAcctOpen(false)}
+          onDone={async () => {
+            await load();
+            onChanged();
+          }}
+        />
+      )}
+      {resetFor && (
+        <ResetPasswordDialog
+          member={resetFor}
+          onClose={() => setResetFor(null)}
+          onSubmit={async (password) => {
+            await api(
+              `/api/projects/${projectKey}/members/${resetFor.memberId}/credentials`,
+              {
+                method: "PUT",
+                body: JSON.stringify({ password }),
+              },
+            );
+            await load();
+          }}
+        />
+      )}
     </>
   );
   if (embedded) return body;

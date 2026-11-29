@@ -490,3 +490,133 @@ test("spec 0189 N6 面板授 editor→对方见⚙且可建 milestone;viewer 无
     await apiDeleteAccount(bobId).catch(() => {});
   }
 });
+
+test("spec 0190 N7 项目内建号(☑/不勾 两态 whoami;409 透传)+ 池内重置→旧密 401 + 游客:直访 403 页 / 列表空态无创建表单", async ({
+  page,
+  browser,
+}) => {
+  const key = uniqueKey();
+  await apiCreateProject(key);
+  const pid = await apiProjectId(key);
+  const stamp = Date.now();
+  const ed = `ped${stamp}`;
+  const pool = `ppo${stamp}`;
+  const guest = `pgt${stamp}`;
+  // C8:建号必挂 ≥1 项目;游客 = 建号后出池
+  const guestId = await apiCreateAccount(guest, "secret123", [pid]);
+  await apiCall("DELETE", `/api/projects/${key}/members/${guestId}`);
+  const login = async (u: string, pw: string) => {
+    const r = await fetch(`${config.apiURL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: u, password: pw }),
+    });
+    const body = (await r.json()) as { token?: string };
+    return { status: r.status, token: body.token };
+  };
+  const ctx = await browser.newContext(); // 游客专用(见尾段注释)
+  try {
+    await injectToken(page);
+    await page.goto(`/p/${key}`);
+    await page.getByRole("button", { name: "项目设置", exact: true }).click();
+    const hub = page.getByRole("dialog");
+    await hub.getByText("项目成员池", { exact: true }).click();
+
+    // ☑授予 editor → 201;whoami 含该项目 editor
+    const openAcct = async () => {
+      await hub
+        .getByRole("button", { name: "项目内建号", exact: true })
+        .click();
+      // 设置中枢也是 dialog:按标题定位,关框后 toHaveCount(0) 才成立
+      const dlg = page
+        .getByRole("dialog")
+        .filter({ hasText: "项目内建登录账号" });
+      await expect(
+        dlg.getByRole("textbox", { name: "显示名", exact: true }),
+      ).toBeVisible();
+      return dlg;
+    };
+    let dlg = await openAcct();
+    await dlg.getByRole("textbox", { name: "显示名", exact: true }).fill(ed);
+    await dlg.getByRole("textbox", { name: "用户名", exact: true }).fill(ed);
+    await dlg
+      .getByRole("textbox", { name: "密码", exact: true })
+      .fill("secret123");
+    await dlg.getByRole("checkbox").check();
+    await dlg.getByRole("button", { name: "创建", exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+    await expect(hub.getByText(ed, { exact: true })).toBeVisible();
+    const edTok = (await login(ed, "secret123")).token!;
+    const edMe = (await (
+      await fetch(`${config.apiURL}/api/members/me`, {
+        headers: { Authorization: `Bearer ${edTok}` },
+      })
+    ).json()) as { projectRoles: { projectId: string; role: string }[] };
+    expect(edMe.projectRoles).toEqual([{ projectId: pid, role: "editor" }]);
+
+    // 不勾 → 仅池(whoami 无角色行)
+    dlg = await openAcct();
+    await dlg.getByRole("textbox", { name: "显示名", exact: true }).fill(pool);
+    await dlg.getByRole("textbox", { name: "用户名", exact: true }).fill(pool);
+    await dlg
+      .getByRole("textbox", { name: "密码", exact: true })
+      .fill("secret123");
+    await dlg.getByRole("button", { name: "创建", exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+    const poolTok = (await login(pool, "secret123")).token!;
+    const poolMe = (await (
+      await fetch(`${config.apiURL}/api/members/me`, {
+        headers: { Authorization: `Bearer ${poolTok}` },
+      })
+    ).json()) as { projectRoles: unknown[] };
+    expect(poolMe.projectRoles).toEqual([]);
+
+    // 409 透传:同 username 再建 → 框内红字、框不关
+    dlg = await openAcct();
+    await dlg
+      .getByRole("textbox", { name: "显示名", exact: true })
+      .fill(`${ed}2`);
+    await dlg.getByRole("textbox", { name: "用户名", exact: true }).fill(ed);
+    await dlg
+      .getByRole("textbox", { name: "密码", exact: true })
+      .fill("secret123");
+    await dlg.getByRole("button", { name: "创建", exact: true }).click();
+    await expect(dlg.getByText(`用户名已被占用:${ed}`)).toBeVisible();
+    await dlg.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+
+    // 池内重置密码(pool 行)→ 旧密 401、新密 200
+    const poolRow = hub
+      .locator(".MuiStack-root")
+      .filter({ hasText: pool })
+      .filter({ has: page.getByRole("button", { name: "移除", exact: true }) })
+      .last();
+    await poolRow
+      .getByRole("button", { name: "重置密码", exact: true })
+      .click();
+    const reset = page.getByRole("dialog").filter({ hasText: "重置密码:" });
+    await reset
+      .getByRole("textbox", { name: "新密码", exact: true })
+      .fill("newsecret123");
+    await reset.getByRole("button", { name: "重置", exact: true }).click();
+    await expect(reset).toHaveCount(0);
+    expect((await login(pool, "secret123")).status).toBe(401);
+    expect((await login(pool, "newsecret123")).status).toBe(200);
+
+    // 游客:直访 → 403 页(URL 不变);首页空态 + 无创建表单
+    // admin 页的 injectToken init script 每次导航都把 admin token 塞回,游客必须用新 context
+    const pg = await ctx.newPage();
+    await uiLoginAs(pg, guest, "secret123");
+    await expect(pg).toHaveURL(/\/$/);
+    await expect(pg.getByText("你还没有加入任何项目。")).toBeVisible();
+    await expect(
+      pg.getByRole("button", { name: "创建项目", exact: true }),
+    ).toHaveCount(0);
+    await pg.goto(`/p/${key}`);
+    await expect(pg.getByText("无权访问该页面。")).toBeVisible();
+    await expect(pg).toHaveURL(new RegExp(`/p/${key}$`));
+  } finally {
+    await ctx.close();
+    await apiDeleteAccount(guestId).catch(() => {});
+  }
+});
