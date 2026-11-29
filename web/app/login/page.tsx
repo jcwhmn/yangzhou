@@ -13,6 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, bootstrapOrLogin, setToken } from "@/lib/api";
+import { setMe, type Me } from "@/lib/me-store";
 import { t } from "@/lib/texts";
 
 export default function LoginPage() {
@@ -42,9 +43,8 @@ export default function LoginPage() {
       // spec 0183 §2.1 登录落地(0177 §2 拍板):whoami 取 lastProjectKey——仍可见→直达;
       // 不可见(403 被驱逐)/已删(404,V13-S2)→home;游客无 lastProjectKey→home 空列表
       try {
-        const me = await api<{ lastProjectKey: string | null }>(
-          "/api/members/me",
-        );
+        const me = await api<Me>("/api/members/me");
+        setMe(me); // YPJ-305(spec 0184 §2.5):同一 whoami 响应喂 store,AppNav 账号名与 admin 入口即时就位
         const last = me.lastProjectKey;
         if (last) {
           await api(`/api/projects/${last}`); // 非 2xx 抛 ApiError → 落 home

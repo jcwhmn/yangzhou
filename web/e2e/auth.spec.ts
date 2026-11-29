@@ -6,6 +6,7 @@ import {
   apiCreateProject,
   apiDeleteAccount,
   apiProjectId,
+  injectToken,
   apiToken,
   uiLoginAs,
   uniqueKey,
@@ -132,4 +133,50 @@ test("spec 0183 E2 改密成功被踢回登录页(绿提示),旧密失效、新�
   } finally {
     await apiDeleteAccount(memberId).catch(() => {});
   }
+});
+
+test("spec 0184 N1 纯池成员不见 admin 入口;直访 /members 见 403 块(URL 不变)", async ({
+  page,
+}) => {
+  const key = uniqueKey();
+  await apiCreateProject(key);
+  const username = `az${Date.now()}`;
+  const memberId = await apiCreateAccount(username, "secret123", [
+    await apiProjectId(key),
+  ]);
+  try {
+    await uiLoginAs(page, username, "secret123");
+    await expect(page).toHaveURL(/\/$/);
+    // 导航门:admin-only 入口不渲染,其余照旧
+    await expect(
+      page.getByRole("link", { name: "成员", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "词表", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "我的能力", exact: true }),
+    ).toBeVisible();
+    // 页级守卫:按 me.admin 判,内联 403 块,不跳页
+    await page.goto("/members");
+    await expect(page.getByText("无权访问该页面。")).toBeVisible();
+    await expect(page).toHaveURL(/\/members$/);
+  } finally {
+    await apiDeleteAccount(memberId).catch(() => {});
+  }
+});
+
+test("spec 0184 N2 admin 入口齐;/members 照常", async ({ page }) => {
+  await injectToken(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("link", { name: "成员", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "词表", exact: true }),
+  ).toBeVisible();
+  await page.goto("/members");
+  await expect(
+    page.getByRole("heading", { name: "成员管理", exact: true }),
+  ).toBeVisible();
 });

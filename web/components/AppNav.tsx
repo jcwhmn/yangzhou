@@ -16,6 +16,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { api } from "@/lib/api";
+import { clearMe, useMe } from "@/lib/me-store";
 import { subscribeUnread } from "@/lib/notifications-store";
 import { t } from "@/lib/texts";
 
@@ -30,19 +31,12 @@ export function AppNav() {
   const [favs, setFavs] = useState<Fav[]>([]);
   const [jump, setJump] = useState("");
   const [jumpErr, setJumpErr] = useState(false);
-  // YPJ-304(spec 0183 §2.2):「当前用户 ▾」菜单——whoami displayName 挂载取一次,失败只显菜单不显名字;
-  // 根 layout 持久挂载,登录页无 token 取不到 → 以「离开登录页」为触发点(登录成功 router.replace 不重挂载)
+  // YPJ-304(spec 0183 §2.2):「当前用户 ▾」菜单。YPJ-305(spec 0184 §2.2):whoami 改走 me-store 单例——
+  // 登录页 setMe 即时就位、订阅时 me 为空才拉一次(根 layout 持久挂载,登录页不渲染)
   const onLogin = pathname === "/login";
+  const me = useMe();
   const [userAnchor, setUserAnchor] = useState<HTMLElement | null>(null);
-  const [displayName, setDisplayName] = useState("");
   const [pwdOpen, setPwdOpen] = useState(false);
-
-  useEffect(() => {
-    if (onLogin) return;
-    api<{ displayName: string }>("/api/members/me")
-      .then((me) => setDisplayName(me.displayName))
-      .catch(() => {});
-  }, [onLogin]);
 
   // 项目上下文预填(Y63 补充):/p/{key} 页内预置 "KEY-",只输编号回车即达;清空可跨项目输全号
   const projectKey = pathname.match(/^\/p\/([^/]+)/)?.[1]?.toUpperCase();
@@ -108,20 +102,23 @@ export function AppNav() {
 
   function logout() {
     setUserAnchor(null);
+    clearMe();
     localStorage.removeItem("yz-token");
     router.push("/login");
   }
 
   if (onLogin) return null;
 
-  const links = [
+  const allLinks: { href: string; label: string; adminOnly?: boolean }[] = [
     { href: "/", label: t.nav.home },
     { href: "/capabilities", label: t.nav.capabilities },
-    { href: "/attributes", label: t.nav.attributes },
-    { href: "/members", label: t.nav.members },
+    { href: "/attributes", label: t.nav.attributes, adminOnly: true },
+    { href: "/members", label: t.nav.members, adminOnly: true },
     { href: "/standup", label: t.nav.standup },
     { href: "/recycle-bin", label: t.nav.recycle_bin },
   ];
+  // YPJ-305(spec 0184 §2.2):admin-only 入口按 me.admin 过滤;me 未知(null)不渲染(fail-closed)
+  const links = allLinks.filter((it) => !it.adminOnly || me?.admin === true);
 
   return (
     <Stack
@@ -193,7 +190,7 @@ export function AppNav() {
         onClick={(e) => setUserAnchor(e.currentTarget)}
         aria-label={t.nav.account}
       >
-        {displayName || t.nav.account}
+        {me?.displayName || t.nav.account}
       </Button>
       <Menu
         anchorEl={userAnchor}
