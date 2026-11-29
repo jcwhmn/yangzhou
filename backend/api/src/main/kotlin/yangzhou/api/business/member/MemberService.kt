@@ -62,6 +62,9 @@ class MemberService(
         val color: String? = null,
         val lastProjectKey: String? = null,
         val status: String = "active",
+        /** YPJ-306:workspace admin 行判定 + 所涉项目(池∪角色≡池);无默认值,全部出口经 toResponses() 填真值。 */
+        val admin: Boolean,
+        val projectIds: List<UUID>,
     )
 
     /** S2(YPJ-293)whoami:前端导航/落地依赖;projectRoles S3 落 editor/viewer 行前恒空,形状现在定死。 */
@@ -100,7 +103,7 @@ class MemberService(
 
     fun list(): List<MemberResponse> = members
         .findByWorkspaceObjectId(workspaceService.required().objectId!!)
-        .map { it.toResponse() }
+        .toResponses()
 
     /**
      * 建成员(spec 0177 §4.4,S2 扩展):displayName 必填;username+password 成对提供=真人账号
@@ -386,14 +389,29 @@ class MemberService(
         return saved.toResponse()
     }
 
-    private fun Member.toResponse() = MemberResponse(
-        objectId,
-        displayName,
-        username,
-        virtual = passwordHash == null,
-        githubUsername = githubUsername,
-        color = color,
-        lastProjectKey = lastProjectKey,
-        status = status.name.lowercase(),
-    )
+    /** YPJ-306:admin / projectIds 按批取——目录 N 行 2 查询;单成员端点经 toResponse() 走同一出口,全端点同形状。
+     *  projectIds = 池∪角色≡池(setRole 必在池、remove 出池即撤角色),直取池行;若放开「有角色不在池」则此处补并集。 */
+    private fun List<Member>.toResponses(): List<MemberResponse> {
+        val adminIds = adminGuard.workspaceAdminMemberIds()
+        val pool =
+            projectMembers
+                .findByMemberObjectIdIn(map { it.objectId })
+                .groupBy({ it.memberObjectId }, { it.projectObjectId })
+        return map {
+            MemberResponse(
+                memberId = it.objectId,
+                displayName = it.displayName,
+                username = it.username,
+                virtual = it.passwordHash == null,
+                githubUsername = it.githubUsername,
+                color = it.color,
+                lastProjectKey = it.lastProjectKey,
+                status = it.status.name.lowercase(),
+                admin = it.id!! in adminIds,
+                projectIds = pool[it.objectId].orEmpty().distinct(),
+            )
+        }
+    }
+
+    private fun Member.toResponse() = listOf(this).toResponses().single()
 }

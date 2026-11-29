@@ -1,5 +1,6 @@
 package yangzhou.api.business.member
 
+import com.fasterxml.jackson.databind.JsonNode
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.test.web.servlet.client.RestTestClient
@@ -56,6 +57,20 @@ class MemberAdminApiTest : AbstractApiTest() {
         return json.readTree(result.responseBody!!)["memberId"].asText()
     }
 
+    /** YPJ-306:全局目录(admin / projectIds 两新字段断言用)。 */
+    private fun directory(admin: RestTestClient): List<JsonNode> = json
+        .readTree(
+            admin
+                .get()
+                .uri("/api/members")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!,
+        ).toList()
+
     @Test
     fun `whoami - admin true 且不含密码字段`() {
         val admin = bootstrapAndAuth()
@@ -106,6 +121,15 @@ class MemberAdminApiTest : AbstractApiTest() {
                 .responseBody!!
                 .let { json.readTree(it) }
         assertEquals(false, me["admin"].asBoolean())
+
+        // YPJ-306:目录两新字段——真账号挂 S2P:非 admin、projectIds=[S2P];bootstrap:admin、建项目者入池(ProjectService L148)→ 亦 [S2P]
+        val dir = directory(admin)
+        val dev2Row = dir.first { it["memberId"].asText() == memberId }
+        assertEquals(false, dev2Row["admin"].asBoolean())
+        assertEquals(listOf(projectId), dev2Row["projectIds"].map { it.asText() })
+        val adminRow = dir.first { it["memberId"].asText() != memberId }
+        assertEquals(true, adminRow["admin"].asBoolean())
+        assertEquals(listOf(projectId), adminRow["projectIds"].map { it.asText() })
     }
 
     @Test
@@ -255,6 +279,8 @@ class MemberAdminApiTest : AbstractApiTest() {
 
         admin.put().uri("/api/members/$memberId/admin").body(mapOf("admin" to true)).exchange().expectStatus().isOk()
         assertEquals(true, dev2.get().uri("/api/members/me").exchange().expectBody(String::class.java).returnResult().responseBody!!.let { json.readTree(it) }["admin"].asBoolean())
+        // YPJ-306:授 admin 回包(单成员端点同形状)与目录行均随翻转
+        assertEquals(true, directory(admin).first { it["memberId"].asText() == memberId }["admin"].asBoolean())
 
         admin.put().uri("/api/members/$memberId/admin").body(mapOf("admin" to false)).exchange().expectStatus().isOk()
         assertEquals(false, dev2.get().uri("/api/members/me").exchange().expectBody(String::class.java).returnResult().responseBody!!.let { json.readTree(it) }["admin"].asBoolean())

@@ -196,6 +196,9 @@ interface ProjectMemberRepository : CrudRepository<ProjectMember, Long> {
 
     /** S3(YPJ-299):成员的池行全集(可见性过滤/requirePoolEditor 交集用)。 */
     fun findByMemberObjectId(memberObjectId: UUID): List<ProjectMember>
+
+    /** YPJ-306:目录 projectIds 批取(池∪角色≡池:setRole 必在池、remove 出池即撤角色)。 */
+    fun findByMemberObjectIdIn(memberObjectIds: Collection<UUID>): List<ProjectMember>
 }
 
 interface CommentRepository : CrudRepository<Comment, Long> {

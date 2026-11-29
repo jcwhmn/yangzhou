@@ -33,6 +33,9 @@ class AdminGuard(
     /** workspace 级 admin 行数(最后 admin 守卫用)。 */
     fun countWorkspaceAdmins(): Int = memberRoles.findByRoleAndProjectIdIsNull(MemberRole.ROLE_ADMIN).size
 
+    /** YPJ-306:目录批量标 admin——workspace 级 admin 行的 member 内部 id 全集(判定单缝,service 不散落查叉表)。 */
+    fun workspaceAdminMemberIds(): Set<Long> = memberRoles.findByRoleAndProjectIdIsNull(MemberRole.ROLE_ADMIN).mapTo(HashSet()) { it.memberId }
+
     private fun isAdminMember(member: Member): Boolean = memberRoles
         .findByMemberId(member.id!!)
         .any { it.role == MemberRole.ROLE_ADMIN && it.projectId == null }

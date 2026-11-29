@@ -257,9 +257,13 @@ Content-Type: application/json
     client.global.set("memberId2", response.body.memberId);
  %}
 
-### 成员列表
+### 成员列表(YPJ-306:每行 += admin:boolean / projectIds:UUID[]——池∪角色≡池,直取池行)
 GET {{host}}/api/members
 Authorization: Bearer {{token}}
+
+> {%
+  client.assert(Array.isArray(response.body) && response.body.every(m => typeof m.admin === "boolean" && Array.isArray(m.projectIds)), "目录每行应有 admin:boolean 与 projectIds:array");
+%}
 
 (meId 已在登录 handler 回填——TokenResponse 自带,此处不再做 JS 捕获)
 
