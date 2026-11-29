@@ -21,6 +21,7 @@ import {
 import { PageShell } from "@/components/PageShell";
 import { Dropdown } from "@/components/Dropdown";
 import { Forbidden } from "@/components/Forbidden";
+import CreateAccountDialog from "./CreateAccountDialog";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
 import SaveIcon from "@mui/icons-material/Save";
@@ -35,6 +36,9 @@ type Member = {
   username: string | null;
   virtual: boolean;
   githubUsername: string | null;
+  admin: boolean;
+  status: string;
+  projectIds: string[];
 };
 type TokenStatus = { configured: boolean; tokenHint: string | null };
 type Team = {
@@ -61,6 +65,7 @@ export default function MembersPage() {
     new Map(),
   ); // memberId → (attrName → level)
   const [newName, setNewName] = useState("");
+  const [acctOpen, setAcctOpen] = useState(false); // YPJ-306:挂载即开、关闭即卸载
   const [teamName, setTeamName] = useState("");
   const [error, setError] = useState("");
   const [pat, setPat] = useState<TokenStatus | null>(null);
@@ -333,6 +338,14 @@ export default function MembersPage() {
         <Button type="submit" variant="contained">
           {t.members.add}
         </Button>
+        {/* YPJ-306(spec 0185):真账号入口,行 24 C8;type=button 不触发上面的虚拟成员表单提交 */}
+        <Button
+          type="button"
+          variant="outlined"
+          onClick={() => setAcctOpen(true)}
+        >
+          {t.members.createAccount}
+        </Button>
       </Stack>
 
       {/* 成员表格:身份 + GitHub + 能力两行表头(分类 colspan + 叶子名;V11-S5) */}
@@ -342,6 +355,16 @@ export default function MembersPage() {
             <TableRow>
               <TableCell rowSpan={2} sx={{ verticalAlign: "bottom" }}>
                 {t.members.member}
+              </TableCell>
+              {/* YPJ-306(spec 0185):admin / 状态 / 项目数;「账号/虚拟」沿用名称旁 chip */}
+              <TableCell rowSpan={2} sx={{ verticalAlign: "bottom" }}>
+                {t.members.adminCol}
+              </TableCell>
+              <TableCell rowSpan={2} sx={{ verticalAlign: "bottom" }}>
+                {t.members.statusCol}
+              </TableCell>
+              <TableCell rowSpan={2} sx={{ verticalAlign: "bottom" }}>
+                {t.members.projectCol}
               </TableCell>
               <TableCell rowSpan={2} sx={{ verticalAlign: "bottom" }}>
                 {t.gh.ghUser}
@@ -386,6 +409,29 @@ export default function MembersPage() {
                     )}
                   </Stack>
                 </TableCell>
+                <TableCell>
+                  {m.admin ? (
+                    <Chip
+                      size="small"
+                      color="primary"
+                      label={t.members.adminCol}
+                    />
+                  ) : (
+                    "—"
+                  )}
+                </TableCell>
+                <TableCell>
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={
+                      m.status === "disabled"
+                        ? t.members.disabled
+                        : t.members.active
+                    }
+                  />
+                </TableCell>
+                <TableCell align="right">{m.projectIds.length}</TableCell>
                 <TableCell>
                   <Stack direction="row" spacing={0.5} alignItems="center">
                     <TextField
@@ -576,6 +622,14 @@ export default function MembersPage() {
           </Card>
         ))}
       </Stack>
+      {acctOpen && (
+        <CreateAccountDialog
+          onClose={() => setAcctOpen(false)}
+          onCreated={async () => {
+            await load().catch((e) => setError(e.message));
+          }}
+        />
+      )}
     </PageShell>
   );
 }
