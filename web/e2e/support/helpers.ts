@@ -141,11 +141,9 @@ export async function apiCreateItem(
 }
 
 export async function apiMeId(): Promise<string> {
-  const members = await apiCall<{ memberId: string; virtual: boolean }[]>(
-    "GET",
-    "/api/members",
-  );
-  return members.find((m) => !m.virtual)!.memberId;
+  // 身份只来自 whoami:A63——原取「第一个非虚拟成员」,多账号 + 无 ORDER BY 下会拿到别人(指派 409 / 能力写错人)
+  const me = await apiCall<{ memberId: string }>("GET", "/api/members/me");
+  return me.memberId;
 }
 
 /** spec 0183 E1:项目 UUID(建号挂池 C8 要 projectId) */
