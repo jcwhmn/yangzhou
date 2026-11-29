@@ -5,6 +5,34 @@ import { config } from "../config";
 
 let cachedToken: string | null = null;
 
+/** 带鉴权的 fetch:401(如 me 被踢入黑名单,A64)时清缓存重登再试一次——踢出后重登的新 token 必然放行(JwtAuthFilter 语义);只重试一次防循环;断言语义留在调用方(409 容忍各异) */
+async function authFetch(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<Response> {
+  let res = await fetch(`${config.apiURL}${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${await apiToken()}`,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 401) {
+    cachedToken = null;
+    res = await fetch(`${config.apiURL}${path}`, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${await apiToken()}`,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+  return res;
+}
+
 /** worker 级缓存一个 token(bootstrap 幂等,已有账号 409 → login) */
 /** 失败时带后端统一错误体的 message,便于定位(e2e 基建;YPJ-125 期间 409 无信息促生)。 */
 async function assertOk(res: Response, what: string): Promise<void> {
@@ -49,14 +77,7 @@ export async function apiCall<T = unknown>(
   path: string,
   body?: unknown,
 ): Promise<T> {
-  const res = await fetch(`${config.apiURL}${path}`, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${await apiToken()}`,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const res = await authFetch(method, path, body);
   if (!res.ok) await assertOk(res, `${method} ${path}`);
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
@@ -76,13 +97,9 @@ export async function apiCreateProject(
   key: string,
   opts?: { s0?: boolean },
 ): Promise<void> {
-  const res = await fetch(`${config.apiURL}/api/projects`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${await apiToken()}`,
-    },
-    body: JSON.stringify({ key, name: `E2E ${key}` }),
+  const res = await authFetch("POST", "/api/projects", {
+    key,
+    name: `E2E ${key}`,
   });
   // 409 = 并行下同名 key 已存在(理论不发生),容忍
   if (!res.ok && res.status !== 409) await assertOk(res, `创建项目 ${key}`);
@@ -93,27 +110,17 @@ export async function apiCreateProject(
 
 /** sprint 类型不存在则补种(409=已有,容忍);UI/接口建 sprint 依赖它。 */
 async function ensureSprintType(key: string): Promise<void> {
-  const res = await fetch(`${config.apiURL}/api/projects/${key}/group-types`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${await apiToken()}`,
-    },
-    body: JSON.stringify({ typeKey: "sprint", name: "Sprint", timed: true }),
+  const res = await authFetch("POST", `/api/projects/${key}/group-types`, {
+    typeKey: "sprint",
+    name: "Sprint",
+    timed: true,
   });
   if (!res.ok && res.status !== 409)
     await assertOk(res, `补种 sprint 类型 ${key}`);
 }
 
 export async function apiCreateMember(displayName: string): Promise<void> {
-  const res = await fetch(`${config.apiURL}/api/members`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${await apiToken()}`,
-    },
-    body: JSON.stringify({ displayName }),
-  });
+  const res = await authFetch("POST", "/api/members", { displayName });
   // 409 = 并行下同名成员已存在,容忍
   if (!res.ok && res.status !== 409)
     await assertOk(res, `建成员 ${displayName}`);
@@ -124,17 +131,10 @@ export async function apiCreateItem(
   title: string,
   opts?: { estimate?: boolean }, // YPJ-216(spec 0164):拉入 sprint 的票传 true(硬校验需预估;其余保持三无语义)
 ): Promise<string> {
-  const res = await fetch(`${config.apiURL}/api/projects/${key}/items`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${await apiToken()}`,
-    },
-    body: JSON.stringify({
-      title,
-      estimateValue: opts?.estimate ? "3" : null,
-      estimateUnit: opts?.estimate ? "hour" : null,
-    }),
+  const res = await authFetch("POST", `/api/projects/${key}/items`, {
+    title,
+    estimateValue: opts?.estimate ? "3" : null,
+    estimateUnit: opts?.estimate ? "hour" : null,
   });
   if (!res.ok) await assertOk(res, "创建 item");
   return ((await res.json()) as { itemId: string }).itemId;
@@ -188,18 +188,11 @@ export async function apiCreateSprint(
   key: string,
   name: string,
 ): Promise<string> {
-  const res = await fetch(`${config.apiURL}/api/projects/${key}/groups`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${await apiToken()}`,
-    },
-    body: JSON.stringify({
-      typeKey: "sprint",
-      name,
-      startDate: null,
-      endDate: null,
-    }),
+  const res = await authFetch("POST", `/api/projects/${key}/groups`, {
+    typeKey: "sprint",
+    name,
+    startDate: null,
+    endDate: null,
   });
   if (!res.ok) await assertOk(res, "创建 sprint");
   return ((await res.json()) as { groupId: string }).groupId;
@@ -215,13 +208,8 @@ export async function apiAddPoolMember(
 
 export async function apiAssignMe(itemId: string): Promise<void> {
   const meId = await apiMeId();
-  const res = await fetch(`${config.apiURL}/api/items/${itemId}/assignee`, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${await apiToken()}`,
-    },
-    body: JSON.stringify({ assigneeItemId: meId }),
+  const res = await authFetch("PUT", `/api/items/${itemId}/assignee`, {
+    assigneeItemId: meId,
   });
   if (!res.ok) await assertOk(res, "指派");
 }
@@ -231,13 +219,8 @@ export async function apiSetMemberStatus(
   memberId: string,
   status: "active" | "disabled",
 ): Promise<void> {
-  const res = await fetch(`${config.apiURL}/api/members/${memberId}/status`, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${await apiToken()}`,
-    },
-    body: JSON.stringify({ status }),
+  const res = await authFetch("PUT", `/api/members/${memberId}/status`, {
+    status,
   });
   if (!res.ok) await assertOk(res, "成员状态");
 }
