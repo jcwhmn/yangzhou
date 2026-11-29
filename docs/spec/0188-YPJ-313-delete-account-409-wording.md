@@ -49,9 +49,9 @@ throw ConflictException("该成员有 $total 条审计记录(${refs.joinToString
 
 ## 验收
 
-- [ ] `gradle build` + `integrationTest` 绿(MemberAdminApiTest / ProjectDeletionApiTest);ktlint
-- [ ] tsc + format 绿
-- [ ] 手测 M-313-1 / 2
+- [x] `gradle build` + `integrationTest` 绿(MemberAdminApiTest / ProjectDeletionApiTest);ktlint —— agent 实跑 + 用户 2026-11-29「全部测试都过了」(全量 integrationTest 由用户侧)
+- [x] tsc + format 绿
+- [x] 手测 M-313-1 / 2 —— 用户整批自述(未逐条点名;后端文案由集成测试覆盖,归因见 `docs/testing/manual-test-cases.md` §YPJ-313)
 
 ## 开放决策
 
