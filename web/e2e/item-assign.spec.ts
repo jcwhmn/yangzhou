@@ -9,6 +9,7 @@ import {
   apiCreateMember,
   apiCreateSprint,
   apiMeId,
+  apiSetMemberStatus,
 } from "./support/helpers";
 
 /** 属性名带随机后缀:并行用例/重跑同毫秒也不撞(409) */
@@ -262,4 +263,89 @@ test("取消指派——chip × 与 Popover 内取消指派", async ({ page, pro
   await pop.getByRole("button", { name: "取消指派" }).click();
   await expect(pop).toBeHidden();
   await expect(page.getByText(/^👤 me/)).toHaveCount(0);
+});
+
+test("YPJ-311 候选剔除——禁用成员不进候选,复职恢复", async ({
+  page,
+  projectKey,
+}) => {
+  // 成员名带随机后缀:与启动禁止用例并行互不干扰(apiCreateMember 容忍 409 = 共用同名会跨用例互踩状态)
+  const memberName = `小停 ${randomUUID().slice(0, 8)}`;
+  await apiCreateMember(memberName);
+  const members = await apiCall<{ memberId: string; displayName: string }[]>(
+    "GET",
+    "/api/members",
+  );
+  const disabledMemberId = members.find(
+    (m) => m.displayName === memberName,
+  )!.memberId;
+  await apiAddPoolMember(projectKey, disabledMemberId);
+  const itemId = await apiCreateItem(projectKey, "AS 停用候选");
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+  const pop = page.locator(".MuiPopover-paper");
+  const row = pop.locator("[data-testid=cand-row]", { hasText: memberName });
+
+  // 启用中:候选含
+  await page.getByText("分配", { exact: true }).click();
+  await expect(row).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pop).toBeHidden();
+
+  // 禁用:候选剔除(重开 Popover 重拉候选)
+  await apiSetMemberStatus(disabledMemberId, "disabled");
+  await page.getByText("分配", { exact: true }).click();
+  await expect(pop).toBeVisible(); // 防 vacuous pass:断言剔除前先确认 Popover 真开了
+  await expect(row).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(pop).toBeHidden();
+
+  // 复职:候选恢复(reload 重置 popover 生命周期,避开淡出期竞态)
+  await apiSetMemberStatus(disabledMemberId, "active");
+  await page.reload();
+  await page.getByText("分配", { exact: true }).click();
+  await expect(pop).toBeVisible();
+  await expect(row).toBeVisible();
+});
+
+test("YPJ-311 启动禁止——负责人停用转 In Progress 409 浮出,复职可启动", async ({
+  page,
+  projectKey,
+}) => {
+  const memberName = `小停 ${randomUUID().slice(0, 8)}`;
+  await apiCreateMember(memberName);
+  const members = await apiCall<{ memberId: string; displayName: string }[]>(
+    "GET",
+    "/api/members",
+  );
+  const disabledMemberId = members.find(
+    (m) => m.displayName === memberName,
+  )!.memberId;
+  await apiAddPoolMember(projectKey, disabledMemberId);
+  const itemId = await apiCreateItem(projectKey, "AS 停用启动");
+  // 候选已剔除停用者,UI 指不了;测试造数据走 API 直指
+  await apiCall("PUT", `/api/items/${itemId}/assignee`, {
+    assigneeItemId: disabledMemberId,
+  });
+  await apiSetMemberStatus(disabledMemberId, "disabled");
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+
+  // 负责人 chip 旁「负责人已停用」
+  await expect(page.getByText("负责人已停用", { exact: true })).toBeVisible();
+
+  // 转 In Progress → 409 文案浮出,状态不变
+  await page.getByRole("combobox", { name: "item 状态" }).click();
+  await page.getByRole("option", { name: "In Progress" }).click();
+  await expect(page.getByText("负责人已停用,请先改派后再启动")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "item 状态" })).toHaveValue(
+    "To Do",
+  );
+
+  // 复职:可启动,chip 消失
+  await apiSetMemberStatus(disabledMemberId, "active");
+  await page.getByRole("combobox", { name: "item 状态" }).click();
+  await page.getByRole("option", { name: "In Progress" }).click();
+  await expect(page.getByRole("combobox", { name: "item 状态" })).toHaveValue(
+    "In Progress",
+  );
+  await expect(page.getByText("负责人已停用", { exact: true })).toHaveCount(0);
 });

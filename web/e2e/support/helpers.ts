@@ -226,6 +226,22 @@ export async function apiAssignMe(itemId: string): Promise<void> {
   if (!res.ok) await assertOk(res, "指派");
 }
 
+/** 设置成员状态(YPJ-311:禁用/复职,候选剔除与启动门用) */
+export async function apiSetMemberStatus(
+  memberId: string,
+  status: "active" | "disabled",
+): Promise<void> {
+  const res = await fetch(`${config.apiURL}/api/members/${memberId}/status`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${await apiToken()}`,
+    },
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) await assertOk(res, "成员状态");
+}
+
 /** 页面导航前注入 token(绕 UI 登录;登录/登出行为本身在 auth.spec 用 UI 测) */
 export async function injectToken(page: Page): Promise<void> {
   await page.addInitScript(

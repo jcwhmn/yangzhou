@@ -29,6 +29,8 @@ export type Item = {
   status: string;
 
   assignee: string | null;
+  /** YPJ-311(spec 0191):负责人为停用成员 */
+  assigneeDisabled?: boolean;
 
   parentItemId: string | null;
 

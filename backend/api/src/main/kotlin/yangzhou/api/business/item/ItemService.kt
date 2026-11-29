@@ -14,8 +14,8 @@ import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemStatusHistory
-import yangzhou.persistence.Requirement
 import yangzhou.persistence.MemberStatus
+import yangzhou.persistence.Requirement
 import yangzhou.persistence.StatusType
 import yangzhou.persistence.repository.AttributeDefinitionRepository
 import yangzhou.persistence.repository.ItemGitRefRepository
