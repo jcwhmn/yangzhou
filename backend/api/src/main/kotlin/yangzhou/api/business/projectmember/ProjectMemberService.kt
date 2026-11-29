@@ -8,6 +8,7 @@ import yangzhou.api.error.NotFoundException
 import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
+import yangzhou.persistence.MemberStatus
 import yangzhou.persistence.ProjectMember
 import yangzhou.persistence.Role
 import yangzhou.persistence.repository.MemberRepository
@@ -38,6 +39,8 @@ class ProjectMemberService(
         val virtual: Boolean,
         /** [Role.LEAD] 或 [Role.MEMBER](池基础,无角色行;item 级待遇,无管理权)(YPJ-314)。 */
         val role: String,
+        /** YPJ-316(spec 0193):工作区禁用状态透出(additive);禁用=整体冻结(0177/0191),面板据此灰显。 */
+        val disabled: Boolean,
     )
 
     @Transactional
@@ -102,6 +105,10 @@ class ProjectMemberService(
         if (member.passwordHash == null && role != Role.MEMBER.value) {
             throw BadRequestException("虚拟成员只进池不进 role(Q19)") // 开放决策 3
         }
+        // YPJ-316(spec 0193):禁用=整体冻结,授/收角色一并冻结;复职即恢复。判在虚拟 400 之后(虚拟成员无论状态永不可授 lead)
+        if (member.status == MemberStatus.DISABLED) {
+            throw ConflictException("成员已停用,不可变更角色")
+        }
         memberRoles.findByMemberIdAndProjectId(member.id!!, project.id!!)
             .filter { it.role == Role.LEAD.value }
             .forEach { memberRoles.delete(it) }
@@ -125,5 +132,5 @@ class ProjectMemberService(
     private fun poolRoleOf(projectId: Long, memberId: Long): String = memberRoles.findByMemberIdAndProjectId(memberId, projectId)
         .firstOrNull { it.role == Role.LEAD.value }?.role ?: Role.MEMBER.value
 
-    private fun Member.toDto(role: String = Role.MEMBER.value) = MemberDto(objectId, displayName, virtual = passwordHash == null, role = role)
+    private fun Member.toDto(role: String = Role.MEMBER.value) = MemberDto(objectId, displayName, virtual = passwordHash == null, role = role, disabled = status == MemberStatus.DISABLED)
 }

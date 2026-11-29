@@ -26,11 +26,13 @@ type Member = {
   virtual: boolean;
 };
 // YPJ-308 → YPJ-314(spec 0192):role ∈ lead | member(池基础);虚拟成员恒 member(后端 Q19 只进池)
+// YPJ-316(spec 0193):disabled = 工作区禁用透出,行灰显 + 已停用 chip + 授/收按钮隐藏
 type PoolMember = {
   memberId: string;
   displayName: string;
   virtual: boolean;
   role: RoleValue;
+  disabled: boolean;
 };
 type StatusLite = { name: string; statusType: string };
 type ItemLite = { assignee: string | null; status: string };
@@ -164,6 +166,7 @@ export function ProjectMembersPanel({
               spacing={1}
               alignItems="center"
               justifyContent="space-between"
+              sx={{ opacity: m.disabled ? 0.5 : 1 }}
             >
               <Stack direction="row" spacing={1} alignItems="center">
                 <span aria-label={busy.has(m.displayName) ? "进行中" : "空闲"}>
@@ -183,9 +186,17 @@ export function ProjectMembersPanel({
                       : t.membersPanel.roleMember
                   }
                 />
+                {m.disabled && (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={t.membersPanel.disabledChip}
+                  />
+                )}
               </Stack>
               <Stack direction="row" spacing={0.5}>
                 {!m.virtual &&
+                  !m.disabled &&
                   (m.role === Role.lead ? (
                     <Button
                       size="small"

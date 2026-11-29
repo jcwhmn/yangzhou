@@ -276,6 +276,8 @@ export const t = {
     roleMember: "member",
     grantLead: "授 lead",
     revokeLead: "收回 lead",
+    // YPJ-316(spec 0193):禁用池行灰显 + 已停用 chip(文案同 311 members.disabled),授/收按钮隐藏
+    disabledChip: "已停用",
     setRoleFailed: "角色设置失败",
     // YPJ-309(spec 0190):项目内建号 + 池内重置密码
     createAccount: "项目内建号",
