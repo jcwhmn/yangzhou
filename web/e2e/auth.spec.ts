@@ -223,8 +223,16 @@ test("spec 0185 N3 UI 建号→新号仅见所挂项目;同用户名再建 409 �
   const row = page.getByRole("row").filter({ hasText: username });
   await expect(row).toBeVisible();
   // 目录三列:admin — / 启用 / 项目数 1(列序:成员, admin, 状态, 项目数)
-  await expect(row.getByRole("cell").nth(1)).toHaveText("—");
-  await expect(row.getByRole("cell").nth(2)).toHaveText("启用");
+  // spec 0194:admin 格是未勾 checkbox(旧行内文字「—」已废);新号未授 admin
+  await expect(
+    row.getByRole("checkbox", { name: `admin:${username}`, exact: true }),
+  ).not.toBeChecked();
+  // spec 0194:目录列断言改行内控件(admin 未勾 checkbox / 状态 Switch checked);项目数仍文本
+  const statusSw = row.getByRole("switch", {
+    name: `状态:${username}`,
+    exact: true,
+  });
+  await expect(statusSw).toBeChecked();
   await expect(row.getByRole("cell").nth(3)).toHaveText("1");
   // YPJ-312:项目数格 tooltip 列「name (KEY)」
   await row.getByRole("cell").nth(3).hover();
@@ -260,9 +268,9 @@ test("spec 0185 N3 UI 建号→新号仅见所挂项目;同用户名再建 409 �
   }
 });
 
-// ---- YPJ-307(spec 0186):行操作按钮 aria-label = `操作:<displayName>`(§2.2) ----
+// ---- YPJ-307(spec 0186)治理流程;YPJ-315(spec 0194)改行内控件:aria-label = `<列名>:<displayName>` ----
 
-test("spec 0186 N4 治理三连:UI 重置密码→对方会话 401、旧密拒/新密登;禁用→登录「账号已禁用」;复职→可登;删号", async ({
+test("spec 0194 N4 治理三连(行内图标/Switch):UI 重置密码→对方会话 401、旧密拒/新密登;禁用→登录「账号已禁用」;复职→可登;删号", async ({
   page,
   browser,
 }) => {
@@ -275,8 +283,12 @@ test("spec 0186 N4 治理三连:UI 重置密码→对方会话 401、旧密拒/�
   const ctx2 = await browser.newContext();
   const p2 = await ctx2.newPage();
   const row = page.getByRole("row").filter({ hasText: username });
-  const openMenu = () =>
-    page.getByRole("button", { name: `操作:${username}`, exact: true }).click();
+  const resetBtn = () =>
+    row.getByRole("button", { name: `重置密码:${username}`, exact: true });
+  const statusSw = () =>
+    row.getByRole("switch", { name: `状态:${username}`, exact: true });
+  const deleteBtn = () =>
+    row.getByRole("button", { name: `删号:${username}`, exact: true });
   try {
     await uiLoginAs(p2, username, "secret123");
     await expect(p2).toHaveURL(/\/$/);
@@ -286,8 +298,7 @@ test("spec 0186 N4 治理三连:UI 重置密码→对方会话 401、旧密拒/�
     await expect(row.getByText("无任何项目,考虑禁用")).toHaveCount(0);
 
     // 重置密码:前端镜像 ≥8
-    await openMenu();
-    await page.getByRole("menuitem", { name: "重置密码" }).click();
+    await resetBtn().click();
     let dlg = page.getByRole("dialog");
     const pw = dlg.getByRole("textbox", { name: "新密码", exact: true });
     await pw.fill("short12");
@@ -305,13 +316,12 @@ test("spec 0186 N4 治理三连:UI 重置密码→对方会话 401、旧密拒/�
     await uiLoginAs(p2, username, "newpass123");
     await expect(p2).toHaveURL(/\/$/);
 
-    // 禁用:确认框 → 对方会话 401 + 登录「账号已禁用」(后端原文透传)
-    await openMenu();
-    await page.getByRole("menuitem", { name: "禁用", exact: true }).click();
+    // 禁用:Switch → 确认框 → 对方会话 401 + 登录「账号已禁用」(后端原文透传);受控 Switch 不回弹,重拉后 unchecked
+    await statusSw().click();
     dlg = page.getByRole("dialog");
     await dlg.getByRole("button", { name: "禁用", exact: true }).click();
     await expect(dlg).toHaveCount(0);
-    await expect(row.getByRole("cell").nth(2)).toHaveText("已停用");
+    await expect(statusSw()).not.toBeChecked();
     await p2.reload();
     await expect(p2).toHaveURL(/\/login/);
     await uiLoginAs(p2, username, "newpass123");
@@ -319,18 +329,16 @@ test("spec 0186 N4 治理三连:UI 重置密码→对方会话 401、旧密拒/�
     await expect(p2).toHaveURL(/\/login/);
 
     // 复职 → 可登
-    await openMenu();
-    await page.getByRole("menuitem", { name: "复职", exact: true }).click();
+    await statusSw().click();
     dlg = page.getByRole("dialog");
     await dlg.getByRole("button", { name: "复职", exact: true }).click();
     await expect(dlg).toHaveCount(0);
-    await expect(row.getByRole("cell").nth(2)).toHaveText("启用");
+    await expect(statusSw()).toBeChecked();
     await uiLoginAs(p2, username, "newpass123");
     await expect(p2).toHaveURL(/\/$/);
 
-    // 删号:确认 → 行消失
-    await openMenu();
-    await page.getByRole("menuitem", { name: "删号", exact: true }).click();
+    // 删号:图标 → 确认 → 行消失
+    await deleteBtn().click();
     dlg = page.getByRole("dialog");
     await dlg.getByRole("button", { name: "删号", exact: true }).click();
     await expect(dlg).toHaveCount(0);
@@ -341,7 +349,7 @@ test("spec 0186 N4 治理三连:UI 重置密码→对方会话 401、旧密拒/�
   }
 });
 
-test("spec 0186 N5 停用候选提示;授 admin→对方硬刷新 nav 出现「成员」;收→消失;自己一行仅「收 admin」→「最后 admin 不可收」页级红字", async ({
+test("spec 0194 N5 停用候选提示;勾 admin→对方硬刷新 nav 出现「成员」;收→消失;自己行 Switch disabled、无自伤图标→收自己 admin「最后 admin 不可收」页级红字", async ({
   page,
   browser,
 }) => {
@@ -376,33 +384,49 @@ test("spec 0186 N5 停用候选提示;授 admin→对方硬刷新 nav 出现「�
     await expect(page.getByRole("tooltip")).toHaveText("(无项目)");
     await page.mouse.move(0, 0);
 
-    // 授 admin → 行 admin chip;对方硬刷新后 nav 出现(me-store 不推送,0184 接受项)
-    await row
-      .getByRole("button", { name: `操作:${username}`, exact: true })
-      .click();
-    await page.getByRole("menuitem", { name: "授 admin", exact: true }).click();
-    await expect(row.getByRole("cell").nth(1)).toHaveText("admin");
+    // 勾 admin → checkbox checked;对方硬刷新后 nav 出现(me-store 不推送,0184 接受项)
+    const adminCk = () =>
+      row.getByRole("checkbox", { name: `admin:${username}`, exact: true });
+    // 受控 checkbox:check() 会验证点击即翻转(但翻转要等 PUT+重拉)→ 用 click() 单击一次,断言自等重拉
+    await adminCk().click();
+    await expect(adminCk()).toBeChecked();
     await p2.reload();
     await expect(navMembers).toBeVisible();
 
-    // 收 admin → 消失
-    await row
-      .getByRole("button", { name: `操作:${username}`, exact: true })
-      .click();
-    await page.getByRole("menuitem", { name: "收 admin", exact: true }).click();
-    await expect(row.getByRole("cell").nth(1)).toHaveText("—");
+    // 收 admin → unchecked
+    await adminCk().click();
+    await expect(adminCk()).not.toBeChecked();
     await p2.reload();
     await expect(navMembers).toHaveCount(0);
 
-    // 自己一行:菜单仅「收 admin」;唯一 admin → 409 原文落页级,admin 仍唯一
+    // 自己行:无自伤图标、Switch disabled;收自己 admin → 409 原文落页级,勾回弹、admin 仍唯一
     const me = await apiCall<{ displayName: string }>("GET", "/api/members/me");
-    await page
-      .getByRole("button", { name: `操作:${me.displayName}`, exact: true })
-      .click();
-    const menu = page.getByRole("menu");
-    await expect(menu.getByRole("menuitem")).toHaveCount(1);
-    await menu.getByRole("menuitem", { name: "收 admin", exact: true }).click();
+    const myRow = page.getByRole("row").filter({ hasText: me.displayName });
+    await expect(
+      myRow.getByRole("button", {
+        name: `重置密码:${me.displayName}`,
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      myRow.getByRole("button", {
+        name: `删号:${me.displayName}`,
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    const mySw = myRow.getByRole("switch", {
+      name: `状态:${me.displayName}`,
+      exact: true,
+    });
+    await expect(mySw).toBeDisabled();
+    const myAdmin = myRow.getByRole("checkbox", {
+      name: `admin:${me.displayName}`,
+      exact: true,
+    });
+    await expect(myAdmin).toBeChecked();
+    await myAdmin.click();
     await expect(page.getByText("最后 admin 不可收")).toBeVisible();
+    await expect(myAdmin).toBeChecked();
     expect(await adminsOf()).toHaveLength(1);
   } finally {
     await ctx2.close();
