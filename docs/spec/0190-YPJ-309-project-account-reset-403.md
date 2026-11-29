@@ -120,6 +120,7 @@ props `{ projectKey, onClose, onDone }`;挂载即开、关闭即卸载。字段:
 
 ## As-built(2026-11-29)
 
+- **并入 fix(用户 2026-11-29 定:实现过程中发现的 bug 归当前票)**:Overview「我的」区块把「`/api/members` 第一个非虚拟成员」当当前用户,多账号 + 无 ORDER BY → 全量 e2e 间歇红;改读 `useMe().displayName`,删 `/api/members` 请求。台账 A62;`-g Overview` 12/12 绿。
 - 改动:`ProjectAccountDialog.tsx`(新)· `ProjectMembersPanel.tsx`(「项目内建号」按钮 + 登录账号行「重置密码」+ 两框挂载)· `app/p/[key]/layout.tsx`(`forbidden` state + `loadFlags` catch 识别 `ApiError 403` + 早返 `<Forbidden/>`)· `app/page.tsx`(`useMe` + `canCreate` 包创建表单 + `isGuest` 空态)· `texts.ts` membersPanel +6 / projects +1 · `auth.spec.ts` +N7。`ResetPasswordDialog` 零改动复用。后端零改动。
 - **开放决策 1 / 2 按推荐实施**:创建表单 editor+(严于票面字面,按 0177 行 25);虚拟行不渲染「重置密码」。★ 用户未单独拍板。
 - **本分支基于 main(308 未合)**:面板改动与 308 的池行区域相邻,**308 合并后需 rebase** 并重跑 N6 / N7。
