@@ -123,17 +123,26 @@
 
 ## 验收
 
-- [ ] `tsc --noEmit` 0 错 + `npm run format` 绿;e2e N4 / N5 绿 + auth.spec 既有用例回归绿
-- [ ] 手测 M-166-4 / M-166-6(0177 §8 主路径)/ M-307-1~4
-- [ ] 自动化只打 8082
-- [ ] 后端零改动(`git diff --stat main` 仅 `web/` + docs)
+- [x] `tsc --noEmit` 0 错 + `npm run format` 绿;e2e N4 / N5 绿 + auth.spec 既有用例回归绿 —— agent:tsc 0 错 / format 绿;N4/N5 绿 + auth.spec 10/10(本机 8082+3002);全量 e2e 用户 2026-11-29「e2e 测试全过」
+- [x] 手测 M-166-4 / M-166-6(0177 §8 主路径)/ M-307-1~4 —— 逐条归因见 `docs/testing/manual-test-cases.md` §YPJ-307(M-166-4/-6 与 M-307-2 守卫段用户实跑;其余整批自述 + e2e 覆盖)
+- [x] 自动化只打 8082 —— agent 全程 8082+3002;用户环境按红线
+- [x] 后端零改动(`git diff --stat main` 仅 `web/` + docs)
 
-## 开放决策
+## 开放决策(已拍板:2026-11-29 用户「all agree」,1–4 全按推荐实施)
 
 1. **操作入口形态 → 推荐行尾「操作」列单按钮 + MUI `Menu`**(表已宽,能力列按分类展开;四项内联按钮每行 +240px)。备选:行内四个小文字按钮(无 Menu 状态、e2e 少一跳,但更宽)。**待用户过目 spec 时拍板;未否决即按推荐实施。**
 2. **自己一行规则 → 推荐隐藏「重置密码 / 禁用 / 删号」,保留「收 admin」**。理由:三项皆自伤(后端对 ≥2 admin 的自禁用**放行**,会把自己锁在外面);保留「收 admin」既是 ≥2 admin 的自退路径,也是票面「最后 admin 409 提示」唯一 UI 可达路径。备选:全部显示靠 409 兜底(自禁用在 ≥2 admin 时后端不兜)。
 3. **虚拟行不进菜单、既有 🗑 不加确认**(零回归)vs 统一入菜单加确认(改 M-306-4 行为)。推荐前者。
 4. **授/收 admin 不加确认框**(票面只点名禁用/删号;幂等可逆)vs 收 admin 加确认。推荐前者。
+
+## As-built(2026-11-29;`d161d14` 前端 + e2e → `5c57a9b` 修菜单不关)
+
+- 开放决策 1–4 按推荐实施。
+- 文件:`ResetPasswordDialog.tsx`(新)、`ConfirmDialog.tsx`(新,通用:禁用 / 复职 / 删号共用,错误由组件持有、父 `onSubmit` 抛入)、`app/members/page.tsx`(操作列 + Menu + 三对话框挂载 + 停用候选 chip + 状态 chip warning;既有虚拟 🗑 的 `deleteMember` 改为调共享 `deleteAccount` 后 catch 落页级,行为不变)、`lib/texts.ts`(+18)、`e2e/auth.spec.ts`(+N4 / N5)。后端零改动。
+- **MUI `Menu` 不因点 `MenuItem` 自动关**(官方示例皆手动 handleClose):首版 `toggleAdmin` 路径漏 close,N5 首跑实锤——菜单 modal 把页面 aria-hidden,e2e 表现为「行找不到」;修为每条 onClick 自关(`openDlg` 内含,`toggleAdmin` 后显式 `closeMenu()`)。
+- **错误落点**:有框流程(重置 / 禁用 / 复职 / 删号)409 / 400 原文留框内、框不关;授/收 admin 无框 → 页级红字。`reload = load().catch(setError)`:写成功后重拉失败不回滚、落页级。
+- N5 比 §自动化草图多一段**停用候选正例**(API 建号后 `DELETE /projects/{key}/members/{id}` 出池 → chip 可见);N5 前置「测试库 admin 唯一」以断言写实。
+- 手测复盘派生(均不在本票):① 禁用成员的分配语义 → **YPJ-311**(候选剔除 / 「负责人已停用」chip / 禁止启动);② `/members`「项目数」只见数不见名 → 待拍板(建议 tooltip 列项目);③ 删号「引用数据」守卫不可行动 → 待拍板(删号语义)。
 
 ## 非目标
 
