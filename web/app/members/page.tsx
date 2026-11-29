@@ -7,6 +7,8 @@ import {
   Checkbox,
   Chip,
   IconButton,
+  Menu,
+  MenuItem,
   Skeleton,
   Stack,
   Table,
@@ -22,6 +24,9 @@ import { PageShell } from "@/components/PageShell";
 import { Dropdown } from "@/components/Dropdown";
 import { Forbidden } from "@/components/Forbidden";
 import CreateAccountDialog from "./CreateAccountDialog";
+import ResetPasswordDialog from "./ResetPasswordDialog";
+import ConfirmDialog from "./ConfirmDialog";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
 import SaveIcon from "@mui/icons-material/Save";
@@ -66,6 +71,13 @@ export default function MembersPage() {
   ); // memberId → (attrName → level)
   const [newName, setNewName] = useState("");
   const [acctOpen, setAcctOpen] = useState(false); // YPJ-306:挂载即开、关闭即卸载
+  // YPJ-307(spec 0186):行操作菜单 + 治理对话框(同 306 范式:挂载即开、关闭即卸载)
+  const [menuFor, setMenuFor] = useState<Member | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const [dlg, setDlg] = useState<{
+    kind: "reset" | "status" | "delete";
+    m: Member;
+  } | null>(null);
   const [teamName, setTeamName] = useState("");
   const [error, setError] = useState("");
   const [pat, setPat] = useState<TokenStatus | null>(null);
@@ -125,10 +137,51 @@ export default function MembersPage() {
   async function deleteMember(m: Member) {
     setError("");
     try {
-      await api(`/api/members/${m.memberId}`, { method: "DELETE" });
-      await load();
+      await deleteAccount(m);
     } catch (err) {
       setError(err instanceof Error ? err.message : "删除失败");
+    }
+  }
+
+  // YPJ-307(spec 0186):治理动作——409 守卫原文透传:有框流程抛给对话框(框内红字、框不关),
+  // 无框流程(授/收 admin)落页级。重拉目录失败不回滚已成功的写操作,落页级红字。
+  const reload = () => load().catch((e) => setError(e.message));
+  const closeMenu = () => {
+    setMenuFor(null);
+    setMenuAnchor(null);
+  };
+  const openDlg = (kind: "reset" | "status" | "delete", m: Member) => {
+    closeMenu();
+    setDlg({ kind, m });
+  };
+  async function deleteAccount(m: Member) {
+    await api(`/api/members/${m.memberId}`, { method: "DELETE" });
+    await reload();
+  }
+  async function resetPassword(m: Member, password: string) {
+    await api(`/api/members/${m.memberId}/credentials`, {
+      method: "PUT",
+      body: JSON.stringify({ password }),
+    });
+    await reload();
+  }
+  async function setStatus(m: Member, status: "active" | "disabled") {
+    await api(`/api/members/${m.memberId}/status`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    });
+    await reload();
+  }
+  async function toggleAdmin(m: Member) {
+    setError("");
+    try {
+      await api(`/api/members/${m.memberId}/admin`, {
+        method: "PUT",
+        body: JSON.stringify({ admin: !m.admin }),
+      });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "操作失败");
     }
   }
 
@@ -374,6 +427,10 @@ export default function MembersPage() {
                   {cat}
                 </TableCell>
               ))}
+              {/* YPJ-307(spec 0186):行操作 */}
+              <TableCell rowSpan={2} sx={{ verticalAlign: "bottom" }}>
+                {t.members.actionsCol}
+              </TableCell>
             </TableRow>
             <TableRow>
               {categories.flatMap(([, attrs]) =>
@@ -398,6 +455,17 @@ export default function MembersPage() {
                       label={m.virtual ? t.members.virtual : t.members.real}
                       variant="outlined"
                     />
+                    {/* YPJ-307:停用候选(C8)——登录账号、启用中、无任何项目 */}
+                    {!m.virtual &&
+                      m.status === "active" &&
+                      m.projectIds.length === 0 && (
+                        <Chip
+                          size="small"
+                          color="warning"
+                          variant="outlined"
+                          label={t.members.noProjectHint}
+                        />
+                      )}
                     {m.virtual && (
                       <IconButton
                         size="small"
@@ -424,6 +492,7 @@ export default function MembersPage() {
                   <Chip
                     size="small"
                     variant="outlined"
+                    color={m.status === "disabled" ? "warning" : "default"}
                     label={
                       m.status === "disabled"
                         ? t.members.disabled
@@ -544,6 +613,21 @@ export default function MembersPage() {
                     );
                   }),
                 )}
+                {/* YPJ-307:自己一行隐藏自伤三项(重置/禁用/删号——后端对 ≥2 admin 的自禁用放行),保留「收 admin」;虚拟行无菜单 */}
+                <TableCell align="right">
+                  {!m.virtual && (
+                    <IconButton
+                      size="small"
+                      aria-label={`${t.members.actionsCol}:${m.displayName}`}
+                      onClick={(e) => {
+                        setMenuAnchor(e.currentTarget);
+                        setMenuFor(m);
+                      }}
+                    >
+                      <MoreVertIcon fontSize="small" />
+                    </IconButton>
+                  )}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -622,6 +706,73 @@ export default function MembersPage() {
           </Card>
         ))}
       </Stack>
+      {/* YPJ-307(spec 0186):行操作菜单 */}
+      <Menu anchorEl={menuAnchor} open={menuFor !== null} onClose={closeMenu}>
+        {menuFor && (
+          <>
+            {menuFor.memberId !== me.memberId && (
+              <MenuItem onClick={() => openDlg("reset", menuFor)}>
+                {t.members.resetPassword}
+              </MenuItem>
+            )}
+            {menuFor.memberId !== me.memberId && (
+              <MenuItem onClick={() => openDlg("status", menuFor)}>
+                {menuFor.status === "disabled"
+                  ? t.members.enable
+                  : t.members.disable}
+              </MenuItem>
+            )}
+            {(menuFor.admin || menuFor.memberId !== me.memberId) && (
+              <MenuItem onClick={() => toggleAdmin(menuFor)}>
+                {menuFor.admin ? t.members.revokeAdmin : t.members.grantAdmin}
+              </MenuItem>
+            )}
+            {menuFor.memberId !== me.memberId && (
+              <MenuItem
+                sx={{ color: "error.main" }}
+                onClick={() => openDlg("delete", menuFor)}
+              >
+                {t.members.deleteAccount}
+              </MenuItem>
+            )}
+          </>
+        )}
+      </Menu>
+      {dlg?.kind === "reset" && (
+        <ResetPasswordDialog
+          member={dlg.m}
+          onClose={() => setDlg(null)}
+          onSubmit={(password) => resetPassword(dlg.m, password)}
+        />
+      )}
+      {dlg?.kind === "status" && (
+        <ConfirmDialog
+          title={`${dlg.m.status === "disabled" ? t.members.enableTitle : t.members.disableTitle}:${dlg.m.displayName}`}
+          body={
+            dlg.m.status === "disabled"
+              ? t.members.enableBody
+              : t.members.disableBody
+          }
+          confirmLabel={
+            dlg.m.status === "disabled" ? t.members.enable : t.members.disable
+          }
+          danger={dlg.m.status === "active"}
+          onClose={() => setDlg(null)}
+          onSubmit={() =>
+            setStatus(dlg.m, dlg.m.status === "active" ? "disabled" : "active")
+          }
+        />
+      )}
+      {dlg?.kind === "delete" && (
+        <ConfirmDialog
+          title={`${t.members.deleteTitle}:${dlg.m.displayName}`}
+          body={t.members.deleteBody}
+          confirmLabel={t.members.deleteAccount}
+          danger
+          onClose={() => setDlg(null)}
+          onSubmit={() => deleteAccount(dlg.m)}
+        />
+      )}
       {acctOpen && (
         <CreateAccountDialog
           onClose={() => setAcctOpen(false)}
