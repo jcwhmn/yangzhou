@@ -107,3 +107,25 @@ if (member.status == MemberStatus.DISABLED) throw ConflictException("成员已�
 - e2e:`member.spec.ts` — 禁用池成员行灰显 + 已停用 chip + 无授/收按钮(复用 311 `apiSetMemberStatus`)。
 - `api.http` 角色节追加禁用 409 / 复职 200 两例。
 - `gradle build` + `integrationTest` 绿;`npx tsc --noEmit` + `npm run format`;全量 e2e(用户侧)。
+
+## As-built(2026-11-30)
+
+实现与 §② 一致,改动面 7 文件(+236/−4):
+
+- `ProjectMemberService.kt`:MemberDto + `disabled`(无缺省);`toDto` 映射 `status == MemberStatus.DISABLED`;setRole 虚拟 400 之后追加 409「成员已停用,不可变更角色」
+- `ProjectMembersPanel.tsx`:PoolMember + disabled;行 opacity 0.5;role chip 后「已停用」outlined chip;授/收条件 `!m.virtual && !m.disabled`
+- `texts.ts`:membersPanel 增 `disabledChip: "已停用"`
+- 测试:单测 4 例(Disabled 嵌套类)/ 集成 1 例(禁用409×2、复职200、池列表 disabled 字段、虚拟禁用授 lead 仍 400 锁序)/ e2e member.spec 1 例(禁用→灰显+chip+按钮隐藏→复职恢复)/ api.http YPJ-316 节(真账号演示,禁用409×2 + 池列表断言 + 复职200)
+- 手测用例落档 `docs/testing/manual-test-cases.md` §YPJ-316(M-316-1..4)
+
+与设计的偏差(一处,机械性):
+
+- 集成断言原写 `isConflict()` 在本仓 RestTestClient DSL 无此方法,改按仓内惯例 `expectStatus().isEqualTo(409)`(行为断言不变)
+
+验证留痕(agent 编码阶段):
+
+- [x] `gradle test` 全量 + 新增 Disabled 4 例绿
+- [x] `gradle :api:integrationTest --tests ProjectAuthzApiTest` 12/12 绿(含新用例)
+- [x] `gradle integrationTest` 全量绿(7m11s)+ `gradle build` 绿
+- [x] `gradle ktlintFormat` / `npm run format` / `npx tsc --noEmit` 干净
+- [ ] 全量 e2e + 手测 = 用户验收(bootRun 启动检查未单独跑:本票无迁移/无配置变更,integrationTest 已全链起 Spring+HTTP;默认 profile bootRun 会直连 yangzhou 库跑 Flyway,不代跑)
