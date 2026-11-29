@@ -2,12 +2,14 @@
 import { expect, test } from "@playwright/test";
 import { config } from "./config";
 import {
+  apiCall,
   apiCreateAccount,
   apiCreateProject,
   apiDeleteAccount,
   apiProjectId,
   injectToken,
   apiToken,
+  selectOption,
   uiLoginAs,
   uniqueKey,
 } from "./support/helpers";
@@ -179,4 +181,69 @@ test("spec 0184 N2 admin 入口齐;/members 照常", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "成员管理", exact: true }),
   ).toBeVisible();
+});
+
+test("spec 0185 N3 UI 建号→新号仅见所挂项目;同用户名再建 409 透传框内", async ({
+  page,
+}) => {
+  const keyA = uniqueKey();
+  const keyB = uniqueKey();
+  await apiCreateProject(keyA);
+  await apiCreateProject(keyB);
+  const username = `ac${Date.now()}`;
+  const optA = `E2E ${keyA} (${keyA})`; // MenuItem 文本 = renderValue 文本
+  await injectToken(page); // admin 冷启动
+  await page.goto("/members");
+  await expect(
+    page.getByRole("heading", { name: "成员管理", exact: true }),
+  ).toBeVisible();
+  // 前端镜像规则:未勾项目时「创建」禁用
+  await page.getByRole("button", { name: "新建账号", exact: true }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByLabel("显示名", { exact: true }).fill(username);
+  await dlg.getByLabel("用户名", { exact: true }).fill(username);
+  await dlg.getByLabel("密码", { exact: true }).fill("secret123");
+  await expect(
+    dlg.getByRole("button", { name: "创建", exact: true }),
+  ).toBeDisabled();
+  await selectOption(page, "项目(至少 1 个)", optA);
+  // 多选菜单点选项不自动关;点框标题收起(不用 Escape,免连带关框)
+  await dlg.getByRole("heading", { name: "新建登录账号" }).click();
+  await dlg.getByRole("button", { name: "创建", exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  const row = page.getByRole("row").filter({ hasText: username });
+  await expect(row).toBeVisible();
+  // 目录三列:admin — / 启用 / 项目数 1(列序:成员, admin, 状态, 项目数)
+  await expect(row.getByRole("cell").nth(1)).toHaveText("—");
+  await expect(row.getByRole("cell").nth(2)).toHaveText("启用");
+  await expect(row.getByRole("cell").nth(3)).toHaveText("1");
+
+  // 409 透传:同 username(displayName 换个以避开重名 409)→ 框内红字、框不关、表单保留
+  await page.getByRole("button", { name: "新建账号", exact: true }).click();
+  await dlg.getByLabel("显示名", { exact: true }).fill(`${username}2`);
+  await dlg.getByLabel("用户名", { exact: true }).fill(username);
+  await dlg.getByLabel("密码", { exact: true }).fill("secret123");
+  await selectOption(page, "项目(至少 1 个)", optA);
+  await dlg.getByRole("heading", { name: "新建登录账号" }).click();
+  await dlg.getByRole("button", { name: "创建", exact: true }).click();
+  await expect(dlg.getByText(`用户名已被占用:${username}`)).toBeVisible();
+  await expect(dlg.getByLabel("用户名", { exact: true })).toHaveValue(username);
+  await dlg.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+
+  // M-166-1:新号登录落 home,仅见所挂项目 A,不见 B(新页避开 injectToken 的 admin init script)
+  const p2 = await page.context().newPage();
+  try {
+    await uiLoginAs(p2, username, "secret123");
+    await expect(p2).toHaveURL(/\/$/);
+    await expect(p2.locator(`a[href="/p/${keyA}"]`)).toBeVisible();
+    await expect(p2.locator(`a[href="/p/${keyB}"]`)).toHaveCount(0);
+  } finally {
+    await p2.close();
+    const members = await apiCall<
+      { memberId: string; username: string | null }[]
+    >("GET", "/api/members");
+    const me = members.find((m) => m.username === username);
+    if (me) await apiDeleteAccount(me.memberId).catch(() => {});
+  }
 });
