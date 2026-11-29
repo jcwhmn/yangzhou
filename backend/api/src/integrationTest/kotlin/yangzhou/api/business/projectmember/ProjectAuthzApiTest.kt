@@ -213,6 +213,54 @@ class ProjectAuthzApiTest : AbstractApiTest() {
         setRole(admin, "PAG", granteeId, "boss").expectStatus().isBadRequest()
     }
 
+    /** YPJ-316(spec 0193):禁用=整体冻结,授/收一律 409;角色行保留复职即恢复;池列表 additive 透出 disabled。 */
+    @Test
+    fun `禁用成员授收409 复职后200反证 池列表disabled字段`() {
+        val admin = bootstrapAndAuth()
+        createProject(admin, "PAG")
+        val beeId = insertMember("bee", "beepass123")
+        addPoolMember(admin, "PAG", beeId)
+        setRole(admin, "PAG", beeId, "lead").expectStatus().isOk()
+
+        // 禁用(admin 全局端点):池行与 lead 行保留(0177 US-2),池列表透出 disabled
+        admin
+            .put().uri("/api/members/$beeId/status").body(mapOf("status" to "disabled"))
+            .exchange().expectStatus().isOk()
+        var rows = pool(admin, "PAG")
+        assertEquals("lead", rows[1]["role"].asText())
+        assertEquals(true, rows[1]["disabled"].asBoolean())
+        assertEquals(false, rows[0]["disabled"].asBoolean())
+
+        // 授/收一律 409(冻结,无例外)
+        setRole(admin, "PAG", beeId, "lead").expectStatus().isEqualTo(409)
+        setRole(admin, "PAG", beeId, "member").expectStatus().isEqualTo(409)
+
+        // 复职 → 409→200 反证;disabled 回 false
+        admin
+            .put().uri("/api/members/$beeId/status").body(mapOf("status" to "active"))
+            .exchange().expectStatus().isOk()
+        setRole(admin, "PAG", beeId, "member").expectStatus().isOk()
+        rows = pool(admin, "PAG")
+        assertEquals("member", rows[1]["role"].asText())
+        assertEquals(false, rows[1]["disabled"].asBoolean())
+
+        // 虚拟禁用授 lead 仍 400(Q19 虚拟先行于 disabled,spec 0193 锁序)
+        val ghostId =
+            json
+                .readTree(
+                    admin
+                        .post().uri("/api/members").body(mapOf("displayName" to "ghost316"))
+                        .exchange().expectStatus().isCreated()
+                        .expectBody(String::class.java).returnResult().responseBody!!,
+                )["memberId"]
+                .asText()
+        addPoolMember(admin, "PAG", ghostId)
+        admin
+            .put().uri("/api/members/$ghostId/status").body(mapOf("status" to "disabled"))
+            .exchange().expectStatus().isOk()
+        setRole(admin, "PAG", ghostId, "lead").expectStatus().isBadRequest()
+    }
+
     @Test
     fun `出池即撤角色 重新入池无角色`() {
         val admin = bootstrapAndAuth()

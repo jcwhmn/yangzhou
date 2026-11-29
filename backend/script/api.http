@@ -364,6 +364,87 @@ Content-Type: application/json
 
 {"role":"lead"}
 
+### --- YPJ-316(spec 0193):禁用成员授/收角色 409,池列表 disabled 透出,复职即恢复 ---
+
+### 取项目 id(真账号建号 C8 必挂 ≥1 项目)
+GET {{host}}/api/projects/{{pkey}}
+Authorization: Bearer {{token}}
+
+> {% client.global.set("disabledProjId", response.body.projectId); %}
+
+### 建真账号(挂本项目)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "禁用示例{{run}}",
+  "username": "dis{{run}}",
+  "password": "secret123",
+  "projectIds": ["{{disabledProjId}}"]
+}
+
+> {% client.global.set("disabledId", response.body.memberId); %}
+
+### 入池
+POST {{host}}/api/projects/{{pkey}}/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "memberId": "{{disabledId}}"
+}
+
+### 禁用(工作区级,admin)
+PUT {{host}}/api/members/{{disabledId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"status":"disabled"}
+
+### [负例] 禁用成员授 lead 409
+PUT {{host}}/api/projects/{{pkey}}/members/{{disabledId}}/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"role":"lead"}
+
+> {% client.assert(response.status === 409, "禁用成员授 lead 应 409,实际 " + response.status); %}
+
+### [负例] 禁用成员收角色 409
+PUT {{host}}/api/projects/{{pkey}}/members/{{disabledId}}/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"role":"member"}
+
+> {% client.assert(response.status === 409, "禁用成员收角色应 409,实际 " + response.status); %}
+
+### 池列表:禁用行 disabled=true(lead 行保留,复职即恢复)
+GET {{host}}/api/projects/{{pkey}}/members
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body.find(m => m.memberId === client.global.get("disabledId"));
+    client.assert(row && row.disabled === true, "禁用成员池行应 disabled=true");
+ %}
+
+### 复职
+PUT {{host}}/api/members/{{disabledId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"status":"active"}
+
+### 复职后收角色 200(409→200 反证)
+PUT {{host}}/api/projects/{{pkey}}/members/{{disabledId}}/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"role":"member"}
+
+> {% client.assert(response.status === 200, "复职后收角色应 200,实际 " + response.status); %}
+
 ### ============ 7. Item ============
 
 ### 建 item(要求属性B≥2;handler 存变量 itemId)

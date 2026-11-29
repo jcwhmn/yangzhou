@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Nested
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Member
+import yangzhou.persistence.MemberStatus
 import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectMember
 import yangzhou.persistence.repository.MemberRepository
@@ -107,6 +108,43 @@ class ProjectMemberServiceUnitTest {
             every { projectMembers.findByProjectObjectIdAndMemberObjectId(UUID(0, 1), UUID(0, 5)) } returns row
             service.remove("CHE", member.objectId)
             verify { projectMembers.delete(row) }
+        }
+    }
+
+    /** YPJ-316(spec 0193):禁用成员授/收 409;add 不校验 status;disabled 透出。 */
+    @Nested
+    inner class Disabled {
+        private val poolRow = ProjectMember(id = 10L, projectObjectId = UUID(0, 1), memberObjectId = UUID(0, 5))
+
+        @Test
+        fun disabledGrantRejected() {
+            every { projectMembers.findByProjectObjectIdAndMemberObjectId(UUID(0, 1), UUID(0, 5)) } returns poolRow
+            every { members.findByObjectId(UUID(0, 5)) } returns member.copy(passwordHash = "hash", status = MemberStatus.DISABLED)
+            assertFailsWith<ConflictException> { service.setRole("CHE", member.objectId, "lead") }
+        }
+
+        @Test
+        fun disabledRevokeRejected() {
+            every { projectMembers.findByProjectObjectIdAndMemberObjectId(UUID(0, 1), UUID(0, 5)) } returns poolRow
+            every { members.findByObjectId(UUID(0, 5)) } returns member.copy(passwordHash = "hash", status = MemberStatus.DISABLED)
+            assertFailsWith<ConflictException> { service.setRole("CHE", member.objectId, "member") }
+        }
+
+        @Test
+        fun addDisabledMemberSucceeds() {
+            every { projectMembers.existsByProjectObjectIdAndMemberObjectId(UUID(0, 1), UUID(0, 5)) } returns false
+            every { members.findByObjectId(UUID(0, 5)) } returns member.copy(status = MemberStatus.DISABLED)
+            every { projectMembers.save(any()) } answers { firstArg() }
+            assertEquals(true, service.add("CHE", member.objectId).disabled)
+        }
+
+        @Test
+        fun dtoDisabledMapping() {
+            every { projectMembers.findByProjectObjectIdOrderByIdAsc(UUID(0, 1)) } returns listOf(poolRow)
+            every { members.findByObjectId(UUID(0, 5)) } returns member.copy(status = MemberStatus.DISABLED)
+            assertEquals(true, service.list("CHE").single().disabled)
+            every { members.findByObjectId(UUID(0, 5)) } returns member
+            assertEquals(false, service.list("CHE").single().disabled)
         }
     }
 
