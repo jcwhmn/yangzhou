@@ -65,6 +65,7 @@ export const t = {
     createName: "名称",
     create: "创建项目",
     empty: "还没有项目,建一个",
+    emptyGuest: "你还没有加入任何项目。请联系管理员或项目负责人把你加入项目。",
     enter: "打开看板",
     signalNow: "可行性",
     showArchived: "显示已归档",
@@ -278,6 +279,13 @@ export const t = {
     grantViewer: "授 viewer",
     revokeRole: "收回",
     setRoleFailed: "角色设置失败",
+    // YPJ-309(spec 0190):项目内建号 + 池内重置密码
+    createAccount: "项目内建号",
+    acctTitle: "项目内建登录账号",
+    acctCreateFailed: "创建失败",
+    acctGrantEditor: "授予 editor",
+    acctGrantHint: "不勾 = 仅加入成员池",
+    resetPassword: "重置密码",
   },
   filter: {
     all: "全部",

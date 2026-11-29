@@ -22,7 +22,8 @@ import AddIcon from "@mui/icons-material/Add";
 import Link from "next/link";
 import { usePathname, useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, API_BASE } from "@/lib/api";
+import { ApiError, api, API_BASE } from "@/lib/api";
+import { Forbidden } from "@/components/Forbidden";
 import { t } from "@/lib/texts";
 import {
   listGroupTree,
@@ -123,6 +124,8 @@ export default function ProjectLayout({
       ));
   // YPJ-187:设置单一入口
   const [settingsHubOpen, setSettingsHubOpen] = useState(false);
+  // YPJ-309:非成员直访(GET /projects/{key} 403 = 存在但无行)→ 403 页;404 / 离线走现有降级
+  const [forbidden, setForbidden] = useState(false);
   const slotRef = useRef<HTMLDivElement | null>(null);
 
   const [fav, setFav] = useState<boolean | null>(null);
@@ -177,7 +180,8 @@ export default function ProjectLayout({
         setProjName(p.name ?? null);
         setFlags({ release: p.releaseEnabled, milestone: p.milestoneEnabled });
       })
-      .catch(() => {
+      .catch((e) => {
+        if (e instanceof ApiError && e.status === 403) setForbidden(true);
         setProjName(null);
         setFlags({ release: true, milestone: true });
       });
@@ -375,6 +379,8 @@ export default function ProjectLayout({
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  if (forbidden) return <Forbidden />;
 
   return (
     <ProjectToolbarContext.Provider value={{ slotRef }}>

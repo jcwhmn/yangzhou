@@ -118,6 +118,10 @@ props `{ projectKey, onClose, onDone }`;挂载即开、关闭即卸载。字段:
 
 292 邀请自建;404 页;离线态;`/members` 全局页;CLI;前端预判 403。
 
-## As-built
+## As-built(2026-11-29)
 
-(完工后补)
+- 改动:`ProjectAccountDialog.tsx`(新)· `ProjectMembersPanel.tsx`(「项目内建号」按钮 + 登录账号行「重置密码」+ 两框挂载)· `app/p/[key]/layout.tsx`(`forbidden` state + `loadFlags` catch 识别 `ApiError 403` + 早返 `<Forbidden/>`)· `app/page.tsx`(`useMe` + `canCreate` 包创建表单 + `isGuest` 空态)· `texts.ts` membersPanel +6 / projects +1 · `auth.spec.ts` +N7。`ResetPasswordDialog` 零改动复用。后端零改动。
+- **开放决策 1 / 2 按推荐实施**:创建表单 editor+(严于票面字面,按 0177 行 25);虚拟行不渲染「重置密码」。★ 用户未单独拍板。
+- **本分支基于 main(308 未合)**:面板改动与 308 的池行区域相邻,**308 合并后需 rebase** 并重跑 N6 / N7。
+- N7 三次首红全是**用例**问题:①账号框关后 `getByRole("dialog").last()` 落到设置中枢框 → 按框标题 `filter({hasText})` 定位;②游客在 admin 页同 context 登录——`injectToken` 的 init script 每次导航把 admin token 塞回 → 新 `browser.newContext()`(N5/N6 先例);③同上。产品代码首版即过。
+- 验证:tsc 0 错 + format 绿;`auth.spec.ts` 11/11 绿(含 N7;8082+3002)。全量 e2e / 手测留用户。

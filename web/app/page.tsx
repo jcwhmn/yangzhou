@@ -18,6 +18,7 @@ import { Dropdown } from "@/components/Dropdown";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import { useMe } from "@/lib/me-store";
 import { t } from "@/lib/texts";
 import type { Signal } from "@/components/Verdict";
 
@@ -85,6 +86,11 @@ type DashboardDto = { standup: Standup; live: LiveGroup[] };
 
 export default function ProjectsPage() {
   const [projects, setProjects] = useState<ProjectDto[]>([]);
+  // YPJ-309:创建表单只对 admin / 任一项目 editor(0177 行 25,C2);游客空态按 projectRoles 空判;me 未知 fail-closed
+  const me = useMe();
+  const canCreate =
+    !!me && (me.admin || me.projectRoles.some((r) => r.role === "editor"));
+  const isGuest = !!me && !me.admin && me.projectRoles.length === 0;
   const [shortfallList, setShortfallList] = useState<Shortfall[]>([]);
   const [favKeys, setFavKeys] = useState<string[]>([]);
   const [search, setSearch] = useState("");
@@ -350,30 +356,32 @@ export default function ProjectsPage() {
       <Typography variant="h5" gutterBottom>
         {t.projects.title}
       </Typography>
-      <Stack
-        component="form"
-        direction="row"
-        spacing={1}
-        onSubmit={create}
-        sx={{ mb: 3 }}
-      >
-        <TextField
-          size="small"
-          label={t.projects.createKey}
-          value={key}
-          onChange={(e) => setKey(e.target.value.toUpperCase())}
-          required
-        />
-        <TextField
-          size="small"
-          label={t.projects.createName}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <Button type="submit" variant="contained">
-          创建项目
-        </Button>
-      </Stack>
+      {canCreate && (
+        <Stack
+          component="form"
+          direction="row"
+          spacing={1}
+          onSubmit={create}
+          sx={{ mb: 3 }}
+        >
+          <TextField
+            size="small"
+            label={t.projects.createKey}
+            value={key}
+            onChange={(e) => setKey(e.target.value.toUpperCase())}
+            required
+          />
+          <TextField
+            size="small"
+            label={t.projects.createName}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Button type="submit" variant="contained">
+            创建项目
+          </Button>
+        </Stack>
+      )}
       {favHint && (
         <Stack
           direction="row"
@@ -401,7 +409,9 @@ export default function ProjectsPage() {
         </Typography>
       )}
       {projects.length === 0 && (
-        <Typography color="text.secondary">{t.projects.empty}</Typography>
+        <Typography color="text.secondary">
+          {isGuest ? t.projects.emptyGuest : t.projects.empty}
+        </Typography>
       )}
       <Box
         sx={{
