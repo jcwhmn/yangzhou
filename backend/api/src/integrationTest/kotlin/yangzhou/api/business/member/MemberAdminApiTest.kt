@@ -308,6 +308,36 @@ class MemberAdminApiTest : AbstractApiTest() {
         admin.delete().uri("/api/members/${meMemberId(admin)}").exchange().expectStatus().isEqualTo(409) // 自删
     }
 
+    /** YPJ-313:有审计记录的账号删不掉,409 要指向「禁用」且禁用确实放行。 */
+    @Test
+    fun `删真账号 - 有审计记录 409 指向禁用,禁用放行`() {
+        val admin = bootstrapAndAuth()
+        val projectId = createProject(admin, "S2P", seedSprint = false)["projectId"].asText() // S0:建 item 不需要 sprint
+        val memberId = createRealAccount(admin, projectId, "zhang")
+        val zhang = authedWith(loginToken("zhang", "secret123"))
+        createItem(zhang, "S2P", "张三建的") // 产生动态
+
+        val resp =
+            admin
+                .delete()
+                .uri("/api/members/$memberId")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!
+        assertTrue(resp.contains("2 条审计记录(动态 1、状态历史 1),不可删除;离职/退出请用「禁用」"), resp)
+
+        admin
+            .put()
+            .uri("/api/members/$memberId/status")
+            .body(mapOf("status" to "disabled"))
+            .exchange()
+            .expectStatus()
+            .isOk
+    }
+
     @Test
     fun `非 admin 调治理端点 403`() {
         val admin = bootstrapAndAuth()
