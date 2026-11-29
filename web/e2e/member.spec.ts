@@ -2,7 +2,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "./support/fixtures";
 import {
-  apiAddPoolMember,
   apiAssignMe,
   apiCreateAccount,
   apiCreateItem,
@@ -36,12 +35,11 @@ test("禁用池成员灰显+已停用chip+授收隐藏,复职回来 @smoke", asy
   page,
   projectKey,
 }) => {
-  const memberName = `小李 ${randomUUID().slice(0, 8)}`;
+  // 建号即入池且 displayName=username(MemberService 建号语义),无需 apiAddPoolMember
   const username = `li_${randomUUID().slice(0, 8)}`;
   const memberId = await apiCreateAccount(username, "secret12345", [
     await apiProjectId(projectKey),
   ]);
-  await apiAddPoolMember(projectKey, memberId);
 
   const hub = page.getByRole("dialog");
   const openPanel = async () => {
@@ -51,13 +49,13 @@ test("禁用池成员灰显+已停用chip+授收隐藏,复职回来 @smoke", asy
   };
   await openPanel();
   // 禁用前:新成员行正常,授 lead 恰一处(me 行 lead 只出收回 lead)
-  await expect(hub.getByText(memberName, { exact: true })).toBeVisible();
+  await expect(hub.getByText(username, { exact: true })).toBeVisible();
   await expect(hub.getByRole("button", { name: "授 lead" })).toHaveCount(1);
 
   // 禁用:行不消失(变灰),已停用 chip 在,授/收全隐(me 行收回 lead 仍在 = 恰 1)
   await apiSetMemberStatus(memberId, "disabled");
   await openPanel();
-  await expect(hub.getByText(memberName, { exact: true })).toBeVisible();
+  await expect(hub.getByText(username, { exact: true })).toBeVisible();
   await expect(hub.getByText("已停用")).toBeVisible();
   await expect(hub.getByRole("button", { name: "授 lead" })).toHaveCount(0);
   await expect(hub.getByRole("button", { name: "收回 lead" })).toHaveCount(1);
