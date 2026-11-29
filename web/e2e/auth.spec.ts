@@ -255,3 +255,149 @@ test("spec 0185 N3 UI 建号→新号仅见所挂项目;同用户名再建 409 �
     if (me) await apiDeleteAccount(me.memberId).catch(() => {});
   }
 });
+
+// ---- YPJ-307(spec 0186):行操作按钮 aria-label = `操作:<displayName>`(§2.2) ----
+
+test("spec 0186 N4 治理三连:UI 重置密码→对方会话 401、旧密拒/新密登;禁用→登录「账号已禁用」;复职→可登;删号", async ({
+  page,
+  browser,
+}) => {
+  const keyA = uniqueKey();
+  await apiCreateProject(keyA);
+  const username = `gv${Date.now()}`;
+  const memberId = await apiCreateAccount(username, "secret123", [
+    await apiProjectId(keyA),
+  ]);
+  const ctx2 = await browser.newContext();
+  const p2 = await ctx2.newPage();
+  const row = page.getByRole("row").filter({ hasText: username });
+  const openMenu = () =>
+    page.getByRole("button", { name: `操作:${username}`, exact: true }).click();
+  try {
+    await uiLoginAs(p2, username, "secret123");
+    await expect(p2).toHaveURL(/\/$/);
+    await injectToken(page);
+    await page.goto("/members");
+    await expect(row).toBeVisible();
+    await expect(row.getByText("无任何项目,考虑禁用")).toHaveCount(0);
+
+    // 重置密码:前端镜像 ≥8
+    await openMenu();
+    await page.getByRole("menuitem", { name: "重置密码" }).click();
+    let dlg = page.getByRole("dialog");
+    const pw = dlg.getByRole("textbox", { name: "新密码", exact: true });
+    await pw.fill("short12");
+    await expect(
+      dlg.getByRole("button", { name: "重置", exact: true }),
+    ).toBeDisabled();
+    await pw.fill("newpass123");
+    await dlg.getByRole("button", { name: "重置", exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+    // 黑名单:对方会话即刻 401 → /login;旧密被拒、新密可登
+    await p2.reload();
+    await expect(p2).toHaveURL(/\/login/);
+    await uiLoginAs(p2, username, "secret123");
+    await expect(p2).toHaveURL(/\/login/);
+    await uiLoginAs(p2, username, "newpass123");
+    await expect(p2).toHaveURL(/\/$/);
+
+    // 禁用:确认框 → 对方会话 401 + 登录「账号已禁用」(后端原文透传)
+    await openMenu();
+    await page.getByRole("menuitem", { name: "禁用", exact: true }).click();
+    dlg = page.getByRole("dialog");
+    await dlg.getByRole("button", { name: "禁用", exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+    await expect(row.getByRole("cell").nth(2)).toHaveText("已停用");
+    await p2.reload();
+    await expect(p2).toHaveURL(/\/login/);
+    await uiLoginAs(p2, username, "newpass123");
+    await expect(p2.getByText("账号已禁用")).toBeVisible();
+    await expect(p2).toHaveURL(/\/login/);
+
+    // 复职 → 可登
+    await openMenu();
+    await page.getByRole("menuitem", { name: "复职", exact: true }).click();
+    dlg = page.getByRole("dialog");
+    await dlg.getByRole("button", { name: "复职", exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+    await expect(row.getByRole("cell").nth(2)).toHaveText("启用");
+    await uiLoginAs(p2, username, "newpass123");
+    await expect(p2).toHaveURL(/\/$/);
+
+    // 删号:确认 → 行消失
+    await openMenu();
+    await page.getByRole("menuitem", { name: "删号", exact: true }).click();
+    dlg = page.getByRole("dialog");
+    await dlg.getByRole("button", { name: "删号", exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+    await expect(row).toHaveCount(0);
+  } finally {
+    await ctx2.close();
+    await apiDeleteAccount(memberId).catch(() => {});
+  }
+});
+
+test("spec 0186 N5 停用候选提示;授 admin→对方硬刷新 nav 出现「成员」;收→消失;自己一行仅「收 admin」→「最后 admin 不可收」页级红字", async ({
+  page,
+  browser,
+}) => {
+  // 前置:测试库 workspace admin 唯一(bootstrap),否则「最后 admin」段不成立
+  const adminsOf = async () =>
+    (await apiCall<{ admin: boolean }[]>("GET", "/api/members")).filter(
+      (m) => m.admin,
+    );
+  expect(await adminsOf()).toHaveLength(1);
+  const keyA = uniqueKey();
+  await apiCreateProject(keyA);
+  const username = `ad${Date.now()}`;
+  const memberId = await apiCreateAccount(username, "secret123", [
+    await apiProjectId(keyA),
+  ]);
+  // 出池 → projectIds 空 → 停用候选(C8)
+  await apiCall("DELETE", `/api/projects/${keyA}/members/${memberId}`);
+  const ctx2 = await browser.newContext();
+  const p2 = await ctx2.newPage();
+  const row = page.getByRole("row").filter({ hasText: username });
+  try {
+    await uiLoginAs(p2, username, "secret123");
+    await expect(p2).toHaveURL(/\/$/);
+    const navMembers = p2.getByRole("link", { name: "成员", exact: true });
+    await expect(navMembers).toHaveCount(0);
+    await injectToken(page);
+    await page.goto("/members");
+    await expect(row).toBeVisible();
+    await expect(row.getByText("无任何项目,考虑禁用")).toBeVisible();
+
+    // 授 admin → 行 admin chip;对方硬刷新后 nav 出现(me-store 不推送,0184 接受项)
+    await row
+      .getByRole("button", { name: `操作:${username}`, exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "授 admin", exact: true }).click();
+    await expect(row.getByRole("cell").nth(1)).toHaveText("admin");
+    await p2.reload();
+    await expect(navMembers).toBeVisible();
+
+    // 收 admin → 消失
+    await row
+      .getByRole("button", { name: `操作:${username}`, exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "收 admin", exact: true }).click();
+    await expect(row.getByRole("cell").nth(1)).toHaveText("—");
+    await p2.reload();
+    await expect(navMembers).toHaveCount(0);
+
+    // 自己一行:菜单仅「收 admin」;唯一 admin → 409 原文落页级,admin 仍唯一
+    const me = await apiCall<{ displayName: string }>("GET", "/api/members/me");
+    await page
+      .getByRole("button", { name: `操作:${me.displayName}`, exact: true })
+      .click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem")).toHaveCount(1);
+    await menu.getByRole("menuitem", { name: "收 admin", exact: true }).click();
+    await expect(page.getByText("最后 admin 不可收")).toBeVisible();
+    expect(await adminsOf()).toHaveLength(1);
+  } finally {
+    await ctx2.close();
+    await apiDeleteAccount(memberId).catch(() => {});
+  }
+});

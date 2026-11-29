@@ -196,6 +196,27 @@ export const t = {
     acctNoProjects: "(无项目)",
     acctSubmit: "创建",
     cancel: "取消",
+    // YPJ-307(spec 0186):行操作菜单 + 治理对话框 + 停用候选(C8)
+    actionsCol: "操作",
+    resetPassword: "重置密码",
+    resetTitle: "重置密码",
+    newPassword: "新密码",
+    newPasswordHint: "至少 8 位",
+    resetSubmit: "重置",
+    disable: "禁用",
+    enable: "复职",
+    disableTitle: "禁用账号",
+    enableTitle: "复职账号",
+    disableBody:
+      "禁用后该成员已登录的 web / CLI 会话立即失效,登录被拒,直至复职。",
+    enableBody: "复职后该成员可重新登录。",
+    grantAdmin: "授 admin",
+    revokeAdmin: "收 admin",
+    deleteAccount: "删号",
+    deleteTitle: "删除账号",
+    deleteBody:
+      "删除后不可恢复;该成员的进行中 item 与引用数据需先清理,否则后端 409。",
+    noProjectHint: "无任何项目,考虑禁用",
   },
   wf: {
     button: "工作流",
