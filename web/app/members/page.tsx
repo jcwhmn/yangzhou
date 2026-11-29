@@ -7,6 +7,7 @@ import {
   Checkbox,
   Chip,
   IconButton,
+  Skeleton,
   Stack,
   Table,
   TableBody,
@@ -19,11 +20,13 @@ import {
 } from "@mui/material";
 import { PageShell } from "@/components/PageShell";
 import { Dropdown } from "@/components/Dropdown";
+import { Forbidden } from "@/components/Forbidden";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
 import SaveIcon from "@mui/icons-material/Save";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { useMe } from "@/lib/me-store";
 import { t } from "@/lib/texts";
 
 type Member = {
@@ -66,6 +69,8 @@ export default function MembersPage() {
     new Map(),
   );
   const [levelDraft, setLevelDraft] = useState<Map<string, string>>(new Map()); // "memberId|attr" → 输入中
+  // YPJ-305(spec 0184 §2.4):页级守卫按 me.admin(非靠后端 403——GET /api/members 对 editor 是 200)
+  const me = useMe();
 
   const load = useCallback(async () => {
     const [ms, ts, attrs] = await Promise.all([
@@ -93,8 +98,9 @@ export default function MembersPage() {
   }, []);
 
   useEffect(() => {
+    if (!me?.admin) return; // 非 admin 不发任何 admin API
     load().catch((e) => setError(e.message));
-  }, [load]);
+  }, [load, me?.admin]);
 
   async function addMember(e: React.FormEvent) {
     e.preventDefault();
@@ -221,6 +227,14 @@ export default function MembersPage() {
     if (found) found[1].push(a);
     else categories.push([g, [a]]);
   });
+
+  if (me === null)
+    return (
+      <PageShell>
+        <Skeleton variant="rectangular" height={80} />
+      </PageShell>
+    );
+  if (!me.admin) return <Forbidden />;
 
   return (
     <PageShell>

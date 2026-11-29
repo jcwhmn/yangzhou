@@ -27,6 +27,11 @@ export const t = {
     jump_placeholder: "编号跳转,如 YPJ-59",
     jump_hint: "格式:项目KEY-编号",
   },
+  forbidden: {
+    code: "403",
+    body: "无权访问该页面。",
+    back: "← 返回上一页",
+  },
   fav: {
     empty: "暂无收藏——在项目卡上点 ☆",
     remove: "移除",
