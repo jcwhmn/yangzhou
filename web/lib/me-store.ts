@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { RoleValue } from "@/lib/roles";
 
 /**
  * YPJ-305(spec 0184 §2.1):whoami 模块级单例 store(镜像 notifications-store)。
@@ -13,7 +14,7 @@ export type Me = {
   displayName: string;
   admin: boolean;
   lastProjectKey: string | null;
-  projectRoles: { projectId: string; role: string }[];
+  projectRoles: { projectId: string; role: RoleValue }[];
 };
 
 let me: Me | null = null;

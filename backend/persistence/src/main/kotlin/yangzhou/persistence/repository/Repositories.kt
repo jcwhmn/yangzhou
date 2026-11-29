@@ -905,7 +905,7 @@ interface MemberBlacklistRepository : CrudRepository<MemberBlacklist, Long> {
 interface MemberRoleRepository : CrudRepository<MemberRole, Long> {
     fun findByMemberId(memberId: Long): List<MemberRole>
 
-    /** S2(YPJ-293):workspace 级 admin 行(whoami/最后 admin 守卫);role 传 MemberRole.ROLE_ADMIN。 */
+    /** S2(YPJ-293):workspace 级 admin 行(whoami/最后 admin 守卫);role 传 Role.ADMIN.value(YPJ-314 前为 MemberRole.ROLE_ADMIN 常量)。 */
     fun findByRoleAndProjectIdIsNull(role: String): List<MemberRole>
 
     fun findByMemberIdAndRoleAndProjectIdIsNull(

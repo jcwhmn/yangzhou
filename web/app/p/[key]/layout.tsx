@@ -36,6 +36,7 @@ import {
 import type { Milestone } from "@/components/MilestonePage";
 import { ProjectSettingsDialog } from "@/components/ProjectSettingsDialog";
 import { useMe } from "@/lib/me-store";
+import { Role } from "@/lib/roles";
 import {
   ProjectToolbar,
   ProjectToolbarContext,
@@ -110,7 +111,7 @@ export default function ProjectLayout({
   } | null>(null);
   // YPJ-168(spec 0119):项目名(null=未加载/失败,不渲染名行防闪)
   const [projName, setProjName] = useState<string | null>(null);
-  // YPJ-308:设置入口按 admin || 该项目 editor 显隐;me.projectRoles 按 projectId 匹配
+  // YPJ-308 → YPJ-314:设置入口按 admin || 该项目 lead 显隐;me.projectRoles 按 projectId 匹配
   const [projectId, setProjectId] = useState<string | null>(null);
   const me = useMe();
   const canManage =
@@ -120,7 +121,7 @@ export default function ProjectLayout({
         (r) =>
           projectId !== null &&
           r.projectId === projectId &&
-          r.role === "editor",
+          r.role === Role.lead,
       ));
   // YPJ-187:设置单一入口
   const [settingsHubOpen, setSettingsHubOpen] = useState(false);

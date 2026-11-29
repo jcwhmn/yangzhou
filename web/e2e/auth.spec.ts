@@ -410,7 +410,7 @@ test("spec 0186 N5 停用候选提示;授 admin→对方硬刷新 nav 出现「�
   }
 });
 
-test("spec 0189 N6 面板授 editor→对方见⚙且可建 milestone;viewer 无设置入口", async ({
+test("spec 0189 N6 面板授 lead→对方见⚙且可建 milestone;member(池基础)无设置入口", async ({
   page,
   browser,
 }) => {
@@ -424,10 +424,7 @@ test("spec 0189 N6 面板授 editor→对方见⚙且可建 milestone;viewer 无
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext();
   try {
-    // bob 经 API 直接设 viewer(接口契约 S3 已覆盖);alice 走 UI 授 editor
-    await apiCall("PUT", `/api/projects/${key}/members/${bobId}/role`, {
-      role: "viewer",
-    });
+    // bob 保持池基础 member(YPJ-314:viewer 已并入 member,无需授行);alice 走 UI 授 lead
     await injectToken(page);
     await page.goto(`/p/${key}`);
     await page.getByRole("button", { name: "项目设置", exact: true }).click();
@@ -444,12 +441,12 @@ test("spec 0189 N6 面板授 editor→对方见⚙且可建 milestone;viewer 无
         .last();
     const aliceRow = rowOf(alice);
     await aliceRow
-      .getByRole("button", { name: "授 editor", exact: true })
+      .getByRole("button", { name: "授 lead", exact: true })
       .click();
-    await expect(aliceRow.getByText("editor", { exact: true })).toBeVisible();
-    await expect(aliceRow.getByText("仅池", { exact: true })).toHaveCount(0);
+    await expect(aliceRow.getByText("lead", { exact: true })).toBeVisible();
+    await expect(aliceRow.getByText("member", { exact: true })).toHaveCount(0);
     const bobRow = rowOf(bob);
-    await expect(bobRow.getByText("viewer", { exact: true })).toBeVisible();
+    await expect(bobRow.getByText("member", { exact: true })).toBeVisible();
 
     // alice:⚙ 可见;接口级佐证可建 milestone
     const pa = await ctxA.newPage();
@@ -471,11 +468,11 @@ test("spec 0189 N6 面板授 editor→对方见⚙且可建 milestone;viewer 无
         "Content-Type": "application/json",
         Authorization: `Bearer ${aliceToken}`,
       },
-      body: JSON.stringify({ name: "editor 建的站", targetDate: "2027-06-01" }),
+      body: JSON.stringify({ name: "lead 建的站", targetDate: "2027-06-01" }),
     });
     expect(ms.status).toBe(201);
 
-    // bob(viewer):⚙ 不渲染
+    // bob(member):⚙ 不渲染
     const pb = await ctxB.newPage();
     await uiLoginAs(pb, bob, "secret123");
     await expect(pb).toHaveURL(/\/$/);
@@ -522,7 +519,7 @@ test("spec 0190 N7 项目内建号(☑/不勾 两态 whoami;409 透传)+ 池内�
     const hub = page.getByRole("dialog");
     await hub.getByText("项目成员池", { exact: true }).click();
 
-    // ☑授予 editor → 201;whoami 含该项目 editor
+    // ☑授予 lead → 201;whoami 含该项目 lead(grantEditor 字段名沿用历史名,YPJ-314)
     const openAcct = async () => {
       await hub
         .getByRole("button", { name: "项目内建号", exact: true })
@@ -552,7 +549,7 @@ test("spec 0190 N7 项目内建号(☑/不勾 两态 whoami;409 透传)+ 池内�
         headers: { Authorization: `Bearer ${edTok}` },
       })
     ).json()) as { projectRoles: { projectId: string; role: string }[] };
-    expect(edMe.projectRoles).toEqual([{ projectId: pid, role: "editor" }]);
+    expect(edMe.projectRoles).toEqual([{ projectId: pid, role: "lead" }]);
 
     // 不勾 → 仅池(whoami 无角色行)
     dlg = await openAcct();

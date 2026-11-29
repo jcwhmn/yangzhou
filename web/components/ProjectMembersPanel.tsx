@@ -16,6 +16,7 @@ import { ProjectAccountDialog } from "@/components/ProjectAccountDialog";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { refreshMe } from "@/lib/me-store";
+import { Role, RoleValue } from "@/lib/roles";
 import { t } from "@/lib/texts";
 
 type Member = {
@@ -24,12 +25,12 @@ type Member = {
   username: string | null;
   virtual: boolean;
 };
-// YPJ-308:role ∈ editor | viewer | member(仅池);虚拟成员恒 member(后端 Q19 只进池)
+// YPJ-308 → YPJ-314(spec 0192):role ∈ lead | member(池基础);虚拟成员恒 member(后端 Q19 只进池)
 type PoolMember = {
   memberId: string;
   displayName: string;
   virtual: boolean;
-  role: string;
+  role: RoleValue;
 };
 type StatusLite = { name: string; statusType: string };
 type ItemLite = { assignee: string | null; status: string };
@@ -119,10 +120,7 @@ export function ProjectMembersPanel({
   }
 
   // YPJ-308:授/收角色;后端守门(403 / 400 原文就地),自己收回自己后入口要即时消失 → refreshMe
-  async function setRole(
-    memberId: string,
-    role: "editor" | "viewer" | "member",
-  ) {
+  async function setRole(memberId: string, role: RoleValue) {
     setError("");
     try {
       await api(`/api/projects/${projectKey}/members/${memberId}/role`, {
@@ -177,42 +175,32 @@ export function ProjectMembersPanel({
                 )}
                 <Chip
                   size="small"
-                  color={m.role === "editor" ? "primary" : "default"}
-                  variant={m.role === "member" ? "outlined" : "filled"}
+                  color={m.role === Role.lead ? "primary" : "default"}
+                  variant={m.role === Role.member ? "outlined" : "filled"}
                   label={
-                    m.role === "editor"
-                      ? t.membersPanel.roleEditor
-                      : m.role === "viewer"
-                        ? t.membersPanel.roleViewer
-                        : t.membersPanel.rolePool
+                    m.role === Role.lead
+                      ? t.membersPanel.roleLead
+                      : t.membersPanel.roleMember
                   }
                 />
               </Stack>
               <Stack direction="row" spacing={0.5}>
-                {!m.virtual && m.role !== "editor" && (
-                  <Button
-                    size="small"
-                    onClick={() => setRole(m.memberId, "editor")}
-                  >
-                    {t.membersPanel.grantEditor}
-                  </Button>
-                )}
-                {!m.virtual && m.role !== "viewer" && (
-                  <Button
-                    size="small"
-                    onClick={() => setRole(m.memberId, "viewer")}
-                  >
-                    {t.membersPanel.grantViewer}
-                  </Button>
-                )}
-                {!m.virtual && m.role !== "member" && (
-                  <Button
-                    size="small"
-                    onClick={() => setRole(m.memberId, "member")}
-                  >
-                    {t.membersPanel.revokeRole}
-                  </Button>
-                )}
+                {!m.virtual &&
+                  (m.role === Role.lead ? (
+                    <Button
+                      size="small"
+                      onClick={() => setRole(m.memberId, Role.member)}
+                    >
+                      {t.membersPanel.revokeLead}
+                    </Button>
+                  ) : (
+                    <Button
+                      size="small"
+                      onClick={() => setRole(m.memberId, Role.lead)}
+                    >
+                      {t.membersPanel.grantLead}
+                    </Button>
+                  ))}
                 {!m.virtual && (
                   <Button size="small" onClick={() => setResetFor(m)}>
                     {t.membersPanel.resetPassword}

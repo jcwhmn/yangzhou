@@ -66,25 +66,26 @@ data class MemberBlacklist(
     var createdAt: Instant = Instant.now(),
 )
 
-/** spec 0177(S1)§3.1:统一角色叉表。admin 仅 workspace 级(project_id NULL);editor/viewer 必关联项目(CHECK 落库)。role 不引枚举,随 ProjectMember.ROLE_* 常量先例(§3.3)。 */
+/** 角色取值唯一定义点(YPJ-314):wire 值即 value,主代码一律 Role.X.value,禁止字面量。MEMBER=池基础,计算值,CHECK(V75)刻意拒绝落库。 */
+enum class Role(val value: String) {
+    ADMIN("admin"),
+    LEAD("lead"),
+    MEMBER("member"),
+}
+
+/** spec 0177(S1)§3.1:统一角色叉表。admin 仅 workspace 级(project_id NULL);lead 必关联项目(CHECK 落库,YPJ-314 改名 editor→lead/viewer→member)。 */
 @Table("member_role")
 data class MemberRole(
     @Id val id: Long? = null,
     val objectId: UUID = UUID.randomUUID(),
     val memberId: Long,
-    val role: String = ROLE_ADMIN,
+    val role: String = Role.ADMIN.value,
     val projectId: Long? = null,
     @CreatedDate
     var createdAt: Instant = Instant.now(),
     @LastModifiedDate
     var updatedAt: Instant = Instant.now(),
-) {
-    companion object {
-        const val ROLE_ADMIN = "admin"
-        const val ROLE_EDITOR = "editor"
-        const val ROLE_VIEWER = "viewer"
-    }
-}
+)
 
 @Table("team")
 data class Team(

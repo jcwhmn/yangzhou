@@ -109,13 +109,13 @@ class ProjectAuthzApiTest : AbstractApiTest() {
     )
 
     @Test
-    fun `创建即管 创建者入池且落editor行 池行本身仍无角色列`() {
+    fun `创建即管 创建者入池且落lead行 池行本身仍无角色列`() {
         val admin = bootstrapAndAuth()
         createProject(admin, "PAG")
         val members = pool(admin, "PAG")
         assertEquals(1, members.size())
-        // YPJ-300 创建即管:池行只表成员资格,角色从 member_role 行读出(创建者=editor;矩阵行 25)
-        assertEquals("editor", members[0]["role"].asText())
+        // YPJ-300 创建即管:池行只表成员资格,角色从 member_role 行读出(创建者=lead;矩阵行 25;YPJ-314 改名)
+        assertEquals("lead", members[0]["role"].asText())
     }
 
     @Test
@@ -145,15 +145,15 @@ class ProjectAuthzApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `授editor后管理端点放行 whoami projectRoles 有数据`() {
+    fun `授lead后管理端点放行 whoami projectRoles 有数据`() {
         val admin = bootstrapAndAuth()
         createProject(admin, "PAG")
         val editorId = insertMember("bee", "beepass123")
         addPoolMember(admin, "PAG", editorId)
         val editor = clientFor("bee", "beepass123")
 
-        setRole(admin, "PAG", editorId, "editor").expectStatus().isOk()
-        assertEquals("editor", pool(admin, "PAG")[1]["role"].asText())
+        setRole(admin, "PAG", editorId, "lead").expectStatus().isOk()
+        assertEquals("lead", pool(admin, "PAG")[1]["role"].asText())
 
         // 平移抽样:workflow / item-type / milestone 补门
         createStatus(editor, "PAG", "评审").expectStatus().isCreated()
@@ -163,7 +163,7 @@ class ProjectAuthzApiTest : AbstractApiTest() {
         // whoami(S2 形状,backfill/授行后自然有数据)
         val me = whoami(editor)
         assertEquals(1, me["projectRoles"].size())
-        assertEquals("editor", me["projectRoles"][0]["role"].asText())
+        assertEquals("lead", me["projectRoles"][0]["role"].asText())
     }
 
     @Test
@@ -182,15 +182,15 @@ class ProjectAuthzApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `setRole三值语义 虚拟成员400 非法值400`() {
+    fun `setRole新旧语义 虚拟成员400 旧值与非法值400`() {
         val admin = bootstrapAndAuth()
         createProject(admin, "PAG")
         val granteeId = insertMember("bee", "beepass123")
         addPoolMember(admin, "PAG", granteeId)
 
-        // viewer → member(撤)循环
-        setRole(admin, "PAG", granteeId, "viewer").expectStatus().isOk()
-        assertEquals("viewer", pool(admin, "PAG")[1]["role"].asText())
+        // lead → member(撤)循环(YPJ-314:viewer 已并入池基础 member)
+        setRole(admin, "PAG", granteeId, "lead").expectStatus().isOk()
+        assertEquals("lead", pool(admin, "PAG")[1]["role"].asText())
         setRole(admin, "PAG", granteeId, "member").expectStatus().isOk()
         assertEquals("member", pool(admin, "PAG")[1]["role"].asText())
 
@@ -205,9 +205,11 @@ class ProjectAuthzApiTest : AbstractApiTest() {
                 )["memberId"]
                 .asText()
         addPoolMember(admin, "PAG", virtualId)
-        setRole(admin, "PAG", virtualId, "editor").expectStatus().isBadRequest()
+        setRole(admin, "PAG", virtualId, "lead").expectStatus().isBadRequest()
 
-        // 非法值 400
+        // 旧值与非法值 400(YPJ-314:editor/viewer 不再接受)
+        setRole(admin, "PAG", granteeId, "editor").expectStatus().isBadRequest()
+        setRole(admin, "PAG", granteeId, "viewer").expectStatus().isBadRequest()
         setRole(admin, "PAG", granteeId, "boss").expectStatus().isBadRequest()
     }
 
@@ -218,7 +220,7 @@ class ProjectAuthzApiTest : AbstractApiTest() {
         val editorId = insertMember("bee", "beepass123")
         addPoolMember(admin, "PAG", editorId)
         val editor = clientFor("bee", "beepass123")
-        setRole(admin, "PAG", editorId, "editor").expectStatus().isOk()
+        setRole(admin, "PAG", editorId, "lead").expectStatus().isOk()
 
         admin.delete().uri("/api/projects/PAG/members/$editorId").exchange().expectStatus().isNoContent()
         assertEquals(1, pool(admin, "PAG").size())
@@ -233,28 +235,28 @@ class ProjectAuthzApiTest : AbstractApiTest() {
     // ---------- 切片 b(YPJ-300):可见性与门 ----------
 
     @Test
-    fun `建项目门 池成员403 editor放行 创建即管落editor行`() {
+    fun `建项目门 池成员403 lead放行 创建即管落lead行`() {
         val admin = bootstrapAndAuth()
         createProject(admin, "PAG")
         val beeId = insertMember("bee", "beepass123")
         val bee = clientFor("bee", "beepass123")
 
-        // 无 editor 行:建项目 403(行 25 editor-anywhere 门)
+        // 无 lead 行:建项目 403(行 25 lead-anywhere 门,YPJ-314 改名前称 editor-anywhere)
         bee
             .post().uri("/api/projects").body(mapOf("key" to "BEE", "name" to "B"))
             .exchange().expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
 
-        // admin 授 editor(入池+setRole)→ editor-anywhere 成立 → 201
+        // admin 授 lead(入池+setRole)→ lead-anywhere 成立 → 201
         addPoolMember(admin, "PAG", beeId)
-        setRole(admin, "PAG", beeId, "editor").expectStatus().isOk()
+        setRole(admin, "PAG", beeId, "lead").expectStatus().isOk()
         bee
             .post().uri("/api/projects").body(mapOf("key" to "BEE", "name" to "B"))
             .exchange().expectStatus().isCreated()
 
-        // 创建即管:BEE 池=创建者且 role=editor;whoami projectRoles 含两行(PAG+BEE 均 editor)
+        // 创建即管:BEE 池=创建者且 role=lead;whoami projectRoles 含两行(PAG+BEE 均 lead)
         val pool = pool(bee, "BEE")
         assertEquals(1, pool.size())
-        assertEquals("editor", pool[0]["role"].asText())
+        assertEquals("lead", pool[0]["role"].asText())
         val me = whoami(bee)
         assertEquals(2, me["projectRoles"].size())
     }
@@ -297,7 +299,7 @@ class ProjectAuthzApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `目录门与他人编辑门 池成员403 editor放行且池内互编辑 本人恒可`() {
+    fun `目录门与他人编辑门 池成员403 lead放行且池内互编辑 本人恒可`() {
         val admin = bootstrapAndAuth()
         createProject(admin, "PAG")
         createSkillAttribute(admin, "K")
@@ -311,7 +313,7 @@ class ProjectAuthzApiTest : AbstractApiTest() {
         // 目录门(行 3b):纯池成员 403(admin 200 已由 §目录既有回归覆盖)
         cat.get().uri("/api/members").exchange().expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
 
-        // 他人编辑门(行 4/5,C1):cat 无 editor 行,改 bee 的能力/github 403;本人恒可
+        // 他人编辑门(行 4/5,C1):cat 无 lead 行,改 bee 的能力/github 403;本人恒可
         cat
             .put().uri("/api/members/$beeId/capabilities").body(mapOf("attribute" to "K", "level" to 2))
             .exchange().expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
@@ -322,8 +324,8 @@ class ProjectAuthzApiTest : AbstractApiTest() {
             .put().uri("/api/members/$catId/capabilities").body(mapOf("attribute" to "K", "level" to 2))
             .exchange().expectStatus().isOk()
 
-        // bee 授 editor 后:目录 200(editor-anywhere);池交集成立 → 可编辑同池 cat
-        setRole(admin, "PAG", beeId, "editor").expectStatus().isOk()
+        // bee 授 lead 后:目录 200(lead-anywhere);池交集成立 → 可编辑同池 cat
+        setRole(admin, "PAG", beeId, "lead").expectStatus().isOk()
         bee.get().uri("/api/members").exchange().expectStatus().isOk()
         bee
             .put().uri("/api/members/$catId/github-username").body(mapOf("githubUsername" to "cat-gh"))
@@ -360,15 +362,15 @@ class ProjectAuthzApiTest : AbstractApiTest() {
         createProject(admin, "PAG")
         val editorId = insertMember("bee", "beepass123")
         addPoolMember(admin, "PAG", editorId)
-        setRole(admin, "PAG", editorId, "editor").expectStatus().isOk()
+        setRole(admin, "PAG", editorId, "lead").expectStatus().isOk()
         val editor = clientFor("bee", "beepass123")
 
-        // grantEditor=true → 201;入池+editor 行(whoami 与池列表双证;池含 admin/bee,按名定位不靠索引)
+        // grantEditor=true → 201;入池+lead 行(whoami 与池列表双证;池含 admin/bee,按名定位不靠索引)
         createAccount(editor, "小李", "xiaoli01", grantEditor = true).expectStatus().isCreated()
         val li = clientFor("xiaoli01", "secret123")
-        assertEquals("editor", whoami(li)["projectRoles"][0]["role"].asText())
+        assertEquals("lead", whoami(li)["projectRoles"][0]["role"].asText())
         fun poolRole(name: String) = pool(editor, "PAG").last { it["displayName"].asText() == name }["role"].asText()
-        assertEquals("editor", poolRole("小李"))
+        assertEquals("lead", poolRole("小李"))
 
         // grantEditor=false/缺省 → 仅池(role=member);管理端点 403
         createAccount(editor, "小王", "xiaowang01").expectStatus().isCreated()
@@ -399,7 +401,7 @@ class ProjectAuthzApiTest : AbstractApiTest() {
         createProject(admin, "PAG")
         val editorId = insertMember("bee", "beepass123")
         addPoolMember(admin, "PAG", editorId)
-        setRole(admin, "PAG", editorId, "editor").expectStatus().isOk()
+        setRole(admin, "PAG", editorId, "lead").expectStatus().isOk()
         val editor = clientFor("bee", "beepass123")
 
         createAccount(editor, "小李", "xiaoli01").expectStatus().isCreated()

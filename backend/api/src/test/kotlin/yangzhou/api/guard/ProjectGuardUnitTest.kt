@@ -11,6 +11,7 @@ import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
 import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectMember
+import yangzhou.persistence.Role
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.MemberRoleRepository
 import yangzhou.persistence.repository.ProjectMemberRepository
@@ -74,17 +75,17 @@ class ProjectGuardUnitTest {
     // ---------- requireEditor ----------
 
     @Test
-    fun `editor 行通过(key 与 objectId 双入口)`() {
+    fun `lead 行通过(key 与 objectId 双入口)`() {
         loginAs()
-        givenRoleRows(MemberRole.ROLE_EDITOR)
+        givenRoleRows(Role.LEAD.value)
         guard.requireEditor("PAG")
         guard.requireEditor(projectObjectId)
     }
 
     @Test
-    fun `viewer 行与池内无角色 均 403`() {
+    fun `member 即无角色行 管理门均 403`() {
         loginAs()
-        givenRoleRows(MemberRole.ROLE_VIEWER)
+        givenRoleRows(Role.MEMBER.value) // member 不落库,防御性反证:任何非 lead 行都不该过管理门
         assertFailsWith<ForbiddenException> { guard.requireEditor("PAG") }
         givenRoleRows()
         assertFailsWith<ForbiddenException> { guard.requireEditor(projectObjectId) }
@@ -122,11 +123,9 @@ class ProjectGuardUnitTest {
     }
 
     @Test
-    fun `editor 行与 viewer 行均通过(requireMember)`() {
+    fun `lead 行通过(requireMember)`() {
         loginAs()
-        givenRoleRows(MemberRole.ROLE_VIEWER)
-        guard.requireMember(projectObjectId)
-        givenRoleRows(MemberRole.ROLE_EDITOR)
+        givenRoleRows(Role.LEAD.value)
         guard.requireMember(projectObjectId)
     }
 
@@ -142,11 +141,11 @@ class ProjectGuardUnitTest {
     // ---------- requireEditorAnywhere ----------
 
     @Test
-    fun `任一 editor 行通过 仅 viewer 403`() {
+    fun `任一 lead 行通过 无行 403`() {
         loginAs()
-        givenRoleRows(MemberRole.ROLE_EDITOR)
+        givenRoleRows(Role.LEAD.value)
         guard.requireEditorAnywhere()
-        givenRoleRows(MemberRole.ROLE_VIEWER)
+        givenRoleRows(Role.MEMBER.value)
         assertFailsWith<ForbiddenException> { guard.requireEditorAnywhere() }
     }
 
@@ -159,11 +158,11 @@ class ProjectGuardUnitTest {
     // ---------- requirePoolEditor ----------
 
     @Test
-    fun `目标池行与我 editor 行项目交集非空 通过`() {
+    fun `目标池行与我 lead 行项目交集非空 通过`() {
         loginAs()
         val sharedProjectId = 200L
         val sharedProjectObjectId = UUID(0, 11)
-        every { memberRoles.findByMemberId(memberId) } returns listOf(roleRow(MemberRole.ROLE_EDITOR, sharedProjectId))
+        every { memberRoles.findByMemberId(memberId) } returns listOf(roleRow(Role.LEAD.value, sharedProjectId))
         every { projectMembers.findByMemberObjectId(otherObjectId) } returns
             listOf(ProjectMember(id = 31, projectObjectId = sharedProjectObjectId, memberObjectId = otherObjectId))
         every { projects.findByObjectId(sharedProjectObjectId) } returns
@@ -172,10 +171,10 @@ class ProjectGuardUnitTest {
     }
 
     @Test
-    fun `无交集 403 我无 editor 行 403`() {
+    fun `无交集 403 我无 lead 行 403`() {
         loginAs()
         val foreignObjectId = UUID(0, 12)
-        every { memberRoles.findByMemberId(memberId) } returns listOf(roleRow(MemberRole.ROLE_EDITOR, projectId))
+        every { memberRoles.findByMemberId(memberId) } returns listOf(roleRow(Role.LEAD.value, projectId))
         every { projectMembers.findByMemberObjectId(otherObjectId) } returns
             listOf(ProjectMember(id = 32, projectObjectId = UUID(0, 13), memberObjectId = otherObjectId))
         every { projects.findByObjectId(UUID(0, 13)) } returns

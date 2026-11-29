@@ -71,14 +71,14 @@ class ItemOpsAuthzApiTest : AbstractApiTest() {
         admin
             .put()
             .uri("/api/projects/$key/members/$editorId/role")
-            .body(mapOf("role" to "editor"))
+            .body(mapOf("role" to "lead"))
             .exchange()
             .expectStatus()
             .isOk()
         admin
             .put()
             .uri("/api/projects/$key/members/$viewerId/role")
-            .body(mapOf("role" to "viewer"))
+            .body(mapOf("role" to "member")) // YPJ-314:member = 池基础(原 viewer 授予已废,撤角色语义等价)
             .exchange()
             .expectStatus()
             .isOk()

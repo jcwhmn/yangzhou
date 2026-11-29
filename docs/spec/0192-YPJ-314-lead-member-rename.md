@@ -157,3 +157,11 @@ enum class Role(val value: String) {
 ## 6. 开放决策清单
 
 无待拍板项。实现层自决(可逆,已在 §2 列明):enum 名 `Role` 落 persistence(对齐 MemberStatus 先例)、前端镜像文件 `web/lib/roles.ts`、0177 矩阵改列头+标注(不逐行重写)。
+
+## 7. As-built(2026-11-30 实施后补)
+
+- 按 §2 落地,无架构偏离;新增建号弹窗文案 `acctGrantEditor`→「授予 lead」(spec 遗漏的用户可见文案,实施时补上)。
+- **A65 事故与修复**:V75 原顺序(update→drop)被旧 CHECK 行级拒绝——撤约束必须先于 DML;Testcontainers 全新库零角色行走 UPDATE 空匹配假绿(364 全绿),共享 yangzhou_test 残留数据启动即炸。修复后 Flyway 应用成功,台账 A65。
+- 验证:gradle build 绿;integrationTest 364/0/0(修复后文件重跑);全量 e2e 149/149(8082 新 jar);残留扫描:主代码/前端零字面量,旧值 editor/viewer 仅存于两处 400 负例断言。
+- 未动:grantEditor 请求字段名(契约面,留专门票,代码已加 shortcut 注释);CLI(零角色引用);guard 方法名 requireEditor/isEditor(内部名,不涉 wire,未改)。
+- 待归人:手测 §4 八条;dev/prod 迁移各跑一次(V75 已在共享 yangzhou_test 留存数据上验证通过)。

@@ -67,7 +67,9 @@
 
 ## 2. 终版权限矩阵(R8 大表定稿,一行一操作)
 
-| # | 操作 | admin | editor | viewer | 游客(过渡态) | 备注(语义/落脚点) |
+> **YPJ-314 改名(2026-11-30,spec 0192)**:角色取值 editor→**lead**、viewer→**member**(池基础,不再作为可授予角色,不落库);语义与权限归属不变,本表行文历史用词(editor/viewer)不追溯。行 21 随之收敛为「授/收 lead」;行 22 勾选框语义 = 授 lead(请求字段名 grantEditor 沿用历史名)。
+
+| # | 操作 | admin | lead(原 editor) | member(池基础,原 viewer) | 游客(过渡态) | 备注(语义/落脚点) |
 |---|---|---|---|---|---|---|
 | **—— 认证与自助(全员)** | | | | | | |
 | 1 | 登录/登出 | ✓ | ✓ | ✓ | ✓ | clientType 分型 web/cli |
@@ -93,7 +95,7 @@
 | 18 | sprint/group 管理 | ✓ | ✓ | ✗ | ✗ | leader 下放 editor(grill R2) |
 | 19 | 项目设置(workflow/item type/github) | ✓ | ✓ | ✗ | ✗ | 门名 leader→editor |
 | 20 | 池加/移成员(含虚拟) | ✓ | ✓ | ✗ | ✗ | |
-| 21 | 授/收 editor/viewer | ✓ | ✓ | ✗ | ✗ | |
+| 21 | 授/收 lead(原 editor/viewer;viewer 已并入 member 不可授予) | ✓ | ✓ | ✗ | ✗ | |
 | 22 | 项目内建登录账号(勾「授予 editor」) | ✓ | ✓ | ✗ | ✗ | 勾=入池+editor 行;不勾=仅入池(R7 checkbox) |
 | 23 | 重置他人密码 | ✓ 任何人 | ✓ 池内成员(C5) | ✗ | ✗ | 黑名单踢该人全部会话 |
 | **—— 全局治理(admin 场景;场景=UI 呈现概念,S3/S4 定,后端无场景)** | | | | | | |

@@ -16,9 +16,9 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
 
-/** YPJ-309(spec 0190):项目内建登录账号(0177 行 22;editor+ 可达)。
+/** YPJ-309(spec 0190):项目内建登录账号(0177 行 22;lead+ 可达,YPJ-314 改名)。
  *  仿 CreateAccountDialog(306):挂载即开、关闭即卸载;后端真相源,400 / 409 / 403 原文留框内不关。
- *  ☑授予 editor = 入池 + editor 行;不勾 = 仅入池。 */
+ *  ☑授予 lead = 入池 + lead 行;不勾 = 仅入池。shortcut: 请求字段名 grantEditor 沿用历史名(YPJ-314 改契约需专门票)。 */
 export function ProjectAccountDialog({
   projectKey,
   onClose,

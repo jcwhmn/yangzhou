@@ -353,9 +353,10 @@ note right of Member
 end note
 note right of MemberRole
   spec 0177(S1):统一角色叉表。
-  role ∈ {admin,editor,viewer};
+  role ∈ {admin, lead};member =
+  池基础不落库(YPJ-314,V75);
   admin 仅 workspace 级(project_id
-  NULL),editor/viewer 必关联项目
+  NULL),lead 必关联项目
   (CHECK 落库);admin 兕底判定
   只住守卫单缝(AdminGuard)。
 end note

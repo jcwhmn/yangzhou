@@ -357,12 +357,12 @@ Content-Type: application/json
   "memberId": "{{meId}}"
 }
 
-### 设 editor(YPJ-299 S3:池去角色化,授/收角色写 member_role)
+### 设 lead(YPJ-299 S3:池去角色化,授/收角色写 member_role)
 PUT {{host}}/api/projects/{{pkey}}/members/{{meId}}/role
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{"role":"editor"}
+{"role":"lead"}
 
 ### ============ 7. Item ============
 
@@ -2278,7 +2278,7 @@ Content-Type: application/json
 GET {{host}}/api/version
 Authorization: Bearer {{token}}
 
-### 自撤 editor(YPJ-299 S3:最后 leader 保护废除,admin 兜底,自撤放行)
+### 自撤 lead(YPJ-299 S3:最后 leader 保护废除,admin 兜底,自撤放行)
 PUT {{host}}/api/projects/{{pkey}}/members/{{meId}}/role
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -3824,7 +3824,7 @@ Content-Type: application/json
 
 > {% client.global.set("token", response.body.token); %}
 
-### admin 建基础项目 S3A(创建者入池+editor 行)
+### admin 建基础项目 S3A(创建者入池+lead 行)
 POST {{host}}/api/projects
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -3856,13 +3856,13 @@ Content-Type: application/json
     client.assert(response.body.virtual === false, "s3bee 应为真账号");
  %}
 
-### admin 授 s3bee editor
+### admin 授 s3bee lead
 PUT {{host}}/api/projects/{{s3AKey}}/members/{{s3BeeId}}/role
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "role": "editor"
+  "role": "lead"
 }
 
 ### s3bee 自登录(只设 bee token,不覆盖 admin 的 {{token}})
@@ -3876,29 +3876,29 @@ Content-Type: application/json
 
 > {% client.global.set("s3BeeToken", response.body.token); %}
 
-### s3bee 建项目 S3B(editor-anywhere 门正向 → 201)
+### s3bee 建项目 S3B(lead-anywhere 门正向 → 201)
 POST {{host}}/api/projects
 Authorization: Bearer {{s3BeeToken}}
 Content-Type: application/json
 
 {
   "key": "S3B{{run}}",
-  "name": "S3-b editor 自建"
+  "name": "S3-b lead 自建"
 }
 
 > {%
     client.global.set("s3BKey", response.body.key);
-    client.assert(response.body.key === "S3B" + client.global.get("run"), "editor 建项目应 201");
+    client.assert(response.body.key === "S3B" + client.global.get("run"), "lead 建项目应 201");
  %}
 
-### s3bee whoami:创建即管(projectRoles 含 S3A+S3B 两行 editor)
+### s3bee whoami:创建即管(projectRoles 含 S3A+S3B 两行 lead)
 GET {{host}}/api/members/me
 Authorization: Bearer {{s3BeeToken}}
 
 > {%
     const roles = response.body.projectRoles;
     client.assert(roles.length === 2, "创建即管应恰两行,实际 " + roles.length);
-    client.assert(roles.every(r => r.role === "editor"), "两行都应为 editor");
+    client.assert(roles.every(r => r.role === "lead"), "两行都应为 lead");
  %}
 
 ### 建真账号 s3cat(纯池成员,挂池 S3A 不授角色)
@@ -3926,7 +3926,7 @@ Content-Type: application/json
 
 > {% client.global.set("s3CatToken", response.body.token); %}
 
-### [负例] s3cat 建项目 403(行 25,无 editor 行)
+### [负例] s3cat 建项目 403(行 25,无 lead 行)
 POST {{host}}/api/projects
 Authorization: Bearer {{s3CatToken}}
 Content-Type: application/json
@@ -3944,11 +3944,11 @@ Authorization: Bearer {{s3CatToken}}
 
 > {% client.assert(response.status === 403, "纯池成员读目录应 403,实际 " + response.status); %}
 
-### s3bee 目录 200(editor-anywhere 正向)
+### s3bee 目录 200(lead-anywhere 正向)
 GET {{host}}/api/members
 Authorization: Bearer {{s3BeeToken}}
 
-> {% client.assert(response.status === 200, "editor 读目录应 200,实际 " + response.status); %}
+> {% client.assert(response.status === 200, "lead 读目录应 200,实际 " + response.status); %}
 
 ### s3cat 直访 S3A 200(池行,行 7)
 GET {{host}}/api/projects/{{s3AKey}}
@@ -4007,7 +4007,7 @@ Content-Type: application/json
   "level": 2
 }
 
-> {% client.assert(response.status === 403, "无 editor 行改他人能力应 403,实际 " + response.status); %}
+> {% client.assert(response.status === 403, "无 lead 行改他人能力应 403,实际 " + response.status); %}
 
 ### [负例] 他人编辑门:s3cat 改 s3bee github-username 403
 PUT {{host}}/api/members/{{s3BeeId}}/github-username
@@ -4018,7 +4018,7 @@ Content-Type: application/json
   "githubUsername": "cat-gh"
 }
 
-> {% client.assert(response.status === 403, "无 editor 行改他人 github 应 403,实际 " + response.status); %}
+> {% client.assert(response.status === 403, "无 lead 行改他人 github 应 403,实际 " + response.status); %}
 
 ### 建词表 K{{run}}(s3bee 改 cat 能力的前置)
 POST {{host}}/api/attributes
@@ -4031,7 +4031,7 @@ Content-Type: application/json
   "leveled": true
 }
 
-### [正例] 他人编辑门:s3bee(池交集 editor)改 s3cat 能力 200
+### [正例] 他人编辑门:s3bee(池交集 lead)改 s3cat 能力 200
 PUT {{host}}/api/members/{{s3CatId}}/capabilities
 Authorization: Bearer {{s3BeeToken}}
 Content-Type: application/json
@@ -4041,13 +4041,13 @@ Content-Type: application/json
   "level": 2
 }
 
-> {% client.assert(response.status === 200, "池交集 editor 改他人能力应 200,实际 " + response.status); %}
+> {% client.assert(response.status === 200, "池交集 lead 改他人能力应 200,实际 " + response.status); %}
 
-### [负例] 删项目门(C3):s3bee(editor)删 S3B 403
+### [负例] 删项目门(C3):s3bee(lead)删 S3B 403
 DELETE {{host}}/api/projects/{{s3BKey}}
 Authorization: Bearer {{s3BeeToken}}
 
-> {% client.assert(response.status === 403, "editor 删项目应 403,实际 " + response.status); %}
+> {% client.assert(response.status === 403, "lead 删项目应 403,实际 " + response.status); %}
 
 ### 清场:admin 删 S3B(204,C3 正向)与 S3A
 DELETE {{host}}/api/projects/{{s3BKey}}?force=true
@@ -4111,13 +4111,13 @@ Content-Type: application/json
 
 > {% client.global.set("s3cEditorId", response.body.memberId); %}
 
-### admin 授 s3ceditor editor
+### admin 授 s3ceditor lead
 PUT {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cEditorId}}/role
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "role": "editor"
+  "role": "lead"
 }
 
 ### s3ceditor 自登录
@@ -4131,7 +4131,7 @@ Content-Type: application/json
 
 > {% client.global.set("s3cEditorToken", response.body.token); %}
 
-### editor 项目内建号 grantEditor=true → 201(行 22)
+### lead 项目内建号 grantEditor=true → 201(行 22)
 POST {{host}}/api/projects/{{s3cProjectKey}}/members/account
 Authorization: Bearer {{s3cEditorToken}}
 Content-Type: application/json
@@ -4159,16 +4159,16 @@ Content-Type: application/json
 
 > {% client.global.set("s3cLiToken", response.body.token); %}
 
-### 小李 whoami(断言恰一行 editor=授予生效)
+### 小李 whoami(断言恰一行 lead=授予生效)
 GET {{host}}/api/members/me
 Authorization: Bearer {{s3cLiToken}}
 
 > {%
     const roles = response.body.projectRoles;
-    client.assert(roles.length === 1 && roles[0].role === "editor", "小李应恰一行 editor,实际 " + JSON.stringify(roles));
+    client.assert(roles.length === 1 && roles[0].role === "lead", "小李应恰一行 lead,实际 " + JSON.stringify(roles));
  %}
 
-### editor 建号 grantEditor 缺省(false)→ 201 仅池
+### lead 建号 grantEditor 缺省(false)→ 201 仅池
 POST {{host}}/api/projects/{{s3cProjectKey}}/members/account
 Authorization: Bearer {{s3cEditorToken}}
 Content-Type: application/json
@@ -4192,14 +4192,14 @@ Content-Type: application/json
 
 > {% client.global.set("s3cWangToken", response.body.token); %}
 
-### 池列表:小李 editor / 小王 member(行 22 checkbox 两态)
+### 池列表:小李 lead / 小王 member(行 22 checkbox 两态)
 GET {{host}}/api/projects/{{s3cProjectKey}}/members
 Authorization: Bearer {{s3cEditorToken}}
 
 > {%
     const li = response.body.find(m => m.displayName.startsWith("S3c小李"));
     const wang = response.body.find(m => m.displayName.startsWith("S3c小王"));
-    client.assert(li && li.role === "editor", "小李应 editor");
+    client.assert(li && li.role === "lead", "小李应 lead");
     client.assert(wang && wang.role === "member", "小王应 member(仅池)");
  %}
 
@@ -4280,7 +4280,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 404, "未知项目应 404,实际 " + response.status); %}
 
-### editor 重置池内小李密码 → 200(行 23/C5)
+### lead 重置池内小李密码 → 200(行 23/C5)
 PUT {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cLiId}}/credentials
 Authorization: Bearer {{s3cEditorToken}}
 Content-Type: application/json
@@ -4342,7 +4342,7 @@ Content-Type: application/json
   "memberId": "{{s3cGhostId}}"
 }
 
-### [负例] editor 重置池内虚拟成员 409(开放决策 2:升级是 admin 全局端点语义)
+### [负例] lead 重置池内虚拟成员 409(开放决策 2:升级是 admin 全局端点语义)
 PUT {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cGhostId}}/credentials
 Authorization: Bearer {{s3cEditorToken}}
 Content-Type: application/json
@@ -4357,7 +4357,7 @@ Content-Type: application/json
 DELETE {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cCatId}}
 Authorization: Bearer {{token}}
 
-### [负例] editor 重置池外 cat → 404(开放决策 2:池内是寻址域)
+### [负例] lead 重置池外 cat → 404(开放决策 2:池内是寻址域)
 PUT {{host}}/api/projects/{{s3cProjectKey}}/members/{{s3cCatId}}/credentials
 Authorization: Bearer {{s3cEditorToken}}
 Content-Type: application/json
@@ -4414,7 +4414,7 @@ Authorization: Bearer {{token}}
 DELETE {{host}}/api/members/{{s3cGhostId}}
 Authorization: Bearer {{token}}
 
-### ============ 26. spec 0182(YPJ-294)viewer 作业语义与看板/归置门(节内自含:自建项目/账号,节末清场;跑过「登录」后可单跑本节) ============
+### ============ 26. spec 0182(YPJ-294)member 作业语义与看板/归置门(节内自含:自建项目/账号,节末清场;跑过「登录」后可单跑本节) ============
 ### 前置:8082 必须已重建为含 S4 代码的 jar(读门/归置门是本票新增;旧 jar 会 200 级联)
 ### ============================================================
 ### 分支真值表见 spec 0182 ①;handler 规矩同 §24/§25({% %} 包裹、脚本内不用 {{run}})。
@@ -4437,7 +4437,7 @@ Content-Type: application/json
 
 {
   "key": "S4X{{run}}",
-  "name": "S4 viewer 语义"
+  "name": "S4 member 语义"
 }
 
 > {%
@@ -4486,7 +4486,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 201, "组类型应 201,实际 " + response.status); %}
 
-### admin 建 sprint 组 S1(planned)——viewer 直落的挂靠目标
+### admin 建 sprint 组 S1(planned)——member 直落的挂靠目标
 POST {{host}}/api/projects/{{s4xKey}}/groups
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -4543,22 +4543,22 @@ Content-Type: application/json
 
 > {% client.global.set("s4xOutId", response.body.memberId); %}
 
-### admin 授 s4xeditor editor
+### admin 授 s4xeditor lead
 PUT {{host}}/api/projects/{{s4xKey}}/members/{{s4xEditorId}}/role
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "role": "editor"
+  "role": "lead"
 }
 
-### admin 授 s4xviewer viewer
+### admin 授 s4xviewer member(YPJ-314:撤角色 no-op,保持池基础语义;原 viewer 授予已废)
 PUT {{host}}/api/projects/{{s4xKey}}/members/{{s4xViewerId}}/role
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "role": "viewer"
+  "role": "member"
 }
 
 ### s4xeditor 自登录
@@ -4594,7 +4594,7 @@ Content-Type: application/json
 
 > {% client.global.set("s4xOutToken", response.body.token); %}
 
-### [负例] viewer 建 item 带 sprintId → 403(行 9/R7 去向强制)
+### [负例] member 建 item 带 sprintId → 403(行 9/R7 去向强制)
 POST {{host}}/api/projects/{{s4xKey}}/items
 Authorization: Bearer {{s4xViewerToken}}
 Content-Type: application/json
@@ -4605,9 +4605,9 @@ Content-Type: application/json
   "sprintId": "{{s4xSprintId}}"
 }
 
-> {% client.assert(response.status === 403, "viewer 带 sprintId 应 403,实际 " + response.status); %}
+> {% client.assert(response.status === 403, "member 带 sprintId 应 403,实际 " + response.status); %}
 
-### editor 建 item 带 sprintId → 201 任意去向
+### lead 建 item 带 sprintId → 201 任意去向
 POST {{host}}/api/projects/{{s4xKey}}/items
 Authorization: Bearer {{s4xEditorToken}}
 Content-Type: application/json
@@ -4620,10 +4620,10 @@ Content-Type: application/json
 
 > {%
     client.global.set("s4xEditorItemId", response.body.itemId);
-    client.assert(response.status === 201, "editor 任意去向应 201,实际 " + response.status);
+    client.assert(response.status === 201, "lead 任意去向应 201,实际 " + response.status);
  %}
 
-### viewer 建 item 无归属 → 201 且直落看板(挂 S1)
+### member 建 item 无归属 → 201 且直落看板(挂 S1)
 POST {{host}}/api/projects/{{s4xKey}}/items
 Authorization: Bearer {{s4xViewerToken}}
 Content-Type: application/json
@@ -4635,7 +4635,7 @@ Content-Type: application/json
 
 > {%
     client.global.set("s4xViewerItemId", response.body.itemId);
-    client.assert(response.status === 201, "viewer 无归属应 201,实际 " + response.status);
+    client.assert(response.status === 201, "member 无归属应 201,实际 " + response.status);
  %}
 
 ### 直落断言:v 票已在 S1 组内
@@ -4644,7 +4644,7 @@ Authorization: Bearer {{token}}
 
 > {% client.assert(response.body.some(function(i){ return i.itemId === client.global.get("s4xViewerItemId"); }), "v 票应直落 S1 组内"); %}
 
-### [负例] S4Y viewer 建 item → 409(无 active/planned sprint 可挂,开放决策 1)
+### [负例] S4Y member 建 item → 409(无 active/planned sprint 可挂,开放决策 1)
 POST {{host}}/api/projects/{{s4yKey}}/items
 Authorization: Bearer {{s4xViewerToken}}
 Content-Type: application/json
@@ -4656,7 +4656,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 409, "无 sprint 可挂应 409,实际 " + response.status); %}
 
-### S4Y editor 建 item → 201(editor 不受限,落 backlog)
+### S4Y lead 建 item → 201(lead 不受限,落 backlog)
 POST {{host}}/api/projects/{{s4yKey}}/items
 Authorization: Bearer {{s4xEditorToken}}
 Content-Type: application/json
@@ -4666,7 +4666,7 @@ Content-Type: application/json
   "type": "task"
 }
 
-### viewer 改 item 标题 → 200(行 10 作业放行)
+### member 改 item 标题 → 200(行 10 作业放行)
 PATCH {{host}}/api/items/{{s4xViewerItemId}}
 Authorization: Bearer {{s4xViewerToken}}
 Content-Type: application/json
@@ -4675,20 +4675,20 @@ Content-Type: application/json
   "title": "v票直落改"
 }
 
-> {% client.assert(response.status === 200, "viewer 编辑应 200,实际 " + response.status); %}
+> {% client.assert(response.status === 200, "member 编辑应 200,实际 " + response.status); %}
 
-### viewer 评论 → 201(行 12)
+### member 评论 → 201(行 12)
 POST {{host}}/api/items/{{s4xViewerItemId}}/comments
 Authorization: Bearer {{s4xViewerToken}}
 Content-Type: application/json
 
 {
-  "body": "viewer 评论"
+  "body": "member 评论"
 }
 
-> {% client.assert(response.status === 201, "viewer 评论应 201,实际 " + response.status); %}
+> {% client.assert(response.status === 201, "member 评论应 201,实际 " + response.status); %}
 
-### viewer 记工时 → 201(行 12)
+### member 记工时 → 201(行 12)
 POST {{host}}/api/items/{{s4xViewerItemId}}/time-entries
 Authorization: Bearer {{s4xViewerToken}}
 Content-Type: application/json
@@ -4697,27 +4697,27 @@ Content-Type: application/json
   "minutes": 30
 }
 
-> {% client.assert(response.status === 201, "viewer 工时应 201,实际 " + response.status); %}
+> {% client.assert(response.status === 201, "member 工时应 201,实际 " + response.status); %}
 
-### viewer 读 item 列表 → 200(读门,池∪角色)
+### member 读 item 列表 → 200(读门,池∪角色)
 GET {{host}}/api/projects/{{s4xKey}}/items
 Authorization: Bearer {{s4xViewerToken}}
 
-> {% client.assert(response.status === 200, "viewer 读列表应 200,实际 " + response.status); %}
+> {% client.assert(response.status === 200, "member 读列表应 200,实际 " + response.status); %}
 
-### [负例] viewer 删 item → 403(行 11/C4)
+### [负例] member 删 item → 403(行 11/C4)
 DELETE {{host}}/api/items/{{s4xEditorItemId}}
 Authorization: Bearer {{s4xViewerToken}}
 
-> {% client.assert(response.status === 403, "viewer 删应 403,实际 " + response.status); %}
+> {% client.assert(response.status === 403, "member 删应 403,实际 " + response.status); %}
 
-### editor 删 item → 204
+### lead 删 item → 204
 DELETE {{host}}/api/items/{{s4xEditorItemId}}
 Authorization: Bearer {{s4xEditorToken}}
 
-> {% client.assert(response.status === 204, "editor 删应 204,实际 " + response.status); %}
+> {% client.assert(response.status === 204, "lead 删应 204,实际 " + response.status); %}
 
-### [负例] viewer 拉入看板 → 403(行 14;退回同样 403)
+### [负例] member 拉入看板 → 403(行 14;退回同样 403)
 PUT {{host}}/api/items/{{s4xViewerItemId}}/board-membership
 Authorization: Bearer {{s4xViewerToken}}
 Content-Type: application/json
@@ -4726,9 +4726,9 @@ Content-Type: application/json
   "onBoard": false
 }
 
-> {% client.assert(response.status === 403, "viewer 拉入/退回应 403,实际 " + response.status); %}
+> {% client.assert(response.status === 403, "member 拉入/退回应 403,实际 " + response.status); %}
 
-### editor 退回 v 票 → 200(行 14 放行)
+### lead 退回 v 票 → 200(行 14 放行)
 PUT {{host}}/api/items/{{s4xViewerItemId}}/board-membership
 Authorization: Bearer {{s4xEditorToken}}
 Content-Type: application/json
@@ -4737,9 +4737,9 @@ Content-Type: application/json
   "onBoard": false
 }
 
-> {% client.assert(response.status === 200, "editor 退回应 200,实际 " + response.status); %}
+> {% client.assert(response.status === 200, "lead 退回应 200,实际 " + response.status); %}
 
-### [负例] viewer 归组 sprint → 403(行 15)
+### [负例] member 归组 sprint → 403(行 15)
 PUT {{host}}/api/items/{{s4xViewerItemId}}/group-membership
 Authorization: Bearer {{s4xViewerToken}}
 Content-Type: application/json
@@ -4749,9 +4749,9 @@ Content-Type: application/json
   "groupType": "sprint"
 }
 
-> {% client.assert(response.status === 403, "viewer 归组应 403,实际 " + response.status); %}
+> {% client.assert(response.status === 403, "member 归组应 403,实际 " + response.status); %}
 
-### editor 归置 v 票进 sprint → 200(行 15 放行)
+### lead 归置 v 票进 sprint → 200(行 15 放行)
 PUT {{host}}/api/items/{{s4xViewerItemId}}/group-membership
 Authorization: Bearer {{s4xEditorToken}}
 Content-Type: application/json
@@ -4761,7 +4761,7 @@ Content-Type: application/json
   "groupType": "sprint"
 }
 
-> {% client.assert(response.status === 200, "editor 归置应 200,实际 " + response.status); %}
+> {% client.assert(response.status === 200, "lead 归置应 200,实际 " + response.status); %}
 
 ### admin 建 release R1(归置 release-membership 用)
 POST {{host}}/api/projects/{{s4xKey}}/releases
@@ -4774,7 +4774,7 @@ Content-Type: application/json
 
 > {% client.global.set("s4xReleaseId", response.body.releaseId); %}
 
-### [负例] viewer 归 release → 403(归置类,spec 0182 §2.1)
+### [负例] member 归 release → 403(归置类,spec 0182 §2.1)
 PUT {{host}}/api/items/{{s4xViewerItemId}}/release-membership
 Authorization: Bearer {{s4xViewerToken}}
 Content-Type: application/json
@@ -4783,9 +4783,9 @@ Content-Type: application/json
   "releaseId": "{{s4xReleaseId}}"
 }
 
-> {% client.assert(response.status === 403, "viewer 归 release 应 403,实际 " + response.status); %}
+> {% client.assert(response.status === 403, "member 归 release 应 403,实际 " + response.status); %}
 
-### editor 归 release → 200
+### lead 归 release → 200
 PUT {{host}}/api/items/{{s4xViewerItemId}}/release-membership
 Authorization: Bearer {{s4xEditorToken}}
 Content-Type: application/json
@@ -4794,7 +4794,7 @@ Content-Type: application/json
   "releaseId": "{{s4xReleaseId}}"
 }
 
-> {% client.assert(response.status === 200, "editor 归 release 应 200,实际 " + response.status); %}
+> {% client.assert(response.status === 200, "lead 归 release 应 200,实际 " + response.status); %}
 
 ### [负例] 池外读 item 列表 → 403(直访口径:存在无权)
 GET {{host}}/api/projects/{{s4xKey}}/items
@@ -4808,7 +4808,7 @@ Authorization: Bearer {{s4xOutToken}}
 
 > {% client.assert(response.status === 403, "池外读看板应 403,实际 " + response.status); %}
 
-### 全链路收尾:editor 把 v 票归置出 sprint(评审归置)
+### 全链路收尾:lead 把 v 票归置出 sprint(评审归置)
 PUT {{host}}/api/items/{{s4xViewerItemId}}/group-membership
 Authorization: Bearer {{s4xEditorToken}}
 Content-Type: application/json
@@ -4818,7 +4818,7 @@ Content-Type: application/json
   "groupType": "sprint"
 }
 
-> {% client.assert(response.status === 200, "editor 归置出组应 200,实际 " + response.status); %}
+> {% client.assert(response.status === 200, "lead 归置出组应 200,实际 " + response.status); %}
 
 ### 清场:删项目 S4X(物理删)
 DELETE {{host}}/api/projects/{{s4xKey}}?force=true
