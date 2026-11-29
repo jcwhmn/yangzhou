@@ -215,7 +215,7 @@ export const t = {
     deleteAccount: "删号",
     deleteTitle: "删除账号",
     deleteBody:
-      "删除后不可恢复;该成员的进行中 item 与引用数据需先清理,否则后端 409。",
+      "删除后不可恢复。有进行中 item 或操作记录的账号不可删除(后端 409);离职或退出请改用「禁用」。",
     noProjectHint: "无任何项目,考虑禁用",
   },
   wf: {

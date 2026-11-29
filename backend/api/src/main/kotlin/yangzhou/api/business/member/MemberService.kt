@@ -188,7 +188,9 @@ class MemberService(
                 notifications.countByActorMemberObjectId(mid).takeIf { it > 0 }?.let { add("通知 $it") }
             }
         if (refs.isNotEmpty()) {
-            throw ConflictException("该成员仍有引用数据(${refs.joinToString("、")}),先删除相关项目或数据")
+            // YPJ-313:六项引用全是审计数据,用户删不了——指向「禁用」而非不可执行的「先删除」
+            val total = refs.sumOf { it.substringAfter(' ').toInt() }
+            throw ConflictException("该成员有 $total 条审计记录(${refs.joinToString("、")}),不可删除;离职/退出请用「禁用」")
         }
         capabilities.deleteByMemberObjectId(mid)
         members.delete(member)

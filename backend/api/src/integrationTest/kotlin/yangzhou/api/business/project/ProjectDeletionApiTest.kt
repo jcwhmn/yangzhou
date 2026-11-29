@@ -263,7 +263,7 @@ class ProjectDeletionApiTest : AbstractApiTest() {
                 .expectBody(String::class.java)
                 .returnResult()
                 .responseBody
-        assertTrue(resp!!.contains("引用数据"), "409 消息应带引用计数:$resp")
+        assertTrue(resp!!.contains("审计记录") && resp.contains("禁用"), "409 消息应带审计计数并指向禁用:$resp")
 
         jdbc.update("delete from comment where author_member_object_id = ?", memberId)
         authed
