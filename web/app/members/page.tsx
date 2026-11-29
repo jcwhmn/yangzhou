@@ -18,6 +18,7 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { PageShell } from "@/components/PageShell";
@@ -64,6 +65,14 @@ type Capability = { attribute: string; level: number | null };
 /** 成员管理页:虚拟成员增删 + 逐成员能力自评 + Team 分组(Q2 dogfood:UI 面向"我管理一群人")。 */
 export default function MembersPage() {
   const [members, setMembers] = useState<Member[]>([]);
+  // YPJ-312:项目数格 Tooltip 用 projectId → 「name (KEY)」
+  const [projects, setProjects] = useState<
+    {
+      projectId: string;
+      key: string;
+      name: string;
+    }[]
+  >([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [attributes, setAttributes] = useState<Attribute[]>([]);
   const [caps, setCaps] = useState<Map<string, Map<string, number | null>>>(
@@ -90,11 +99,13 @@ export default function MembersPage() {
   const me = useMe();
 
   const load = useCallback(async () => {
-    const [ms, ts, attrs] = await Promise.all([
+    const [ms, ts, attrs, ps] = await Promise.all([
       api<Member[]>("/api/members"),
       api<Team[]>("/api/teams"),
       api<Attribute[]>("/api/attributes"),
+      api<{ projectId: string; key: string; name: string }[]>("/api/projects"),
     ]);
+    setProjects(ps);
     api<TokenStatus>("/api/workspace/github-token")
       .then(setPat)
       .catch(() => {});
@@ -500,7 +511,24 @@ export default function MembersPage() {
                     }
                   />
                 </TableCell>
-                <TableCell align="right">{m.projectIds.length}</TableCell>
+                {/* YPJ-312:整格 hover 列项目名「name (KEY)」;0 项目「(无项目)」;id 查不到退回原文 */}
+                <Tooltip
+                  title={
+                    m.projectIds.length === 0
+                      ? t.members.acctNoProjects
+                      : m.projectIds
+                          .map((id) => {
+                            const p = projects.find((x) => x.projectId === id);
+                            return p ? `${p.name} (${p.key})` : id;
+                          })
+                          .join("\n")
+                  }
+                  slotProps={{ popper: { sx: { whiteSpace: "pre-line" } } }}
+                >
+                  <TableCell align="right" sx={{ cursor: "default" }}>
+                    <span tabIndex={0}>{m.projectIds.length}</span>
+                  </TableCell>
+                </Tooltip>
                 <TableCell>
                   <Stack direction="row" spacing={0.5} alignItems="center">
                     <TextField

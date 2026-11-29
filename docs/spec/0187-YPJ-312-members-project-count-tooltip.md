@@ -99,6 +99,9 @@
 
 Popover / 跳转;后端;列宽调整;「停用候选」chip 文案。
 
-## As-built
+## As-built(2026-11-29)
 
-(完工后补)
+- 改动:`page.tsx`(`Tooltip` import / `projects` state / `load()` 第四请求 / 项目数格)+ `auth.spec.ts` N3/N5 各一断言。`texts.ts` **零改动**(复用 `acctNoProjects`)。
+- **偏离设计一处**:Tooltip 包裹对象从 `<span>` 改为**整个 `TableCell`**(`sx cursor:default`,内层 `span tabIndex=0` 保留)——N3 首跑实锤:格 `align="right"`,hover 格中心落不到右缘小 span 上,`getByRole("tooltip")` 10s 不出现;整格可 hover 也更符合手测直觉。
+- 未命中分支(`projects.find` 无 → `id` 原文)未单独验证:e2e 环境无「项目已删但 projectIds 残留」数据。
+- 验证:tsc 0 错 + format 绿;e2e N3 / N5 绿(本机 8082+3002)。

@@ -226,6 +226,10 @@ test("spec 0185 N3 UI 建号→新号仅见所挂项目;同用户名再建 409 �
   await expect(row.getByRole("cell").nth(1)).toHaveText("—");
   await expect(row.getByRole("cell").nth(2)).toHaveText("启用");
   await expect(row.getByRole("cell").nth(3)).toHaveText("1");
+  // YPJ-312:项目数格 tooltip 列「name (KEY)」
+  await row.getByRole("cell").nth(3).hover();
+  await expect(page.getByRole("tooltip")).toHaveText(optA);
+  await page.mouse.move(0, 0);
 
   // 409 透传:同 username(displayName 换个以避开重名 409)→ 框内红字、框不关、表单保留
   await page.getByRole("button", { name: "新建账号", exact: true }).click();
@@ -367,6 +371,10 @@ test("spec 0186 N5 停用候选提示;授 admin→对方硬刷新 nav 出现「�
     await page.goto("/members");
     await expect(row).toBeVisible();
     await expect(row.getByText("无任何项目,考虑禁用")).toBeVisible();
+    // YPJ-312:0 项目 → tooltip「(无项目)」
+    await row.getByRole("cell").nth(3).hover();
+    await expect(page.getByRole("tooltip")).toHaveText("(无项目)");
+    await page.mouse.move(0, 0);
 
     // 授 admin → 行 admin chip;对方硬刷新后 nav 出现(me-store 不推送,0184 接受项)
     await row
