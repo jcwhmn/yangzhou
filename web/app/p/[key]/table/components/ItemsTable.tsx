@@ -144,15 +144,32 @@ export default function ItemsTable({
                         onChanged={onAssigneeChanged}
                       >
                         {(onClick) => (
-                          <Chip
-                            size="small"
-                            variant="outlined"
-                            label={
-                              it.assignee ? `👤 ${it.assignee}` : t.assign.none
-                            }
-                            onClick={onClick}
-                            sx={it.assignee ? undefined : { opacity: 0.55 }}
-                          />
+                          <Stack
+                            direction="row"
+                            spacing={0.5}
+                            alignItems="center"
+                          >
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              label={
+                                it.assignee
+                                  ? `👤 ${it.assignee}`
+                                  : t.assign.none
+                              }
+                              onClick={onClick}
+                              sx={it.assignee ? undefined : { opacity: 0.55 }}
+                            />
+                            {/* YPJ-311(spec 0191):负责人停用标记 */}
+                            {it.assignee && it.assigneeDisabled && (
+                              <Chip
+                                size="small"
+                                color="error"
+                                variant="outlined"
+                                label={t.assign.assigneeDisabled}
+                              />
+                            )}
+                          </Stack>
                         )}
                       </AssignPopover>
                     ) : c.id === "startDate" ? (

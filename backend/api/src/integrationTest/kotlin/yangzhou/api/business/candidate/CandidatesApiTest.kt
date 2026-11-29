@@ -96,6 +96,68 @@ class CandidatesApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `禁用成员不进候选,复职恢复(YPJ-311)`() {
+        val (authed, itemId) = seed()
+        val xiaowang =
+            json
+                .readTree(
+                    authed
+                        .get()
+                        .uri("/api/members")
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String::class.java)
+                        .returnResult()
+                        .responseBody!!,
+                ).first { it["displayName"].asText() == "小王" }["memberId"]
+                .asText()
+
+        authed
+            .put()
+            .uri("/api/members/$xiaowang/status")
+            .body(mapOf("status" to "disabled"))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        val without =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/items/$itemId/candidates")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        assertEquals(listOf("小李", "me"), without.map { it["displayName"].asText() })
+
+        // 复职:候选恢复
+        authed
+            .put()
+            .uri("/api/members/$xiaowang/status")
+            .body(mapOf("status" to "active"))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        val restored =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/items/$itemId/candidates")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        assertEquals(listOf("小李", "me", "小王"), restored.map { it["displayName"].asText() })
+    }
+
+    @Test
     fun `指派与取消,item wire 带 assignee 显示名`() {
         val (authed, itemId) = seed()
         val xiaoli =

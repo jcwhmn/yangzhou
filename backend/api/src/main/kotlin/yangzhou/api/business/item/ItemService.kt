@@ -14,6 +14,7 @@ import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemStatusHistory
+import yangzhou.persistence.MemberStatus
 import yangzhou.persistence.Requirement
 import yangzhou.persistence.StatusType
 import yangzhou.persistence.repository.AttributeDefinitionRepository
@@ -107,6 +108,8 @@ class ItemService(
         val attributes: List<ItemAttributeDto> = emptyList(),
         val gitRefs: List<GitRefDto> = emptyList(),
         val assigneeColor: String? = null,
+        /** YPJ-311(spec 0191):负责人为停用成员(前端「负责人已停用」chip);复职即 false */
+        val assigneeDisabled: Boolean = false,
         val dueSoon: Boolean = false,
         val startDate: String? = null,
         val dueDate: String? = null,
@@ -547,6 +550,15 @@ class ItemService(
                 status.statusType != StatusType.FINAL
             ) {
                 throw ConflictException("开工前请先指派负责人")
+            }
+            // YPJ-311(spec 0191):负责人停用禁启动(→ACTIVE 拒;回起点/终态不限,复职即解)
+            val assigneeObjectId = current.assigneeObjectId
+            if (
+                status.statusType == StatusType.ACTIVE &&
+                assigneeObjectId != null &&
+                members.findByObjectId(assigneeObjectId)?.status == MemberStatus.DISABLED
+            ) {
+                throw ConflictException("负责人已停用,请先改派后再启动")
             }
             // WIP 限制:目标列已有 item 数 >= 上限 → 409(V5-W1)
             val limit = status.wipLimit
@@ -1142,6 +1154,8 @@ class ItemService(
             blocked = item.objectId in blockedIds,
             assignee = item.assigneeObjectId?.let { memberNames[it] },
             assigneeColor = item.assigneeObjectId?.let { memberMap[it]?.color },
+            // YPJ-311(spec 0191):负责人停用标记(前端三处 chip;复职即消失)
+            assigneeDisabled = item.assigneeObjectId?.let { memberMap[it]?.status == MemberStatus.DISABLED } ?: false,
             dueSoon = isDueSoon(item.dueDate, LocalDateTime.now(clock)),
             createdAt = item.createdAt.toString(),
             sprintId = latestSprint[item.objectId]?.objectId,

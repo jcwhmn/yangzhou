@@ -317,6 +317,8 @@ export const t = {
   assign: {
     open: "分配",
     none: "未指派",
+    // YPJ-311(spec 0191):负责人停用标记 chip
+    assigneeDisabled: "负责人已停用",
     assignTo: "指派",
     assignBtn: "指派",
     confirmAnyway: "仍然指派",

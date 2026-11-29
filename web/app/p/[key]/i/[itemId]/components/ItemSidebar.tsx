@@ -160,13 +160,24 @@ export function ItemSidebar({
             onChanged={onLoad}
           >
             {(onClick) => (
-              <Chip
-                size="small"
-                label={`👤 ${item.assignee}`}
-                onClick={onClick}
-                onDelete={() => onAssign(null)}
-                sx={{ alignSelf: "flex-start" }}
-              />
+              <Stack direction="row" spacing={0.5} alignItems="center">
+                <Chip
+                  size="small"
+                  label={`👤 ${item.assignee}`}
+                  onClick={onClick}
+                  onDelete={() => onAssign(null)}
+                  sx={{ alignSelf: "flex-start" }}
+                />
+                {/* YPJ-311(spec 0191):负责人停用标记 */}
+                {item.assigneeDisabled && (
+                  <Chip
+                    size="small"
+                    color="error"
+                    variant="outlined"
+                    label={t.assign.assigneeDisabled}
+                  />
+                )}
+              </Stack>
             )}
           </AssignPopover>
         ) : (

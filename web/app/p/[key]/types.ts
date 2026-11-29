@@ -17,6 +17,8 @@ export type Item = {
   status: string;
   assignee: string | null;
   assigneeColor: string | null;
+  /** YPJ-311(spec 0191):负责人为停用成员 */
+  assigneeDisabled?: boolean;
   requirements: { attribute: string; minLevel: number | null }[];
   feasSignal: Signal | null;
   dueDate: string | null;
