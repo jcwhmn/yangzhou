@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.AdminGuard
 import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
@@ -32,6 +33,7 @@ class ProjectMemberService(
     private val members: MemberRepository,
     private val projectMembers: ProjectMemberRepository,
     private val memberRoles: MemberRoleRepository,
+    private val adminGuard: AdminGuard,
 ) {
     data class MemberDto(
         val memberId: UUID,
@@ -41,6 +43,8 @@ class ProjectMemberService(
         val role: String,
         /** YPJ-316(spec 0193):工作区禁用状态透出(additive);禁用=整体冻结(0177/0191),面板据此灰显。 */
         val disabled: Boolean,
+        /** YPJ-317(spec 0195):workspace admin 透出(additive);admin 经 ProjectGuard 兜底已有全部 lead 权限,面板据此标注 + 隐藏授 lead。 */
+        val admin: Boolean,
     )
 
     @Transactional
@@ -55,17 +59,18 @@ class ProjectMemberService(
             throw ConflictException("该成员已在项目成员中")
         }
         projectMembers.save(ProjectMember(projectObjectId = project.objectId!!, memberObjectId = member.objectId!!))
-        return member.toDto()
+        return member.toDto(admin = isAdmin(member))
     }
 
     /** 按加入顺序(id 自增即加入序)。行 3a:池列表读门 requireMember(池成员/lead/admin 可读)。 */
     fun list(projectKey: String): List<MemberDto> {
         projectGuard.requireMember(projectKey)
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val adminIds = adminGuard.workspaceAdminMemberIds()
         return projectMembers.findByProjectObjectIdOrderByIdAsc(project.objectId!!).map {
             val member =
                 members.findByObjectId(it.memberObjectId) ?: throw NoSuchElementException("No value present")
-            member.toDto(poolRoleOf(project.id!!, member.id!!)) // FK 保证成员在
+            member.toDto(poolRoleOf(project.id!!, member.id!!), member.id!! in adminIds) // FK 保证成员在
         }
     }
 
@@ -115,7 +120,7 @@ class ProjectMemberService(
         if (role != Role.MEMBER.value) {
             memberRoles.save(MemberRole(memberId = member.id!!, role = role, projectId = project.id!!))
         }
-        return member.toDto(role)
+        return member.toDto(role, isAdmin(member))
     }
 
     /** 池规则共用点(0047 严格化):恒返回池内成员 id;空池 = 无人可指派/无候选。 */
@@ -132,5 +137,10 @@ class ProjectMemberService(
     private fun poolRoleOf(projectId: Long, memberId: Long): String = memberRoles.findByMemberIdAndProjectId(memberId, projectId)
         .firstOrNull { it.role == Role.LEAD.value }?.role ?: Role.MEMBER.value
 
-    private fun Member.toDto(role: String = Role.MEMBER.value) = MemberDto(objectId, displayName, virtual = passwordHash == null, role = role, disabled = status == MemberStatus.DISABLED)
+    private fun isAdmin(member: Member): Boolean = member.id!! in adminGuard.workspaceAdminMemberIds()
+
+    private fun Member.toDto(
+        role: String = Role.MEMBER.value,
+        admin: Boolean,
+    ) = MemberDto(objectId, displayName, virtual = passwordHash == null, role = role, disabled = status == MemberStatus.DISABLED, admin = admin)
 }

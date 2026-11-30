@@ -278,6 +278,8 @@ export const t = {
     revokeLead: "收回 lead",
     // YPJ-316(spec 0193):禁用池行灰显 + 已停用 chip(文案同 311 members.disabled),授/收按钮隐藏
     disabledChip: "已停用",
+    // YPJ-317(spec 0195):workspace admin 池行标注(admin 经兜底已有 lead 权限,不再给授 lead 入口)
+    adminChip: "workspace admin",
     setRoleFailed: "角色设置失败",
     // YPJ-309(spec 0190):项目内建号 + 池内重置密码
     createAccount: "项目内建号",

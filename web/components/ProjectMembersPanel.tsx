@@ -33,6 +33,8 @@ type PoolMember = {
   virtual: boolean;
   role: RoleValue;
   disabled: boolean;
+  // YPJ-317(spec 0195):admin = workspace admin 透出,admin chip + 隐藏授 lead(AdminGuard 兜底已有 lead 权限)
+  admin: boolean;
 };
 type StatusLite = { name: string; statusType: string };
 type ItemLite = { assignee: string | null; status: string };
@@ -186,6 +188,14 @@ export function ProjectMembersPanel({
                       : t.membersPanel.roleMember
                   }
                 />
+                {m.admin && (
+                  <Chip
+                    size="small"
+                    color="secondary"
+                    variant="outlined"
+                    label={t.membersPanel.adminChip}
+                  />
+                )}
                 {m.disabled && (
                   <Chip
                     size="small"
@@ -204,14 +214,14 @@ export function ProjectMembersPanel({
                     >
                       {t.membersPanel.revokeLead}
                     </Button>
-                  ) : (
+                  ) : !m.admin ? (
                     <Button
                       size="small"
                       onClick={() => setRole(m.memberId, Role.lead)}
                     >
                       {t.membersPanel.grantLead}
                     </Button>
-                  ))}
+                  ) : null)}
                 {!m.virtual && (
                   <Button size="small" onClick={() => setResetFor(m)}>
                     {t.membersPanel.resetPassword}
