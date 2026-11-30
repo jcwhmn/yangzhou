@@ -24,19 +24,26 @@ export function LabelsSection({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string[]>([]);
+  // 输入框里尚未回车的文字:保存时一并收进(中文输入法下回车是「上屏」,MUI 组合期间不处理回车;或用户没按回车就点保存)
+  const [pending, setPending] = useState("");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   const start = () => {
     setDraft(labels);
+    setPending("");
+    setError("");
     setEditing(true);
   };
   const save = async () => {
     setSaving(true);
+    setError("");
     try {
-      await onSave(draft.map((s) => s.trim()).filter(Boolean));
+      await onSave([...draft, pending].map((s) => s.trim()).filter(Boolean));
+      setPending("");
       setEditing(false);
-    } catch {
-      /* 错误 toast 由上行 page 统一处理,留在编辑态 */
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "保存失败");
     } finally {
       setSaving(false);
     }
@@ -82,6 +89,7 @@ export function LabelsSection({
         <Autocomplete
           multiple
           freeSolo
+          openOnFocus // 已有标签点开即选,不必打字(spec 0197 用户 11-30:已有标签最好是选的)
           disableCloseOnSelect
           disableClearable
           size="small"
@@ -89,7 +97,12 @@ export function LabelsSection({
           aria-label={t.sidebar.labels}
           options={vocab}
           value={draft}
-          onChange={(_, v) => setDraft(v)}
+          inputValue={pending}
+          onInputChange={(_, v) => setPending(v)}
+          onChange={(_, v) => {
+            setDraft(v);
+            setPending("");
+          }}
           onKeyDown={(e) => {
             if (e.key === "Escape") setEditing(false);
           }}
@@ -124,6 +137,11 @@ export function LabelsSection({
             ))
           )}
         </Stack>
+      )}
+      {error && (
+        <Typography variant="caption" color="error" role="alert">
+          {error}
+        </Typography>
       )}
     </Box>
   );
