@@ -47,6 +47,7 @@ class ItemService(
     private val statuses: StatusRepository,
     private val requirementRepo: RequirementRepository,
     private val itemAttributes: yangzhou.persistence.repository.ItemAttributeRepository,
+    private val itemLabels: yangzhou.persistence.repository.ItemLabelRepository,
     private val definitions: AttributeDefinitionRepository,
     private val numbering: ItemNumberRepository,
     private val itemTree: ItemTreeRepository,
@@ -106,6 +107,7 @@ class ItemService(
         val externalRef: String?,
         val requirements: List<RequirementDto>,
         val attributes: List<ItemAttributeDto> = emptyList(),
+        val labels: List<String> = emptyList(), // spec 0197(YPJ-320):标签名,字典序;不进引擎
         val gitRefs: List<GitRefDto> = emptyList(),
         val assigneeColor: String? = null,
         /** YPJ-311(spec 0191):负责人为停用成员(前端「负责人已停用」chip);复职即 false */
@@ -819,6 +821,37 @@ class ItemService(
         return rows.map { ItemAttributeDto(names[it.attributeDefinitionObjectId] ?: "?", it.value) }
     }
 
+    /** item 标签整表替换(spec 0197);名字须为 kind=label 词表;重复名去重;不进匹配引擎。 */
+    @Transactional
+    fun replaceLabels(
+        itemId: UUID,
+        names: List<String>,
+    ): ItemDto {
+        val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10/12:item 级作业
+        val project = projectOf(item.projectObjectId)
+        val rowId = item.objectId!!
+        val resolved = resolveLabels(project.workspaceObjectId, names)
+        itemLabels.deleteByItemObjectId(rowId)
+        resolved.forEach { (defId, _) ->
+            itemLabels.save(yangzhou.persistence.ItemLabel(itemObjectId = rowId, attributeDefinitionObjectId = defId))
+        }
+        logActivity(rowId, "label_changed", null, resolved.map { it.second }.joinToString(";").ifEmpty { "(清空)" }, actorId())
+        return get(item.objectId)
+    }
+
+    private fun resolveLabels(
+        workspaceObjectId: UUID,
+        names: List<String>,
+    ): List<Pair<UUID, String>> {
+        val defs = definitions.findByWorkspaceObjectId(workspaceObjectId)
+        return names.map { it.trim() }.filter { it.isNotEmpty() }.distinct().map { name ->
+            val def = defs.firstOrNull { it.name == name } ?: throw BadRequestException("词表中没有标签:$name(先建标签)")
+            if (def.kind != "label") throw BadRequestException("不是标签类词表:$name")
+            def.objectId!! to def.name
+        }.sortedBy { it.second }
+    }
+
     private fun resolveAttributes(
         workspaceObjectId: UUID,
         values: List<ItemAttributeDto>,
@@ -1092,6 +1125,10 @@ class ItemService(
         val memberMap = members.findByWorkspaceObjectId(project.workspaceObjectId).associateBy { it.objectId }
         val itemObjectIds = projectItems.mapNotNull { it.objectId }
         val reqs = requirementRepo.findByItemObjectIdIn(itemObjectIds)
+        val labelsByItem =
+            itemLabels.findByItemObjectIdIn(itemObjectIds).groupBy { it.itemObjectId }.mapValues { (_, rows) ->
+                rows.map { attrNames[it.attributeDefinitionObjectId] ?: "?" }.sorted()
+            }
         val ms = memberships.findByItemObjectIdIn(itemObjectIds)
         val groupById =
             if (ms.isEmpty()) {
@@ -1117,7 +1154,7 @@ class ItemService(
                     groupById[m.groupObjectId]?.takeIf { it.type == level1Key(projectObjectId) }?.let { m.itemObjectId to it }
                 }.groupBy({ it.first }) { it.second }
                 .mapValues { (_, gs) -> gs.firstOrNull { it.status != "completed" } ?: gs.maxBy { it.createdAt } }
-        return ItemCtx(project, statusById, blockedIds, attrNames, memberMap, reqs, currentSprint, latestSprint)
+        return ItemCtx(project, statusById, blockedIds, attrNames, memberMap, reqs, currentSprint, latestSprint, labelsByItem)
     }
 
     private inner class ItemCtx(
@@ -1129,6 +1166,7 @@ class ItemService(
         val reqs: List<Requirement>,
         val currentSprint: Map<UUID, yangzhou.persistence.ItemGroup>,
         val latestSprint: Map<UUID, yangzhou.persistence.ItemGroup>,
+        val labelsByItem: Map<UUID, List<String>> = emptyMap(),
     ) {
         val finalIds: Set<UUID> = statusById.filterValues { it.statusType == StatusType.FINAL }.keys
         val startIds: Set<UUID> = statusById.filterValues { it.statusType == StatusType.START }.keys // YPJ-132 生命周期派生用
@@ -1169,6 +1207,7 @@ class ItemService(
             reqs.filter { it.itemObjectId == item.objectId }.map {
                 RequirementDto(attrNames[it.attributeDefinitionObjectId] ?: "?", it.minLevel)
             },
+            labels = labelsByItem[item.objectId].orEmpty(),
         )
     }
 
@@ -1184,6 +1223,7 @@ class ItemService(
                 val def =
                     defs.firstOrNull { it.name == name }
                         ?: throw BadRequestException("词表中没有属性:$name(先建属性)")
+                if (def.kind == "label") throw BadRequestException("标签类词表请走 /items/{id}/labels:$name") // spec 0197:标签≠需求
                 def.objectId!! to list.first().minLevel
             }
     }
@@ -1217,6 +1257,10 @@ data class ReplaceRequirementsRequest(
 
 data class ReplaceItemAttributesRequest(
     val values: List<AttributeValueInput> = emptyList(),
+)
+
+data class ReplaceLabelsRequest(
+    val labels: List<String> = emptyList(),
 )
 
 data class AttributeValueInput(
