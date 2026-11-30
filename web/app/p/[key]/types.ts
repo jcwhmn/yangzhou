@@ -20,6 +20,7 @@ export type Item = {
   /** YPJ-311(spec 0191):负责人为停用成员 */
   assigneeDisabled?: boolean;
   requirements: { attribute: string; minLevel: number | null }[];
+  labels?: string[]; // YPJ-320(spec 0197):标签名,字典序;不进引擎
   feasSignal: Signal | null;
   dueDate: string | null;
   overdue: boolean;

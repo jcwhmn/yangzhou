@@ -1,6 +1,12 @@
 "use client";
 
-import { InputAdornment, Stack, TextField, Typography } from "@mui/material";
+import {
+  Autocomplete,
+  InputAdornment,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import { Dropdown } from "@/components/Dropdown";
 import { ColumnConfigPopover } from "@/components/ColumnConfigPopover";
@@ -15,6 +21,8 @@ export default function TableFilterBar({
   onFilterChange,
   statuses,
   assignees,
+  labelOptions,
+  onLabelsChange,
   columns,
   colOrder,
   cols,
@@ -30,6 +38,8 @@ export default function TableFilterBar({
   onFilterChange: (f: Partial<Filters>) => void;
   statuses: Status[];
   assignees: string[];
+  labelOptions: string[]; // YPJ-320:项目内 labels 并集
+  onLabelsChange: (labels: string[]) => void; // 不持久化 → 不置 dirty
   columns: ColumnDef[];
   colOrder: string[];
   cols: Record<string, boolean>;
@@ -101,6 +111,33 @@ export default function TableFilterBar({
           label: p,
         }))}
       />
+      {/* YPJ-320(spec 0197):标签多选 AND;项目内无标签时不出控件 */}
+      {labelOptions.length > 0 && (
+        <Autocomplete
+          multiple
+          disableCloseOnSelect
+          disableClearable
+          size="small"
+          sx={{ width: 220, minWidth: 120 }}
+          aria-label={t.view.filterLabels}
+          options={labelOptions}
+          value={filters.labels}
+          onChange={(_, v) => onLabelsChange(v)}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              placeholder={t.view.filterLabels}
+              slotProps={{
+                htmlInput: {
+                  ...params.inputProps,
+                  "aria-label": t.view.filterLabels,
+                },
+                inputLabel: { shrink: true },
+              }}
+            />
+          )}
+        />
+      )}
       <ColumnConfigPopover
         disabled={!loaded}
         columns={colOrder.flatMap((id) => {

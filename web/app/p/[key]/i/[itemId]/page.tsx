@@ -598,6 +598,28 @@ export default function ItemDetailPage() {
     flashSaved();
   }
 
+  // YPJ-320(spec 0197):词表外的名字就地新建 label 类词表,再整表替换;失败拋给 LabelsSection 留在编辑态
+  async function saveLabels(names: string[]) {
+    const known = new Set(
+      attributes.filter((a) => a.kind === "label").map((a) => a.name),
+    );
+    for (const name of names) {
+      if (!known.has(name)) {
+        await api("/api/attributes", {
+          method: "POST",
+          body: JSON.stringify({ name, kind: "label" }),
+        });
+      }
+    }
+    await api(`/api/items/${itemId}/labels`, {
+      method: "PUT",
+      body: JSON.stringify({ labels: names }),
+    });
+    setError("");
+    await load();
+    flashSaved();
+  }
+
   if (!item) {
     return (
       <Box sx={{ p: 3 }}>
@@ -780,6 +802,10 @@ export default function ItemDetailPage() {
           onLoad={load}
           onMoveStatus={moveStatus}
           onAssign={assign}
+          labelVocab={attributes
+            .filter((a) => a.kind === "label")
+            .map((a) => a.name)}
+          onSaveLabels={saveLabels}
           onEditCloseReason={() => {
             setCloseError("");
             setCloseAsk({ mode: "edit" });

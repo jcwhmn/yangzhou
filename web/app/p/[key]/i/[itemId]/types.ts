@@ -39,6 +39,7 @@ export type Item = {
   externalRef: string | null;
 
   requirements: { attribute: string; minLevel: number | null }[];
+  labels?: string[]; // YPJ-320(spec 0197):标签名,字典序;不进引擎
 
   boardOrder?: number | null; // YPJ-257:看板桶排序键(同看板页口径,spec 0168)
 
@@ -234,6 +235,8 @@ export const activityLabel: Record<string, string> = {
   dates_changed: "日期变更",
 
   attribute_changed: "属性变更",
+
+  label_changed: "标签变更",
 };
 
 // 编号直达(YPJ-63):uuid 直通;编号经现有 /api/search 精确解析,地址栏保持编号

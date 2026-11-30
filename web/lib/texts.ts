@@ -354,6 +354,11 @@ export const t = {
   sidebar: {
     signals: "信号",
     timelogDetail: "工时明细 →",
+    labels: "标签", // YPJ-320(spec 0197)
+    labelsEdit: "编辑",
+    labelsSave: "保存",
+    labelsCancel: "取消",
+    labelsPlaceholder: "选择或输入标签,回车新建",
   },
   groupTypes: {
     title: "分组类型管理",
@@ -580,6 +585,7 @@ export const t = {
     filterStatus: "状态",
     filterAssignee: "负责人",
     filterPriority: "优先级",
+    filterLabels: "标签",
     all: "全部",
     unassigned: "未指派",
     viewName: "视图名",

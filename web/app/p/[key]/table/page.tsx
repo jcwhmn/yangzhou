@@ -195,6 +195,7 @@ export default function TableViewPage() {
       status: v.filters.status ?? "",
       assignee: v.filters.assignee ?? "",
       priority: v.filters.priority ?? "",
+      labels: [], // YPJ-320:标签过滤不持久化,套用视图即清
     });
     setCols({ ...v.columns });
     setColOrder(normalizeOrder(v.colOrder));
@@ -290,6 +291,10 @@ export default function TableViewPage() {
         .filter((a): a is string => a != null),
     ),
   ];
+  // YPJ-320(spec 0197):标签过滤选项 = 项目内 labels 并集,按名序
+  const labelOptions = [
+    ...new Set((items ?? []).flatMap((i) => i.labels ?? [])),
+  ].sort((a, b) => a.localeCompare(b));
 
   // 多栏排序:sorts 顺序即优先级;null 恒排最后,不随方向翻转(YPJ-124)——机器在 shared
   // 单击循环 升→降→移除;移除后空回默认;Shift+点击追加次级键(YPJ-124)
@@ -321,7 +326,8 @@ export default function TableViewPage() {
           (filters.assignee === "__none__"
             ? it.assignee == null
             : it.assignee === filters.assignee)) &&
-        (!filters.priority || it.priority === filters.priority),
+        (!filters.priority || it.priority === filters.priority) &&
+        filters.labels.every((l) => it.labels?.includes(l)),
     )
     .sort((a, b) => {
       for (const { field, dir } of sorts) {
@@ -392,6 +398,11 @@ export default function TableViewPage() {
         onFilterChange={setFilter}
         statuses={statuses}
         assignees={assignees}
+        labelOptions={labelOptions}
+        onLabelsChange={(labels) => {
+          setFilters((prev) => ({ ...prev, labels }));
+          setPage(0);
+        }}
         columns={columns}
         colOrder={colOrder}
         cols={cols}

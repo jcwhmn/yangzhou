@@ -204,3 +204,16 @@ e2e/label.spec.ts             1 条:建 label 词表 → 详情打标 → 看板
 4. `PUT /items/{id}/labels` 请求体 = 裸数组 `["a","b"]`(对齐 `/requirements`)——**是**。
 5. 右栏回车就地新建 label——**做**。
 6. 跨项目按标签拉票——**不立票**(词表 Workspace 级,跨项目天然可用;聚合页价值低)。
+
+## As-built(2026-11-30,编码轮)
+
+与设计一致;差异 4 条:
+
+1. **请求体 `{"labels":[...]}` 而非裸数组**——决策 4 的事实前提错:`/requirements` 实际用 `ReplaceRequirementsRequest{requirements:[...]}` 包装体,按仓内惯例对齐。
+2. **看板卡 requirements 是 caption 文本不是 chips**(勘察笔误);labels 渲染为 outlined chips 置于其后。
+3. **标签过滤不置视图 dirty**(`onLabelsChange` 独立于 `setFilter`):标签不持久化进视图,套用视图时清空(`applyView` 置 `labels: []`),避免「另存视图」假脏。
+4. 右栏「编辑」未做 viewer 隐藏——右栏其它编辑控件同样未按角色隐藏(后端 403 兜底),与现状一致。
+
+附加落地:活动类型 `label_changed` 进 `ck_item_activity_kind` 白名单(V76)+ 前端活动文案;`LabelsSection` 带 `data-testid="labels-section"`(e2e 定位,右栏另有日期「保存」按钮);e2e 用例把两票拉进 active sprint(看板卡只渲染 sprint 成员)。
+
+验证:单测 ItemServiceUnitTest 76/76(+4)· 集成 ItemLabelApiTest 2/2 · e2e 13/13(label.spec 1 + auth 12)· tsc 0 · prettier。
