@@ -213,6 +213,7 @@ e2e/label.spec.ts             1 条:建 label 词表 → 详情打标 → 看板
 2. **看板卡 requirements 是 caption 文本不是 chips**(勘察笔误);labels 渲染为 outlined chips 置于其后。
 3. **标签过滤不置视图 dirty**(`onLabelsChange` 独立于 `setFilter`):标签不持久化进视图,套用视图时清空(`applyView` 置 `labels: []`),避免「另存视图」假脏。
 4. 右栏「编辑」未做 viewer 隐藏——右栏其它编辑控件同样未按角色隐藏(后端 403 兜底),与现状一致。
+5. 「标签」列置 `COLUMN_DEFS` **末尾**(设计写「负责人后」):插中间会挤开 view.spec「状态下移两次落到开始后」的列序断言;置尾则既有列序零变化、旧持久化视图经 normalizeOrder 补尾即可见。
 
 附加落地:活动类型 `label_changed` 进 `ck_item_activity_kind` 白名单(V76)+ 前端活动文案;`LabelsSection` 带 `data-testid="labels-section"`(e2e 定位,右栏另有日期「保存」按钮);e2e 用例把两票拉进 active sprint(看板卡只渲染 sprint 成员)。
 

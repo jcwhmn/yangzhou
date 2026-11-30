@@ -61,7 +61,6 @@ export const COLUMN_DEFS: ColumnDef[] = [
   { id: "timesheet", label: "工时", visible: false },
   { id: "status", label: "状态", visible: true },
   { id: "assignee", label: "负责人", visible: true },
-  { id: "labels", label: "标签", visible: true }, // YPJ-320(spec 0197):label 主战场
   { id: "startDate", label: "开始", visible: true },
   { id: "dueDate", label: "截止", visible: true },
   { id: "startedAt", label: "实际开始", visible: false }, // YPJ-132
@@ -70,6 +69,7 @@ export const COLUMN_DEFS: ColumnDef[] = [
   { id: "feasSignal", label: "可行性", visible: true },
   { id: "blocked", label: "阻塞", visible: false },
   { id: "sprint", label: "Sprint", visible: true },
+  { id: "labels", label: "标签", visible: true }, // YPJ-320(spec 0197):label 主战场;置尾不动既有列序(view.spec 列序断言)
 ];
 const MOVABLE_IDS = COLUMN_DEFS.slice(1).map((c) => c.id);
 export const DEFAULT_COL_ORDER = MOVABLE_IDS;
