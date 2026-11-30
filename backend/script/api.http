@@ -474,6 +474,9 @@ Content-Type: application/json
 
 {"admin":true}
 
+> {% client.assert(response.status === 200 && response.body.admin === true, "PUT admin 应 200 且回带 admin=true,实际 " + response.status); %}
+
+### 池列表透出 admin=true,role 仍 member(不虚报 lead)
 GET {{host}}/api/projects/{{pkey}}/members
 Authorization: Bearer {{token}}
 
@@ -490,6 +493,9 @@ Content-Type: application/json
 
 {"admin":false}
 
+> {% client.assert(response.status === 200 && response.body.admin === false, "PUT admin 应 200 且回带 admin=false,实际 " + response.status); %}
+
+### 池列表透出 admin=false,role 仍 member(不虚报 lead)
 GET {{host}}/api/projects/{{pkey}}/members
 Authorization: Bearer {{token}}
 
