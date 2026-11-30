@@ -722,6 +722,9 @@ export const t = {
     unitLabel: "单位",
     custom: "自定义",
     clear: "清除",
+    // YPJ-264(spec 0198):悬浮票占位提示(展示,不写值)
+    defaultPrefix: "缺省:",
+    defaultStartAnchor: "缺省:当前时间",
     requiredHint: "本项目立票必须填预估",
   },
 };

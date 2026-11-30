@@ -29,7 +29,7 @@ import CloseReasonDialog from "@/components/CloseReasonDialog";
 import AssignBeforeMoveDialog from "@/components/AssignBeforeMoveDialog";
 import type { AssignCandidate } from "@/components/AssignPopover";
 import { shouldAsk, type CloseReason } from "@/lib/closeReason";
-import type { EstimateScale } from "@/lib/estimate";
+import { resolveDefaultEstimate, estimateText, type EstimateScale } from "@/lib/estimate";
 import type { Filter } from "../../types";
 import {
   type Status,
@@ -64,6 +64,13 @@ import { useItemDependencies } from "./hooks/useItemDependencies";
 import { useItemChecklist } from "./hooks/useItemChecklist";
 import { useSubitems } from "./hooks/useSubitems";
 import { useItemRelease } from "./hooks/useItemRelease";
+
+/** YPJ-264(spec 0198):偏移分钟转人读(60→1h、90→1.5h、45→45min) */
+function fmtOffsetMin(m: number): string {
+  if (m < 60) return `${m}min`;
+  const h = m / 60;
+  return `${Number.isInteger(h) ? h : h.toFixed(1)}h`;
+}
 
 export default function ItemDetailPage() {
   const { key, itemId: paramId } = useParams<{ key: string; itemId: string }>();
@@ -146,6 +153,13 @@ export default function ItemDetailPage() {
   const [estScales, setEstScales] = useState<EstimateScale[]>([]);
 
   const [estRequired, setEstRequired] = useState(false);
+
+  // YPJ-264(spec 0198):占位提示输入——缺省预估链值 + 缺省开始偏移(展示用,不写值)
+  const [estDefault, setEstDefault] = useState<{ value: number; unit: string }>({
+    value: 5,
+    unit: "day",
+  });
+  const [startOffsetMin, setStartOffsetMin] = useState(0);
 
   // 自定义值非法(单位有值但数值空/≤0)→ 禁保存(后端成对校验兕底)
   const estInvalid =
@@ -248,6 +262,9 @@ export default function ItemDetailPage() {
           statuses: Status[];
           estimateScales: EstimateScale[];
           estimateRequired: boolean;
+          defaultEstimateValue: string | null;
+          defaultEstimateUnit: string | null;
+          defaultStartOffsetMinutes: number | null;
         }>(`/api/projects/${key}`),
 
         api<Attribute[]>("/api/attributes"),
@@ -301,6 +318,14 @@ export default function ItemDetailPage() {
     setStatuses(project.statuses);
     setEstScales(project.estimateScales ?? []);
     setEstRequired(project.estimateRequired ?? false);
+    setEstDefault(
+      resolveDefaultEstimate(
+        project.estimateScales ?? [],
+        project.defaultEstimateValue,
+        project.defaultEstimateUnit,
+      ),
+    );
+    setStartOffsetMin(project.defaultStartOffsetMinutes ?? 0);
     setAttributes(attrs);
     setSprints(spr);
 
@@ -841,6 +866,12 @@ export default function ItemDetailPage() {
           onTypeChange={setType}
           estScales={estScales}
           estRequired={estRequired}
+          estEmptyHint={`${t.estimate.defaultPrefix}${estimateText(estDefault.value, estDefault.unit)}`}
+          startEmptyHint={
+            startOffsetMin > 0
+              ? `${t.estimate.defaultStartAnchor}+${fmtOffsetMin(startOffsetMin)}`
+              : t.estimate.defaultStartAnchor
+          }
           estValue={estValue}
           estUnit={estUnit}
           onEstimateChange={(v, u) => {
