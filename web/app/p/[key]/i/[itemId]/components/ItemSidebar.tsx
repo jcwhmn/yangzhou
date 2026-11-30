@@ -62,6 +62,8 @@ export function ItemSidebar({
   onTypeChange,
   estScales,
   estRequired,
+  estEmptyHint,
+  startEmptyHint,
   estValue,
   estUnit,
   onEstimateChange,

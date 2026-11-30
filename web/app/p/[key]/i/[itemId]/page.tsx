@@ -29,7 +29,11 @@ import CloseReasonDialog from "@/components/CloseReasonDialog";
 import AssignBeforeMoveDialog from "@/components/AssignBeforeMoveDialog";
 import type { AssignCandidate } from "@/components/AssignPopover";
 import { shouldAsk, type CloseReason } from "@/lib/closeReason";
-import { resolveDefaultEstimate, estimateText, type EstimateScale } from "@/lib/estimate";
+import {
+  resolveDefaultEstimate,
+  estimateText,
+  type EstimateScale,
+} from "@/lib/estimate";
 import type { Filter } from "../../types";
 import {
   type Status,
@@ -155,10 +159,12 @@ export default function ItemDetailPage() {
   const [estRequired, setEstRequired] = useState(false);
 
   // YPJ-264(spec 0198):占位提示输入——缺省预估链值 + 缺省开始偏移(展示用,不写值)
-  const [estDefault, setEstDefault] = useState<{ value: number; unit: string }>({
-    value: 5,
-    unit: "day",
-  });
+  const [estDefault, setEstDefault] = useState<{ value: number; unit: string }>(
+    {
+      value: 5,
+      unit: "day",
+    },
+  );
   const [startOffsetMin, setStartOffsetMin] = useState(0);
 
   // 自定义值非法(单位有值但数值空/≤0)→ 禁保存(后端成对校验兕底)

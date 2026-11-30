@@ -2,23 +2,23 @@
 import { expect, test } from "./support/fixtures";
 import { apiCreateItem, fillDate } from "./support/helpers";
 
-test(
-  "悬浮票占位:空预估显「缺省:5天」、空开始显「缺省:当前时间」;填值保存后消失 @smoke",
-  async ({ page, projectKey }) => {
-    // 三无票(无预估/无日期;fresh 项目 m 档=5day、偏移 0 → 两条占位全显)
-    const itemId = await apiCreateItem(projectKey, "悬浮占位票");
+test("悬浮票占位:空预估显「缺省:5天」、空开始显「缺省:当前时间」;填值保存后消失 @smoke", async ({
+  page,
+  projectKey,
+}) => {
+  // 三无票(无预估/无日期;fresh 项目 m 档=5day、偏移 0 → 两条占位全显)
+  const itemId = await apiCreateItem(projectKey, "悬浮占位票");
 
-    await page.goto(`/p/${projectKey}/i/${itemId}`);
-    await expect(page.getByText("缺省:5天")).toBeVisible();
-    await expect(page.getByText("缺省:当前时间", { exact: true })).toBeVisible();
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+  await expect(page.getByText("缺省:5天")).toBeVisible();
+  await expect(page.getByText("缺省:当前时间", { exact: true })).toBeVisible();
 
-    // 填预估(自定义 2h)+ 开始日期 → 保存 → 两处占位消失
-    await page.getByLabel("预估").click();
-    await page.getByRole("option", { name: /自定义/ }).click();
-    await page.getByLabel("数值", { exact: true }).fill("2");
-    await fillDate(page, "开始日期", "2026-12-05");
-    await page.getByRole("button", { name: "保存" }).click();
-    await expect(page.getByText("缺省:5天")).toHaveCount(0);
-    await expect(page.getByText("缺省:当前时间")).toHaveCount(0);
-  },
-);
+  // 填预估(自定义 2h)+ 开始日期 → 保存 → 两处占位消失
+  await page.getByLabel("预估").click();
+  await page.getByRole("option", { name: /自定义/ }).click();
+  await page.getByLabel("数值", { exact: true }).fill("2");
+  await fillDate(page, "开始日期", "2026-12-05");
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByText("缺省:5天")).toHaveCount(0);
+  await expect(page.getByText("缺省:当前时间")).toHaveCount(0);
+});
