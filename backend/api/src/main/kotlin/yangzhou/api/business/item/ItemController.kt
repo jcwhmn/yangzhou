@@ -103,6 +103,13 @@ class ItemController(
         request.values.map { ItemService.ItemAttributeDto(it.attribute.trim(), it.value) },
     )
 
+    /** spec 0197(YPJ-320):item 标签整表替换(名字须为 kind=label 词表)。 */
+    @PutMapping("/items/{itemId}/labels")
+    fun replaceLabels(
+        @PathVariable itemId: UUID,
+        @RequestBody request: ReplaceLabelsRequest,
+    ): ItemService.ItemDto = service.replaceLabels(itemId, request.labels)
+
     @PutMapping("/items/{itemId}/assignee")
     fun assign(
         @PathVariable itemId: UUID,

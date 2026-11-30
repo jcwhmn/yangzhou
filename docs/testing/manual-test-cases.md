@@ -633,3 +633,22 @@
 - [x] M-319-3 —— 用户整批自述「e2e 测试过,手工测试过」(2026-12-01)
 - [x] M-319-4 —— 用户整批自述「e2e 测试过,手工测试过」(2026-12-01)
 - [x] M-319-5 —— 用户整批自述「e2e 测试过,手工测试过」(2026-12-01)
+
+## YPJ-320 Item 标签:item_label 表 + PUT /items/{id}/labels + 右栏编辑/看板卡 chip/表格过滤(spec 0197;正面验收通过 2026-11-30)
+
+前置:dev 环境 web 3001 + api 8081(含本票代码,V76 已迁);YPJ 内任一 item;词表页 /attributes 可建 label 类属性。
+
+| # | 场景 | 步骤 | 预期 |
+|---|---|---|---|
+| M-320-1 | 契约 | api.http「建 label 类属性」→「整体替换 item 标签」 | 201;PUT 200 回带 `labels` 按名序 |
+| M-320-2 | 边界 | `PUT /items/{id}/labels {"labels":["nope"]}`;再 `["React"]`(skill);再 `PUT /items/{id}/requirements {"requirements":[{"attribute":"<某 label 名>"}]}` | 400 含「先建标签」;400 含「不是标签类词表」;400 含「标签类词表请走」 |
+| M-320-3 | 回显 | 列表 / 详情 / 看板卡 | ItemDto 带 `labels`;看板卡 requirements 行下方 outlined chips;原 requirements 文本不变 |
+| M-320-4 | 右栏编辑 | 详情右栏「标签」→ 编辑 → 删一个 chip → 输入新名回车 → 保存 | chips 更新;刷新保持;/attributes 页出现新建的 label 类属性;活动日志有「标签变更」 |
+| M-320-5 | 表格过滤 | 表格:标签列默认可见;筛选栏「标签」多选 | 选 1 个只剩带该标签票;再选 1 个为 AND;清空恢复;筛选不触发「另存视图」dirty |
+| M-320-6 | 词表保护 | `DELETE /api/attributes/{被引用 label}` | 409 文案含「标签」 |
+| M-320-7 | 引擎零感知 | 打标前后看该票详情可行性信号 | 信号不变 |
+
+验收留痕:
+
+- [x] M-320-3/4/5/7 —— 用户 2026-11-30 dev 手测:加 label 显示有、table view 可见、跨项目下拉可见(词表 Workspace 级,拍板行为);e2e 全量绿;api.http 全绿
+- 负面发现(不阻塞,转 YPJ-322):`test1,abcd` 整体成一个 label 且 UI 无处删;词表只增不减

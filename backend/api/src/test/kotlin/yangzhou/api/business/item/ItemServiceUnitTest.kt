@@ -83,6 +83,8 @@ class ItemServiceUnitTest {
 
     private val itemAttributes = mockk<yangzhou.persistence.repository.ItemAttributeRepository>(relaxed = true)
 
+    private val itemLabels = mockk<yangzhou.persistence.repository.ItemLabelRepository>(relaxed = true)
+
     private val membersRepo = mockk<MemberRepository>(relaxed = true)
 
     private val groups = mockk<ItemGroupRepository>(relaxed = true)
@@ -130,6 +132,7 @@ class ItemServiceUnitTest {
             requirementRepo = requirementRepo,
             definitions = definitions,
             itemAttributes = itemAttributes,
+            itemLabels = itemLabels,
             numbering = numbering,
             itemTree = itemTree,
             itemTypes = itemTypes,
@@ -250,6 +253,8 @@ class ItemServiceUnitTest {
         every { requirementRepo.save(any()) } answers { firstArg() }
 
         every { itemAttributes.save(any()) } answers { firstArg() }
+
+        every { itemLabels.save(any()) } answers { firstArg() }
 
         every { requirementRepo.findByItemObjectIdIn(any()) } returns emptyList()
 
@@ -1036,6 +1041,28 @@ class ItemServiceUnitTest {
 
             assertTrue(e.message!!.startsWith("词表中没有属性:Go"))
         }
+
+        @Test
+        fun `label 类词表不得挂需求——400,引导走 labels 接口`() { // spec 0197
+            every { definitions.findByWorkspaceObjectId(workspaceObjectId) } returns
+                listOf(
+                    yangzhou.persistence.AttributeDefinition(
+                        id = 78,
+                        objectId = UUID(0, 78),
+                        workspaceObjectId = workspaceObjectId,
+                        name = "performance",
+                        kind = "label",
+                    ),
+                )
+
+            val e =
+                assertFailsWith<BadRequestException> {
+                    service.replaceRequirements(itemOid, listOf(ItemService.RequirementDto("performance", null)))
+                }
+
+            assertTrue(e.message!!.startsWith("标签类词表请走"))
+            verify(exactly = 0) { requirementRepo.save(any()) }
+        }
     }
 
     @Nested
@@ -1115,6 +1142,65 @@ class ItemServiceUnitTest {
                 }
 
             assertTrue(e.message!!.startsWith("仅 custom 类词表"))
+        }
+
+        @Test
+        fun `标签整表替换——去重、名序、label_changed 活动、不碰 requirement 表`() { // spec 0197
+            val performance =
+                yangzhou.persistence.AttributeDefinition(
+                    id = 78,
+                    objectId = UUID(0, 78),
+                    workspaceObjectId = workspaceObjectId,
+                    name = "performance",
+                    kind = "label",
+                )
+            val test =
+                yangzhou.persistence.AttributeDefinition(
+                    id = 79,
+                    objectId = UUID(0, 79),
+                    workspaceObjectId = workspaceObjectId,
+                    name = "test",
+                    kind = "label",
+                )
+            every { definitions.findByWorkspaceObjectId(workspaceObjectId) } returns listOf(customDef, performance, test)
+            every { itemLabels.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    yangzhou.persistence.ItemLabel(itemObjectId = UUID(0, 999), attributeDefinitionObjectId = UUID(0, 78)),
+                    yangzhou.persistence.ItemLabel(itemObjectId = UUID(0, 999), attributeDefinitionObjectId = UUID(0, 79)),
+                )
+
+            val dto =
+                service.replaceLabels(itemOid, listOf("test", "performance", "test", " "))
+
+            verify { itemLabels.deleteByItemObjectId(UUID(0, 999)) }
+            verify(exactly = 2) { itemLabels.save(any()) }
+            verify(exactly = 0) { requirementRepo.save(any()) }
+
+            val act = slot<ItemActivity>()
+            verify { activityRepo.save(capture(act)) }
+            assertEquals("label_changed", act.captured.kind)
+            assertEquals("performance;test", act.captured.newValue)
+            assertEquals(listOf("performance", "test"), dto.labels)
+        }
+
+        @Test
+        fun `标签名不是 label 类词表——400`() { // spec 0197
+            every { definitions.findByWorkspaceObjectId(workspaceObjectId) } returns listOf(customDef)
+
+            val e =
+                assertFailsWith<BadRequestException> { service.replaceLabels(itemOid, listOf("模块")) }
+
+            assertTrue(e.message!!.startsWith("不是标签类词表"))
+        }
+
+        @Test
+        fun `标签名不在词表——400`() { // spec 0197
+            every { definitions.findByWorkspaceObjectId(workspaceObjectId) } returns emptyList()
+
+            val e =
+                assertFailsWith<BadRequestException> { service.replaceLabels(itemOid, listOf("nope")) }
+
+            assertTrue(e.message!!.startsWith("词表中没有标签"))
         }
 
         @Test

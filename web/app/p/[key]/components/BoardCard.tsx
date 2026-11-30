@@ -226,6 +226,13 @@ export default function BoardCard({
                 .join(" · ")}
             </Typography>
           )}
+          {(it.labels ?? []).length > 0 && (
+            <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">
+              {it.labels!.map((l) => (
+                <Chip key={l} size="small" variant="outlined" label={l} />
+              ))}
+            </Stack>
+          )}
         </Stack>
       </CardContent>
     </Card>

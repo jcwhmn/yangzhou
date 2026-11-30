@@ -216,6 +216,22 @@ export default function ItemsTable({
                           {t.view.backlog}
                         </Typography>
                       ))
+                    ) : c.id === "labels" ? (
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        useFlexGap
+                        flexWrap="wrap"
+                      >
+                        {(it.labels ?? []).map((l) => (
+                          <Chip
+                            key={l}
+                            size="small"
+                            variant="outlined"
+                            label={l}
+                          />
+                        ))}
+                      </Stack>
                     ) : c.id === "blocked" ? (
                       it.blocked ? (
                         "⛔"

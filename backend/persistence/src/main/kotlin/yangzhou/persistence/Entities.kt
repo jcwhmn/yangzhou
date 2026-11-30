@@ -478,6 +478,23 @@ data class ItemAttribute(
     var updatedByObjectId: UUID? = null,
 )
 
+/** V76(spec 0197):item 标签 = kind=label 词表在 item 上的多对多附着;无值无等级,不进匹配引擎。 */
+@Table("item_label")
+data class ItemLabel(
+    @Id val id: Long? = null,
+    val objectId: UUID = UUID.randomUUID(),
+    val itemObjectId: UUID,
+    val attributeDefinitionObjectId: UUID,
+    @CreatedDate
+    var createdAt: Instant = Instant.now(),
+    @LastModifiedDate
+    var updatedAt: Instant = Instant.now(),
+    @CreatedBy
+    var createdByObjectId: UUID? = null,
+    @LastModifiedBy
+    var updatedByObjectId: UUID? = null,
+)
+
 @Table("requirement")
 data class Requirement(
     @Id val id: Long? = null,

@@ -25,6 +25,7 @@ export type Item = {
   closeReason: string | null; // YPJ-275:终态票恒非空(后端回填 done);非终态 null
   totalMinutes: number; // YPJ-182 时间合计(分钟),列表响应才带
   attributes: { name: string; value: string | null }[];
+  labels?: string[]; // YPJ-320(spec 0197)
 };
 export type ViewDto = {
   viewId: string;
@@ -35,12 +36,19 @@ export type ViewDto = {
   sort?: { field: string; dir: "asc" | "desc" }[] | null;
   query?: string | null;
 };
-export type Filters = { status: string; assignee: string; priority: string };
+/** labels(YPJ-320)为多选 AND,不持久化进视图(ViewDto.filters 为 string|null 映射,仅写三个单选)。 */
+export type Filters = {
+  status: string;
+  assignee: string;
+  priority: string;
+  labels: string[];
+};
 
 export const EMPTY_FILTERS: Filters = {
   status: "",
   assignee: "",
   priority: "",
+  labels: [],
 };
 
 // 列定义真相源(spec 0091 §6):编号恒显钉首位、不入顺序数组,其余按此默认顺序
@@ -61,6 +69,7 @@ export const COLUMN_DEFS: ColumnDef[] = [
   { id: "feasSignal", label: "可行性", visible: true },
   { id: "blocked", label: "阻塞", visible: false },
   { id: "sprint", label: "Sprint", visible: true },
+  { id: "labels", label: "标签", visible: true }, // YPJ-320(spec 0197):label 主战场;置尾不动既有列序(view.spec 列序断言)
 ];
 const MOVABLE_IDS = COLUMN_DEFS.slice(1).map((c) => c.id);
 export const DEFAULT_COL_ORDER = MOVABLE_IDS;
@@ -121,6 +130,7 @@ export function matches(it: Item, q: string): boolean {
     it.title.toLowerCase().includes(s) ||
     (it.assignee ?? "").toLowerCase().includes(s) ||
     (it.sprintName ?? "").toLowerCase().includes(s) ||
+    (it.labels ?? []).some((l) => l.toLowerCase().includes(s)) ||
     (it.attributes ?? []).some((a) => (a.value ?? "").toLowerCase().includes(s))
   );
 }
@@ -141,6 +151,7 @@ const getters: Record<string, (i: Item) => Val | null> = {
   feasSignal: (i) => i.feasSignal,
   blocked: (i) => i.blocked,
   sprint: (i) => i.sprintName,
+  labels: (i) => ((i.labels ?? []).length ? (i.labels ?? []).join(", ") : null),
 };
 const valueRank: Record<string, Record<string, number>> = {
   priority: { P0: 0, P1: 1, P2: 2, P3: 3 },

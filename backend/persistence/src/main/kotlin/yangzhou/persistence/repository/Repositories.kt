@@ -23,6 +23,7 @@ import yangzhou.persistence.ItemGroup
 import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemGroupMemberHistory
 import yangzhou.persistence.ItemGroupType
+import yangzhou.persistence.ItemLabel
 import yangzhou.persistence.ItemStatusHistory
 import yangzhou.persistence.ItemType
 import yangzhou.persistence.Member
@@ -441,6 +442,12 @@ interface ItemAttributeRepository : CrudRepository<ItemAttribute, Long> {
     fun findByItemObjectId(itemObjectId: UUID): List<ItemAttribute>
 
     fun findByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<ItemAttribute>
+
+    fun deleteByItemObjectId(itemObjectId: UUID)
+}
+
+interface ItemLabelRepository : CrudRepository<ItemLabel, Long> {
+    fun findByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<ItemLabel>
 
     fun deleteByItemObjectId(itemObjectId: UUID)
 }

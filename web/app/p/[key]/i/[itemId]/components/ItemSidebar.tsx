@@ -16,6 +16,7 @@ import { DateInput } from "@/components/DateInput";
 import { EstimateField } from "@/components/EstimateField";
 import { AssignPopover } from "@/components/AssignPopover";
 import { SignalChip } from "@/components/Verdict";
+import { LabelsSection } from "./LabelsSection";
 import type { CloseReason } from "@/lib/closeReason";
 import type { EstimateScale } from "@/lib/estimate";
 import { t } from "@/lib/texts";
@@ -70,6 +71,8 @@ export function ItemSidebar({
   saving,
   sprintHint,
   feasibility,
+  labelVocab,
+  onSaveLabels,
   timeLog,
   onGoTimelog,
 }: {
@@ -81,6 +84,8 @@ export function ItemSidebar({
   onMoveStatus: (statusName: string) => void;
   onAssign: (memberId: string | null) => void;
   onEditCloseReason: () => void;
+  labelVocab: string[]; // YPJ-320(spec 0197):kind=label 词表
+  onSaveLabels: (names: string[]) => Promise<void>;
   startDate: string;
   startTime: string;
   dueDate: string;
@@ -414,6 +419,13 @@ export function ItemSidebar({
         )}
         {item.blocked && <Chip size="small" color="error" label="被阻塞" />}
       </Stack>
+
+      {/* 标签(YPJ-320/spec 0197):主题标记,不进引擎 */}
+      <LabelsSection
+        labels={item.labels ?? []}
+        vocab={labelVocab}
+        onSave={onSaveLabels}
+      />
 
       {/* 生命周期(YPJ-132 派生) */}
       <Typography variant="caption" color="text.secondary" sx={{ mt: 2 }}>
