@@ -43,7 +43,9 @@ jobs:
       - name: 等就绪并种子用户(bootstrap;已有则 409)
         # YPJ-283:探活与 bootstrap 分离——原把 bootstrap POST 兼探针用,120s 上限,runner
         # gradle 冷缓存编译慢时 Spring 未起必炸整条 E2E。先轮询 GET(任何 HTTP 响应=服务已起,
-        # 401/404 均算),上限 150×2s≈5min;就绪后单独 bootstrap,200/409 均视为成功
+        # 401/404 均算),上限 150×2s≈5min;就绪后单独 bootstrap。
+        # 成功码 201/409(实锤 AuthController 写死 CREATED=201;老脚本只认 200/409,全靠循环
+        # 二次 POST 拿 409 蒙混,200 从不存在)——原票面「200/409」与 API 实况不符,已按实现修正
         run: |
           up=0
           for i in $(seq 1 150); do
@@ -56,7 +58,7 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{"username":"me","password":"secret123"}') || code=000
           echo "bootstrap=$code"
-          [ "$code" = "200" ] || [ "$code" = "409" ] || { tail -50 "$GITHUB_WORKSPACE/api.log"; exit 1; }
+          [ "$code" = "201" ] || [ "$code" = "409" ] || { tail -50 "$GITHUB_WORKSPACE/api.log"; exit 1; }
 
       - name: 前端依赖
         working-directory: web
