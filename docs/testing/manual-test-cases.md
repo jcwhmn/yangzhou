@@ -595,3 +595,21 @@
 - [x] M-315-3 —— 整批自述;禁用/复职/自伤 Switch disabled/虚拟 chip 由 e2e N3/N4/N5 覆盖
 - [x] M-315-4 —— 整批自述;四类行动作列由 e2e N4/N5 覆盖(自伤空白/虚拟仅删)
 - [x] M-315-5 —— 整批自述(对照 prod 真实数据);能力编辑交互未改,复用原逻辑
+
+## YPJ-317 池面板 admin 标注:admin chip + 隐藏授 lead(spec 0195;已留痕 2026-12-01,待验收)
+
+前置:dev 环境 web 3001 + api 8081(含本票代码);admin = me(me 建项目自动 lead 行);另备两个 workspace admin:adminB(不在本项目 lead)、小李(非 admin,已入池)。
+
+| # | 场景 | 步骤 | 预期 |
+|---|---|---|---|
+| M-317-1 | admin 无 lead 行 | adminB 入池 → 开池面板看 adminB 行 | `member` + `workspace admin` 双 chip;**无**「授 lead」;重置密码/移除在;adminB 登录可见项目设置入口 |
+| M-317-2 | admin+lead 并存 | API 直调 `PUT /members/{adminB}/role {"role":"lead"}` → 重开面板 | `lead` + `workspace admin` 双 chip;「收回 lead」在;点收回 → lead chip 消失、admin chip 仍在、设置入口仍可见 |
+| M-317-3 | 零回归 | 看小李行/虚拟行/禁用行 | 小李 = `member` + 「授 lead」;虚拟行无 admin chip;禁用行灰显 + 已停用 chip、授/收隐藏 |
+| M-317-4 | 契约 | api.http YPJ-317 节;`gradle integrationTest` | 脚本断言全绿;集成测试绿 |
+
+验收留痕:
+
+- [ ] M-317-1
+- [ ] M-317-2
+- [ ] M-317-3
+- [ ] M-317-4
