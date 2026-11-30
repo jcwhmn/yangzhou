@@ -97,4 +97,4 @@ admin 行不回归 lead 门:⚙/项目设置入口由 me-store `whoami.admin` �
 - 实装与设计一致。后端:`ProjectMemberService` 构造增 `AdminGuard`;`list()` 一次取 `workspaceAdminMemberIds()`,`add()`/`setRole()` 单行经 `isAdmin(member)`;`toDto(role, admin)` 的 `admin` 无默认值(强制所有出口传真值,比设计「默认 false」更严)。
 - 前端:`PoolMember.admin` + `secondary/outlined` chip 置于 role chip 与「已停用」之间;授 lead 三元改 `lead ? 收回 : !admin ? 授 : null`。
 - 测试:单测 `dtoAdminMapping`(admin true/false + role 不虚报 lead);集成 `admin兜底` 用例加 secondAdmin 入池断言(`admin=true && role=member`;创建者 admin+lead 行双真值);api.http YPJ-317 节(建号带 `projectIds` 直接入池 → 授 admin → 池行断言 → 收 admin 反证 → 出池清理)。
-- 验证:`gradle ktlintFormat` + `build` + `integrationTest` 全绿(365/365,ProjectAuthzApiTest 12/12);web `npm run format` + `tsc` 绿。e2e 未跑(停等用户 build/debug,只打 8082/3002)。
+- 验证:`gradle ktlintFormat` + `build` + `integrationTest` 全绿(365/365,ProjectAuthzApiTest 12/12);web `npm run format` + `tsc` 绿。e2e 全量绿 + api.http YPJ-317 节绿 + 手测 M-317-1..4 全过(用户 2026-12-01 验收)。
