@@ -41,15 +41,20 @@ jobs:
         run: gradle :api:bootRun --args='--spring.profiles.active=test' --console=plain > ${{ github.workspace }}/api.log 2>&1 &
 
       - name: 等就绪并种子用户(bootstrap;已有则 409)
+        # YPJ-283:探活与 bootstrap 分离——原把 bootstrap POST 兼探针用,120s 上限,runner
+        # gradle 冷缓存编译慢时 Spring 未起必炸整条 E2E。先轮询 GET(任何 HTTP 响应=服务已起,
+        # 401/404 均算),上限 150×2s≈5min;就绪后单独 bootstrap,200/409 均视为成功
         run: |
-          code=000
-          for i in $(seq 1 60); do
-            code=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8080/api/auth/bootstrap \
-              -H "Content-Type: application/json" \
-              -d '{"username":"me","password":"secret123"}') || code=000
-            [ "$code" = "200" ] || [ "$code" = "409" ] && break
+          up=0
+          for i in $(seq 1 150); do
+            code=$(curl -s -o /dev/null --max-time 5 -w "%{http_code}" http://localhost:8080/api/auth/me) || code=000
+            if [ "$code" != "000" ]; then up=1; echo "ready after $i polls (http=$code)"; break; fi
             sleep 2
           done
+          [ "$up" = "1" ] || { echo "api not ready within 5min"; tail -50 "$GITHUB_WORKSPACE/api.log"; exit 1; }
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8080/api/auth/bootstrap \
+            -H "Content-Type: application/json" \
+            -d '{"username":"me","password":"secret123"}') || code=000
           echo "bootstrap=$code"
           [ "$code" = "200" ] || [ "$code" = "409" ] || { tail -50 "$GITHUB_WORKSPACE/api.log"; exit 1; }
 
