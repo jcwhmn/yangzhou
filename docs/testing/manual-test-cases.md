@@ -634,7 +634,7 @@
 - [x] M-319-4 —— 用户整批自述「e2e 测试过,手工测试过」(2026-12-01)
 - [x] M-319-5 —— 用户整批自述「e2e 测试过,手工测试过」(2026-12-01)
 
-## YPJ-320 Item 标签:item_label 表 + PUT /items/{id}/labels + 右栏编辑/看板卡 chip/表格过滤(spec 0197;验收未开始)
+## YPJ-320 Item 标签:item_label 表 + PUT /items/{id}/labels + 右栏编辑/看板卡 chip/表格过滤(spec 0197;正面验收通过 2026-11-30)
 
 前置:dev 环境 web 3001 + api 8081(含本票代码,V76 已迁);YPJ 内任一 item;词表页 /attributes 可建 label 类属性。
 
@@ -650,3 +650,7 @@
 
 验收留痕:
 
+验收留痕:
+
+- [x] M-320-3/4/5/7 —— 用户 2026-11-30 dev 手测:加 label 显示有、table view 可见、跨项目下拉可见(词表 Workspace 级,拍板行为);e2e 全量绿;api.http 全绿
+- 负面发现(不阻塞,转 YPJ-322):`test1,abcd` 整体成一个 label 且 UI 无处删;词表只增不减
