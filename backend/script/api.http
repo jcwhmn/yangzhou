@@ -445,6 +445,56 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 200, "复职后收角色应 200,实际 " + response.status); %}
 
+### ============ YPJ-317(spec 0195):池列表透出 admin(additive);admin 无 lead 行 role 仍 member ============
+
+### 建二号账号并入池(非 admin 基线)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "池管理员{{run}}",
+  "username": "pa317{{run}}",
+  "password": "secret123",
+  "projectIds": ["{{pkey}}"]
+}
+
+> {% client.global.set("poolAdminId", response.body.memberId); %}
+
+### 授 workspace admin → 池行 admin=true,role 仍 member(不虚报 lead)
+PUT {{host}}/api/members/{{poolAdminId}}/admin
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"admin":true}
+
+GET {{host}}/api/projects/{{pkey}}/members
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body.find(m => m.memberId === client.global.get("poolAdminId"));
+    client.assert(row && row.admin === true, "workspace admin 池行应 admin=true");
+    client.assert(row && row.role === "member", "admin 无 lead 行时 role 应仍为 member");
+ %}
+
+### 收 workspace admin → admin=false(反证)
+PUT {{host}}/api/members/{{poolAdminId}}/admin
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"admin":false}
+
+GET {{host}}/api/projects/{{pkey}}/members
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body.find(m => m.memberId === client.global.get("poolAdminId"));
+    client.assert(row && row.admin === false, "收 admin 后池行应 admin=false");
+ %}
+
+DELETE {{host}}/api/projects/{{pkey}}/members/{{poolAdminId}}
+Authorization: Bearer {{token}}
+
 ### ============ 7. Item ============
 
 ### 建 item(要求属性B≥2;handler 存变量 itemId)

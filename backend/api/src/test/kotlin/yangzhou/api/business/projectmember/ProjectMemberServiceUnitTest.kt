@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.AdminGuard
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberStatus
 import yangzhou.persistence.Project
@@ -27,7 +28,8 @@ class ProjectMemberServiceUnitTest {
     private val projectMembers = mockk<ProjectMemberRepository>(relaxed = true)
     private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
     private val memberRoles = mockk<yangzhou.persistence.repository.MemberRoleRepository>(relaxed = true)
-    private val service = ProjectMemberService(projectGuard, projects, members, projectMembers, memberRoles)
+    private val adminGuard = mockk<AdminGuard>(relaxed = true)
+    private val service = ProjectMemberService(projectGuard, projects, members, projectMembers, memberRoles, adminGuard)
 
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
     private val member =
@@ -145,6 +147,18 @@ class ProjectMemberServiceUnitTest {
             assertEquals(true, service.list("CHE").single().disabled)
             every { members.findByObjectId(UUID(0, 5)) } returns member
             assertEquals(false, service.list("CHE").single().disabled)
+        }
+
+        @Test
+        fun dtoAdminMapping() {
+            every { projectMembers.findByProjectObjectIdOrderByIdAsc(UUID(0, 1)) } returns listOf(poolRow)
+            every { members.findByObjectId(UUID(0, 5)) } returns member
+            // YPJ-317:admin 透出真值,role 不虚报 lead
+            every { adminGuard.workspaceAdminMemberIds() } returns setOf(5L)
+            assertEquals(true, service.list("CHE").single().admin)
+            assertEquals("member", service.list("CHE").single().role)
+            every { adminGuard.workspaceAdminMemberIds() } returns emptySet()
+            assertEquals(false, service.list("CHE").single().admin)
         }
     }
 

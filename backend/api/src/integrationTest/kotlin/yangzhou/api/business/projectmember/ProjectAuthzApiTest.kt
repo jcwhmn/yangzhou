@@ -176,6 +176,13 @@ class ProjectAuthzApiTest : AbstractApiTest() {
         admin
             .put().uri("/api/members/$secondAdminId/admin").body(mapOf("admin" to true))
             .exchange().expectStatus().isOk()
+        // YPJ-317(spec 0195):池列表 additive 透出 admin;无 lead 行时 role 仍报 member(不虚报)
+        addPoolMember(admin, "DEL", secondAdminId)
+        val rows = pool(admin, "DEL")
+        assertEquals(true, rows[1]["admin"].asBoolean())
+        assertEquals("member", rows[1]["role"].asText())
+        assertEquals(true, rows[0]["admin"].asBoolean()) // 创建者 = bootstrap admin,lead 行并存 → 双真值
+
         createStatus(secondAdmin, "DEL", "评审").expectStatus().isCreated()
         // C3:删项目仅 admin
         secondAdmin.delete().uri("/api/projects/DEL").exchange().expectStatus().isNoContent()
