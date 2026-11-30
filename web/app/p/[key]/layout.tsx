@@ -24,6 +24,10 @@ import { usePathname, useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, API_BASE } from "@/lib/api";
 import { Forbidden } from "@/components/Forbidden";
+import {
+  ProjectBreadcrumbs,
+  pageNameOf,
+} from "@/components/ProjectBreadcrumbs";
 import { t } from "@/lib/texts";
 import {
   listGroupTree,
@@ -658,6 +662,18 @@ export default function ProjectLayout({
           }}
         >
           {/* YPJ-276(用户拍板):详情页不渲染顶栏(工时/收藏/设置三 icon 撤离,右栏顶到页首);其余页(quick-add 槽)保持整条 */}
+          {/* YPJ-319(spec 0196):面包屑——非 item 页并入 toolbar 左槽;item 页无 toolbar,以细条挂页首(编号取 URL 段) */}
+          {/^\/p\/[^/]+\/i\/[^/]+$/.test(pathname) && (
+            <Box sx={{ px: 3, pt: 1 }}>
+              <ProjectBreadcrumbs
+                projectKey={String(key)}
+                projectName={projName}
+                current={(
+                  pathname.match(/\/i\/([^/]+)$/)?.[1] ?? ""
+                ).toUpperCase()}
+              />
+            </Box>
+          )}
           {!/^\/p\/[^/]+\/i\/[^/]+$/.test(pathname) && (
             <ProjectToolbar
               projectKey={String(key)}
@@ -665,6 +681,13 @@ export default function ProjectLayout({
               onToggleFav={toggleFav}
               onOpenSettings={
                 canManage ? () => setSettingsHubOpen(true) : undefined
+              }
+              crumb={
+                <ProjectBreadcrumbs
+                  projectKey={String(key)}
+                  projectName={projName}
+                  current={pageNameOf(pathname)}
+                />
               }
             />
           )}

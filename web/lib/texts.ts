@@ -26,6 +26,8 @@ export const t = {
     changePassword: "修改密码",
     jump_placeholder: "编号跳转,如 YPJ-59",
     jump_hint: "格式:项目KEY-编号",
+    // YPJ-319(spec 0196):工作区页顶栏回上次项目(与 time.back「← 看板」同义,顶栏取 key)
+    backProject: (key: string) => `‹ ${key}`,
   },
   forbidden: {
     code: "403",

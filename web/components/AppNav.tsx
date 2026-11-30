@@ -38,6 +38,17 @@ export function AppNav() {
   const [userAnchor, setUserAnchor] = useState<HTMLElement | null>(null);
   const [pwdOpen, setPwdOpen] = useState(false);
 
+  // YPJ-319(spec 0196):工作区页「‹ 上次项目」——根挂载记最近进过的项目 key;硬刷新回落 whoami 快照(me-store 的
+  // lastProjectKey 不随 PUT 刷新,只在无内存值时用)
+  const [lastVisited, setLastVisited] = useState<string | null>(null);
+  const visitedKey = pathname.match(/^\/p\/([^/]+)/)?.[1]?.toUpperCase();
+  useEffect(() => {
+    if (visitedKey) setLastVisited(visitedKey);
+  }, [visitedKey]);
+  const backKey = lastVisited ?? me?.lastProjectKey?.toUpperCase() ?? null;
+  const showBack =
+    !!backKey && !visitedKey && pathname !== "/" && pathname !== "/login";
+
   // 项目上下文预填(Y63 补充):/p/{key} 页内预置 "KEY-",只输编号回车即达;清空可跨项目输全号
   const projectKey = pathname.match(/^\/p\/([^/]+)/)?.[1]?.toUpperCase();
   useEffect(() => {
@@ -135,6 +146,15 @@ export function AppNav() {
       >
         {t.appName}
       </Typography>
+      {showBack && backKey && (
+        <Typography
+          component={Link}
+          href={`/p/${backKey}/board`}
+          sx={{ textDecoration: "none", color: "text.secondary" }}
+        >
+          {t.nav.backProject(backKey)}
+        </Typography>
+      )}
       {links.map((it) => {
         const active = pathname === it.href;
         return (
