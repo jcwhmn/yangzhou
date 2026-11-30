@@ -447,7 +447,13 @@ Content-Type: application/json
 
 ### ============ YPJ-317(spec 0195):池列表透出 admin(additive);admin 无 lead 行 role 仍 member ============
 
-### 建二号账号并入池(非 admin 基线)
+### 取 CHE 的 projectId(建登录账号须挂 ≥1 项目,C8;池行随后由池列表断言)
+GET {{host}}/api/projects/{{pkey}}
+Authorization: Bearer {{token}}
+
+> {% client.global.set("poolProjId", response.body.projectId); %}
+
+### 建二号账号并直挂 CHE 池(非 admin 基线)
 POST {{host}}/api/members
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -456,7 +462,7 @@ Content-Type: application/json
   "displayName": "池管理员{{run}}",
   "username": "pa317{{run}}",
   "password": "secret123",
-  "projectIds": ["{{pkey}}"]
+  "projectIds": ["{{poolProjId}}"]
 }
 
 > {% client.global.set("poolAdminId", response.body.memberId); %}
