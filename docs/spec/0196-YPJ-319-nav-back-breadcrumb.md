@@ -99,6 +99,10 @@ layout.tsx
 - `npm run format` + `tsc`;`npx playwright test nav.spec.ts member.spec.ts`(只打 8082/3002,baseURL 核 3002)
 - 手测 M-319-1..5(用户 build/debug 阶段)
 
-## As-built
+## As-built(2026-12-01,编码轮)
 
-(编码轮补)
+- 实装与设计一致。文件:`ProjectBreadcrumbs.tsx`(新,含 `pageNameOf`)/ `ProjectToolbar.tsx` 加 `crumb` 槽 / `layout.tsx` 两处挂载 / `AppNav.tsx` `lastVisited ?? me.lastProjectKey` / `texts.ts` 1 键 `nav.backProject(key)` / `e2e/nav.spec.ts` 1 条。
+- 实现层差异:① 「‹ KEY」link 不加 aria-label(文案即可达,避免 a11y 名与可见文不一致);② item 页面包屑编号直接取 URL 段 `toUpperCase()`(详情页本就按编号解析,YPJ-189 换 code 展示后此 处自然对齐)。
+- 决策 D1 未收到异议,按默认(item 页细条)实装。
+- 验证:`npm run format` + `tsc` 绿;`npx playwright test nav.spec.ts`(实跑 = auth 12 + nav 1)**13/13 绿**,只打 8082/3002。
+

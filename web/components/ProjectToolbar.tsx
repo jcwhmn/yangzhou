@@ -72,10 +72,13 @@ export function ProjectToolbar({
   fav,
   onToggleFav,
   onOpenSettings,
+  crumb,
 }: {
   projectKey: string;
   fav: boolean | null;
   onToggleFav: () => void;
+  /** YPJ-319(spec 0196):左槽前挂面包屑;不传则不渲染。 */
+  crumb?: React.ReactNode;
   onOpenSettings?: () => void;
 }) {
   const { slotRef } = useProjectToolbarSlot();
@@ -91,6 +94,7 @@ export function ProjectToolbar({
         borderColor: "divider",
       }}
     >
+      {crumb}
       <Box
         ref={slotRef}
         sx={{
