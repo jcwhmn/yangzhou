@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Nested
 import tools.jackson.databind.ObjectMapper
 import yangzhou.api.business.member.MemberService
 import yangzhou.api.business.workspace.WorkspaceService
+import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Member
@@ -22,10 +23,13 @@ import yangzhou.persistence.repository.ProjectMemberRepository
 import yangzhou.persistence.repository.ProjectRepository
 import yangzhou.persistence.repository.ProjectWorkflowRuleRepository
 import yangzhou.persistence.repository.StatusRepository
+import java.time.Instant
+import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** YPJ-87 单测补齐:ProjectService(建项种子/组装/删除, groupWorkflow)。规则种子细节见 DefaultRuleSeedsUnitTest,不重复。 */
 class ProjectServiceUnitTest {
@@ -239,6 +243,175 @@ class ProjectServiceUnitTest {
                 deletions.purgeMilestones(UUID(0, 1))
                 deletions.deleteProject(UUID(0, 1))
             }
+        }
+    }
+
+    // ---------- 甘特与范围解析(YPJ-233/245/255) ----------
+
+    @Nested
+    inner class Gantt {
+        private val pid = UUID(0, 1)
+
+        private val start = Status(id = 1, objectId = UUID(0, 11), projectObjectId = pid, name = "To Do", statusType = yangzhou.persistence.StatusType.START, position = 0)
+        private val active = Status(id = 2, objectId = UUID(0, 12), projectObjectId = pid, name = "In Progress", statusType = yangzhou.persistence.StatusType.ACTIVE, position = 1)
+        private val done = Status(id = 3, objectId = UUID(0, 13), projectObjectId = pid, name = "Done", statusType = yangzhou.persistence.StatusType.FINAL, position = 4)
+
+        private fun item(
+            id: Long,
+            number: Int,
+            parent: UUID? = null,
+            status: Status = start,
+            startDate: LocalDateTime? = null,
+            dueDate: LocalDateTime? = null,
+            assignee: UUID? = null,
+        ) = yangzhou.persistence.Item(
+            id = id,
+            objectId = UUID(0, id),
+            projectObjectId = pid,
+            number = number,
+            title = "item-$number",
+            statusObjectId = status.objectId!!,
+            parentObjectId = parent,
+            startDate = startDate,
+            dueDate = dueDate,
+            assigneeObjectId = assignee,
+        )
+
+        private fun stubItems(vararg all: yangzhou.persistence.Item) {
+            every { statuses.findByProjectObjectIdOrderByPosition(pid) } returns listOf(start, active, done)
+            every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(pid) } returns all.toList()
+            every { historyRepo.forProject(pid) } returns emptyList()
+            every { checklists.countByProject(pid) } returns emptyList()
+            every { memberRepo.findAllByObjectIdIn(any()) } returns emptyList()
+            every { timeEntries.findByItemObjectIdIn(any()) } returns emptyList()
+            every { dependencyService.blockedItemObjectIds(pid) } returns emptySet()
+            every { dependencyService.predecessorAnchors(pid) } returns emptyMap()
+        }
+
+        @Test
+        fun `全量树——借锚深度、实际完成、负责人、清单工时`() {
+            val root = item(1, 1, startDate = LocalDateTime.parse("2026-01-02T00:00"))
+            val childA = item(2, 2, parent = root.objectId, startDate = LocalDateTime.parse("2026-01-10T00:00"), assignee = me.objectId)
+            val grand = item(4, 4, parent = childA.objectId)
+            val childB = item(3, 3, parent = root.objectId, status = done, dueDate = LocalDateTime.parse("2026-01-20T00:00"))
+            stubItems(root, childA, childB, grand)
+            every { dependencyService.blockedItemObjectIds(pid) } returns setOf(childB.objectId!!)
+            every { dependencyService.predecessorAnchors(pid) } returns mapOf(grand.objectId!! to LocalDateTime.parse("2026-01-02T00:00"))
+            every { historyRepo.forProject(pid) } returns
+                listOf(
+                    yangzhou.persistence.ItemStatusHistory(
+                        itemObjectId = childB.objectId!!,
+                        toStatusObjectId = done.objectId!!,
+                        source = "manual",
+                        createdAt = Instant.parse("2026-01-21T00:00:00Z"),
+                    ),
+                )
+            every { checklists.countByProject(pid) } returns
+                listOf(yangzhou.persistence.repository.ChecklistCount(childB.objectId!!, 4, 3))
+            every { timeEntries.findByItemObjectIdIn(any()) } returns
+                listOf(yangzhou.persistence.TimeEntry(itemObjectId = childB.objectId!!, memberObjectId = me.objectId!!, startedAt = Instant.parse("2026-01-01T00:00:00Z"), minutes = 90))
+            every { memberRepo.findAllByObjectIdIn(any()) } returns listOf(me)
+
+            val rows = service.gantt("CHE", "all", null).rows
+
+            assertEquals(4, rows.size)
+            val byId = rows.associateBy { it.itemId }
+            assertEquals(0, byId[root.objectId]!!.depth)
+            assertEquals(2, byId[grand.objectId]!!.depth)
+            assertEquals("2026-01-02T00:00", byId[grand.objectId]!!.anchorDate) // 父链上溯取 startDate
+            assertTrue(byId[childB.objectId]!!.blocked)
+            assertEquals(3, byId[childB.objectId]!!.checklistDone)
+            assertEquals(4, byId[childB.objectId]!!.checklistTotal)
+            assertEquals(90L, byId[childB.objectId]!!.totalMinutes)
+            assertEquals("me", byId[childA.objectId]!!.assigneeName)
+            assertEquals("Done", byId[childB.objectId]!!.statusName)
+            assertEquals("2026-01-21T00:00:00Z", byId[childB.objectId]!!.actualEnd)
+        }
+
+        @Test
+        fun `范围解析——board group milestone release all 与非法值`() {
+            stubItems()
+            every { itemGroupService.boardItemObjectIds("CHE") } returns emptySet()
+            every { itemGroupService.groupMemberItemObjectIds("CHE", any()) } returns emptySet()
+            assertTrue(service.gantt("CHE", "board", null).rows.isEmpty())
+
+            val g1 = UUID(0, 51)
+            val g2 = UUID(0, 52)
+            assertTrue(service.gantt("CHE", "group", "$g1,$g2").rows.isEmpty())
+            assertFailsWith<BadRequestException> { service.gantt("CHE", "group", null) }
+            assertFailsWith<BadRequestException> { service.gantt("CHE", "group", "not-a-uuid") }
+
+            val m = yangzhou.persistence.Milestone(objectId = UUID(0, 61), projectObjectId = pid, name = "M1")
+            every { milestones.findByProjectObjectIdAndObjectId(pid, m.objectId!!) } returns m
+            every { milestoneItems.findByMilestoneObjectId(m.objectId!!) } returns emptyList()
+            assertTrue(service.gantt("CHE", "milestone", m.objectId.toString()).rows.isEmpty())
+            assertFailsWith<BadRequestException> { service.gantt("CHE", "milestone", null) }
+            every { milestones.findByProjectObjectIdAndObjectId(pid, m.objectId!!) } returns null
+            assertFailsWith<NotFoundException> { service.gantt("CHE", "milestone", m.objectId.toString()) }
+
+            val r = yangzhou.persistence.Release(objectId = UUID(0, 62), projectObjectId = pid, name = "R1")
+            every { releases.findByProjectObjectIdAndObjectId(pid, r.objectId!!) } returns r
+            every { releaseItems.findByReleaseObjectId(r.objectId!!) } returns emptyList()
+            assertTrue(service.gantt("CHE", "release", r.objectId.toString()).rows.isEmpty())
+            assertFailsWith<BadRequestException> { service.gantt("CHE", "release", "$g1,$g2") }
+
+            assertTrue(service.gantt("CHE", "all", null).rows.isEmpty())
+            assertFailsWith<BadRequestException> { service.gantt("CHE", "nope", null) }
+        }
+
+        @Test
+        fun `未排期叶——无任何可渲染元素时仍返回行`() {
+            val leaf = item(9, 9)
+            stubItems(leaf)
+            val rows = service.gantt("CHE", "all", null).rows
+            assertEquals(1, rows.size)
+            assertEquals(null, rows.single().anchorDate)
+        }
+    }
+
+    // ---------- 删除预览 / 设置校验缺口 ----------
+
+    @Nested
+    inner class DeletionPreviewAndSettings {
+        @Test
+        fun `删除预览——对账项目 key 与各表数量`() {
+            every { deletions.deletionPreview(UUID(0, 1)) } returns yangzhou.persistence.repository.DeletionPreviewRow(7, 3, 2, 1, 5, 4)
+            val dto = service.deletionPreview("CHE")
+            assertEquals("CHE", dto.key)
+            assertEquals(7L, dto.itemCount)
+            assertEquals(4L, dto.memberCount)
+        }
+
+        @Test
+        fun `设置校验——工时窗、制式、拉入缺省非法均 400`() {
+            assertFailsWith<BadRequestException> { service.updateSettings("CHE", UpdateProjectSettingsRequest(workdayStart = "9点")) }
+            assertFailsWith<BadRequestException> { service.updateSettings("CHE", UpdateProjectSettingsRequest(workdayEnd = "xx")) }
+            assertFailsWith<BadRequestException> { service.updateSettings("CHE", UpdateProjectSettingsRequest(workdayStart = "18:00", workdayEnd = "09:00")) }
+            assertFailsWith<BadRequestException> { service.updateSettings("CHE", UpdateProjectSettingsRequest(workMode = "clock")) }
+            assertFailsWith<BadRequestException> { service.updateSettings("CHE", UpdateProjectSettingsRequest(defaultEstimateValue = "-1")) }
+            assertFailsWith<BadRequestException> { service.updateSettings("CHE", UpdateProjectSettingsRequest(defaultEstimateUnit = "month")) }
+            assertFailsWith<BadRequestException> { service.updateSettings("CHE", UpdateProjectSettingsRequest(defaultStartOffsetMinutes = -1L)) }
+        }
+
+        @Test
+        fun `设置成功——24=00 全天窗与拉入缺省落库`() {
+            var saved = che
+            every { projects.save(any<Project>()) } answers {
+                saved = firstArg()
+                saved
+            }
+            every { projects.findByKey("CHE") } answers { saved }
+            every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns emptyList()
+
+            val dto =
+                service.updateSettings(
+                    "CHE",
+                    UpdateProjectSettingsRequest(workdayStart = "00:00", workdayEnd = "24:00", workMode = "work", defaultEstimateValue = "3", defaultEstimateUnit = "day", defaultStartOffsetMinutes = 0L),
+                )
+
+            assertEquals("3", dto.defaultEstimateValue)
+            assertEquals("day", dto.defaultEstimateUnit)
+            assertEquals("work", dto.workMode)
         }
     }
 

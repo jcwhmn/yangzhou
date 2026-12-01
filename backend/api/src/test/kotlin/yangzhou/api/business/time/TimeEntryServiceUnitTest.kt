@@ -415,4 +415,159 @@ class TimeEntryServiceUnitTest {
             assertEquals("r-open", out[0].ref)
         }
     }
+
+    // ---------- report / summary / listForItem / suggest 编排层 ----------
+
+    @Nested
+    inner class ReportServiceCall {
+        private val projectOid = UUID(0, 100)
+        private val che = yangzhou.persistence.Project(objectId = projectOid, workspaceObjectId = UUID(0, 1), key = "CHE", name = "CHE")
+
+        private fun entry(
+            id: Long,
+            startedAt: String,
+            minutes: Int,
+            member: UUID = UUID(0, 5),
+        ) = TimeEntry(id = id, objectId = UUID(0, id), itemObjectId = item.objectId!!, memberObjectId = member, startedAt = Instant.parse(startedAt), minutes = minutes)
+
+        @Test
+        fun `全项目——时间窗过滤并按成员、类型、日聚合`() {
+            every { projects.findByKey("CHE") } returns che
+            every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectOid) } returns listOf(item)
+            every { timeEntries.findByItemObjectIdIn(any()) } returns
+                listOf(entry(1, "2026-11-10T08:00:00Z", 90), entry(2, "2026-11-20T08:00:00Z", 10))
+            every { members.findAllByObjectIdIn(any()) } returns listOf(me)
+            every { itemTypes.findByProjectObjectIdOrderByCreatedAt(projectOid) } returns
+                listOf(yangzhou.persistence.ItemType(objectId = UUID(0, 31), projectObjectId = projectOid, typeKey = "task", name = "杂活"))
+
+            val report = service.report("CHE", "2026-11-01T00:00:00Z", "2026-11-15T00:00:00Z", null)
+
+            assertEquals(1, report.byMember.size)
+            assertEquals(90L, report.byMember.single().totalMinutes)
+            assertEquals("我", report.byMember.single().displayName)
+            assertEquals("杂活", report.byType.single().typeName)
+            assertEquals(1, report.byDay.size)
+        }
+
+        @Test
+        fun `限组——只算组成员 item,组不存在 404`() {
+            every { projects.findByKey("CHE") } returns che
+            every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectOid) } returns listOf(item)
+            val gid = UUID(0, 77)
+            every { groups.findByProjectObjectIdAndObjectId(projectOid, gid) } returns null
+            assertFailsWith<NotFoundException> { service.report("CHE", null, null, gid) }
+
+            every { groups.findByProjectObjectIdAndObjectId(projectOid, gid) } returns
+                yangzhou.persistence.ItemGroup(objectId = gid, projectObjectId = projectOid, type = "sprint", name = "V33")
+            every { groupMembers.findByGroupObjectId(gid) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = gid, itemObjectId = item.objectId!!))
+            every { timeEntries.findByItemObjectIdIn(any()) } returns listOf(entry(1, "2026-11-10T08:00:00Z", 45))
+            every { members.findAllByObjectIdIn(any()) } returns listOf(me)
+            every { itemTypes.findByProjectObjectIdOrderByCreatedAt(projectOid) } returns emptyList()
+
+            assertEquals(45L, service.report("CHE", null, null, gid).byMember.single().totalMinutes)
+        }
+    }
+
+    @Nested
+    inner class SummaryAndList {
+        private val projectOid = UUID(0, 100)
+        private val che = yangzhou.persistence.Project(objectId = projectOid, workspaceObjectId = UUID(0, 1), key = "CHE", name = "CHE")
+
+        @Test
+        fun `项目汇总——按成员合计降序,未知成员回退`() {
+            every { projects.findByKey("CHE") } returns che
+            every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectOid) } returns listOf(item)
+            val other = UUID(0, 6)
+            every { timeEntries.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    TimeEntry(itemObjectId = item.objectId!!, memberObjectId = me.objectId!!, startedAt = Instant.parse("2026-11-10T08:00:00Z"), minutes = 30),
+                    TimeEntry(itemObjectId = item.objectId!!, memberObjectId = other, startedAt = Instant.parse("2026-11-10T09:00:00Z"), minutes = 120),
+                )
+            every { members.findAllByObjectIdIn(any()) } returns listOf(me)
+
+            val out = service.summary("CHE")
+
+            assertEquals(2, out.size)
+            assertEquals(120L, out[0].totalMinutes)
+            assertEquals("?", out[0].displayName)
+            assertEquals(UUID(0, 0), out[0].memberId)
+            assertEquals("我", out[1].displayName)
+        }
+
+        @Test
+        fun `项目不存在——404`() {
+            every { projects.findByKey("GHOST") } returns null
+            assertFailsWith<NotFoundException> { service.summary("GHOST") }
+        }
+
+        @Test
+        fun `单 item 工时——成员名回填与合计,item 不存在 404`() {
+            every { timeEntries.findByItemObjectIdOrderByStartedAtDesc(item.objectId!!) } returns
+                listOf(
+                    TimeEntry(itemObjectId = item.objectId!!, memberObjectId = me.objectId!!, startedAt = Instant.parse("2026-11-10T08:00:00Z"), minutes = 30),
+                    TimeEntry(itemObjectId = item.objectId!!, memberObjectId = UUID(0, 99), startedAt = Instant.parse("2026-11-09T08:00:00Z"), minutes = 15),
+                )
+            every { members.findAllByObjectIdIn(any()) } returns listOf(me)
+
+            val log = service.listForItem(item.objectId!!)
+            assertEquals(45L, log.totalMinutes)
+            assertEquals("我", log.entries[0].member)
+            assertEquals("?", log.entries[1].member)
+
+            every { items.findByObjectId(any()) } returns null
+            assertFailsWith<NotFoundException> { service.listForItem(UUID.randomUUID()) }
+        }
+    }
+
+    @Nested
+    inner class SuggestOrchestration {
+        @Test
+        fun `live 优先,快照补单提交段,坏行与无 FINAL 锚跳过`() {
+            val commit =
+                { date: String ->
+                    GithubCommitService.CommitDto(sha = "s-$date", message = "m", author = null, date = date, url = null)
+                }
+            every { githubCommits.commitsForItem(item.objectId!!) } returns
+                listOf(
+                    GithubCommitService.RefCommitsDto(
+                        repo = "o/r",
+                        ref = "feat/a",
+                        commits = listOf(commit("2026-11-10T09:00:00Z"), commit("2026-11-11T09:00:00Z")),
+                    ),
+                )
+            val snapshot =
+                { ref: String, json: String, by: String ->
+                    yangzhou.persistence.ItemCommitSnapshot(
+                        itemObjectId = item.objectId!!,
+                        repo = "o/r",
+                        ref = ref,
+                        via = "branch",
+                        commitsJson = json,
+                        commitCount = 1,
+                        capturedAt = Instant.parse("2026-11-12T00:00:00Z"),
+                        capturedBy = by,
+                    )
+                }
+            every { commitSnapshots.findByItemObjectId(item.objectId!!) } returns
+                listOf(
+                    snapshot("feat/a", "[]", "finalize"), // live 已出段 → 跳过
+                    snapshot("feat/b", """[{"sha":"x","message":"m","date":"2026-11-10T10:00:00Z"}]""", "finalize"),
+                    snapshot("feat/c", "not-json", "finalize"), // 坏行不炸
+                    snapshot("feat/d", """[{"sha":"y","message":"m","date":"2026-11-10T10:00:00Z"}]""", "manual"),
+                )
+
+            val out = service.suggest(item.objectId!!)
+
+            assertEquals(2, out.size)
+            assertEquals("feat/a", out[0].ref)
+            assertEquals("feat/b", out[1].ref)
+            assertEquals("2026-11-12T00:00:00Z", out[1].endedAt)
+        }
+
+        @Test
+        fun `item 不存在——404`() {
+            every { items.findByObjectId(any()) } returns null
+            assertFailsWith<NotFoundException> { service.suggest(UUID.randomUUID()) }
+        }
+    }
 }
