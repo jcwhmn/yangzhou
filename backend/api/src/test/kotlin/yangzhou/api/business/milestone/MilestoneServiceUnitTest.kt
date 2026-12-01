@@ -332,4 +332,118 @@ class MilestoneServiceUnitTest {
             assertNull(nextPlannedOf(emptyList()))
         }
     }
+
+    @Nested
+    inner class GateItemsOps {
+        private val item =
+            Item(id = 11L, objectId = UUID(0, 11), projectObjectId = UUID(0, 1), number = 1, title = "A", statusObjectId = UUID(0, 21))
+        private val done = Status(id = 3L, objectId = UUID(0, 21), projectObjectId = UUID(0, 1), name = "Done", statusType = StatusType.FINAL, position = 1)
+
+        @Test
+        fun `gateItems - 挂接行滤软删并按 number 升序`() {
+            every { milestoneItems.findByMilestoneObjectId(m.objectId!!) } returns
+                listOf(MilestoneItem(milestoneObjectId = m.objectId!!, itemObjectId = item.objectId!!))
+            every { items.findAllByObjectIdIn(any()) } returns listOf(item)
+            every { statuses.findAllByObjectIdIn(any()) } returns listOf(done)
+
+            val rows = service.gateItems("CHE", m.objectId!!)
+
+            assertEquals(1, rows.size)
+            assertEquals(true, rows.single().final)
+            assertEquals("CHE-1", rows.single().number)
+        }
+
+        @Test
+        fun `setGateItems - 校验必存在且同项目后全量替换`() {
+            every { milestones.findByProjectObjectIdAndObjectId(UUID(0, 1), m.objectId!!) } returns m
+            every { items.findAllByObjectIdIn(any()) } returns listOf(item)
+            every { statuses.findAllByObjectIdIn(any()) } returns listOf(done)
+            val saved = mutableListOf<MilestoneItem>()
+            every { milestoneItems.save(any()) } answers { firstArg<MilestoneItem>().also { saved += it } }
+
+            service.setGateItems("CHE", m.objectId!!, MilestoneService.SetMilestoneItemsRequest(listOf(item.objectId!!, item.objectId!!)))
+
+            assertEquals(1, saved.size)
+            verify { milestoneItems.deleteByMilestoneObjectId(m.objectId!!) }
+
+            every { items.findAllByObjectIdIn(any()) } returns emptyList()
+            assertFailsWith<BadRequestException> { service.setGateItems("CHE", m.objectId!!, MilestoneService.SetMilestoneItemsRequest(listOf(item.objectId!!))) }
+
+            every { items.findAllByObjectIdIn(any()) } returns listOf(item.copy(projectObjectId = UUID(0, 2)))
+            assertFailsWith<BadRequestException> { service.setGateItems("CHE", m.objectId!!, MilestoneService.SetMilestoneItemsRequest(listOf(item.objectId!!))) }
+
+            every { milestones.findByProjectObjectIdAndObjectId(UUID(0, 1), m.objectId!!) } returns null
+            assertFailsWith<NotFoundException> { service.setGateItems("CHE", m.objectId!!, MilestoneService.SetMilestoneItemsRequest(emptyList())) }
+        }
+    }
+
+    @Nested
+    inner class UpdateEdges {
+        private val inProgress = m.copy(objectId = UUID(0, 7), status = "in_progress")
+        private val planned = m.copy(objectId = UUID(0, 31), name = "Next", status = "planned")
+
+        @Test
+        fun `owner 格式坏 400,成员不存在 404`() {
+            every { milestones.findByProjectObjectIdAndObjectId(UUID(0, 1), m.objectId!!) } returns m
+            assertFailsWith<BadRequestException> { service.update("CHE", m.objectId!!, UpdateMilestoneRequest(owner = "not-uuid")) }
+            every { members.findByObjectId(UUID(0, 41)) } returns null
+            assertFailsWith<NotFoundException> { service.update("CHE", m.objectId!!, UpdateMilestoneRequest(owner = UUID(0, 41).toString())) }
+        }
+
+        @Test
+        fun `完成前关口未就绪 409,全就绪完成后接棒 planned`() {
+            every { milestones.findByProjectObjectIdAndObjectId(UUID(0, 1), inProgress.objectId!!) } returns inProgress
+            val open = Status(id = 2L, objectId = UUID(0, 21), projectObjectId = UUID(0, 1), name = "Doing", statusType = StatusType.ACTIVE, position = 1)
+            val item = Item(id = 11L, objectId = UUID(0, 11), projectObjectId = UUID(0, 1), number = 1, title = "A", statusObjectId = open.objectId!!)
+            every { milestoneItems.findByMilestoneObjectId(inProgress.objectId!!) } returns
+                listOf(MilestoneItem(milestoneObjectId = inProgress.objectId!!, itemObjectId = item.objectId!!))
+            every { items.findAllByObjectIdIn(any()) } returns listOf(item)
+            every { statuses.findAllByObjectIdIn(any()) } returns listOf(open)
+            assertFailsWith<ConflictException> {
+                service.update("CHE", inProgress.objectId!!, UpdateMilestoneRequest(status = "completed"))
+            }
+
+            every { milestoneItems.findByMilestoneObjectId(inProgress.objectId!!) } returns emptyList()
+            every { milestones.findByProjectObjectIdAndStatus(UUID(0, 1), "planned") } returns listOf(planned)
+            val saved = mutableListOf<Milestone>()
+            every { milestones.save(any()) } answers { firstArg<Milestone>().also { saved += it } }
+
+            service.update("CHE", inProgress.objectId!!, UpdateMilestoneRequest(status = "completed"))
+
+            assertEquals(listOf("completed", "in_progress"), saved.map { it.status })
+        }
+
+        @Test
+        fun `终态编辑 409,进行中只能一个 409`() {
+            every { milestones.findByProjectObjectIdAndObjectId(UUID(0, 1), m.objectId!!) } returns m.copy(status = "completed")
+            assertFailsWith<ConflictException> {
+                service.update("CHE", m.objectId!!, UpdateMilestoneRequest(targetDate = "2026-12-01"))
+            }
+
+            every { milestones.findByProjectObjectIdAndObjectId(UUID(0, 1), m.objectId!!) } returns m
+            every { milestones.findByProjectObjectIdAndStatus(UUID(0, 1), "in_progress") } returns listOf(inProgress)
+            assertFailsWith<ConflictException> {
+                service.update("CHE", m.objectId!!, UpdateMilestoneRequest(status = "in_progress"))
+            }
+        }
+
+        @Test
+        fun `清空 target、description、owner 落 null`() {
+            val withFields = m.copy(targetDate = LocalDate.parse("2026-12-01"), description = "d", ownerObjectId = UUID(0, 5))
+            every { milestones.findByProjectObjectIdAndObjectId(UUID(0, 1), withFields.objectId!!) } returns withFields
+            every { milestones.save(any()) } answers { firstArg() }
+            every { milestoneItems.findByMilestoneObjectId(any()) } returns emptyList()
+
+            val dto =
+                service.update(
+                    "CHE",
+                    withFields.objectId!!,
+                    UpdateMilestoneRequest(targetDate = "", description = "", owner = ""),
+                )
+
+            assertNull(dto.targetDate)
+            assertNull(dto.description)
+            assertNull(dto.owner)
+        }
+    }
 }

@@ -799,3 +799,13 @@
 验收留痕:
 
 - [x] M-334-1~5 —— 用户环境 build 过、integrationTest 全过(2026-12-02);agent 本地 `gradle test` 651 例/0 失败;覆盖率以全量 XML 类计数为准;#310 合并(main `e2630a52`),As-built 见 spec 0208 ④;顺带发现 A75 → 已立 YPJ-341
+
+## YPJ-335 后端单测补齐 C:item / project / time / 其余切片(spec 0209)
+
+前置:`cd backend`;免 Docker(gradle test 纯单元)。
+
+- [ ] M-335-1 `gradle test` 全绿,api 用例数由 651 上升
+- [ ] M-335-2 报告复算:spec 0209 ① 表全部目标类 LINE ≥95%,业务逻辑范围整体 ≥95%(jacoco 类计数)
+- [ ] M-335-3 单类可单跑:`gradle :api:test --tests "yangzhou.api.business.item.ItemServiceUnitTest"` 绿
+- [ ] M-335-4 不碰外部依赖:无 Docker/断网时 `gradle test` 仍绿
+- [ ] M-335-5 `gradle ktlintFormat` 后工作树无变更(或仅格式化)
