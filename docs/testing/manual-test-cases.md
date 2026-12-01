@@ -715,3 +715,13 @@
 - agent 自证:`:api:test` 517/517、集成 `itemgroup.*` 58/58 + `metrics.*` 16/16(Testcontainers,V77 过 Flyway)、ktlintCheck/tsc/format 绿
 - 品味决策:看板拉入(board-membership 自动挂)按 spec 不标注,用户未另指
 - 用户全量 `gradle integrationTest` 绿 → #303 合并(2026-12-01,main `396ccdd4`);As-built 见 spec 0201 ⑦
+
+## YPJ-330 item 活动归属变更行:日志页签记 Backlog↔组 进出 + 处置理由（spec 0202；待验收）
+
+前置：dev 3001+8081 跑含本票代码的镜像（V78 只扩 CHECK，首启自动迁）；dev 库已有 V33 等 active sprint；建组 A(active)、B 备用（M-330-4）。
+
+- [ ] M-330-1 手工挂 sprint(263-1):Backlog item 详情页右侧 sprint 下拉选 V33 → 日志页签首行「归属变更: Backlog → V33 修补与基建」
+- [ ] M-330-2 看板拉入(263-2):看板 Backlog 泳道把另一 item 拉入 → 日志首行「归属变更: Backlog → V33 修补与基建」(与 M-330-1 同型,不可区分属预期)
+- [ ] M-330-3 退回 Backlog(263-3):把 M-330-1 的 item 从 V33 移出(sprint 下拉清空或看板退回)→ 日志首行「归属变更: V33 修补与基建 → Backlog」,前一行保留
+- [ ] M-330-4 处置转入(263-4):建组 A(active)、B;2 item 挂 A(经端点,非直挂);完成 A 处置 1 进 B、1 回 Backlog → 进 B 的 item 日志首行「归属变更: A → B(随组完成处置)」;回池的 item 首行「归属变更: A → Backlog(随组完成处置)」
+- [ ] M-330-5 回归:已在 V33 的 item 再选 V33(幂等)不新增行;新建 item 直挂 V33 → 只有「创建」无归属行;S0 无组项目拉入不新增行;组时间线(329)照旧带「← 来自/手工指派」
