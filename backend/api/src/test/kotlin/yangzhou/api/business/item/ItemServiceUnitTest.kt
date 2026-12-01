@@ -11,14 +11,17 @@ import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
+import yangzhou.persistence.BoardItemOrder
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
+import yangzhou.persistence.ItemDependency
 import yangzhou.persistence.ItemGroup
 import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemStatusHistory
 import yangzhou.persistence.Member
 import yangzhou.persistence.Project
 import yangzhou.persistence.Status
+import yangzhou.persistence.StatusType
 import yangzhou.persistence.repository.AttributeDefinitionRepository
 import yangzhou.persistence.repository.ItemActivityRepository
 import yangzhou.persistence.repository.ItemGroupMemberRepository
@@ -39,6 +42,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -91,6 +95,10 @@ class ItemServiceUnitTest {
 
     private val memberships = mockk<ItemGroupMemberRepository>(relaxed = true)
     private val groupTypes = mockk<yangzhou.persistence.repository.ItemGroupTypeRepository>(relaxed = true)
+    private val gitRefs = mockk<yangzhou.persistence.repository.ItemGitRefRepository>(relaxed = true)
+    private val milestoneItems = mockk<yangzhou.persistence.repository.MilestoneItemRepository>(relaxed = true)
+    private val timeEntries = mockk<yangzhou.persistence.repository.TimeEntryRepository>(relaxed = true)
+    private val dependencies = mockk<yangzhou.persistence.repository.ItemDependencyRepository>(relaxed = true)
 
     private val itemTypes = mockk<yangzhou.persistence.repository.ItemTypeRepository>(relaxed = true)
 
@@ -119,6 +127,10 @@ class ItemServiceUnitTest {
             itemAttributes,
             projectGuard,
             itemGroups,
+            gitRefs,
+            milestoneItems,
+            timeEntries,
+            dependencies,
         )
 
     // YPJ-238:排序行查询需显式 stub,提为字段
@@ -142,18 +154,18 @@ class ItemServiceUnitTest {
             projectMembers = projectMembers,
             activityRepo = activityRepo,
             historyRepo = historyRepo,
-            gitRefs = mockk(relaxed = true),
+            gitRefs = gitRefs,
             feasibilityService = feasibilityService,
             dependencyService = mockk(relaxed = true),
-            dependencies = mockk(relaxed = true),
+            dependencies = dependencies,
             groups = groups,
             groupTypes = groupTypes,
             memberships = memberships,
             notificationService = notificationService,
             memberHistory = mockk(relaxed = true),
-            milestoneItems = mockk(relaxed = true),
+            milestoneItems = milestoneItems,
             itemFinalize = mockk(relaxed = true),
-            timeEntries = mockk(relaxed = true),
+            timeEntries = timeEntries,
             itemGroups = itemGroups,
             projectGuard = projectGuard,
             boardOrders = boardOrders,
@@ -1546,6 +1558,547 @@ class ItemServiceUnitTest {
             val act = captured { service.logMembershipActivity(UUID(0, 50), "V33", null, "manual") }
             assertEquals("V33", act.oldValue)
             assertEquals("Backlog", act.newValue)
+        }
+    }
+
+    // ---------- 看板排序(YPJ-238/279/285) ----------
+
+    @Nested
+    inner class BoardOrder {
+        private val itemA =
+            Item(id = 101, objectId = UUID(0, 101), projectObjectId = projectObjectId, number = 1, title = "A", statusObjectId = startStatus.objectId, onBoard = true)
+        private val itemB =
+            Item(id = 102, objectId = UUID(0, 102), projectObjectId = projectObjectId, number = 2, title = "B", statusObjectId = startStatus.objectId, onBoard = true)
+        private val itemC =
+            Item(id = 103, objectId = UUID(0, 103), projectObjectId = projectObjectId, number = 3, title = "C", statusObjectId = doneStatus.objectId, onBoard = true)
+
+        private fun stubBoard(vararg column: Item) {
+            listOf(itemA, itemB, itemC).forEach { every { itemRepo.findByObjectId(it.objectId) } returns it }
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(startStatus, doneStatus)
+            every { itemRepo.findByProjectObjectIdAndStatusObjectId(projectObjectId, startStatus.objectId) } returns column.toList()
+            every { itemRepo.findByProjectObjectIdAndStatusObjectId(projectObjectId, doneStatus.objectId) } returns listOf(itemC)
+            every { definitions.findByWorkspaceObjectId(workspaceObjectId) } returns emptyList()
+            every { membersRepo.findByWorkspaceObjectId(workspaceObjectId) } returns emptyList()
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns null
+            every { itemLabels.findByItemObjectIdIn(any()) } returns emptyList()
+            every { boardOrders.findByItemObjectIdIn(any()) } returns emptyList()
+        }
+
+        private fun boardRow(
+            item: Item,
+            position: Int,
+        ) = BoardItemOrder(projectObjectId = projectObjectId, itemObjectId = item.objectId!!, position = position)
+
+        @Test
+        fun `方向非法——400 列举合法值`() {
+            val e = assertFailsWith<BadRequestException> { service.moveBoardOrder("CHE", itemA.objectId!!, "sideways") }
+            assertTrue(e.message!!.contains("up/down"))
+        }
+
+        @Test
+        fun `项目不存在与 item 不存在——404`() {
+            every { projects.findByKey("NOPE") } returns null
+            assertFailsWith<NotFoundException> { service.moveBoardOrder("NOPE", itemA.objectId!!, "up") }
+            every { projects.findByKey("CHE") } returns project
+            every { itemRepo.findByObjectId(itemA.objectId!!) } returns null
+            assertFailsWith<NotFoundException> { service.moveBoardOrder("CHE", itemA.objectId!!, "up") }
+        }
+
+        @Test
+        fun `item 不属于该项目——404`() {
+            every { itemRepo.findByObjectId(itemA.objectId!!) } returns itemA.copy(projectObjectId = UUID(0, 2))
+            assertFailsWith<NotFoundException> { service.moveBoardOrder("CHE", itemA.objectId!!, "up") }
+        }
+
+        @Test
+        fun `边界——首位上移与末位下移零写入`() {
+            stubBoard(itemA, itemB)
+            val res = service.moveBoardOrder("CHE", itemA.objectId!!, "up")
+            assertEquals("To Do", res.status)
+            assertEquals(2, res.ordered.size)
+            verify(exactly = 0) { boardOrders.save(any<BoardItemOrder>()) }
+            service.moveBoardOrder("CHE", itemB.objectId!!, "down")
+            verify(exactly = 0) { boardOrders.save(any<BoardItemOrder>()) }
+        }
+
+        @Test
+        fun `已排序行——相邻交换两行位次`() {
+            stubBoard(itemA, itemB)
+            every { boardOrders.findByItemObjectIdIn(any()) } returns listOf(boardRow(itemA, 0), boardRow(itemB, 1))
+            val saved = mutableListOf<BoardItemOrder>()
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg<BoardItemOrder>().also { saved += it } }
+
+            service.moveBoardOrder("CHE", itemB.objectId!!, "up")
+
+            assertEquals(listOf(itemB.objectId to 0, itemA.objectId to 1), saved.map { it.itemObjectId to it.position })
+        }
+
+        @Test
+        fun `首次触碰未排序列——先按显示序物化再交换`() {
+            stubBoard(itemA, itemB)
+            val saved = mutableListOf<BoardItemOrder>()
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg<BoardItemOrder>().also { saved += it } }
+
+            service.moveBoardOrder("CHE", itemB.objectId!!, "up")
+
+            assertEquals(
+                listOf(itemA.objectId to 0, itemB.objectId to 1, itemB.objectId to 0, itemA.objectId to 1),
+                saved.map { it.itemObjectId to it.position },
+            )
+        }
+
+        @Test
+        fun `item 不在可见列——只回该列全序不写`() {
+            stubBoard(itemA, itemB)
+            every { itemRepo.findByObjectId(itemC.objectId) } returns itemC.copy(statusObjectId = startStatus.objectId, onBoard = false)
+            val res = service.moveBoardOrder("CHE", itemC.objectId, "up")
+            assertEquals(2, res.ordered.size)
+            verify(exactly = 0) { boardOrders.save(any<BoardItemOrder>()) }
+        }
+
+        @Test
+        fun `整列重排——按列表序写位次,同列相对序在前`() {
+            stubBoard(itemA, itemB)
+            val saved = mutableListOf<BoardItemOrder>()
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg<BoardItemOrder>().also { saved += it } }
+
+            val res = service.applyBoardOrder("CHE", listOf(itemB.objectId!!, itemA.objectId!!))
+
+            assertEquals("To Do", res.status)
+            assertEquals(listOf(itemB.objectId to 0, itemA.objectId to 1), saved.map { it.itemObjectId to it.position })
+            assertEquals(listOf("CHE-2", "CHE-1"), res.report.applied)
+        }
+
+        @Test
+        fun `整列重排——重复取末次并报告被覆盖项`() {
+            stubBoard(itemA, itemB)
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg() }
+
+            val res = service.applyBoardOrder("CHE", listOf(itemA.objectId!!, itemB.objectId!!, itemA.objectId!!))
+
+            assertEquals(listOf("CHE-1"), res.report.deduped)
+            assertEquals(listOf(itemB.objectId, itemA.objectId), res.ordered.map { it.itemId })
+        }
+
+        @Test
+        fun `整列重排——不存在 id 忽略,无有效项 400`() {
+            stubBoard(itemA, itemB)
+            val missing = UUID(0, 555)
+            every { itemRepo.findByObjectId(missing) } returns null
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg() }
+
+            val res = service.applyBoardOrder("CHE", listOf(itemA.objectId!!, missing))
+            assertEquals(listOf(missing.toString()), res.report.ignored)
+
+            assertFailsWith<BadRequestException> { service.applyBoardOrder("CHE", listOf(missing)) }
+        }
+
+        @Test
+        fun `整列重排——跨项目与未上板项计入忽略`() {
+            stubBoard(itemA, itemB)
+            val foreign = itemB.copy(objectId = UUID(0, 201), projectObjectId = UUID(0, 2))
+            val offBoard = itemB.copy(objectId = UUID(0, 202), number = 9, onBoard = false)
+            every { itemRepo.findByObjectId(foreign.objectId) } returns foreign
+            every { itemRepo.findByObjectId(offBoard.objectId) } returns offBoard
+            every { itemRepo.findByProjectObjectIdAndStatusObjectId(projectObjectId, startStatus.objectId) } returns listOf(itemA, offBoard)
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg() }
+
+            val res = service.applyBoardOrder("CHE", listOf(itemA.objectId!!, foreign.objectId, offBoard.objectId))
+
+            assertEquals(listOf("CHE-1"), res.report.applied)
+            assertTrue(res.report.ignored.contains("CHE-9"))
+        }
+
+        @Test
+        fun `整列重排——多列各自从零起`() {
+            stubBoard(itemA, itemB)
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg() }
+
+            val res = service.applyBoardOrder("CHE", listOf(itemA.objectId!!, itemC.objectId!!))
+
+            assertEquals(3, res.ordered.size)
+            assertEquals(listOf(0, 1, 0), res.ordered.map { it.boardOrder })
+        }
+
+        @Test
+        fun `退板删行——有行删,无行幂等`() {
+            val rowA = boardRow(itemA, 0)
+            every { boardOrders.findByItemObjectId(itemA.objectId!!) } returns rowA
+            service.removeBoardOrder(itemA.objectId!!)
+            verify { boardOrders.delete(rowA) }
+
+            clearMocks(boardOrders)
+            every { boardOrders.findByItemObjectId(itemB.objectId!!) } returns null
+            service.removeBoardOrder(itemB.objectId!!)
+            verify(exactly = 0) { boardOrders.delete(any()) }
+        }
+
+        @Test
+        fun `状态迁移——已有排序列行重置到新列末尾`() {
+            val target = Status(id = 150, projectObjectId = projectObjectId, name = "In Progress", statusType = StatusType.ACTIVE, position = 2)
+            every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, target.objectId) } returns target
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(startStatus, target, doneStatus)
+            row = row.copy(assigneeObjectId = me.objectId)
+            val existing = BoardItemOrder(projectObjectId = projectObjectId, itemObjectId = row.objectId!!, position = 3)
+            every { boardOrders.findByProjectObjectIdAndItemObjectId(projectObjectId, row.objectId!!) } returns existing
+            every { itemRepo.findByProjectObjectIdAndStatusObjectId(projectObjectId, target.objectId) } returns listOf(itemA)
+            every { boardOrders.findByItemObjectIdIn(setOf(itemA.objectId!!)) } returns listOf(boardRow(itemA, 5))
+            val saved = slot<BoardItemOrder>()
+            every { boardOrders.save(capture(saved)) } answers { firstArg() }
+
+            service.update(row.objectId!!, null, null, null, target.objectId, null)
+
+            assertEquals(6, saved.captured.position)
+        }
+    }
+
+    // ---------- 组拉入排期(YPJ-216) ----------
+
+    @Nested
+    inner class SprintPullSchedule {
+        private val scheduled = newItem().copy(objectId = UUID(0, 301), estimateValue = 3.0, estimateUnit = "hour")
+
+        @Test
+        fun `项目缺失——原样返回`() {
+            every { projects.findByObjectId(projectObjectId) } returns null
+            val plain = scheduled.copy(estimateValue = null, estimateUnit = null)
+            assertEquals(plain, service.applySprintPullSchedule(plain))
+        }
+
+        @Test
+        fun `无预估——必填项目 409,非必填原样返回`() {
+            every { projects.findByObjectId(projectObjectId) } returns project.copy(estimateRequired = true)
+            assertFailsWith<ConflictException> { service.applySprintPullSchedule(scheduled.copy(estimateValue = null, estimateUnit = null)) }
+
+            every { projects.findByObjectId(projectObjectId) } returns project
+            val plain = scheduled.copy(estimateValue = null, estimateUnit = null)
+            assertEquals(plain, service.applySprintPullSchedule(plain))
+            verify(exactly = 0) { itemRepo.save(any()) }
+        }
+
+        @Test
+        fun `显式起止——落库并留 dates_changed`() {
+            every { projects.findByObjectId(projectObjectId) } returns project
+            val saved = slot<Item>()
+            every { itemRepo.save(capture(saved)) } answers { firstArg<Item>().copy(objectId = scheduled.objectId) }
+
+            service.applySprintPullSchedule(scheduled.copy(startDate = null, dueDate = null), LocalDateTime.parse("2026-01-05T09:00"), LocalDateTime.parse("2026-01-07T18:00"))
+
+            assertEquals(LocalDateTime.parse("2026-01-05T09:00"), saved.captured.startDate)
+            val act = slot<ItemActivity>()
+            verify { activityRepo.save(capture(act)) }
+            assertEquals("dates_changed", act.captured.kind)
+        }
+
+        @Test
+        fun `无前置——从今天工作时刻铺算`() {
+            every { projects.findByObjectId(projectObjectId) } returns project.copy(workMode = "wall")
+            every { dependencies.findByItemObjectId(any()) } returns emptyList()
+            every { itemRepo.save(any()) } answers { firstArg() }
+
+            val out = service.applySprintPullSchedule(scheduled.copy(startDate = null, dueDate = null))
+
+            assertNotNull(out.startDate)
+            assertNotNull(out.dueDate)
+            assertTrue(!out.startDate!!.isAfter(out.dueDate!!))
+        }
+
+        @Test
+        fun `有前置已排期——接最晚 due 的下一工作时刻`() {
+            every { projects.findByObjectId(projectObjectId) } returns project.copy(workMode = "work", workdayStart = "09:00", workdayEnd = "17:00")
+            val pred = scheduled.copy(objectId = UUID(0, 302), dueDate = LocalDateTime.parse("2026-01-01T18:00"))
+            every { itemRepo.findByObjectId(pred.objectId) } returns pred
+            every { dependencies.findByItemObjectId(any()) } returns listOf(ItemDependency(itemObjectId = scheduled.objectId, dependsOnItemObjectId = pred.objectId))
+            every { itemRepo.save(any()) } answers { firstArg() }
+
+            val out = service.applySprintPullSchedule(scheduled.copy(startDate = null, dueDate = null))
+
+            assertEquals(LocalDateTime.parse("2026-01-02T09:00"), out.startDate)
+        }
+
+        @Test
+        fun `有前置在周末——顺延到下周一窗起`() {
+            every { projects.findByObjectId(projectObjectId) } returns project.copy(workMode = "work", workdayStart = "09:00", workdayEnd = "17:00")
+            val pred = scheduled.copy(objectId = UUID(0, 303), dueDate = LocalDateTime.parse("2026-01-03T10:00"))
+            every { itemRepo.findByObjectId(pred.objectId) } returns pred
+            every { dependencies.findByItemObjectId(any()) } returns listOf(ItemDependency(itemObjectId = scheduled.objectId, dependsOnItemObjectId = pred.objectId))
+            every { itemRepo.save(any()) } answers { firstArg() }
+
+            val out = service.applySprintPullSchedule(scheduled.copy(startDate = null, dueDate = null))
+
+            assertEquals(LocalDateTime.parse("2026-01-05T09:00"), out.startDate)
+        }
+
+        @Test
+        fun `前置均未排期——409`() {
+            every { projects.findByObjectId(projectObjectId) } returns project
+            val pred = scheduled.copy(objectId = UUID(0, 304), dueDate = null)
+            every { itemRepo.findByObjectId(pred.objectId) } returns pred
+            every { dependencies.findByItemObjectId(any()) } returns listOf(ItemDependency(itemObjectId = scheduled.objectId, dependsOnItemObjectId = pred.objectId))
+
+            val e = assertFailsWith<ConflictException> { service.applySprintPullSchedule(scheduled.copy(startDate = null, dueDate = null)) }
+            assertTrue(e.message!!.startsWith("前置依赖"))
+        }
+
+        @Test
+        fun `开始晚于截止——400`() {
+            every { projects.findByObjectId(projectObjectId) } returns project
+            assertFailsWith<BadRequestException> {
+                service.applySprintPullSchedule(scheduled.copy(startDate = null, dueDate = null), LocalDateTime.parse("2026-01-07T09:00"), LocalDateTime.parse("2026-01-05T18:00"))
+            }
+        }
+
+        @Test
+        fun `起止未变——不落库`() {
+            every { projects.findByObjectId(projectObjectId) } returns project
+            val unchanged = scheduled.copy(startDate = LocalDateTime.parse("2026-01-05T09:00"), dueDate = LocalDateTime.parse("2026-01-07T18:00"))
+
+            assertEquals(unchanged, service.applySprintPullSchedule(unchanged))
+            verify(exactly = 0) { itemRepo.save(any()) }
+        }
+    }
+
+    // ---------- update 未覆盖分支 ----------
+
+    @Nested
+    inner class UpdateExtras {
+        private val targetStatus = Status(id = 150, projectObjectId = projectObjectId, name = "In Progress", statusType = StatusType.ACTIVE, position = 2)
+
+        private fun stubActive(vararg chain: Status = arrayOf(startStatus, targetStatus, doneStatus)) {
+            every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, any()) } answers { chain.firstOrNull { it.objectId == secondArg<UUID>() } }
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns chain.toList()
+            row = row.copy(assigneeObjectId = me.objectId)
+            every { boardOrders.findByProjectObjectIdAndItemObjectId(any(), any()) } returns null
+        }
+
+        @Test
+        fun `负责人已停用——转进行态 409`() {
+            stubActive()
+            row = row.copy(assigneeObjectId = UUID(0, 77))
+            every { membersRepo.findByObjectId(UUID(0, 77)) } returns me.copy(objectId = UUID(0, 77), status = yangzhou.persistence.MemberStatus.DISABLED)
+
+            val e = assertFailsWith<ConflictException> { service.update(itemOid, null, null, null, targetStatus.objectId, null) }
+            assertEquals("负责人已停用,请先改派后再启动", e.message)
+        }
+
+        @Test
+        fun `开始动作自动入 active sprint——无 live 归属时挂载并回名`() {
+            stubActive()
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1)
+            val releaseGroup = ItemGroup(objectId = UUID(0, 401), projectObjectId = projectObjectId, type = "release", name = "R1", status = "active")
+            every { memberships.findByItemObjectIdIn(any()) } returns listOf(ItemGroupMember(groupObjectId = releaseGroup.objectId!!, itemObjectId = itemOid))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(releaseGroup)
+            val sprint = ItemGroup(objectId = UUID(0, 402), projectObjectId = projectObjectId, type = "sprint", name = "V33", status = "active")
+            every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(sprint)
+            val member = slot<ItemGroupMember>()
+            every { memberships.save(capture(member)) } answers { firstArg() }
+
+            val dto = service.update(itemOid, null, null, null, targetStatus.objectId, null)
+
+            assertEquals(sprint.objectId, member.captured.groupObjectId)
+            assertEquals("V33", dto.autoAssignedSprintName)
+        }
+
+        @Test
+        fun `已有 live sprint——不重复挂载`() {
+            stubActive()
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1)
+            val sprint = ItemGroup(objectId = UUID(0, 402), projectObjectId = projectObjectId, type = "sprint", name = "V33", status = "active")
+            every { memberships.findByItemObjectIdIn(any()) } returns listOf(ItemGroupMember(groupObjectId = sprint.objectId!!, itemObjectId = itemOid))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(sprint)
+
+            service.update(itemOid, null, null, null, targetStatus.objectId, null)
+
+            verify(exactly = 0) { memberships.save(any()) }
+        }
+
+        @Test
+        fun `改父——防环通过后落新父`() {
+            val parent = newItem().copy(id = 2, objectId = UUID(0, 2), number = 2)
+            every { itemRepo.findByObjectId(parent.objectId) } returns parent
+            every { itemTree.findParentObjectId(parent.objectId) } returns null
+
+            service.update(itemOid, null, null, null, null, parent.objectId)
+
+            assertEquals(parent.objectId, row.parentObjectId)
+        }
+
+        @Test
+        fun `挂到后代替——409 防环`() {
+            val child = newItem().copy(id = 2, objectId = UUID(0, 2), number = 2)
+            every { itemRepo.findByObjectId(child.objectId) } returns child
+            every { itemTree.findParentObjectId(child.objectId) } returns itemOid
+
+            val e = assertFailsWith<ConflictException> { service.update(itemOid, null, null, null, null, child.objectId) }
+            assertEquals("不能把 item 挂到自己的后代下", e.message)
+        }
+
+        @Test
+        fun `改 type、描述、优先级——逐项落库`() {
+            every { itemTypes.findByProjectObjectIdAndTypeKey(projectObjectId, "bug") } returns
+                yangzhou.persistence.ItemType(projectObjectId = projectObjectId, typeKey = "bug", name = "Bug")
+            val acts = mutableListOf<ItemActivity>()
+            every { activityRepo.save(any()) } answers { firstArg<ItemActivity>().also { acts += it } }
+
+            service.update(itemOid, title = null, description = "新描述", type = "bug", statusItemId = null, parentItemId = null, priorityText = "P1")
+
+            assertEquals("bug", row.type)
+            assertEquals("新描述", row.description)
+            assertEquals("P1", row.priority)
+            assertEquals(listOf("description_changed"), acts.map { it.kind })
+        }
+
+        @Test
+        fun `due 反推超 999 小时——预估封顶并警告`() {
+            row = row.copy(startDate = LocalDateTime.parse("2026-01-01T00:00"), dueDate = null)
+
+            val dto = service.update(itemOid, null, null, null, null, null, dueDateText = "2027-01-01")
+
+            assertEquals(999.0, row.estimateValue)
+            assertEquals("hour", row.estimateUnit)
+            assertTrue(dto.warnings.isNotEmpty())
+        }
+    }
+
+    // ---------- create 未覆盖分支 ----------
+
+    @Nested
+    inner class CreateExtras {
+        @Test
+        fun `必填预估项目未填——400`() {
+            every { projects.findByKey("CHE") } returns project.copy(estimateRequired = true)
+            assertEquals("本项目立票必须填预估", assertFailsWith<BadRequestException> { create() }.message)
+        }
+
+        @Test
+        fun `项目无状态——409`() {
+            every { numbering.nextNumber(projectObjectId) } returns 1
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns emptyList()
+            assertEquals("项目无状态", assertFailsWith<ConflictException> { create() }.message)
+        }
+
+        @Test
+        fun `父 item 不存在或跨项目——400`() {
+            val missing = UUID(0, 601)
+            every { itemRepo.findByObjectId(missing) } returns null
+            assertEquals("父 item 不存在", assertFailsWith<BadRequestException> { create(parentItemId = missing) }.message)
+
+            val foreign = newItem().copy(objectId = UUID(0, 602), projectObjectId = UUID(0, 2))
+            every { itemRepo.findByObjectId(foreign.objectId) } returns foreign
+            assertEquals("父 item 不属于该项目", assertFailsWith<BadRequestException> { create(parentItemId = foreign.objectId) }.message)
+        }
+
+        @Test
+        fun `需求落库——解析词表属性`() {
+            every { numbering.nextNumber(projectObjectId) } returns 1
+            val def = yangzhou.persistence.AttributeDefinition(objectId = UUID(0, 603), workspaceObjectId = workspaceObjectId, name = "Kotlin", kind = "skill")
+            every { definitions.findByWorkspaceObjectId(workspaceObjectId) } returns listOf(def)
+            val saved = mutableListOf<yangzhou.persistence.Requirement>()
+            every { requirementRepo.save(any()) } answers { firstArg<yangzhou.persistence.Requirement>().also { saved += it } }
+
+            create(requirements = listOf(ItemService.RequirementDto("Kotlin", 3)))
+
+            assertEquals(def.objectId, saved.single().attributeDefinitionObjectId)
+            assertEquals(3, saved.single().minLevel)
+        }
+
+        @Test
+        fun `需求重复或词表缺失或标签类——400`() {
+            every { numbering.nextNumber(projectObjectId) } returns 1
+            val def = yangzhou.persistence.AttributeDefinition(objectId = UUID(0, 603), workspaceObjectId = workspaceObjectId, name = "Kotlin", kind = "skill")
+            every { definitions.findByWorkspaceObjectId(workspaceObjectId) } returns listOf(def)
+            assertFailsWith<BadRequestException> {
+                create(requirements = listOf(ItemService.RequirementDto("Kotlin", 1), ItemService.RequirementDto("Kotlin", 2)))
+            }
+            assertTrue(assertFailsWith<BadRequestException> { create(requirements = listOf(ItemService.RequirementDto("Go", null))) }.message!!.contains("没有属性"))
+
+            val label = def.copy(objectId = UUID(0, 604), name = "标签", kind = "label")
+            every { definitions.findByWorkspaceObjectId(workspaceObjectId) } returns listOf(label)
+            assertFailsWith<BadRequestException> { create(requirements = listOf(ItemService.RequirementDto("标签", null))) }
+        }
+
+        @Test
+        fun `sprint 不存在或已完成——404 与 409`() {
+            every { numbering.nextNumber(projectObjectId) } returns 1
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1)
+            val sprintId = UUID(0, 605)
+            every { groups.findByProjectObjectIdAndObjectId(projectObjectId, sprintId) } returns null
+            assertFailsWith<NotFoundException> { service.create("CHE", "新 item", null, "task", null, null, emptyList(), sprintId = sprintId) }
+
+            every { groups.findByProjectObjectIdAndObjectId(projectObjectId, sprintId) } returns
+                ItemGroup(objectId = sprintId, projectObjectId = projectObjectId, type = "sprint", name = "V33", status = "completed")
+            assertFailsWith<ConflictException> { service.create("CHE", "新 item", null, "task", null, null, emptyList(), sprintId = sprintId) }
+        }
+
+        @Test
+        fun `挂 timed sprint——拉入即铺排期`() {
+            every { numbering.nextNumber(projectObjectId) } returns 1
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1)
+            every { groupTypes.findByProjectObjectIdAndTypeKey(projectObjectId, "sprint") } returns
+                yangzhou.persistence.ItemGroupType(projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", timed = true)
+            val sprint = ItemGroup(objectId = UUID(0, 605), projectObjectId = projectObjectId, type = "sprint", name = "V33", status = "active")
+            every { groups.findByProjectObjectIdAndObjectId(projectObjectId, sprint.objectId!!) } returns sprint
+            every { projects.findByObjectId(projectObjectId) } returns project
+            every { memberships.save(any()) } answers { firstArg() }
+
+            service.create("CHE", "新 item", null, "task", null, null, emptyList(), sprintId = sprint.objectId, estimateValue = "3", estimateUnit = "hour")
+
+            assertNotNull(row.startDate)
+        }
+
+        @Test
+        fun `viewer 带 sprintId——403 拒绝,不带——直落看板`() {
+            every { projectGuard.isEditor(any()) } returns false
+            every { numbering.nextNumber(projectObjectId) } returns 1
+            val sprintId = UUID(0, 606)
+            assertFailsWith<ForbiddenException> { service.create("CHE", "新 item", null, "task", null, null, emptyList(), sprintId = sprintId) }
+
+            service.create("CHE", "新 item", null, "task", null, null, emptyList())
+            verify { itemGroups.boardMembershipInternal(any(), any()) }
+        }
+    }
+
+    // ---------- list/get/activity 未覆盖分支 ----------
+
+    @Nested
+    inner class ListGetExtras {
+        @Test
+        fun `list——时间合计按 minutes 优先,缺省折算`() {
+            every { itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectObjectId) } returns listOf(row)
+            every { timeEntries.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    yangzhou.persistence.TimeEntry(itemObjectId = itemOid, memberObjectId = me.objectId!!, startedAt = Instant.parse("2026-01-01T00:00:00Z"), minutes = 30),
+                )
+
+            val dto = service.list("CHE").single()
+
+            assertEquals(30L, dto.totalMinutes)
+        }
+
+        @Test
+        fun `get——回填 gitRefs 与 milestoneIds`() {
+            every { gitRefs.findByItemObjectId(itemOid) } returns
+                listOf(
+                    yangzhou.persistence.ItemGitRef(itemObjectId = itemOid, kind = "branch", repo = "o/r", ref = "feat/x", state = "open"),
+                )
+            every { milestoneItems.findByItemObjectId(itemOid) } returns
+                listOf(yangzhou.persistence.MilestoneItem(milestoneObjectId = UUID(0, 701), itemObjectId = itemOid))
+
+            val dto = service.get(itemOid)
+
+            assertEquals(1, dto.gitRefs.size)
+            assertEquals("feat/x", dto.gitRefs.single().ref)
+            assertEquals(listOf(UUID(0, 701)), dto.milestoneIds)
+        }
+
+        @Test
+        fun `activity——item 不存在 404`() {
+            every { itemRepo.findByObjectId(any()) } returns null
+            assertFailsWith<NotFoundException> { service.activity(UUID.randomUUID()) }
         }
     }
 }
