@@ -67,6 +67,21 @@ class GroupDispositionTransactionApiTest : AbstractApiTest() {
         )
     }
 
+    /** spec 0202(YPJ-330):item 活动归属行(DESC,首行 = 最新)。 */
+    private fun membershipActivity(
+        authed: RestTestClient,
+        itemId: String,
+    ): List<JsonNode> = get(authed, "/api/items/$itemId/activity").filter { it["kind"].asText() == "membership_changed" }
+
+    private fun assertMembership(
+        row: JsonNode,
+        old: String,
+        new: String,
+    ) {
+        assertEquals(old, row["oldValue"].asText(), "oldValue:$row")
+        assertEquals(new, row["newValue"].asText(), "newValue:$row")
+    }
+
     private fun get(
         authed: RestTestClient,
         path: String,
@@ -233,6 +248,59 @@ class GroupDispositionTransactionApiTest : AbstractApiTest() {
             )
         assertEquals(UUID.fromString(aid), persisted["from_group_object_id"])
         assertEquals("disposition", persisted["added_reason"])
+
+        // spec 0202(YPJ-330):item 活动归属行(DESC 首行最新;真值表全分支)
+        val movedRows = membershipActivity(authed, moved["itemId"].asText())
+        assertEquals(2, movedRows.size, "$movedRows") // 手工挂 A → 处置进 B
+        assertMembership(movedRows[0], "A", "B(随组完成处置)")
+        assertMembership(movedRows[1], "Backlog", "A")
+        val pooledRows = membershipActivity(authed, pooled["itemId"].asText())
+        assertEquals(2, pooledRows.size, "$pooledRows")
+        assertMembership(pooledRows[0], "A", "Backlog(随组完成处置)")
+        assertMembership(membershipActivity(authed, manual["itemId"].asText()).single(), "Backlog", "B")
+        assertEquals(emptyList(), membershipActivity(authed, direct["itemId"].asText()), "新建直挂不写归属行")
+    }
+
+    @Test
+    fun `看板拉入与退板——item 活动记 Backlog→组 与 组→Backlog`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "BD3")
+        val id = createItem(authed, "BD3", "拉入退板")["itemId"].asText()
+        authed // YPJ-216:timed sprint 拉入需预估
+            .patch()
+            .uri("/api/items/$id")
+            .body(mapOf("estimateValue" to "3", "estimateUnit" to "hour"))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        val aid = createGroup(authed, "BD3", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        assertEquals(200, start(authed, "BD3", aid))
+        assertEquals(emptyList(), membershipActivity(authed, id), "拉入前无归属行")
+
+        authed
+            .put()
+            .uri("/api/items/$id/board-membership")
+            .body(mapOf("onBoard" to true))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        assertMembership(membershipActivity(authed, id).single(), "Backlog", "A")
+
+        authed
+            .put()
+            .uri("/api/items/$id/board-membership")
+            .body(mapOf("onBoard" to false))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        val rows = membershipActivity(authed, id)
+        assertEquals(2, rows.size, "$rows") // 退板经 replaceMembership(reason=manual)再写一行,前行保留
+        assertMembership(rows[0], "A", "Backlog")
+        assertMembership(rows[1], "Backlog", "A")
+
+        // 库内实锤(development.md 七规 7)
+        val n = jdbc.queryForObject("select count(*) from item_activity where item_object_id = ? and kind = 'membership_changed'", Int::class.java, UUID.fromString(id))
+        assertEquals(2, n)
     }
 
     @Test

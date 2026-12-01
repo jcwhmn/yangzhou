@@ -1501,4 +1501,51 @@ class ItemServiceUnitTest {
             verify(exactly = 0) { itemGroups.boardMembershipInternal(any(), any()) }
         }
     }
+
+    /** spec 0202(YPJ-330):归属变更活动行格式——Backlog 兑字面、处置尾缀理由、manual 不显。一测一 save(slot 捕获约束)。 */
+    @Nested
+    inner class LogMembershipActivity {
+        private fun captured(block: () -> Unit): ItemActivity {
+            block()
+            val act = slot<ItemActivity>()
+            verify { activityRepo.save(capture(act)) }
+            return act.captured
+        }
+
+        @Test
+        fun `看板拉入——null 侧兑 Backlog_无理由无尾缀_actor 为当前成员`() {
+            val act = captured { service.logMembershipActivity(UUID(0, 50), null, "V33 修补与基建", null) }
+            assertEquals("membership_changed", act.kind)
+            assertEquals(UUID(0, 50), act.itemObjectId)
+            assertEquals("Backlog", act.oldValue)
+            assertEquals("V33 修补与基建", act.newValue)
+            assertEquals(me.objectId, act.actorMemberObjectId)
+        }
+
+        @Test
+        fun `处置转入——new 尾缀随组完成处置`() {
+            val act = captured { service.logMembershipActivity(UUID(0, 50), "V32 修补与基建", "V33 修补与基建", "disposition") }
+            assertEquals("V32 修补与基建", act.oldValue)
+            assertEquals("V33 修补与基建(随组完成处置)", act.newValue)
+        }
+
+        @Test
+        fun `处置回池——Backlog 也尾缀`() {
+            val act = captured { service.logMembershipActivity(UUID(0, 50), "V32 修补与基建", null, "disposition") }
+            assertEquals("Backlog(随组完成处置)", act.newValue)
+        }
+
+        @Test
+        fun `手工挪——manual 不显尾缀`() {
+            val act = captured { service.logMembershipActivity(UUID(0, 50), "V32", "V33", "manual") }
+            assertEquals("V33", act.newValue)
+        }
+
+        @Test
+        fun `手工退板——Backlog 无尾缀`() {
+            val act = captured { service.logMembershipActivity(UUID(0, 50), "V33", null, "manual") }
+            assertEquals("V33", act.oldValue)
+            assertEquals("Backlog", act.newValue)
+        }
+    }
 }

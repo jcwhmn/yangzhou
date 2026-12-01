@@ -807,7 +807,7 @@ Content-Type: application/json
   "status": "active"
 }
 
-### 指派 item 到 Sprint(按类型替换归属)
+### 指派 item 到 Sprint(按类型替换归属;YPJ-330 后写一条 membership_changed 活动行)
 PUT {{host}}/api/items/{{itemId}}/group-membership
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -825,6 +825,10 @@ Content-Type: application/json
 {
   "onBoard": true
 }
+
+### 活动留痕含归属变更(YPJ-330/spec 0202):membership_changed 的 old=来源组/Backlog,new=去向组/Backlog(处置路径 new 尾缀「(随组完成处置)」;DESC 首行 = 最近一次拉入)
+GET {{host}}/api/items/{{itemId}}/activity
+Authorization: Bearer {{token}}
 
 ### 组内 items(完成后仍含历史行)
 GET {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}/items

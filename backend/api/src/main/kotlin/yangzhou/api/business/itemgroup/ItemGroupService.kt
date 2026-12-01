@@ -811,6 +811,8 @@ class ItemGroupService(
             // YPJ-216(spec 0164):timed sprint 拉入排期守卫(同事务)
             if (t.timed) itemService.applySprintPullSchedule(item)
         }
+        // spec 0202(YPJ-330):归属变更留痕——来源组名自 rowGroups(含 stale,与 member_history 同源),去向 null 即 Backlog;早返路径不达此行
+        itemService.logMembershipActivity(item.objectId!!, fromGroupObjectId?.let { rowGroups[it]?.name }, target?.name, reason)
         return itemService.get(itemObjectId)
     }
 
@@ -847,6 +849,7 @@ class ItemGroupService(
                 if (rows.none { it.groupObjectId == target.objectId }) {
                     memberships.save(ItemGroupMember(groupObjectId = target.objectId!!, itemObjectId = item.objectId!!))
                     memberHistory.recordAdd(target.objectId!!, item.objectId!!, clock.instant())
+                    itemService.logMembershipActivity(item.objectId!!, null, target.name, null) // spec 0202(YPJ-330):看板拉入 = Backlog → 组
                     // YPJ-216(spec 0164):看板拉入自动挂 sprint,同排期守卫
                     itemService.applySprintPullSchedule(item)
                 }

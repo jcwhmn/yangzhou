@@ -241,6 +241,7 @@ class ItemGroupServiceUnitTest {
             // spec 0201(YPJ-329):leave 带去向、join 带来源(live 优先、stale 兜底),reason 透传
             verify { memberHistory.recordRemove(oldSprint.objectId!!, item.objectId!!, any(), newSprint.objectId!!, "manual") }
             verify { memberHistory.recordAdd(newSprint.objectId!!, item.objectId!!, any(), oldSprint.objectId!!, "manual") }
+            verify { itemService.logMembershipActivity(item.objectId!!, "S1", "S2", "manual") } // spec 0202(YPJ-330):活动行 X→Y,reason 透传
         }
 
         @Test
@@ -253,6 +254,7 @@ class ItemGroupServiceUnitTest {
             assertFailsWith<ConflictException> {
                 service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = completed.objectId))
             }
+            verify(exactly = 0) { itemService.logMembershipActivity(any(), any(), any(), any()) } // spec 0202:拒绝即不写活动
         }
 
         @Test
@@ -268,6 +270,24 @@ class ItemGroupServiceUnitTest {
             every { groups.findAllByObjectIdIn(any()) } returns listOf(live)
             service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = null, groupType = "sprint"))
             verify { memberHistory.recordRemove(live.objectId!!, item.objectId!!, any(), null, null) } // 回 Backlog:去向空、未给原因
+            verify { itemService.logMembershipActivity(item.objectId!!, "S1", null, null) } // spec 0202:Backlog 侧由 ItemService 兑字面
+        }
+
+        @Test
+        fun membershipIdempotentWhenAlreadyInTargetLogsNothing() {
+            val item = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 24), projectObjectId = UUID(0, 1), number = 5, title = "v", statusObjectId = UUID(0, 99))
+            every { itemRepo.findByObjectId(item.objectId!!) } returns item
+            val live = group("S1", status = "active")
+            every { groups.findByProjectObjectIdAndObjectId(item.projectObjectId, live.objectId!!) } returns live
+            every { memberships.findByItemObjectIdIn(any()) } returns
+                listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = live.objectId!!, itemObjectId = item.objectId!!))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(live)
+
+            service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = live.objectId), reason = "manual")
+
+            verify(exactly = 0) { memberships.delete(any()) }
+            verify(exactly = 0) { memberHistory.recordRemove(any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { itemService.logMembershipActivity(any(), any(), any(), any()) } // spec 0202 真值表:幂等早返无变更不写
         }
 
         @Test

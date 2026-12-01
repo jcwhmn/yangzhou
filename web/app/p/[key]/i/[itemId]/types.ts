@@ -238,6 +238,8 @@ export const activityLabel: Record<string, string> = {
   attribute_changed: "属性变更",
 
   label_changed: "标签变更",
+
+  membership_changed: "归属变更", // YPJ-330(spec 0202):old=来源组/Backlog,new=去向组/Backlog(处置尾缀理由),ActivityTab 通用 old→new 渲染
 };
 
 // 编号直达(YPJ-63):uuid 直通;编号经现有 /api/search 精确解析,地址栏保持编号
