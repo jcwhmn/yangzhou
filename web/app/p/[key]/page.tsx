@@ -3,6 +3,7 @@
 import { Alert, Box, Skeleton, Stack } from "@mui/material";
 import { Dropdown } from "@/components/Dropdown";
 import BoardHeader from "./components/BoardHeader";
+import { applyFilter, parseFilter } from "./filter";
 import FilterChips from "./components/FilterChips";
 import BoardColumn from "./components/BoardColumn";
 import SprintPickDialog from "./components/SprintPickDialog";
@@ -60,18 +61,15 @@ export default function BoardPage() {
   const [pendingEst, setPendingEst] = useState({ value: "", unit: "" }); // S2/S3 对话框路径的快照(同 pendingTitle)
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [sprintInfo, setSprintInfo] = useState(""); // YPJ-120:开始动作自动入 sprint 的轻提示
-  const [filter, setFilter] = useState<Filter>("all");
-  // YPJ-257(spec 0168):filter 落 localStorage,详情页桶内导航同谓词过滤;SSR 安全,挂载后回读
+  const [filter, setFilter] = useState<Filter>([]);
+  // YPJ-257(spec 0168):filter 落 localStorage,详情页桶内导航同谓词过滤;SSR 安全,挂载后回读(YPJ-277/0204 集合语义)
   useEffect(() => {
-    const saved = localStorage.getItem(
-      `yz.board.filter.${key}`,
-    ) as Filter | null;
-    if (saved) setFilter(saved);
+    setFilter(parseFilter(localStorage.getItem(`yz.board.filter.${key}`)));
   }, [key]);
   const changeFilter: (f: Filter) => void = (f) => {
     setFilter(f);
-    if (f === "all") localStorage.removeItem(`yz.board.filter.${key}`);
-    else localStorage.setItem(`yz.board.filter.${key}`, f);
+    if (f.length === 0) localStorage.removeItem(`yz.board.filter.${key}`);
+    else localStorage.setItem(`yz.board.filter.${key}`, JSON.stringify(f));
   };
   const [sprintPickOpen, setSprintPickOpen] = useState(false);
   const [pendingTitle, setPendingTitle] = useState("");
@@ -390,15 +388,8 @@ export default function BoardPage() {
 
   // YPJ-238:排序模式 = 正在调序的列名(null = 关闭)
   const [sortingCol, setSortingCol] = useState<string | null>(null);
-  // S7:assignee filter (purely frontend; "unassigned" = assignee is null); sprint scope is determined by the backend board endpoint (YPJ-29)
-  const filtered =
-    filter === "all"
-      ? items
-      : filter === "unassigned"
-        ? items.filter((i) => !i.assignee)
-        : filter === "blocked"
-          ? items.filter((i) => i.blocked)
-          : items.filter((i) => i.assignee === filter);
+  // S7:assignee filter(purely frontend,集合语义见 filter.ts spec 0204); sprint scope is determined by the backend board endpoint (YPJ-29)
+  const filtered = applyFilter(items, filter);
   const memberOptions = [
     ...new Set(items.map((i) => i.assignee).filter((a): a is string => !!a)),
   ];

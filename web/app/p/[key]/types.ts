@@ -34,7 +34,8 @@ export type Item = {
   closeNote: string | null;
 };
 
-export type Filter = "all" | "unassigned" | "blocked" | string; // string = memberId
+// YPJ-277(spec 0204):[]=全部;["unassigned"]/"blocked" 单元素;否则成员名子集(与 special 互斥);持久化/解析见 filter.ts
+export type Filter = string[];
 export type SprintLite = {
   sprintId: string;
   name: string;

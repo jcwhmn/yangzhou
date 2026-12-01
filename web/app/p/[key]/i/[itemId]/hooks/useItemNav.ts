@@ -10,7 +10,7 @@ import { t } from "@/lib/texts";
 
 import type { Item, SprintLite, Status } from "../types";
 
-import type { Filter } from "../../../types";
+import { applyFilter, parseFilter } from "../../../filter";
 
 export function useItemNav(
   item: Item | null,
@@ -40,16 +40,9 @@ export function useItemNav(
           (b.boardOrder ?? Number.MAX_SAFE_INTEGER) ||
         a.number.localeCompare(b.number, undefined, { numeric: true });
       let list: Item[] | null = null;
-      // 同看板 S7 assignee 过滤(单选 chip,localStorage 持久化,YPJ-257):导航只在过滤后的可见集内
-      const f = localStorage.getItem(`yz.board.filter.${key}`) as Filter | null;
-      const visible = (l: Item[]) =>
-        !f || f === "all"
-          ? l
-          : f === "unassigned"
-            ? l.filter((i) => !i.assignee)
-            : f === "blocked"
-              ? l.filter((i) => i.blocked)
-              : l.filter((i) => i.assignee === f);
+      // 同看板 assignee 过滤(chip 多选集合语义,localStorage 持久化,YPJ-257/0168 + YPJ-277/0204):导航只在过滤后的可见集内
+      const f = parseFilter(localStorage.getItem(`yz.board.filter.${key}`));
+      const visible = (l: Item[]) => applyFilter(l, f);
       const board = await api<{ items: Item[] }>(
         `/api/projects/${key}/board`,
       ).catch(() => null);
