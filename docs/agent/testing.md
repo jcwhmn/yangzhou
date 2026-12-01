@@ -8,7 +8,9 @@
 
 ## 测试策略(YPJ-318/spec 0205,2026-12-02)
 
-- **后端覆盖率门禁**:`domain` 引擎 + `api/business` 业务逻辑类(Service/Calculator/Engine/Parser 等)**LINE ≥95%**,jacoco,CI 红。范围排除 `*Controller`(契约层归集成)、`*Storage`/`*Filter`/`SecurityConfig` 等基础设施。分支覆盖率只报告不门禁;「全部分支有测试」= 业务分支必须有测试,非 100% 分支覆盖。
+- **后端覆盖率门禁**:`domain` 引擎 + `api/business` 业务逻辑类(Service/Calculator/Engine/Parser 等)**LINE ≥95%**,jacoco,CI 红。范围排除 `*Controller`(契约层归集成)、`*Storage`/`*Filter`/`SecurityConfig` 等基础设施;**cli 不入门禁**(进程式冒烟、jacoco agent 进不去,2026-12-02 拍板);`persistence` 无测试源集。分支覆盖率只报告不门禁;「全部分支有测试」= 业务分支必须有测试,非 100% 分支覆盖。
+  - 落点/跑法(`backend/`):`gradle check`(含 `test` + `ktlintCheck` + `jacocoTestCoverageVerification`;CI 同款);只跑 `--tests` 子集时 exec 数据不全,校验会假红——门禁只对全量有意义。
+  - 调整入口:阈值与范围都在 `backend/build.gradle.kts` §`coverageGateClasses` 段(阈值 = `minimum`,范围 = `coverageGateClasses`);实测口径 api 4571/4633 = 98.66%、domain 52/52;报告工件仍按全模块出(spec 0206/0210)。
 - **集成测试不扩(准入判据)**:只收三类——(a) HTTP 契约/参数校验/错误映射;(b) repository 自定义 SQL/约束/锁/迁移;(c) 跨模块关键路径主链一条。纯 service 分支/校验/状态迁移一律落单测;不为「全链路安全感」重复写集成。
 - **前端单测**:vitest + jsdom + @testing-library/react,`web/` 下 `npm test`,CI 独立 job;业务逻辑(lib/hooks/组件行为)归单测,视觉与端到端归 Playwright。
 - **比例门禁**:单元测试用例数(后端 gradle XML + 前端 vitest JSON):Playwright `test()` 用例数 ≥ **8:1**;集成测试不计入分子;计数脚本落仓,CI 执行。

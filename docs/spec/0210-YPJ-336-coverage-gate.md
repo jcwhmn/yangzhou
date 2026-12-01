@@ -16,7 +16,7 @@
 2. 挂 `check` → 本地 `gradle build` 与 CI 同源(`gradle check`),不达标即红;`check` 不拖集成测试(既有解耦不变)。
 3. 范围口径与基线同源,可复算:
    - `domain`:`yangzhou.domain.matching.*`(引擎包,当前 52/52 = 100%)
-   - `api`:`yangzhou.api.business.*` 且类名(去 `$内部类` 后缀)以 `Service|Calculator|Engine|Parser|Mapper|Rules|Policy|Math` 结尾 → 当前 **4498/4557 = 98.71%**(157 个 class 节点含内部类)
+   - `api`:`yangzhou.api.business` 下类名含 `Service|Calculator|Engine|Parser|Mapper|Rules|Policy|Math` 的类(含 `$内部类` 与 `*Kt` 文件级合成类)→ 实测 **4571/4633 = 98.66%**(164 个 class 节点)。比基线 4557 行多 76 行,差额全是已覆盖的 `XxxServiceKt` 等合成类,不影响阈值判定
 4. 分支覆盖率保持**只报告**,不设阈值(spec 0205)。
 5. 阈值、范围清单在配置处注释说明理由与调整入口(票面验收项)。
 
@@ -42,25 +42,39 @@
 ### 配置形态(代码级)
 
 ```kotlin
-// YPJ-336(spec 0210):覆盖率硬门禁 = 业务逻辑类 LINE ≥95%(口径 spec 0205 §②;数字见 0210 ①)
-val coverageGateIncludes = mapOf(
-    "domain" to listOf("yangzhou.domain.matching.*"), // 引擎包;根部 DemoKt(沙箱演示)与实体类不在范围
-    "api" to listOf(
-        "yangzhou.api.business.*Service*", "yangzhou.api.business.*Calculator*",
-        "yangzhou.api.business.*Engine*", "yangzhou.api.business.*Parser*",
-        "yangzhou.api.business.*Mapper*", "yangzhou.api.business.*Rules*",
-        "yangzhou.api.business.*Policy*", "yangzhou.api.business.*Math*",
-    ),
-)[name]
-if (coverageGateIncludes != null) {
-    tasks.withType<JacocoCoverageVerification>().configureEach {
-        dependsOn("test")
-        violationRules { rule { element = "BUNDLE"; includes = coverageGateIncludes
-            limit { counter = "LINE"; value = "COVEREDRATIO"; minimum = "0.95".toBigDecimal() } } }
+// YPJ-336(spec 0210):覆盖率硬门禁 = 业务逻辑类 LINE ≥95%(口径 spec 0205 §②,数字见 spec 0210 ①)
+val coverageGateClasses =
+    mapOf(
+        "domain" to listOf("**/matching/*.class"), // 引擎包;根部 DemoKt 与实体类不在范围
+        "api" to
+            listOf(
+                "**/business/**/*Service*.class", "**/business/**/*Calculator*.class",
+                "**/business/**/*Engine*.class", "**/business/**/*Parser*.class",
+                "**/business/**/*Mapper*.class", "**/business/**/*Rules*.class",
+                "**/business/**/*Policy*.class", "**/business/**/*Math*.class",
+            ),
+    )[name]
+if (coverageGateClasses != null) {
+    afterEvaluate { // sourceSets / check 由模块自身插件注册
+        val mainClassesDirs = extensions.getByType<SourceSetContainer>()["main"].output.classesDirs
+        val gateDirs = files(mainClassesDirs.files.map { dir -> fileTree(dir) { include(coverageGateClasses) } })
+        tasks.withType<JacocoCoverageVerification>().configureEach {
+            dependsOn("test")
+            classDirectories.setFrom(gateDirs) // 范围靠类目录过滤,不用 rule includes(见下)
+            violationRules { rule { element = "BUNDLE"
+                limit { counter = "LINE"; value = "COVEREDRATIO"; minimum = "0.95".toBigDecimal() } } }
+        }
+        tasks.named("check") { dependsOn("jacocoTestCoverageVerification") }
     }
-    tasks.named("check") { dependsOn("jacocoTestCoverageVerification") }
 }
 ```
+
+- `element = BUNDLE`:票面/策略要的是「业务逻辑类整体 ≥95%」。逐类下限会假红——内部 DTO 类(`MemberService$ProjectRoleDto` 0/3)天然低,与目标不符。
+- **范围用 `classDirectories` 过滤,不用 rule `includes`**:实现期实测,Gradle 9.6 + jacoco 0.8.14 下 `element = BUNDLE` 时 rule `includes` 会把聚合计数器清空(规则静默跳过 → 永远绿),而 `element = CLASS` 时才生效。故改为过滤校验任务的类目录:范围确定性由 `filtered jacocoReport` 复算证实(api 98.66% / domain 100%)。
+- 顺序坑:`sourceSets` 与 `check` 由模块自身的 java/kotlin 插件注册,根脚本 `subprojects` 里只能在 `afterEvaluate` 内引用;`JacocoCoverageVerification` 任务内部闭包里 `extensions` 是 Task 的,不是 Project 的。
+- **调整入口**:① 阈值 = `minimum` 一行;② 范围 = `coverageGateClasses`。
+- 副作用(预期):`gradle :api:test --tests ...` 只跑子集时 exec 数据不全,再单跑校验会红——门禁只对全量 `check`/`build` 有意义。
+- **本地探针坑(实测)**:jacoco `test.exec` 默认 append,删测试后旧的执行数据仍在,本地复测会「假绿」;删测试/改测试后复测须先删 `backend/api/build/jacoco/test.exec`(CI 干净工作区不受影响)。同理,Kotlin 增量编译未必清理已删测试的 `.class`,本地删测试探针要连 `build/classes/kotlin/test/<包>` 一起删。
 
 - `element = BUNDLE`:票面/策略要的是「业务逻辑类整体 ≥95%」。逐类下限会假红——内部 DTO 类(`MemberService$ProjectRoleDto` 0/3)天然低,与目标不符。
 - includes 用**类名后缀**而非目录:jacoco 的 `*` 跨 `/` 与 `$` 匹配,一条模式即覆盖同名内部类与 `XxxServiceKt` 文件级合成类(±1 行,与基线 4557 差 ≤1,不影响阈值)。`business` 包内无 `*Controller` 匹配后缀,故不需要 excludes。
@@ -71,13 +85,13 @@ if (coverageGateIncludes != null) {
 ### 否决备选
 
 - 只做 CI job(不挂 Gradle `check`):违背票面「build 红」,本地反馈滞后一轮 PR。
-- 用 `classDirectories` 过滤代替 rule `includes`:报告工件随之变窄,失去「全模块诊断视野」,且与报告态口径要分两套。
+- rule `includes`(原计划):BUNDLE 下静默失效(见上),已弃。
 - per-CLASS 下限:见上,假红。
 - kover:已在 spec 0205 否决(工具耦合/迁移风险)。
 
 ### 探测口径(实现期用)
 
-- 门禁实际选中行数验证:临时把 `minimum` 抬到 0.99 → 违规消息报「lines covered ratio is 0.9871」,与基线复算(4498/4557)对齐即证明 includes 选对;domain 用临时 per-CLASS 规则枚举命中类。
+- 门禁实际选中行数与类集合验证:临时把同一 filter 套到 `jacocoTestReport` 上出 XML 复算(api 4571/4633、domain 52/52);临时把 `minimum` 抬到 0.999 → 违规消息报 0.986,证明 BUNDLE 计数器确实按过滤后类计。
 - 红/绿探针:临时删一个业务类单测 → `check` 必须红(覆盖率掉);恢复 → 绿。
 
 ## ③ 手工测试用例(落档 `docs/testing/manual-test-cases.md` §YPJ-336)
