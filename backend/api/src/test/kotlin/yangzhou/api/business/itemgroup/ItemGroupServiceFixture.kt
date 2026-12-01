@@ -149,8 +149,10 @@ abstract class ItemGroupServiceFixture {
         groupObjectId: UUID = UUID(0, 11),
         at: Instant = fixedInstant,
         source: String = "action",
+        from: UUID? = null,
     ) = GroupStatusHistory(
         groupObjectId = groupObjectId,
+        fromGroupStatusObjectId = from,
         toGroupStatusObjectId = toStatusObjectId,
         source = source,
         createdAt = at,
@@ -173,6 +175,19 @@ abstract class ItemGroupServiceFixture {
             itemStatusHistories,
             statuses,
         )
+        every { projects.findByKey(any()) } returns null
+        every { projects.findByObjectId(any()) } returns null
+        every { types.findByProjectObjectIdAndLevel(any(), any()) } returns null
+        every { types.findByProjectObjectIdAndTypeKey(any(), any()) } returns null
+        every { groups.findByProjectObjectIdAndObjectId(any(), any()) } returns null
+        every { itemRepo.findByObjectId(any()) } returns null
+        every { workflow.statusType(any(), any()) } returns null
+        every { workflow.statusNameByType(any(), any()) } returns null
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(any()) } returns emptyList()
+        every { groupStatuses.findByGroupTypeIdAndName(any(), any()) } returns null
+        every { statuses.findByProjectObjectIdOrderByPosition(any()) } returns emptyList()
+        every { itemStatusHistories.findByItemObjectIdInOrderByCreatedAtAscIdAsc(any()) } returns emptyList()
+        every { groups.findAllByProjectObjectIdAndParentObjectId(any(), any()) } returns emptyList()
         every { projects.findByKey("CHE") } returns project
         every { projects.findByObjectId(projectObjectId) } returns project
         every { types.findByProjectObjectIdAndTypeKey(projectObjectId, "sprint") } returns sprintType
