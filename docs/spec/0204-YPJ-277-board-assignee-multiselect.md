@@ -115,3 +115,11 @@
 ## 验收标准
 
 - 真值表 10 行行为全对;M-277-1~7 全绿;e2e 两例绿;`npm run format:check` + tsc 绿;看板/导航既有用例不回归。
+
+## ⑦ As-built(2026-12-02,#306 合并留痕)
+
+- **与 spec 零语义偏差**:互斥双段、JSON 数组兼容旧单值、谓词收敛 `filter.ts`、导航同谓词均按 spec 落地;真值表 10 行行为逐条验证过。
+- **验收轮追加(非语义变更)**:台账 A73——看板卡片负责人 chip 与过滤行 chip 可访问名同名(`👤 名字`,同 role=button)→ e2e strict mode 二义;FilterChips 行加 `data-testid="filter-chips"` 锚点,两用例 6 处点击限定作用域。
+- 实际文件集与 ② 完全一致:5 改 + 1 新(filter.ts/types.ts/FilterChips.tsx/page.tsx/useItemNav.ts + e2e 两例);零后端、零迁移(V78 仍最新)。
+- 验证:用户手测 M-277-1~7 全过;e2e 全量绿(含新增 2 例);tsc/format 绿;A73 修复后全量重跑绿。
+- 合并:squash main `e4cea7d2`;分支 `feat/YPJ-277-assignee-multiselect` 远端删、本地保留。
