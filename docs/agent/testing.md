@@ -6,6 +6,13 @@
 
 **硬规则细则以 skill `.agents/skills/backend-testing/SKILL.md` 为唯一真相源**(本节只列政策,不复制细则):单元 `src/test` 与集成 `src/integrationTest` 物理二分(YPJ-100/spec 0078),目录即边界;唯一 seam = REST API 黑盒,集成必须 extends `AbstractApiTest`;CI 只跑单元,集成 merge 前本人本地 `gradle integrationTest`(nightly 兜底);`gradle build` 不跑集成(已与 check 解耦)。
 
+## 测试策略(YPJ-318/spec 0205,2026-12-02)
+
+- **后端覆盖率门禁**:`domain` 引擎 + `api/business` 业务逻辑类(Service/Calculator/Engine/Parser 等)**LINE ≥95%**,jacoco,CI 红。范围排除 `*Controller`(契约层归集成)、`*Storage`/`*Filter`/`SecurityConfig` 等基础设施。分支覆盖率只报告不门禁;「全部分支有测试」= 业务分支必须有测试,非 100% 分支覆盖。
+- **集成测试不扩(准入判据)**:只收三类——(a) HTTP 契约/参数校验/错误映射;(b) repository 自定义 SQL/约束/锁/迁移;(c) 跨模块关键路径主链一条。纯 service 分支/校验/状态迁移一律落单测;不为「全链路安全感」重复写集成。
+- **前端单测**:vitest + jsdom + @testing-library/react,`web/` 下 `npm test`,CI 独立 job;业务逻辑(lib/hooks/组件行为)归单测,视觉与端到端归 Playwright。
+- **比例门禁**:单元测试用例数(后端 gradle XML + 前端 vitest JSON):Playwright `test()` 用例数 ≥ **8:1**;集成测试不计入分子;计数脚本落仓,CI 执行。
+
 ## E2E(web/;Playwright,并行按用例隔离)
 
 - 后端跑 **test 容器**(库 yangzhou_test):`script/app-infra.ps1 up test`(api http://localhost:8082);调试改码可换 bootRun test profile,须 `--server.port=8082`;前端由 webServer 拉起 prod server(`next build && next start`,独立构建目录 .next-e2e,不踩日常 dev 的 .next);凭证与地址在 `web/e2e/.env`(模板 `.env.example`),不硬编码不提交。
