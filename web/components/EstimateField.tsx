@@ -1,6 +1,13 @@
 "use client";
 
-import { Button, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
 import { t } from "@/lib/texts";
 import { EstimateScale, estimateText } from "@/lib/estimate";
 
@@ -17,6 +24,7 @@ export function EstimateField({
   onChange,
   size = "small",
   disabled = false,
+  emptyHint,
 }: {
   scales: EstimateScale[];
   required: boolean;
@@ -25,6 +33,8 @@ export function EstimateField({
   onChange: (value: string, unit: string) => void;
   size?: "small" | "medium";
   disabled?: boolean; // YPJ-310:保存→回填期间外层锁
+  /** YPJ-264(spec 0198):未填时闭合态灰字提示(缺省链值);不传 = 行为与旧版一致 */
+  emptyHint?: string;
 }) {
   // YPJ-244(spec 0151):unit 非空也算自定义态——未填直接选「自定义」时数值框才出现(原判定 value!=="" 导致无档位项目无法录预估,台账 A31)
   const custom =
@@ -51,6 +61,31 @@ export function EstimateField({
         disabled={disabled}
         onChange={(e) => pick(e.target.value)}
         sx={{ minWidth: 150 }}
+        SelectProps={
+          emptyHint
+            ? {
+                // YPJ-264(spec 0198):未填时闭合态显灰字缺省提示;菜单项/选中档位的渲染手动镜像默认行为
+                displayEmpty: true,
+                renderValue: (v) => {
+                  const val = String(v);
+                  if (val === "")
+                    return (
+                      <Box component="span" sx={{ color: "text.secondary" }}>
+                        {emptyHint}
+                      </Box>
+                    );
+                  if (val === "__custom") return t.estimate.custom;
+                  const [sv, su] = val.split("|");
+                  const hit = scales.find(
+                    (s) => String(s.value) === sv && s.unit === su,
+                  );
+                  return hit
+                    ? `${hit.label}(${estimateText(hit.value, hit.unit)})`
+                    : val;
+                },
+              }
+            : undefined
+        }
       >
         <MenuItem value="" disabled={required}>
           —

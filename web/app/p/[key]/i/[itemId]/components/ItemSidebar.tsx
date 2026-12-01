@@ -62,6 +62,8 @@ export function ItemSidebar({
   onTypeChange,
   estScales,
   estRequired,
+  estEmptyHint,
+  startEmptyHint,
   estValue,
   estUnit,
   onEstimateChange,
@@ -109,6 +111,9 @@ export function ItemSidebar({
   onTypeChange: (v: string) => void;
   estScales: EstimateScale[];
   estRequired: boolean;
+  /** YPJ-264(spec 0198):未填占位提示(缺省预估链值 / 缺省开始锚);undefined = 不显 */
+  estEmptyHint?: string;
+  startEmptyHint?: string;
   estValue: string;
   estUnit: string;
   onEstimateChange: (v: string, u: string) => void;
@@ -210,6 +215,14 @@ export function ItemSidebar({
           sx={{ width: "100%" }}
           disabled={basicsLocked}
         />
+        {startEmptyHint && startDate === "" && (
+          <Typography
+            variant="caption"
+            sx={{ color: "text.secondary", mt: -0.5, alignSelf: "flex-start" }}
+          >
+            {startEmptyHint}
+          </Typography>
+        )}
         <TextField
           label="开始时刻"
           size="small"
@@ -254,6 +267,7 @@ export function ItemSidebar({
           unit={estUnit}
           onChange={onEstimateChange}
           disabled={saving}
+          emptyHint={estEmptyHint}
         />
       </Stack>
 
