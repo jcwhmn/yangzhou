@@ -174,12 +174,12 @@ test("退回计划——active 出边全量渲染,确认后回 planned 只剩开
   await expect(confirmDlg.getByText(/回到规划中/)).toBeVisible();
   await confirmDlg.getByRole("button", { name: "确认退回" }).click();
   await expect(confirmDlg).toBeHidden();
-  // planned 形态:退回按钮消失,开始按钮回归(成员不动,仍在本组)
+  // planned 形态:退回按钮消失,开始按钮回归(成员不动,仍在本组;锚 link 避开组历史日志同文案行)
   await expect(backBtn).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "▶ 开始 Sprint" }),
   ).toBeVisible();
-  await expect(page.getByText("退回成员")).toBeVisible();
+  await expect(page.getByRole("link", { name: "退回成员" })).toBeVisible();
 });
 
 test("处置覆写回 Backlog→该 item 入池,其余转入目标组", async ({
