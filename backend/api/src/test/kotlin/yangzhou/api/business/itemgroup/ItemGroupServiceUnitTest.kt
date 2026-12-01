@@ -241,6 +241,7 @@ class ItemGroupServiceUnitTest {
             // spec 0201(YPJ-329):leave 带去向、join 带来源(live 优先、stale 兜底),reason 透传
             verify { memberHistory.recordRemove(oldSprint.objectId!!, item.objectId!!, any(), newSprint.objectId!!, "manual") }
             verify { memberHistory.recordAdd(newSprint.objectId!!, item.objectId!!, any(), oldSprint.objectId!!, "manual") }
+            verify { itemService.logMembershipActivity(item.objectId!!, "S1", "S2", "manual") } // spec 0202(YPJ-330):活动行 X→Y,reason 透传
         }
 
         @Test
@@ -253,6 +254,7 @@ class ItemGroupServiceUnitTest {
             assertFailsWith<ConflictException> {
                 service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = completed.objectId))
             }
+            verify(exactly = 0) { itemService.logMembershipActivity(any(), any(), any(), any()) } // spec 0202:拒绝即不写活动
         }
 
         @Test
@@ -268,6 +270,7 @@ class ItemGroupServiceUnitTest {
             every { groups.findAllByObjectIdIn(any()) } returns listOf(live)
             service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = null, groupType = "sprint"))
             verify { memberHistory.recordRemove(live.objectId!!, item.objectId!!, any(), null, null) } // 回 Backlog:去向空、未给原因
+            verify { itemService.logMembershipActivity(item.objectId!!, "S1", null, null) } // spec 0202:Backlog 侧由 ItemService 兑字面
         }
 
         @Test

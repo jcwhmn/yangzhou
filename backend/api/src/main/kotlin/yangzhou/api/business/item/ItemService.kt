@@ -1073,6 +1073,16 @@ class ItemService(
         )
     }
 
+    /** spec 0202(YPJ-330):归属变更活动行,供 ItemGroupService 两处写入口同事务调;null 侧 = Backlog(派生桶,非实体)。 */
+    fun logMembershipActivity(
+        itemId: UUID,
+        fromGroup: String?,
+        toGroup: String?,
+        reason: String?,
+    ) {
+        logActivity(itemId, "membership_changed", fromGroup ?: "Backlog", (toGroup ?: "Backlog") + MEMBERSHIP_REASON_LABELS[reason].orEmpty(), actorId())
+    }
+
     /** wire 契约 = HEAD 命名(actorMemberId;值已是 objectId)。web Activity 类型按此消费。 */
     data class ActivityDto(
         val objectId: UUID,
@@ -1286,6 +1296,9 @@ data class UpdateItemRequest(
 /** YPJ-274(spec 0167):关闭理由封闭枚举(与 ck_item_close_reason 一致)及中文文案(活动留痕/CLI 用)。 */
 val CLOSE_REASONS = setOf("done", "wontfix", "expired", "duplicate", "superseded")
 val CLOSE_REASON_LABELS = mapOf("done" to "完成", "wontfix" to "不做", "expired" to "过期", "duplicate" to "重复", "superseded" to "被取代")
+
+/** spec 0202(YPJ-330):归属变更活动行 new 尾缀的理由标签(只认处置;manual/null 不显,old→new 自明)。 */
+val MEMBERSHIP_REASON_LABELS = mapOf("disposition" to "(随组完成处置)")
 
 /** dueSoon/overdue 纯函数(时钟纪律:today 由注入 Clock 提供,可测;spec 0051)。 */
 /** YPJ-208(spec 0138 切片 b):解析项目工作日历(非法存值兑退缺省;SRS v4 §3.2 缺省全天窗,信任边界在 settings 写入)。 */
