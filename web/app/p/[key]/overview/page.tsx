@@ -190,7 +190,7 @@ export default function OverviewPage() {
               mine.map((i) => (
                 <ItemRow
                   key={i.itemId}
-                  href={`/p/${key}/i/${i.itemId}`}
+                  href={`/p/${key}/i/${i.number}`}
                   item={i}
                 />
               ))
@@ -210,7 +210,7 @@ export default function OverviewPage() {
               risks.map((i) => (
                 <ItemRow
                   key={i.itemId}
-                  href={`/p/${key}/i/${i.itemId}`}
+                  href={`/p/${key}/i/${i.number}`}
                   item={i}
                   trailing={
                     <>

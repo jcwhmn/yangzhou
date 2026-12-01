@@ -198,7 +198,7 @@ export default function BacklogPage() {
               {items.map((it) => (
                 <TableRow key={it.itemId} hover>
                   <TableCell>
-                    <Link href={`/p/${key}/i/${it.itemId}?from=backlog`}>
+                    <Link href={`/p/${key}/i/${it.number}?from=backlog`}>
                       <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
                         {(it.parentNumber ? it.parentNumber + " › " : "") +
                           it.number}
@@ -206,7 +206,7 @@ export default function BacklogPage() {
                     </Link>
                   </TableCell>
                   <TableCell>
-                    <Link href={`/p/${key}/i/${it.itemId}?from=backlog`}>
+                    <Link href={`/p/${key}/i/${it.number}?from=backlog`}>
                       <Typography variant="body2">{it.title}</Typography>
                     </Link>
                   </TableCell>

@@ -45,7 +45,7 @@ export default function BoardCard({
     <Card
       draggable
       onDragStart={(e) => e.dataTransfer.setData("text/plain", it.itemId)}
-      onClick={() => router.push(`/p/${projectKey}/i/${it.itemId}`)}
+      onClick={() => router.push(`/p/${projectKey}/i/${it.number}`)}
       sx={{
         cursor: "pointer",
         borderLeft: "4px solid " + (it.assigneeColor ?? "#9e9e9e"),
@@ -177,7 +177,7 @@ export default function BoardCard({
             )}
           </Stack>
           <Link
-            href={`/p/${projectKey}/i/${it.itemId}`}
+            href={`/p/${projectKey}/i/${it.number}`}
             style={{ textDecoration: "none", color: "inherit" }}
           >
             <Typography variant="body2" sx={{ wordBreak: "break-word" }}>

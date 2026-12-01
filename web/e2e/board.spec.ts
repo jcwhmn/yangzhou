@@ -45,6 +45,14 @@ test("建 item → 详情 → 评论 → 指派 → 状态 QA → 活动日志 @
   await page.getByRole("tab", { name: "日志" }).click(); // 活动日志在页签内(YPJ-11)
   await expect(page.getByText("活动日志")).toBeVisible();
   await expect(page.getByText(/状态变更: To Do → QA/)).toBeVisible();
+  // YPJ-189(spec 0199):入口链接编号化(backlog 行点击 → 地址栏编号)+ 操作人显示名(不回退 #UUID)
+  await expect(page).toHaveURL(
+    new RegExp(`/p/${projectKey}/i/[A-Za-z0-9]+-\\d+`),
+  );
+  await expect(page.getByText(/· me · 状态变更: To Do → QA/)).toBeVisible();
+  await expect(
+    page.getByText(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/),
+  ).toHaveCount(0);
 });
 
 test("日期与超期标识——详情设置日期,看板红标,甘特可见", async ({

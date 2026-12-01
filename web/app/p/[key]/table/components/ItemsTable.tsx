@@ -95,7 +95,7 @@ export default function ItemsTable({
                 {visibleCols.map((c) => (
                   <TableCell key={c.id}>
                     {c.id === "number" ? (
-                      <Link href={`/p/${projectKey}/i/${it.itemId}?from=table`}>
+                      <Link href={`/p/${projectKey}/i/${it.number}?from=table`}>
                         <Typography
                           variant="body2"
                           sx={{ whiteSpace: "nowrap" }}
@@ -105,7 +105,7 @@ export default function ItemsTable({
                         </Typography>
                       </Link>
                     ) : c.id === "title" ? (
-                      <Link href={`/p/${projectKey}/i/${it.itemId}?from=table`}>
+                      <Link href={`/p/${projectKey}/i/${it.number}?from=table`}>
                         <Typography variant="body2">{it.title}</Typography>
                       </Link>
                     ) : c.id === "status" ? (

@@ -75,7 +75,7 @@ export function SubitemsBlock({
               >
                 <Chip size="small" variant="outlined" label={s.number} />
 
-                <Link href={`/p/${projectKey}/i/${s.itemId}`}>
+                <Link href={`/p/${projectKey}/i/${s.number}`}>
                   <Typography variant="body2" noWrap sx={{ maxWidth: 360 }}>
                     {s.title}
                   </Typography>

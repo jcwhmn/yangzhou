@@ -148,7 +148,8 @@ export type Activity = {
 
   newValue: string | null;
 
-  actorMemberId: number | null;
+  /** 操作人公共 UUID(成员 objectId;null = GitHub 动作)。YPJ-189:实值是 UUID,JCW-113 起注解误标 number */
+  actorMemberId: string | null;
 
   createdAt: string;
 };
