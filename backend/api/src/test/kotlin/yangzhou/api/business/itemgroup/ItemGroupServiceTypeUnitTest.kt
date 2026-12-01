@@ -69,6 +69,7 @@ class ItemGroupServiceTypeUnitTest : ItemGroupServiceFixture() {
     fun deleteTypeAllowsTopLayerWithNoGroups() {
         // 顶层(无更大 level)且无组 → 放行
         every { types.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(sprintType, level3Type)
+        every { types.findByProjectObjectIdAndTypeKey(projectObjectId, "arch") } returns level3Type
         every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns emptyList()
         service.deleteType("CHE", "arch")
         verify { types.delete(any()) }

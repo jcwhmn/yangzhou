@@ -194,6 +194,9 @@ abstract class ItemGroupServiceFixture {
         every { types.findByProjectObjectIdAndTypeKey(projectObjectId, "phase") } returns phaseType
         every { types.findByProjectObjectIdAndTypeKey(projectObjectId, "release") } returns releaseType
         every { groupStatusHistories.findByGroupObjectIdOrderByCreatedAtAscIdAsc(any()) } returns emptyList()
+        every { groupStatusHistories.save(any()) } answers { firstArg() }
+        every { itemRepo.save(any()) } answers { firstArg() }
+        every { memberships.save(any()) } answers { firstArg() }
         every { memberHistory.findByGroupObjectId(any()) } returns emptyList()
         every { memberships.findByGroupObjectId(any()) } returns emptyList()
         every { memberships.findByItemObjectIdIn(any()) } returns emptyList()

@@ -297,10 +297,9 @@ class GroupWorkflowServiceUnitTest {
         assertFailsWith<IllegalStateException> { service.applyAction(sprintType, "active", "complete") }
     }
 
-    private fun workflowRows() =
-        listOf(
-            row("planned", StatusType.START),
-            row("active", StatusType.ACTIVE),
-            row("completed", StatusType.FINAL),
-        )
+    private fun workflowRows() = listOf(
+        row("planned", StatusType.START),
+        row("active", StatusType.ACTIVE),
+        row("completed", StatusType.FINAL),
+    )
 }
