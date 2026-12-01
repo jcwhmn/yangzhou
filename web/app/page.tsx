@@ -222,7 +222,7 @@ export default function ProjectsPage() {
                       key={it.itemId}
                       variant="body2"
                       component={Link}
-                      href={`/p/${it.projectKey}/i/${it.itemId}`}
+                      href={`/p/${it.projectKey}/i/${it.number}`}
                       sx={{
                         display: "block",
                         mb: 0.5,
@@ -339,7 +339,7 @@ export default function ProjectsPage() {
               key={n.notificationId}
               variant="body2"
               component={Link}
-              href={`/p/${n.projectKey}/i/${n.itemId}`}
+              href={`/p/${n.projectKey}/i/${n.number}`}
               sx={{
                 display: "block",
                 textDecoration: "none",
@@ -557,7 +557,7 @@ export default function ProjectsPage() {
                   {s.items.map((it, i) => (
                     <Link
                       key={i}
-                      href={`/p/${it.projectKey}/i/${it.itemId}`}
+                      href={`/p/${it.projectKey}/i/${it.number}`}
                       style={{
                         fontSize: 13,
                         color: "primary.main",

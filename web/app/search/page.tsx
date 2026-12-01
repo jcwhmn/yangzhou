@@ -65,7 +65,7 @@ export default function SearchPage() {
         {results.map((r) => (
           <Link
             key={r.itemId}
-            href={`/p/${r.projectKey}/i/${r.itemId}?from=search`}
+            href={`/p/${r.projectKey}/i/${r.number}?from=search`}
             style={{ textDecoration: "none" }}
           >
             <Card>

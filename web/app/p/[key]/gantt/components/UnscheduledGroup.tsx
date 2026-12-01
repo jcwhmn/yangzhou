@@ -26,7 +26,7 @@ export function UnscheduledGroup({
           sx={{ height: 20 }}
         />
         {/* 标题列可点进详情(条形区另有整块隐形覆盖链接,YPJ-220 反馈补) */}
-        <Link href={`/p/${projectKey}/i/${r.itemId}?from=gantt`}>
+        <Link href={`/p/${projectKey}/i/${r.number}?from=gantt`}>
           <Typography
             variant="caption"
             color="text.primary"

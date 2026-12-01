@@ -132,7 +132,7 @@ export default function NotificationsPage() {
                 label={t.notif.kinds[n.kind] ?? n.kind}
               />
               <Chip size="small" label={n.number} />
-              <Link href={`/p/${n.projectKey}/i/${n.itemId}`}>
+              <Link href={`/p/${n.projectKey}/i/${n.number}`}>
                 <Typography variant="body2" sx={{ textDecoration: "none" }}>
                   {n.title}
                 </Typography>

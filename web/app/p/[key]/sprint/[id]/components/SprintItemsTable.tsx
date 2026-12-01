@@ -49,7 +49,7 @@ export function SprintItemsTable({
             <TableRow key={it.itemId} hover>
               <TableCell>
                 <Link
-                  href={`/p/${projectKey}/i/${it.itemId}?from=sprint-${groupId}`}
+                  href={`/p/${projectKey}/i/${it.number}?from=sprint-${groupId}`}
                 >
                   <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
                     {(it.parentNumber ? it.parentNumber + " › " : "") +
@@ -59,7 +59,7 @@ export function SprintItemsTable({
               </TableCell>
               <TableCell>
                 <Link
-                  href={`/p/${projectKey}/i/${it.itemId}?from=sprint-${groupId}`}
+                  href={`/p/${projectKey}/i/${it.number}?from=sprint-${groupId}`}
                 >
                   <Typography variant="body2">{it.title}</Typography>
                 </Link>

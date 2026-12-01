@@ -78,7 +78,7 @@ export default function StandupPage() {
               <CardContent sx={{ py: 1.5, "&:last-child": { pb: 1.5 } }}>
                 <Stack direction="row" spacing={1} alignItems="center">
                   <Chip size="small" variant="outlined" label={it.number} />
-                  <Link href={`/p/${it.projectKey}/i/${it.itemId}`}>
+                  <Link href={`/p/${it.projectKey}/i/${it.number}`}>
                     <Typography variant="body2">{it.title}</Typography>
                   </Link>
                   <Chip
