@@ -134,6 +134,11 @@ leave 行**只显去向**(票面原文;reason 已落库,330 可用,开放决策�
 - **② leave 行是否也显 reason**:本 spec 只显去向(票面原文);要显即加 ` · {REASON_ZH}` 一段。
 - **③ reason 类型**:String + CHECK,对齐 V72 `GroupStatusHistory.source` 与 `item_activity.kind` 先例,**不引 Kotlin enum**(与 AGENTS「枚举 = Kotlin enum」字面有出入;该家族全为小写字符串,引 enum 需转换器且前端查表大小写分裂)。请复核。
 
+### 实现修正(2026-12-01 编码期,集成测试实锤)
+
+- **reason 拆为两列 `added_reason`(join)/`removed_reason`(leave)**:join/leave 在库里是同一行(added_at/removed_at),上表「reason 两行同值」只对 A-leave/B-join 两条**不同行**成立;单列时 `recordRemove` 会把 A 内该 item 的 join 原因(手工指派)覆盖成 leave 原因(随组完成处置)——集成用例 `expected:<manual> but was:<disposition>` 抓到。V77 共 **4 列**;DTO/前端仍单 `reason`(join 取 added、leave 取 removed),真值表与验收不变。
+- **来源组 = 被删的同类型在册行(live 优先、stale 兜底)**:②原文「stale 残行不作来源」对主用例写反——处置流是组先置 FINAL 再跑 dispositions(`action()` 先 save 状态),A 行此刻已属 stale,限定 live 会让 B 的 join 行 `from` 为空(集成用例 `expected:<A> but was:<null>` 抓到)。
+
 ### 自证与停等边界
 
 - agent 自证:`gradle ktlintFormat` + `gradle test`(单测)+ `compileIntegrationTestKotlin`;web `tsc` + `npm run format`;entities.puml 目视对齐
