@@ -356,10 +356,11 @@ test("277 assignee 过滤多选:chip 多选 + 刷新持久", async ({
   );
 
   await page.goto(`/p/${projectKey}`);
+  const chips = page.getByTestId("filter-chips");
   await expect(page.getByText("277-me-票")).toBeVisible();
   // 多选:点 me 再点 甲277 → 只显两人文票(乙277 不显)
-  await page.getByRole("button", { name: "👤 me", exact: true }).click();
-  await page.getByRole("button", { name: "👤 甲277", exact: true }).click();
+  await chips.getByRole("button", { name: "👤 me", exact: true }).click();
+  await chips.getByRole("button", { name: "👤 甲277", exact: true }).click();
   await expect(page.getByText("277-me-票")).toBeVisible();
   await expect(page.getByText("277-甲-票")).toBeVisible();
   await expect(page.getByText("277-乙-票")).toHaveCount(0);
@@ -371,7 +372,7 @@ test("277 assignee 过滤多选:chip 多选 + 刷新持久", async ({
   await expect(page.getByText("277-乙-票")).toHaveCount(0);
 
   // 再点取消 → 选集空 = 回全部
-  await page.getByRole("button", { name: "👤 me", exact: true }).click();
-  await page.getByRole("button", { name: "👤 甲277", exact: true }).click();
+  await chips.getByRole("button", { name: "👤 me", exact: true }).click();
+  await chips.getByRole("button", { name: "👤 甲277", exact: true }).click();
   await expect(page.getByText("277-乙-票")).toBeVisible();
 });

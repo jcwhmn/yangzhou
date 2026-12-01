@@ -28,6 +28,7 @@ export default function FilterChips({
     );
   return (
     <Stack
+      data-testid="filter-chips" // e2e 锚点:卡片同名片 chip 会撞 strict mode(A73)
       direction="row"
       spacing={1}
       sx={{ mb: 2 }}
