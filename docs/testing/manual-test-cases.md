@@ -771,7 +771,7 @@
 前置:`cd backend`;Docker 不必起(单测免 Docker)。
 
 - [ ] M-332-1 `gradle test` 跑完,`api/build/reports/jacoco/test/html/index.html` 与 `jacocoTestReport.xml` 存在且可打开
-- [ ] M-332-2 4 模块报告齐:domain / api / cli 有数据,persistence 空报告(无测试源集,预期)
+- [ ] M-332-2 4 模块报告齐:domain / api / cli 有数据;persistence `test` NO-SOURCE → 报告 SKIPPED(无测试源集,预期)
 - [ ] M-332-3 故意让一个单测失败 → 报告仍产出(finalizedBy 语义)
 - [ ] M-332-4 CI 跑一次,`jacoco-reports` 工件可下载且含 XML+HTML
 - [ ] M-332-5 盘点表 `docs/planning/2026-12-02-YPJ-332-覆盖率基线.md` 数字与报告一致(抽 api/business LINE 对账)

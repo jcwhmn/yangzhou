@@ -47,9 +47,11 @@ backend/build.gradle.kts
 docs/planning/2026-12-02-YPJ-332-覆盖率基线.md   (新,盘点表)
 ```
 
-- `finalizedBy` 而非 `dependsOn`:报告挂在 test 之后,test 失败也出报告(诊断需要)。
-- 挂在 `tasks.withType<Test>()`:只命中 `test`;api 的 `integrationTest` 是独立注册的 `Test` 任务——**注意**这也属于 `Test` 类型,故需排除。设计取:只对名为 `test` 的任务挂,`tasks.named("test") { finalizedBy(...) }`。
-- Gradle 9.6.1 内置 jacoco 插件,不必声明版本;`jacoco { toolVersion = "0.8.14" }` 显式钉死(Kotlin 2.3 行号映射需要较新版本,0.8.13+ 实测正常)。
+- `finalizedBy` 而非 `dependsOn`:报告挂在 test 之后,test 失败也出报告(诊断需要)。已实测:故意失败的临时用例 → BUILD FAILED,`jacocoTestReport` 仍执行并产出 XML。
+- 挂在 `tasks.withType<Test>().configureEach { if (name == "test") ... }`:**实测两坑**——①`tasks.named("test")` 在 root 的 `subprojects {}` 里会因 api 子项目脚本后跑而报 `Task with name 'test' not found`;②api 的 `integrationTest` 同为 `Test` 类型,必须按名称过滤否则一并挂报告。
+- Gradle 9.6.1 内置 jacoco 插件,**不能**在 `plugins {}` 写 `jacoco apply false`(核心插件,实测报 `no-op` 错);子项目直接 `apply(plugin = "jacoco")`。
+- `jacoco { toolVersion = "0.8.14" }` 显式钉死(Kotlin 2.3 行号映射需 0.8.13+)。
+- **persistence 实测例外**:无测试源集 → `test` NO-SOURCE → `jacocoTestReport` SKIPPED、无报告目录。插件生效,将来加测试即自动出报告。
 - configuration cache 已开(`gradle.properties`):jacoco 插件与 `finalizedBy` 均兼容,已实测配置缓存命中。
 
 ### 否决备选
@@ -61,7 +63,7 @@ docs/planning/2026-12-02-YPJ-332-覆盖率基线.md   (新,盘点表)
 ## ③ 手工测试用例(落档 `docs/testing/manual-test-cases.md` §YPJ-332)
 
 - [ ] M-332-1 `cd backend && gradle test` 跑完,`api/build/reports/jacoco/test/html/index.html` 与 `.xml` 存在且可打开。
-- [ ] M-332-2 4 模块报告齐:domain / api / cli 有数据,persistence 空报告(预期,无测试)。
+- [ ] M-332-2 4 模块报告齐:domain / api / cli 有数据;persistence `test` NO-SOURCE → 报告 SKIPPED(预期,无测试源集)
 - [ ] M-332-3 故意让一个单测失败 → 报告仍产出(诊断能力)。
 - [ ] M-332-4 CI 跑一次 PR,`jacoco-reports` 工件可下载,含 XML+HTML。
 - [ ] M-332-5 盘点表数字与报告一致(抽 api/business LINE 一处对账)。
