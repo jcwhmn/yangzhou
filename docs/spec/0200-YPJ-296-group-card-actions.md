@@ -100,3 +100,11 @@ switch→active/completed/planned 的既有路由(spec 0108/0114)被上表未知
 - [ ] **M-296-3 completed 组重开(回归)**:V34 详情页「↺ 重开组」→ 确认 → active,历史段记录 reopen
 - [ ] **M-296-4 label/icon 取数(新)**:WorkflowEditor 给某类型某边配 label/icon(如「↩ 打回」)→ 该状态详情页按钮显示配置文案而非默认文案
 - [ ] **M-296-5 危险动作处置流保持(回归)**:active 组含未完成 item,点「完成」→ 处置弹窗照旧(转入组/回 Backlog),确认后状态+处置一次落库
+
+## ⑦ As-built(#302,2026-12-01 合并,main `fb0db6bc`)
+
+- **交付形状与 spec 零偏差**:出边全量渲染(backward 不再排除)/ 文案优先 `tr.icon+tr.label`(缺省回退既有链)/ backward·cancel·generic 确认制 / 未知 fn 按目标态 statusType 路由一律按边自身 fn 发 / 处置流参数化 fn(`Disp.fn`)/ 显著性规则 fn∈{reopen,cancel}∨target=planned→outlined。
+- **落码文件 = ②清单 6 文件**:types.ts · SprintHeader.tsx · page.tsx · ConfirmFlowDialog.tsx · texts.ts · e2e/group-complete-disposition.spec.ts(退回用例追加)。
+- **e2e 一处上线修正**:成员可见断言锚 `getByText` → `getByRole("link")`——组时间线日志行含同文案致 strict violation(`3229af7`),非行为偏差。
+- **switch→planned 边的文案变化(真值表已声明的覆盖吸收)**:原走 reopen 确认文案,现走 generic 通用确认(「将把本组迁移到『planned』」);动作不变(按边 fn 发)。
+- 手测:M-296-1~5 用户 2026-12-01 手工测试通过;3 个增强发现(处置去向留痕/来源标注/重开拉回)不属本票,拆 **YPJ-328**(父票,子票 329/330/331)。
