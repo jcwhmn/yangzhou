@@ -137,7 +137,12 @@ class ItemGroupType {
   timed: Boolean
 }
 class ItemGroupMember
-class ItemGroupMemberHistory
+class ItemGroupMemberHistory {
+  fromGroupObjectId: UUID?
+  toGroupObjectId: UUID?
+  addedReason: String?
+  removedReason: String?
+}
 class Milestone {
   name: String
   status: String

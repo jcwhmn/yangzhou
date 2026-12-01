@@ -3,6 +3,7 @@ package yangzhou.api.business.itemgroup
 import com.fasterxml.jackson.databind.JsonNode
 import org.springframework.test.web.servlet.client.RestTestClient
 import yangzhou.api.AbstractApiTest
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -156,6 +157,82 @@ class GroupDispositionTransactionApiTest : AbstractApiTest() {
         assertEquals(setOf("被转成员"), memberTitles(authed, "DTX", tid))
         val backlog = get(authed, "/api/projects/DTX/backlog").map { it["title"].asText() }.toSet()
         assertTrue("被转成员" !in backlog, "被转成员不应回池:$backlog")
+    }
+
+    /** spec 0201(YPJ-329):成员留痕来源/去向——处置 reason=disposition(join 带 from=A、leave 带 to=B / null=Backlog),手工 join reason=manual,直挂行三者空不炸。 */
+    @Test
+    fun `成员留痕来源去向——处置留from_to_reason_手工join标manual_直挂行空`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "PRV")
+        val moved = createItem(authed, "PRV", "转进B")
+        val pooled = createItem(authed, "PRV", "回Backlog")
+        val manual = createItem(authed, "PRV", "手工挪入")
+        val aid = createGroup(authed, "PRV", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        val bid = createGroup(authed, "PRV", mapOf("typeKey" to "sprint", "name" to "B"))["groupId"].asText()
+        // 真直挂:create 带 sprintId(ItemService 直写 recordAdd,不经 replaceMembership)→ join 行三者空;timed sprint 需预估(YPJ-216)
+        val direct =
+            json.readTree(
+                authed
+                    .post()
+                    .uri("/api/projects/PRV/items")
+                    .body(mapOf("title" to "直挂成员", "sprintId" to aid, "estimateValue" to "3", "estimateUnit" to "hour"))
+                    .exchange()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        assertEquals("直挂成员", direct["title"].asText())
+        assign(authed, moved["itemId"].asText(), aid)
+        assign(authed, pooled["itemId"].asText(), aid)
+        assertEquals(200, start(authed, "PRV", aid))
+        val r =
+            completeWith(
+                authed,
+                "PRV",
+                aid,
+                listOf(
+                    mapOf("itemId" to moved["itemId"].asText(), "targetGroupId" to bid),
+                    mapOf("itemId" to pooled["itemId"].asText(), "targetGroupId" to null),
+                ),
+            )
+        assertEquals(200, r.status.value(), r.responseBody)
+
+        fun memberRows(groupId: String): List<JsonNode> = get(authed, "/api/projects/PRV/groups/$groupId/timeline").filter { it["kind"].asText() == "member" }
+        fun row(rows: List<JsonNode>, title: String, action: String): JsonNode = rows.single { it["itemTitle"].asText() == title && it["action"].asText() == action }
+        fun JsonNode.blank(key: String): Boolean = this[key]?.isNull != false // 缺省或 null
+
+        val aRows = memberRows(aid)
+        val aLeaveMoved = row(aRows, "转进B", "leave")
+        assertEquals("B", aLeaveMoved["to"].asText())
+        assertEquals("disposition", aLeaveMoved["reason"].asText())
+        val aLeavePooled = row(aRows, "回Backlog", "leave")
+        assertTrue(aLeavePooled.blank("to"), "回 Backlog 的 leave 行 to 应空:$aLeavePooled")
+        assertEquals("disposition", aLeavePooled["reason"].asText())
+        // A 内经端点挂入的 join 行 = 手工指派(自 Backlog:from 空);直挂(create 带 sprintId)行三者空
+        val aJoinMoved = row(aRows, "转进B", "join")
+        assertEquals("manual", aJoinMoved["reason"].asText())
+        assertTrue(aJoinMoved.blank("from"), "自 Backlog 挂入 from 应空:$aJoinMoved")
+        val directRow = row(aRows, "直挂成员", "join")
+        assertTrue(directRow.blank("reason") && directRow.blank("from"), "直挂 join 行应无标注:$directRow")
+
+        val bJoinMoved = row(memberRows(bid), "转进B", "join")
+        assertEquals("A", bJoinMoved["from"].asText())
+        assertEquals("disposition", bJoinMoved["reason"].asText())
+
+        // 手工挪(自 Backlog)→ join 行 reason=manual,from 空
+        assign(authed, manual["itemId"].asText(), bid)
+        val bJoinManual = row(memberRows(bid), "手工挪入", "join")
+        assertEquals("manual", bJoinManual["reason"].asText())
+        assertTrue(bJoinManual.blank("from"))
+
+        // 库内实锤(development.md 七规 7:测试绿≠数据落了)
+        val persisted =
+            jdbc.queryForMap(
+                "select h.from_group_object_id, h.added_reason from item_group_member_history h join item_group g on g.object_id = h.group_object_id " +
+                    "where g.name = 'B' and h.added_reason = 'disposition' and h.removed_at is null",
+            )
+        assertEquals(UUID.fromString(aid), persisted["from_group_object_id"])
+        assertEquals("disposition", persisted["added_reason"])
     }
 
     @Test

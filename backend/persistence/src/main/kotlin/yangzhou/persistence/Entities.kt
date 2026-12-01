@@ -600,7 +600,8 @@ data class ItemGroupMember(
     val createdAt: Instant = Instant.now(),
 )
 
-/** V32 YPJ-54:成员加/离留痕(episode 式);同组同 item 至多一行 removed_at 为 null(部分唯一索引 ux_igmh_open)。 */
+/** V32 YPJ-54:成员加/离留痕(episode 式);同组同 item 至多一行 removed_at 为 null(部分唯一索引 ux_igmh_open)。
+ *  V77 YPJ-329(spec 0201):join/leave 同一行——fromGroupObjectId=来源组 + addedReason(join 原因),toGroupObjectId=去向组(null=回 Backlog) + removedReason(leave 原因);存量行皆空。 */
 @Table("item_group_member_history")
 data class ItemGroupMemberHistory(
     @Id val id: Long? = null,
@@ -609,6 +610,10 @@ data class ItemGroupMemberHistory(
     val itemObjectId: UUID,
     val addedAt: Instant,
     val removedAt: Instant? = null,
+    val fromGroupObjectId: UUID? = null,
+    val toGroupObjectId: UUID? = null,
+    val addedReason: String? = null,
+    val removedReason: String? = null,
 )
 
 /** YPJ-238(spec 0166):看板视图级排序记忆(项目 × item);方案 B,与组归属脱钩;item 删除级联清。 */

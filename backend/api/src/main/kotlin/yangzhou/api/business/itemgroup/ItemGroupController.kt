@@ -162,7 +162,8 @@ class ItemGroupController(
     fun replaceMembership(
         @PathVariable itemId: UUID,
         @RequestBody request: ItemGroupService.MembershipRequest,
-    ): ItemService.ItemDto = service.replaceMembership(itemId, request)
+        // spec 0201(YPJ-329):手工挪/看板拉入/退板统一经此端点,来源原因由服务端判定(请求体不收 reason)
+    ): ItemService.ItemDto = service.replaceMembership(itemId, request, reason = "manual")
 
     /** 看板拉入/退回(spec 0099):{onBoard}。拉入同时挂最早 active sprint;退回同时移出非 completed sprint 成员行。 */
     @PutMapping("/items/{itemId}/board-membership")
