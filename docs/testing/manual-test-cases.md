@@ -785,3 +785,13 @@
 - [ ] M-333-3 单类可单跑:`gradle :api:test --tests "yangzhou.api.business.metrics.MetricsServiceWorkloadTest"` 绿
 - [ ] M-333-4 不碰外部依赖:无 Docker/断网时 `gradle test` 仍绿
 - [ ] M-333-5 `gradle ktlintFormat` 后工作树无变更
+
+## YPJ-334 后端单测补齐 B:itemgroup(spec 0208)
+
+前置:`cd backend`;免 Docker(gradle test 纯单元)。
+
+- [ ] M-334-1 `gradle test` 全绿,api 用例数由 604 上升
+- [ ] M-334-2 报告复算:`ItemGroupService`、`GroupWorkflowService` 两类 LINE ≥95%(jacoco 类计数)
+- [ ] M-334-3 单类可单跑:`gradle :api:test --tests "yangzhou.api.business.itemgroup.ItemGroupServiceQueryUnitTest"` 绿
+- [ ] M-334-4 不碰外部依赖:无 Docker/断网时 `gradle test` 仍绿
+- [ ] M-334-5 `gradle ktlintFormat` 后工作树无变更
