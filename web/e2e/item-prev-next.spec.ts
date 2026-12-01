@@ -49,3 +49,81 @@ test("257 边界 Snackbar", async ({ page, request }) => {
   await page.keyboard.press("Control+ArrowRight");
   await expect(page.getByText("已经是最后一条")).toBeVisible({ timeout: 5000 });
 });
+
+// YPJ-277(spec 0204):导航同谓词改集合过滤——多选选集下计数与切换只在选集票间
+test("277 导航同谓词:多选过滤下只在选集内切换", async ({ page, request }) => {
+  const login = await request.post(`${config.apiURL}/api/auth/login`, {
+    data: { username: config.username, password: config.password },
+  });
+  const { token } = await login.json();
+  const H = { Authorization: `Bearer ${token}` };
+  const meId = (
+    await (
+      await request.get(`${config.apiURL}/api/members/me`, { headers: H })
+    ).json()
+  ).memberId;
+  await request.post(`${config.apiURL}/api/members`, {
+    headers: H,
+    data: { displayName: "甲277导航" },
+  });
+  const jia = (
+    (await (
+      await request.get(`${config.apiURL}/api/members`, { headers: H })
+    ).json()) as { memberId: string; displayName: string }[]
+  ).find((m) => m.displayName === "甲277导航");
+  const proj = await request.post(`${config.apiURL}/api/projects`, {
+    headers: H,
+    data: {
+      name: "P277",
+      key: "P" + Date.now().toString(36).toUpperCase().slice(-6),
+    },
+  });
+  const p = await proj.json();
+  const key = p.key ?? p.projectKey;
+  await request.post(`${config.apiURL}/api/projects/${key}/members`, {
+    headers: H,
+    data: { memberId: jia!.memberId },
+  });
+  const mk = (title: string) =>
+    request
+      .post(`${config.apiURL}/api/projects/${key}/items`, {
+        headers: H,
+        data: { title },
+      })
+      .then((r) => r.json());
+  const [a, b, c] = [await mk("票一"), await mk("票二"), await mk("票三")];
+  const asg = (itemId: string, memberId: string) =>
+    request.put(`${config.apiURL}/api/items/${itemId}/assignee`, {
+      headers: H,
+      data: { assigneeItemId: memberId },
+    });
+  await asg(a.itemId, meId);
+  await asg(b.itemId, jia!.memberId); // c 不指派(多选集应滤掉)
+  const on = (itemId: string) =>
+    request.put(`${config.apiURL}/api/items/${itemId}/board-membership`, {
+      headers: H,
+      data: { onBoard: true },
+    });
+  await on(a.itemId);
+  await on(b.itemId);
+  await on(c.itemId);
+
+  await page.goto("/login");
+  await page.evaluate((t) => localStorage.setItem("yz-token", t), token);
+  // 看板上点 chip 多选(不预置 localStorage,走真实交互路径)
+  await page.goto(`/p/${key}`);
+  await expect(page.getByText("票一")).toBeVisible();
+  await page.getByRole("button", { name: "👤 me", exact: true }).click();
+  await page.getByRole("button", { name: "👤 甲277导航", exact: true }).click();
+  await expect(page.getByText("票三")).toHaveCount(0); // 未指派票被滤掉
+
+  await page.goto(`/p/${key}/i/${a.number}`);
+  await expect(page.getByLabel("标题")).toBeVisible();
+  await expect(page.getByText("1 / 2")).toBeVisible({ timeout: 10000 });
+  await page.keyboard.press("Control+ArrowRight");
+  await expect(page.getByText("2 / 2")).toBeVisible({ timeout: 10000 });
+  await page.keyboard.press("Control+ArrowRight");
+  await expect(page.getByText("已经是最后一条")).toBeVisible({ timeout: 5000 });
+  await page.keyboard.press("Control+ArrowLeft");
+  await expect(page.getByText("1 / 2")).toBeVisible({ timeout: 10000 });
+});

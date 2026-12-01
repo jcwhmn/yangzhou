@@ -16,6 +16,16 @@ export default function FilterChips({
   memberOptions: string[];
   onOpenPull: () => void;
 }) {
+  // YPJ-277(spec 0204):成员 chip 多选切换;点任一侧清另一侧(互斥)
+  const toggleMember = (name: string) =>
+    onFilterChange(
+      filter.includes(name)
+        ? filter.filter((n) => n !== name)
+        : [
+            ...filter.filter((n) => n !== "unassigned" && n !== "blocked"),
+            name,
+          ],
+    );
   return (
     <Stack
       direction="row"
@@ -27,20 +37,20 @@ export default function FilterChips({
       <Chip
         label={t.filter.all}
         size="small"
-        color={filter === "all" ? "primary" : "default"}
-        onClick={() => onFilterChange("all")}
+        color={filter.length === 0 ? "primary" : "default"}
+        onClick={() => onFilterChange([])}
       />
       <Chip
         label={t.filter.unassigned}
         size="small"
-        color={filter === "unassigned" ? "primary" : "default"}
-        onClick={() => onFilterChange("unassigned")}
+        color={filter.includes("unassigned") ? "primary" : "default"}
+        onClick={() => onFilterChange(["unassigned"])}
       />
       <Chip
         label="⛔ 被阻塞"
         size="small"
-        color={filter === "blocked" ? "primary" : "default"}
-        onClick={() => onFilterChange("blocked")}
+        color={filter.includes("blocked") ? "primary" : "default"}
+        onClick={() => onFilterChange(["blocked"])}
       />
       <Button size="small" variant="outlined" onClick={onOpenPull}>
         {t.board.pullItem}
@@ -50,8 +60,8 @@ export default function FilterChips({
           key={name}
           label={`👤 ${name}`}
           size="small"
-          color={filter === name ? "primary" : "default"}
-          onClick={() => onFilterChange(name)}
+          color={filter.includes(name) ? "primary" : "default"}
+          onClick={() => toggleMember(name)}
         />
       ))}
     </Stack>

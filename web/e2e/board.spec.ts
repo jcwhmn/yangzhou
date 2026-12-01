@@ -2,9 +2,11 @@
 import { expect } from "./support/fixtures";
 import { test } from "./support/fixtures";
 import {
+  apiAddPoolMember,
   apiAssignMe,
   apiCall,
   apiCreateItem,
+  apiCreateMember,
   apiCreateSprint,
   expectDate,
   fillDate,
@@ -313,4 +315,63 @@ test("board——根页=看板(无 active 显示补集);开始 sprint 后收窄"
   await page.goto(`/p/${projectKey}`);
   await expect(page.getByText("Sprint内 item")).toBeVisible();
   await expect(page.getByText("Sprint外 item")).toBeHidden();
+});
+
+// YPJ-277(spec 0204):assignee 过滤多选——chip 多选切换、只显选集票、刷新持久、再点取消回全部
+test("277 assignee 过滤多选:chip 多选 + 刷新持久", async ({
+  page,
+  projectKey,
+}) => {
+  // 两成员三票进 active sprint:me×1、甲×1、乙×1(乙票用于断言被过滤掉)
+  const sprintId = await apiCreateSprint(projectKey, "E2E 277 Sprint");
+  const onboard = async (title: string, member?: string) => {
+    const itemId = await apiCreateItem(projectKey, title, { estimate: true });
+    if (member) {
+      await apiCreateMember(member);
+      const memberId = (
+        await apiCall<{ memberId: string; displayName: string }[]>(
+          "GET",
+          "/api/members",
+        )
+      ).find((m) => m.displayName === member)!.memberId;
+      await apiAddPoolMember(projectKey, memberId);
+      await apiCall("PUT", `/api/items/${itemId}/assignee`, {
+        assigneeItemId: memberId,
+      });
+    } else {
+      await apiAssignMe(itemId);
+    }
+    await apiCall("PUT", `/api/items/${itemId}/group-membership`, {
+      groupId: sprintId,
+      groupType: "sprint",
+    });
+  };
+  await onboard("277-me-票");
+  await onboard("277-甲-票", "甲277");
+  await onboard("277-乙-票", "乙277");
+  await apiCall(
+    "POST",
+    `/api/projects/${projectKey}/groups/${sprintId}/actions/start`,
+    {},
+  );
+
+  await page.goto(`/p/${projectKey}`);
+  await expect(page.getByText("277-me-票")).toBeVisible();
+  // 多选:点 me 再点 甲277 → 只显两人文票(乙277 不显)
+  await page.getByRole("button", { name: "👤 me", exact: true }).click();
+  await page.getByRole("button", { name: "👤 甲277", exact: true }).click();
+  await expect(page.getByText("277-me-票")).toBeVisible();
+  await expect(page.getByText("277-甲-票")).toBeVisible();
+  await expect(page.getByText("277-乙-票")).toHaveCount(0);
+
+  // 刷新持久(localStorage JSON 数组)
+  await page.reload();
+  await expect(page.getByText("277-me-票")).toBeVisible();
+  await expect(page.getByText("277-甲-票")).toBeVisible();
+  await expect(page.getByText("277-乙-票")).toHaveCount(0);
+
+  // 再点取消 → 选集空 = 回全部
+  await page.getByRole("button", { name: "👤 me", exact: true }).click();
+  await page.getByRole("button", { name: "👤 甲277", exact: true }).click();
+  await expect(page.getByText("277-乙-票")).toBeVisible();
 });
