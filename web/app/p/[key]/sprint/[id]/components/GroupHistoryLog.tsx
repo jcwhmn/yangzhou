@@ -16,6 +16,7 @@ type Row = {
   itemTitle?: string | null;
   itemNumber?: number | null;
   action?: string | null; // join | leave
+  reason?: string | null; // disposition | manual;空=存量/直挂行(spec 0201)
 };
 
 /** 文案外置:source 中文标签(created=建组初始/action=动作/cascade=联动,SRS §3.1)。 */
@@ -24,6 +25,20 @@ const SOURCE_ZH: Record<string, string> = {
   action: "操作",
   cascade: "联动",
 };
+
+/** spec 0201(YPJ-329):reason 中文标签;来源/去向组名由后端解析进 from/to。 */
+const REASON_ZH: Record<string, string> = {
+  disposition: "随组完成处置",
+  manual: "手工指派",
+};
+
+/** spec 0201:member 行后缀——join 显「← 来自 X」+原因,leave 只显去向(to 空=回 Backlog);reason 空=存量/直挂行,无后缀。 */
+function memberSuffix(r: Row): string {
+  const reason = r.reason ? (REASON_ZH[r.reason] ?? r.reason) : "";
+  if (!reason) return "";
+  if (r.action === "leave") return ` · → ${r.to ?? "Backlog"}`;
+  return `${r.from ? ` · ← 来自 ${r.from}` : ""} · ${reason}`;
+}
 
 export function GroupHistoryLog({
   projectKey,
@@ -60,7 +75,7 @@ export function GroupHistoryLog({
             {r.kind === "member"
               ? `成员 · ${r.action === "leave" ? "−" : "+"} ${
                   r.itemNumber != null ? `${projectKey}-${r.itemNumber} ` : ""
-                }${r.itemTitle ?? "—"}`
+                }${r.itemTitle ?? "—"}${memberSuffix(r)}`
               : r.to
                 ? `${SOURCE_ZH[r.source ?? ""] ?? r.source} · ${r.from ?? "—"} → ${r.to}`
                 : (SOURCE_ZH[r.source ?? ""] ?? r.source ?? "")}
