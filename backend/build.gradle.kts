@@ -9,6 +9,22 @@ plugins {
 
 subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
+    apply(plugin = "jacoco")
+
+    // YPJ-332(spec 0206):报告态,不设阈值门禁(硬门禁归 YPJ-336)
+    extensions.configure<org.gradle.testing.jacoco.plugins.JacocoPluginExtension> {
+        toolVersion = "0.8.14" // Kotlin 2.3 行号映射需要 0.8.13+(0.8.12 及更早丢分支)
+    }
+    // 只挂 test(finalizedBy 而非 dependsOn:test 失败也出报告,便于诊断);api 的 integrationTest 不计入
+    tasks.withType<Test>().configureEach {
+        if (name == "test") finalizedBy("jacocoTestReport")
+    }
+    tasks.withType<org.gradle.testing.jacoco.tasks.JacocoReport>().configureEach {
+        reports {
+            xml.required.set(true)
+            html.required.set(true)
+        }
+    }
 }
 
 allprojects {

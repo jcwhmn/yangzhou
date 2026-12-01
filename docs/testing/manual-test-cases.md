@@ -765,3 +765,13 @@
 - 段头全选(验收轮追加):indeterminate 半选态,全选/取消全选随勾选联动(tsc/format 绿,用户手测过)
 - api.http 第 27 节验收轮修正两根因(新项目零种子类型 + 建票体 sprintId),回放绿;顺带发现主流程 ~738/754/779 直挂块 `groupId` 静默失效(台账 A72,未立票)
 - #305 合并(main `79785794`);As-built 见 spec 0203 ⑦
+
+## YPJ-332 jacoco 接入 + 覆盖率基线盘点(spec 0206;报告态,不设阈值)
+
+前置:`cd backend`;Docker 不必起(单测免 Docker)。
+
+- [ ] M-332-1 `gradle test` 跑完,`api/build/reports/jacoco/test/html/index.html` 与 `jacocoTestReport.xml` 存在且可打开
+- [ ] M-332-2 4 模块报告齐:domain / api / cli 有数据;persistence `test` NO-SOURCE → 报告 SKIPPED(无测试源集,预期)
+- [ ] M-332-3 故意让一个单测失败 → 报告仍产出(finalizedBy 语义)
+- [ ] M-332-4 CI 跑一次,`jacoco-reports` 工件可下载且含 XML+HTML
+- [ ] M-332-5 盘点表 `docs/planning/2026-12-02-YPJ-332-覆盖率基线.md` 数字与报告一致(抽 api/business LINE 对账)
