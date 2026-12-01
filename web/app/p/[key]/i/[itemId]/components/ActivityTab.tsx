@@ -25,8 +25,7 @@ export function ActivityTab({
             {new Date(a.createdAt).toLocaleString("zh-CN")} ·{" "}
             {a.actorMemberId == null
               ? "GitHub"
-              : (memberNames.get(String(a.actorMemberId)) ??
-                `#${a.actorMemberId}`)}{" "}
+              : (memberNames.get(String(a.actorMemberId)) ?? "未知成员")}{" "}
             · {activityLabel[a.kind] ?? a.kind}
             {a.oldValue || a.newValue
               ? `: ${a.oldValue ?? ""} → ${a.newValue ?? ""}`

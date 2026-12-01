@@ -260,8 +260,8 @@ export default function ItemDetailPage() {
   const load = useCallback(async () => {
     if (!itemId) return;
 
-    const [it, project, attrs, feas, acts, spr, msLit, tps] = await Promise.all(
-      [
+    const [it, project, attrs, feas, acts, spr, msLit, tps, mems] =
+      await Promise.all([
         api<Item>(`/api/items/${itemId}`),
 
         api<{
@@ -298,8 +298,12 @@ export default function ItemDetailPage() {
         api<ItemTypeLite[]>(`/api/projects/${key}/item-types`).catch(
           () => [] as ItemTypeLite[],
         ),
-      ],
-    );
+
+        // YPJ-189(spec 0199):活动日志操作人名映射(JCW-113 起 map 恒空,actor 恒回退 #UUID)
+        api<{ memberId: string; displayName: string }[]>(
+          `/api/projects/${key}/members`,
+        ).catch(() => []),
+      ]);
 
     setMilestones(msLit);
 
@@ -337,6 +341,7 @@ export default function ItemDetailPage() {
 
     setFeasibility(feas);
     setActivity(acts);
+    setMemberNames(new Map(mems.map((m) => [m.memberId, m.displayName])));
   }, [key, itemId]);
 
   useEffect(() => {
