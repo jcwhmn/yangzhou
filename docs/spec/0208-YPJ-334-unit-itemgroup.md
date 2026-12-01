@@ -62,6 +62,16 @@
 
 ## 验收(票面)
 
-- [ ] itemgroup 业务逻辑类 LINE ≥95%
-- [ ] 新增用例可单跑
-- [ ] `gradle test` 全绿
+- [x] itemgroup 业务逻辑类 LINE ≥95%
+- [x] 新增用例可单跑
+- [x] `gradle test` 全绿
+
+## ④ As-built(2026-12-02,#310 合并留痕)
+
+- **零生产改动**:`git diff main...feat/YPJ-334-itemgroup-tests` 仅测试 + 文档;spec ① 的非目标(不碰集成/Controller/生产行为)全部守住。
+- **实际文件集与 ② 一致**:新增 `ItemGroupServiceFixture.kt` + `ItemGroupServiceType/Query/Write/MembershipUnitTest.kt` 4 类;`GroupWorkflowServiceUnitTest.kt` 补 6 例,存量 307/129 行断言未动。夜间共 +1501 行(含文档)。
+- **覆盖率**(全量 `gradle test` 后 jacoco 类计数,权威):`ItemGroupService` **467/469 = 99.6%**(余 2 行为 `GroupTypeDto`/`MembershipRequest` 默认参构造行)、`GroupWorkflowService` **108/108 = 100%**;BRANCH 394/482、86/110(票面不作验收)。api 单测 **604 → 651 例/0 失败**;api 根计数 57.7% → **77.5%**,业务逻辑范围(4557 行)66.7% → **88.0%**。
+- **验收轮**:用户环境 `gradle build` 过、`gradle integrationTest` 全过、手测 M-334-1~5 全过;用户自报覆盖率 73%(聚合口径待核,与上文 jacoco XML 口径的差异见行末备注)。
+- **台账**:A75——`formerMembers` 终态过滤 itemId 误比 statusObjectId(谓词恒真),本票只走通该行、未把缺陷固化进断言;已立 **YPJ-341**(0.5h,backlog)。
+- **合并**:squash main `e2630a52`;分支 `feat/YPJ-334-itemgroup-tests` 远端删、本地保留。
+- 口径备注:M-334-2 的数字以全量 `gradle test` 的 XML 类计数为准;单跑 `--tests` 时报告只含本轮执行类,不可用于覆盖率结论(handoff 坑④)。
