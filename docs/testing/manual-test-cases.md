@@ -813,3 +813,13 @@
 验收留痕:
 
 - [x] M-335-1~5 —— 用户验收通过(2026-12-02,build + integrationTest 过);agent 本地 `gradle test` 729 例/0 失败、`gradle build` 绿;覆盖率以全量 XML 类计数为准(业务类 98.7%;index Total 86% 为 api 根计数,不入门禁);#311 合并(main `c8bf7614`),As-built 见 spec 0209 ④
+
+## YPJ-336 覆盖率门禁落地:业务逻辑 LINE ≥95% 进 CI(spec 0210)
+
+前置:`cd backend`;免 Docker;须全量 `gradle test` 数据(勿用 `--tests` 子集,exec 数据不全会假红)。
+
+- [ ] M-336-1 `gradle test` 绿,用例数不变(729;本票零测试改动)
+- [ ] M-336-2 `gradle build` 绿,日志含 `jacocoTestCoverageVerification`(api / domain 各一)
+- [ ] M-336-3 反面探针:临时删/注释一个业务类单测 → `gradle check` 红并指门禁;恢复后绿
+- [ ] M-336-4 口径复算:业务逻辑范围 ≈4498/4557(98.7%),`domain` 引擎 52/52
+- [ ] M-336-5 CI:`backend` workflow 绿、`jacoco-reports` 工件可下载;漏测分支 push 后红
