@@ -695,6 +695,65 @@ class ItemGroupService(
     /** backlog 派生桶:非终态 ∧ 不在任何 planned/active level-1 组(裁决 2/5,零建模;谓词筛 level-1 在 ItemService)。 */
     fun backlog(key: String): List<ItemService.ItemDto> = itemService.list(key, backlogOnly = true)
 
+    /** spec 0203(YPJ-331):曾属本组候选——完成处置散落的票,重开组拉入对话框「曾属本组」段;只读,拉回走既有 PUT group-membership。
+     *  门:∃ FINAL 史行(曾完成)∧ 本组非 FINAL;谓词:episode removed_at ≥ 首次完成时刻(P1 拍板,pre-V77 存量 reason 空不可用),
+     *  排除本组现成员/已删/终态(P2);现属=live level-1 组名(口径同 replaceMembership live 过滤),null=Backlog。 */
+    data class FormerMemberDto(
+        val itemId: UUID,
+        val number: String,
+        val title: String,
+        val status: String,
+        val assignee: String?,
+        val estimateValue: Double?,
+        val estimateUnit: String?,
+        val currentGroupName: String?,
+    )
+
+    fun formerMembers(
+        key: String,
+        groupId: UUID,
+    ): List<FormerMemberDto> {
+        val g = findGroup(key, groupId)
+        val t = typeOf(key, g.type)
+        val groupFinalIds =
+            groupStatuses.findByGroupTypeIdOrderByPosition(t.id!!).filter { it.statusType == StatusType.FINAL }.mapNotNull { it.objectId }.toSet()
+        // 首次完成时刻(史行 asc,首个 to∈FINAL);无 = 从未完成 → 空段(正常组零开销)
+        val firstFinalAt =
+            groupStatusHistories.findByGroupObjectIdOrderByCreatedAtAscIdAsc(g.objectId!!)
+                .firstOrNull { it.toGroupStatusObjectId in groupFinalIds }?.createdAt ?: return emptyList()
+        if (workflow.statusType(t, g.status) == StatusType.FINAL) return emptyList()
+        val live = memberships.findByGroupObjectId(g.objectId!!).map { it.itemObjectId }.toSet()
+        val episodes =
+            memberHistory.findByGroupObjectId(g.objectId!!)
+                .filter { e ->
+                    val rm = e.removedAt
+                    rm != null && !rm.isBefore(firstFinalAt) && e.itemObjectId !in live
+                }
+                .map { it.itemObjectId }
+                .toSet()
+        if (episodes.isEmpty()) return emptyList()
+        val itemFinalIds =
+            statuses.findByProjectObjectIdOrderByPosition(g.projectObjectId).filter { it.statusType == StatusType.FINAL }.mapNotNull { it.objectId }.toSet()
+        val cands = itemService.list(key).filter { it.itemId in episodes && it.itemId !in itemFinalIds } // list 只出未删票,顺带排已删
+        if (cands.isEmpty()) return emptyList()
+        val l1 = level1Key(g.projectObjectId)
+        val l1FinalNames = l1?.let { workflow.finalStatusNames(typeOfPid(g.projectObjectId, it)) } ?: emptySet()
+        val ms = memberships.findByItemObjectIdIn(cands.map { it.itemId })
+        val groupById =
+            if (ms.isEmpty()) {
+                emptyMap()
+            } else {
+                groups.findAllByObjectIdIn(ms.map { it.groupObjectId }.toSet()).associateBy { it.objectId!! }
+            }
+        val currentByItem =
+            ms.mapNotNull { m ->
+                groupById[m.groupObjectId]?.takeIf { it.type == l1 && it.status !in l1FinalNames }?.let { m.itemObjectId to it.name }
+            }.toMap()
+        return cands.map {
+            FormerMemberDto(it.itemId, it.number, it.title, it.status, it.assignee, it.estimateValue, it.estimateUnit, currentByItem[it.itemId])
+        }
+    }
+
     data class BoardDto(
         val activeGroups: List<GroupDto>,
         val items: List<ItemService.ItemDto>,

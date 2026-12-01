@@ -139,6 +139,16 @@ class ItemGroupController(
         return service.items(key, groupId)
     }
 
+    /** spec 0203(YPJ-331):曾属本组候选(完成处置散落票,重开组拉回段);拉回仍走 PUT group-membership,零新写入口。 */
+    @GetMapping("/projects/{key}/groups/{groupId}/former-members")
+    fun formerMembers(
+        @PathVariable key: String,
+        @PathVariable groupId: UUID,
+    ): List<ItemGroupService.FormerMemberDto> {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return service.formerMembers(key, groupId)
+    }
+
     // ---------- 派生视图 ----------
 
     @GetMapping("/projects/{key}/backlog")

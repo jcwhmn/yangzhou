@@ -16,6 +16,7 @@ import {
 } from "@/lib/sprints";
 import {
   type Candidate,
+  type FormerCandidate,
   type Item,
   type Sprint,
   type Status,
@@ -60,6 +61,8 @@ export default function SprintPage() {
   } = useSprintData(key, id);
   const [addOpen, setAddOpen] = useState(false);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  // spec 0203:曾属本组段(重开组散落成员);与 candidates 共用 selected/勾选与拉回路径
+  const [former, setFormer] = useState<FormerCandidate[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [confirmFlow, setConfirmFlow] = useState<
@@ -343,9 +346,14 @@ export default function SprintPage() {
     try {
       // V13-S4:范围 = Backlog + 本 sprint 成员(其它 sprint 的 item 不列,挪动走详情下拉);
       // YPJ-216:候选带预估快照(已有预估的票不重录,重录会触发互算改 due)
-      const backlogItems = await api<Candidate[]>(
-        `/api/projects/${key}/backlog`,
-      );
+      // spec 0203:并行取「曾属本组」段(重开组散落票);段优先去重——散落票从 backlog 列表剔除,只在段内带标注
+      const [backlogItems, formerItems] = await Promise.all([
+        api<Candidate[]>(`/api/projects/${key}/backlog`),
+        api<FormerCandidate[]>(
+          `/api/projects/${key}/groups/${id}/former-members`,
+        ),
+      ]);
+      const formerIds = new Set(formerItems.map((f) => f.itemId));
       const members = (items ?? []).map((i) => ({
         itemId: i.itemId,
         number: i.number,
@@ -358,8 +366,11 @@ export default function SprintPage() {
       const memberIds = new Set(members.map((m) => m.itemId));
       setCandidates([
         ...members,
-        ...backlogItems.filter((b) => !memberIds.has(b.itemId)),
+        ...backlogItems.filter(
+          (b) => !memberIds.has(b.itemId) && !formerIds.has(b.itemId),
+        ),
       ]);
+      setFormer(formerItems);
       setSelected(new Set(members.map((m) => m.itemId)));
       setAddOpen(true);
     } catch (e) {
@@ -383,7 +394,8 @@ export default function SprintPage() {
         });
       }
       const prev = new Set((items ?? []).map((i) => i.itemId));
-      for (const c of candidates) {
+      // spec 0203:曾属本组段与主列表同一拉回路径(PUT group-membership)
+      for (const c of [...candidates, ...former]) {
         const now = selected.has(c.itemId);
         if (prev.has(c.itemId) === now) continue;
         await assignSprint(key, c.itemId, now ? id : null);
@@ -403,6 +415,15 @@ export default function SprintPage() {
       const next = new Set(prev);
       if (next.has(itemId)) next.delete(itemId);
       else next.add(itemId);
+      return next;
+    });
+  // spec 0203 验收轮追加:曾属本组段全选/取消全选
+  const toggleAllFormer = (checked: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      former.forEach((f) =>
+        checked ? next.add(f.itemId) : next.delete(f.itemId),
+      );
       return next;
     });
   const pickDisp = (sprintId: string) => {
@@ -494,9 +515,11 @@ export default function SprintPage() {
                 open={addOpen}
                 projectKey={key}
                 candidates={candidates}
+                former={former}
                 selected={selected}
                 busy={busy}
                 onToggle={toggleCandidate}
+                onToggleAllFormer={toggleAllFormer}
                 onClose={() => setAddOpen(false)}
                 onApply={applyMembership}
               />

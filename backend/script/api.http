@@ -5047,3 +5047,177 @@ Authorization: Bearer {{token}}
 ### 清场:删 s4xout
 DELETE {{host}}/api/members/{{s4xOutId}}
 Authorization: Bearer {{token}}
+
+### ============ 27. spec 0203(YPJ-331)重开组「曾属本组」拉回(节内自含:自建项目/组/票,节末清场;跑过「登录」后可单跑本节) ============
+### 建项目 PB{{run}}
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "PB{{run}}",
+  "name": "重开拉回实验"
+}
+
+> {% client.global.set("pbKey", response.body.key); %}
+
+### 建 sprint 类型(spec 0100 切片B:新项目零种子类型,先建 timed level-1 才能建组;与主流程同款)
+POST {{host}}/api/projects/{{pbKey}}/group-types
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "Sprint",
+  "timed": true
+}
+
+### 建 sprint 组 A(被重开的组)
+POST {{host}}/api/projects/{{pbKey}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "PB-A"
+}
+
+> {% client.global.set("pbA", response.body.groupId); %}
+
+### 建 sprint 组 B(散落去向)
+POST {{host}}/api/projects/{{pbKey}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "PB-B"
+}
+
+> {% client.global.set("pbB", response.body.groupId); %}
+
+### 建 item 甲(入 A;完成处置回池 → 散落于 Backlog)
+POST {{host}}/api/projects/{{pbKey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "甲——回池散落",
+  "estimateValue": "2",
+  "estimateUnit": "hour",
+  "sprintId": "{{pbA}}"
+}
+
+> {% client.global.set("pbItem1", response.body.itemId); %}
+
+### 建 item 乙(入 A;完成处置入 B → 散落于它组)
+POST {{host}}/api/projects/{{pbKey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "乙——处置入B",
+  "estimateValue": "2",
+  "estimateUnit": "hour",
+  "sprintId": "{{pbA}}"
+}
+
+> {% client.global.set("pbItem2", response.body.itemId); %}
+
+### 建 item 丙(入 A;完成前手工移出 → 非散落,不应入段)
+POST {{host}}/api/projects/{{pbKey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "丙——提前移出",
+  "sprintId": "{{pbA}}"
+}
+
+> {% client.global.set("pbItem3", response.body.itemId); %}
+
+### [负例] 未完成组 → 曾属本组段空数组(正常组不显示)
+GET {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/former-members
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 200, "未完成组应 200,实际 " + response.status); client.assert(response.body.length === 0, "未完成组应空段,实际 " + response.body.length); %}
+
+### A 开始(planned→active)
+POST {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/actions/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+### 丙 手工移出 A(removedAt 早于完成时刻 → 非散落)
+PUT {{host}}/api/items/{{pbItem3}}/group-membership
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "groupId": null,
+  "groupType": "sprint"
+}
+
+### A 完成(0106 处置同事务:甲回池、乙入 B)
+POST {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/actions/complete
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dispositions": [
+    { "itemId": "{{pbItem1}}" },
+    { "itemId": "{{pbItem2}}", "targetGroupId": "{{pbB}}" }
+  ]
+}
+
+> {% client.assert(response.status === 200, "完成应 200,实际 " + response.status); %}
+
+### [负例] completed 组本身 → 空段(终态不可拉)
+GET {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/former-members
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 200, "completed 组应 200,实际 " + response.status); client.assert(response.body.length === 0, "completed 组应空段,实际 " + response.body.length); %}
+
+### 重开 A(0108:completed→active;成员与历史不变)
+POST {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/actions/reopen
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+> {% client.assert(response.status === 200, "重开应 200,实际 " + response.status); %}
+
+### 曾属本组段:恰 2 行;甲现属 Backlog(currentGroupName=null),乙现属 PB-B;丙不入段
+GET {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/former-members
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.body.length === 2, "曾属段应 2 行,实际 " + response.body.length); const jia = response.body.find(r => r.title.includes("甲")); const yi = response.body.find(r => r.title.includes("乙")); client.assert(jia && jia.currentGroupName === null, "甲应现属 Backlog(null),实际 " + JSON.stringify(jia)); client.assert(yi && yi.currentGroupName === "PB-B", "乙应现属 PB-B,实际 " + JSON.stringify(yi)); %}
+
+### 拉回乙(复用 PUT group-membership;零新写入口)
+PUT {{host}}/api/items/{{pbItem2}}/group-membership
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "groupId": "{{pbA}}",
+  "groupType": "sprint"
+}
+
+> {% client.assert(response.status === 200, "拉回应 200,实际 " + response.status); %}
+
+### 拉回后段内只剩甲(现成员排除)
+GET {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/former-members
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.body.length === 1 && response.body[0].title.includes("甲"), "拉回后应只剩甲,实际 " + JSON.stringify(response.body)); %}
+
+### A 成员含乙(拉回落地;史行 join 标注走 0201/0202 既有链路)
+GET {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/items
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.body.some(r => r.title.includes("乙")), "A 成员应含乙"); %}
+
+### 清场:删项目 PB{{run}}(物理删)
+DELETE {{host}}/api/projects/{{pbKey}}?force=true
+Authorization: Bearer {{token}}

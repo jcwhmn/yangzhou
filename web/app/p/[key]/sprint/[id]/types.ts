@@ -57,6 +57,10 @@ export type Candidate = {
   estimateValue?: number | null; // YPJ-216:已有预估的票不重录(重录会触发互算改 due)
   estimateUnit?: string | null;
 };
+// spec 0203(YPJ-331):曾属本组候选(完成处置散落票,重开组拉回段);currentGroupName null=Backlog
+export type FormerCandidate = Candidate & {
+  currentGroupName: string | null;
+};
 // 0106:组完成后的非终态成员处置(rows 默认全转入目标组,逐行可覆写回 Backlog;D2/D3)
 export type Disp = {
   rows: { itemId: string; title: string; toBacklog: boolean }[];
