@@ -6,6 +6,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
+import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
 import yangzhou.api.guard.AdminGuard
@@ -178,6 +179,71 @@ class ProjectMemberServiceUnitTest {
         fun outsidePoolNotAssignable() {
             every { projectMembers.findByProjectObjectId(UUID(0, 1)) } returns emptyList()
             assertFailsWith<ConflictException> { service.assertAssignable(UUID(0, 1), UUID(0, 5)) }
+        }
+
+        @Test
+        fun inPoolAssignable() {
+            every { projectMembers.findByProjectObjectId(UUID(0, 1)) } returns listOf(ProjectMember(projectObjectId = UUID(0, 1), memberObjectId = member.objectId!!))
+            service.assertAssignable(UUID(0, 1), member.objectId!!)
+        }
+    }
+
+    @Nested
+    inner class SetRole {
+        private val real = member.copy(passwordHash = "h")
+        private val poolRow = ProjectMember(projectObjectId = UUID(0, 1), memberObjectId = member.objectId!!)
+
+        private fun stubPoolRow(m: Member = real) {
+            every { members.findByObjectId(m.objectId!!) } returns m
+            every { projectMembers.findByProjectObjectIdAndMemberObjectId(UUID(0, 1), m.objectId!!) } returns poolRow
+        }
+
+        @Test
+        fun `非法角色 400`() {
+            assertFailsWith<BadRequestException> { service.setRole("CHE", member.objectId!!, "owner") }
+        }
+
+        @Test
+        fun `项目或成员不在池 404`() {
+            every { projects.findByKey("NOPE") } returns null
+            assertFailsWith<NotFoundException> { service.setRole("NOPE", member.objectId!!, "lead") }
+            every { members.findByObjectId(any()) } returns null
+            assertFailsWith<NotFoundException> { service.setRole("CHE", UUID.randomUUID(), "lead") }
+            every { members.findByObjectId(member.objectId!!) } returns real
+            every { projectMembers.findByProjectObjectIdAndMemberObjectId(any(), any()) } returns null
+            assertFailsWith<NotFoundException> { service.setRole("CHE", member.objectId!!, "lead") }
+        }
+
+        @Test
+        fun `虚拟成员授 lead 400,停用成员变更 409`() {
+            stubPoolRow(member) // passwordHash null
+            assertFailsWith<BadRequestException> { service.setRole("CHE", member.objectId!!, "lead") }
+
+            stubPoolRow(real.copy(status = MemberStatus.DISABLED))
+            assertFailsWith<ConflictException> { service.setRole("CHE", member.objectId!!, "lead") }
+        }
+
+        @Test
+        fun `授 lead——删旧 lead 行后落新行`() {
+            stubPoolRow()
+            val old = yangzhou.persistence.MemberRole(memberId = 5L, role = "lead", projectId = 1L)
+            every { memberRoles.findByMemberIdAndProjectId(5L, 1L) } returns listOf(old)
+            every { memberRoles.save(any()) } answers { firstArg() }
+            val dto = service.setRole("CHE", member.objectId!!, "lead")
+            assertEquals("lead", dto.role)
+            verify { memberRoles.delete(old) }
+            verify { memberRoles.save(match { it.memberId == 5L && it.role == "lead" && it.projectId == 1L }) }
+        }
+
+        @Test
+        fun `收 lead 改 member——只删不增`() {
+            stubPoolRow()
+            val old = yangzhou.persistence.MemberRole(memberId = 5L, role = "lead", projectId = 1L)
+            every { memberRoles.findByMemberIdAndProjectId(5L, 1L) } returns listOf(old)
+            val dto = service.setRole("CHE", member.objectId!!, "member")
+            assertEquals("member", dto.role)
+            verify { memberRoles.delete(old) }
+            verify(exactly = 0) { memberRoles.save(any()) }
         }
     }
 }

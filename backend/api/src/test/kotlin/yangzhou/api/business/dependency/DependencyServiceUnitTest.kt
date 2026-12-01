@@ -205,4 +205,29 @@ class DependencyServiceUnitTest {
             assertEquals(setOf(UUID(0, 1)), service.blockedItemObjectIds(projA))
         }
     }
+
+    @Nested
+    inner class PredecessorAnchors {
+        @Test
+        fun `逐目标取最晚前置锚——due 优先,start 退位,无时间或缺前置跳过`() {
+            val open = status("Open")
+            val a = item(1, 1, status = open).copy(dueDate = java.time.LocalDateTime.parse("2026-03-01T00:00"))
+            val b = item(2, 2, status = open).copy(startDate = java.time.LocalDateTime.parse("2026-02-01T00:00"))
+            val c = item(3, 3, status = open)
+            val target = item(4, 4, status = open)
+            every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projA) } returns listOf(a, b, c, target)
+            every { dependencies.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    ItemDependency(itemObjectId = target.objectId!!, dependsOnItemObjectId = a.objectId!!),
+                    ItemDependency(itemObjectId = target.objectId!!, dependsOnItemObjectId = b.objectId!!),
+                    ItemDependency(itemObjectId = target.objectId!!, dependsOnItemObjectId = c.objectId!!),
+                    ItemDependency(itemObjectId = target.objectId!!, dependsOnItemObjectId = UUID(0, 99)),
+                )
+
+            val anchors = service.predecessorAnchors(projA)
+
+            assertEquals(java.time.LocalDateTime.parse("2026-03-01T00:00"), anchors[target.objectId])
+            assertEquals(1, anchors.size)
+        }
+    }
 }

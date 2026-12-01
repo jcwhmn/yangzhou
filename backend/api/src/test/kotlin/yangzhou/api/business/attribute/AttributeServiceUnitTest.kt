@@ -129,6 +129,39 @@ class AttributeServiceUnitTest {
             every { definitions.save(any()) } throws DataIntegrityViolationException("dup")
             assertFailsWith<ConflictException> { service.update(leaf.objectId, null, true, null, false) }
         }
+
+        @Test
+        fun parentMissingRejected() {
+            val leaf = def(2L, "kotlin")
+            every { definitions.findByWorkspaceObjectIdAndObjectId(wsId, leaf.objectId) } returns leaf
+            every { definitions.findByWorkspaceObjectIdAndObjectId(wsId, UUID(0, 8)) } returns null
+            assertFailsWith<NotFoundException> { service.update(leaf.objectId, null, null, UUID(0, 8), false) }
+        }
+
+        @Test
+        fun parentMustBeCategory() {
+            val leaf = def(2L, "kotlin")
+            val otherLeaf = def(3L, "java", kind = "skill")
+            every { definitions.findByWorkspaceObjectIdAndObjectId(wsId, leaf.objectId) } returns leaf
+            every { definitions.findByWorkspaceObjectIdAndObjectId(wsId, otherLeaf.objectId) } returns otherLeaf
+            assertFailsWith<BadRequestException> { service.update(leaf.objectId, null, null, otherLeaf.objectId, false) }
+        }
+
+        @Test
+        fun reparentSavesCategoryAndKindChange() {
+            val leaf = def(2L, "kotlin")
+            val cat = def(1L, "lang", kind = "category")
+            every { definitions.findByWorkspaceObjectIdAndObjectId(wsId, leaf.objectId) } returns leaf
+            every { definitions.findByWorkspaceObjectIdAndObjectId(wsId, cat.objectId) } returns cat
+            every { definitions.save(any()) } answers { firstArg() }
+
+            val dto = service.update(leaf.objectId, "label", true, cat.objectId, false)
+
+            assertEquals("label", dto.kind)
+            assertEquals(true, dto.leveled)
+            assertEquals(cat.objectId, dto.parentObjectId)
+            assertEquals(null, dto.categoryName) // update 不回填分类名(与 list 口径不同)
+        }
     }
 
     @Nested

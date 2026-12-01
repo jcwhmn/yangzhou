@@ -117,4 +117,13 @@ class ItemTypeServiceUnitTest {
             verify { itemTypes.delete(del) }
         }
     }
+
+    @Nested
+    inner class ListItemTypes {
+        @Test
+        fun listMapsDefinitions() {
+            every { itemTypes.findByProjectObjectIdOrderByCreatedAt(pid) } returns listOf(t("task"), t("bug"))
+            assertEquals(listOf("task", "bug"), service.list("CHE").map { it.typeKey })
+        }
+    }
 }

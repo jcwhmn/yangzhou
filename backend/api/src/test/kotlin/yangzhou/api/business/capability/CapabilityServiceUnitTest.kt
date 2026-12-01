@@ -133,5 +133,24 @@ class CapabilityServiceUnitTest {
             val dtos = service.listFor(me)
             assertEquals(listOf("kotlin", "?"), dtos.map { it.attribute })
         }
+
+        @Test
+        fun `upsert、delete 自评入口委托当前成员`() {
+            every { capabilities.findByMemberObjectIdAndAttributeDefinitionObjectId(UUID(0, 5), UUID(0, 3)) } returns null
+            every { capabilities.save(any()) } answers { firstArg() }
+            assertEquals(2, service.upsert("kotlin", 2).level)
+
+            val row = Capability(id = 1L, objectId = UUID(0, 11), memberObjectId = UUID(0, 5), attributeDefinitionObjectId = UUID(0, 3), level = 2)
+            every { capabilities.findByMemberObjectIdAndAttributeDefinitionObjectId(UUID(0, 5), UUID(0, 3)) } returns row
+            service.delete("kotlin")
+            verify { capabilities.delete(row) }
+        }
+
+        @Test
+        fun `写入冲突转 409`() {
+            every { capabilities.findByMemberObjectIdAndAttributeDefinitionObjectId(UUID(0, 5), UUID(0, 3)) } returns null
+            every { capabilities.save(any()) } throws org.springframework.dao.DataIntegrityViolationException("dup")
+            assertFailsWith<yangzhou.api.error.ConflictException> { service.upsert("kotlin", 1) }
+        }
     }
 }

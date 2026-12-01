@@ -291,4 +291,57 @@ class ReleaseServiceUnitTest {
         every { releaseItems.findByReleaseObjectId(r.objectId) } returns listOf(ReleaseItem(id = 1, objectId = UUID(0, 31), releaseObjectId = r.objectId, itemObjectId = UUID(0, 11)))
         assertFailsWith<ConflictException> { service.delete("CHE", r.objectId) }
     }
+
+    @Test
+    fun `history - item deleted and actor missing fallback`() {
+        val row =
+            ReleaseItemHistory(
+                releaseObjectId = r.objectId!!,
+                itemObjectId = UUID(0, 9),
+                action = "attached",
+                actorMemberObjectId = UUID(0, 5),
+            )
+        every { releases.findByObjectId(r.objectId!!) } returns r
+        every { releaseItemHistories.findByReleaseObjectIdOrderByCreatedAtDesc(r.objectId!!) } returns listOf(row)
+        every { items.findByObjectIdIn(setOf(UUID(0, 9))) } returns emptyList()
+        every { members.findAllByObjectIdIn(setOf(UUID(0, 5))) } returns emptyList()
+
+        val out = service.history("CHE", r.objectId!!)
+
+        assertEquals("(已删除 item)", out.single().itemName)
+        assertEquals(null, out.single().actorName)
+        assertEquals("attached", out.single().action)
+    }
+
+    @Test
+    fun `history - cross project release rejected`() {
+        every { releases.findByObjectId(r.objectId!!) } returns r.copy(projectObjectId = UUID(0, 2))
+        assertFailsWith<NotFoundException> { service.history("CHE", r.objectId!!) }
+    }
+
+    @Test
+    fun `membership - read returns planned live row or empty`() {
+        val item = Item(id = 9L, objectId = UUID(0, 9), projectObjectId = UUID(0, 1), number = 1, title = "i", statusObjectId = UUID(0, 1))
+        every { items.findByObjectId(item.objectId) } returns item
+        every { releaseItems.findByItemObjectId(item.objectId!!) } returns
+            listOf(ReleaseItem(releaseObjectId = r.objectId!!, itemObjectId = item.objectId!!))
+        every { releases.findAllByObjectIdIn(any()) } returns listOf(r.copy(status = "planned"))
+        assertEquals(r.objectId, service.getMembership(item.objectId!!).releaseId)
+        assertEquals("1.0", service.getMembership(item.objectId!!).releaseName)
+
+        every { releases.findAllByObjectIdIn(any()) } returns listOf(r.copy(status = "released"))
+        assertNull(service.getMembership(item.objectId!!).releaseId)
+
+        every { items.findByObjectId(any()) } returns null
+        assertFailsWith<NotFoundException> { service.getMembership(UUID.randomUUID()) }
+    }
+
+    @Test
+    fun `update - blank name keeps, empty version and target clear`() {
+        saveReturns()
+        val dto = service.update("CHE", r.objectId!!, UpdateReleaseRequest(name = "  ", version = "", targetDate = ""))
+        assertEquals("1.0", dto.name)
+        assertNull(dto.version)
+        assertNull(dto.targetDate)
+    }
 }
