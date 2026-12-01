@@ -11,6 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import { t } from "@/lib/texts";
+import { wfFnIcon, wfFnLabel } from "@/lib/groupWorkflow";
 import { SignalChip, type Signal } from "@/components/Verdict";
 import { type Item, type Sprint, type TypeWorkflow } from "../types";
 
@@ -55,20 +56,28 @@ export function SprintHeader({
 
   onOpenAdd: () => void;
 }) {
-  function actionLabel(fn: string, target?: string): string {
+  // spec 0200:文案优先取 workflow 配置的 label/icon(0115);缺省回退既有文案链,未知 fn 用字典名(消僵尸英文名)
+  function actionLabel(tr: {
+    function: string;
+    target: string;
+    label?: string | null;
+    icon?: string | null;
+  }): string {
     const name = typeName ?? sprint?.typeKey ?? "";
-    // 已知函数名优先;自定义工作流的 switch 等未知函数按出边目标态取文案
+    const { function: fn, target } = tr;
+    if (tr.label) return `${tr.icon ?? wfFnIcon(fn)} ${tr.label}`.trim();
     if (fn === "start") return t.sprintPage.startBtn.replace("{name}", name);
     if (fn === "complete")
       return t.sprintPage.completeBtn.replace("{name}", name);
     if (fn === "reopen") return t.sprintPage.reopenBtn;
+    if (fn === "backward") return t.sprintPage.backwardBtn;
     return target === "active"
       ? t.sprintPage.startBtn.replace("{name}", name)
       : target === "completed"
         ? t.sprintPage.completeBtn.replace("{name}", name)
         : target === "planned"
           ? t.sprintPage.reopenBtn
-          : fn;
+          : wfFnLabel(fn);
   }
 
   return (
@@ -152,27 +161,30 @@ export function SprintHeader({
         >
           {wf
             .find((s) => s.name === sprint.status)
-            ?.transitions.filter(
-              (tr) => tr.function !== "backward" && sprint.typeKey === l1Key,
-            )
+            ?.transitions.filter(() => sprint.typeKey === l1Key)
+            // spec 0200:出边全量渲染(backward 不再排除);回退/取消型出边降显著(outlined),开始/完成保持 contained
             .map((tr) => (
               <Button
-                key={tr.function}
+                key={`${tr.function}-${tr.target}`}
                 size="small"
                 variant={
-                  tr.function === "reopen" || tr.target === "planned"
+                  tr.function === "reopen" ||
+                  tr.function === "cancel" ||
+                  tr.target === "planned"
                     ? "outlined"
                     : "contained"
                 }
                 color={
-                  tr.function === "reopen" || tr.target === "planned"
+                  tr.function === "reopen" ||
+                  tr.function === "cancel" ||
+                  tr.target === "planned"
                     ? "inherit"
                     : "primary"
                 }
                 disabled={items === null} // 0110:items 未载禁用,防误开处置/确认弹窗
                 onClick={() => onAction(tr.function, tr.target)}
               >
-                {actionLabel(tr.function, tr.target)}
+                {actionLabel(tr)}
               </Button>
             ))}
         </Stack>

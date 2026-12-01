@@ -154,6 +154,34 @@ test("重开组——completed 回 active 可拉入,再完成走现行确认(010
   await expect(page.getByText(/此 Sprint 已完成/)).toBeVisible();
 });
 
+// spec 0200:退回(backward 出边,active→planned)——低显著按钮 + 确认制双闸;纯状态迁移
+test("退回计划——active 出边全量渲染,确认后回 planned 只剩开始", async ({
+  page,
+  projectKey,
+}) => {
+  const gid = await group(projectKey, "冲刺B", "active");
+  await member(projectKey, "退回成员", gid);
+  await page.goto(`/p/${projectKey}/sprint/${gid}`);
+  // active 出边全量:完成(contained)+ 退回(outlined,0200 新增,不再排除 backward)
+  await expect(
+    page.getByRole("button", { name: "✓ 完成 Sprint" }),
+  ).toBeVisible();
+  const backBtn = page.getByRole("button", { name: "← 退回计划" });
+  await expect(backBtn).toBeVisible();
+  await backBtn.click();
+  const confirmDlg = page.getByRole("dialog");
+  await expect(confirmDlg).toBeVisible();
+  await expect(confirmDlg.getByText(/回到规划中/)).toBeVisible();
+  await confirmDlg.getByRole("button", { name: "确认退回" }).click();
+  await expect(confirmDlg).toBeHidden();
+  // planned 形态:退回按钮消失,开始按钮回归(成员不动,仍在本组;锚 link 避开组历史日志同文案行)
+  await expect(backBtn).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "▶ 开始 Sprint" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "退回成员" })).toBeVisible();
+});
+
 test("处置覆写回 Backlog→该 item 入池,其余转入目标组", async ({
   page,
   projectKey,

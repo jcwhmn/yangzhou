@@ -36,11 +36,17 @@ export type Status = {
   statusType: string;
   position: number;
 };
-// spec 0097 S3:类型 workflow(GET /group-types/{typeKey}/workflow),按钮按出边渲染
+// spec 0097 S3:类型 workflow(GET /group-types/{typeKey}/workflow),按钮按出边渲染;
+// spec 0200:出边 +label/icon(0115 字段,后端 GroupTransitionDto 已返回,按钮文案优先取数)
 export type TypeWorkflow = {
   name: string;
   statusType: string;
-  transitions: { function: string; target: string }[];
+  transitions: {
+    function: string;
+    target: string;
+    label?: string | null;
+    icon?: string | null;
+  }[];
 };
 export type Candidate = {
   itemId: string;
@@ -59,4 +65,6 @@ export type Disp = {
   typeName: string;
   pick: string;
   newName: string;
+  // spec 0200:未知 fn(如 cancel)到 FINAL 的处置流按边自身 fn 发动作;缺省走 finalFnOf()
+  fn?: string;
 };
