@@ -704,7 +704,13 @@
 
 前置：dev 3001+8081 跑含本票代码的镜像（V77 已迁）；dev 库有存量组（V33 等）；建组 A/B/C/D（sprint）备用。
 
-- [ ] M-329-1 处置留痕(新):建组 A(active)、B;2 item 挂 A;完成 A → 处置 1 进 B、1 回 Backlog → A 时间线两条 leave 行分别「→ B」「→ Backlog」;B 时间线 join 行「← 来自 A · 随组完成处置」
-- [ ] M-329-2 手工指派(新):Backlog item 挪进 C → C 时间线 join 行「手工指派」;再把 C 内 item 手工挪进 D → C leave「→ D」、D join「← 来自 C · 手工指派」
-- [ ] M-329-3 存量不炸(新):打开 V33/V32 等存量组时间线,旧行无后缀、页面不报错;新建 item 直挂 sprint → join 行无后缀
-- [ ] M-329-4 回归:看板拉入自动挂 active 组 → join 行无后缀(非手工路径);退板 → leave 行「→ Backlog」;组详情派生字段(首末 item)与 metrics 页照旧
+- [x] M-329-1 处置留痕(新):建组 A(active)、B;2 item 挂 A;完成 A → 处置 1 进 B、1 回 Backlog → A 时间线两条 leave 行分别「→ B」「→ Backlog」;B 时间线 join 行「← 来自 A · 随组完成处置」
+- [x] M-329-2 手工指派(新):Backlog item 挪进 C → C 时间线 join 行「手工指派」;再把 C 内 item 手工挪进 D → C leave「→ D」、D join「← 来自 C · 手工指派」
+- [x] M-329-3 存量不炸(新):打开 V33/V32 等存量组时间线,旧行无后缀、页面不报错;新建 item 直挂 sprint → join 行无后缀
+- [x] M-329-4 回归:看板拉入自动挂 active 组 → join 行无后缀(非手工路径);退板 → leave 行「→ Backlog」;组详情派生字段(首末 item)与 metrics 页照旧
+
+验收留痕:
+
+- [x] M-329-1~4 —— 用户 2026-12-01 dev 手测全过(DEMO1107):关 Sprint 9 四进 Sprint 10 → A leave「→ Sprint 10」×4、B join「← 来自 Sprint 9 · 随组完成处置」×4;重开 Sprint 9 后关 Sprint 10(二回 Sprint 9 / 二回 Backlog)→ leave「→ Sprint 9」×2 +「→ Backlog」×2,Sprint 9 join「← 来自 Sprint 10 · 随组完成处置」×2;item detail 指定 sprint 与 sprint 页「拉入 item」均「手工指派」(同一端点);看板拉入无后缀;退板 → 「→ Backlog」;V33/V34 存量旧行无后缀且**无误标「→ Backlog」**(旧 leave 行 reason 空不判回池)
+- agent 自证:`:api:test` 517/517、集成 `itemgroup.*` 58/58 + `metrics.*` 16/16(Testcontainers,V77 过 Flyway)、ktlintCheck/tsc/format 绿
+- 品味决策:看板拉入(board-membership 自动挂)按 spec 不标注,用户未另指
