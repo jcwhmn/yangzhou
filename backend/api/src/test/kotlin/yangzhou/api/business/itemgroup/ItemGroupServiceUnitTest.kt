@@ -274,6 +274,23 @@ class ItemGroupServiceUnitTest {
         }
 
         @Test
+        fun membershipIdempotentWhenAlreadyInTargetLogsNothing() {
+            val item = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 24), projectObjectId = UUID(0, 1), number = 5, title = "v", statusObjectId = UUID(0, 99))
+            every { itemRepo.findByObjectId(item.objectId!!) } returns item
+            val live = group("S1", status = "active")
+            every { groups.findByProjectObjectIdAndObjectId(item.projectObjectId, live.objectId!!) } returns live
+            every { memberships.findByItemObjectIdIn(any()) } returns
+                listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = live.objectId!!, itemObjectId = item.objectId!!))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(live)
+
+            service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = live.objectId), reason = "manual")
+
+            verify(exactly = 0) { memberships.delete(any()) }
+            verify(exactly = 0) { memberHistory.recordRemove(any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { itemService.logMembershipActivity(any(), any(), any(), any()) } // spec 0202 真值表:幂等早返无变更不写
+        }
+
+        @Test
         fun membershipUnknownGroupOrTypeNotFound() {
             val item = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 23), projectObjectId = UUID(0, 1), number = 4, title = "w", statusObjectId = UUID(0, 99))
             every { itemRepo.findByObjectId(item.objectId!!) } returns item
