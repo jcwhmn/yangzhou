@@ -151,3 +151,12 @@ leave 行**只显去向**(票面原文;reason 已落库,330 可用,开放决策�
 - [ ] **M-329-2 手工指派(新)**:Backlog item 挪进 C → C 时间线 join 行「手工指派」;再把 C 内 item 手工挪进 D → C leave「→ D」、D join「← 来自 C · 手工指派」
 - [ ] **M-329-3 存量不炸(新)**:打开 V33/V32 等存量组时间线,旧行无后缀、页面不报错;新建 item 直挂 sprint → join 行无后缀
 - [ ] **M-329-4 回归**:看板拉入自动挂 active 组 → join 行无后缀(非手工路径);退板 → leave 行「→ Backlog」;组详情派生字段(首末 item)与 metrics 页照旧
+
+## ⑦ As-built(#303,2026-12-01 合并,main `396ccdd4`)
+
+- **与 spec 的偏差 = 「实现修正」节两处,其余零偏差**:V77 四列(from/to 组 + added/removed_reason,String+CHECK 对齐 V72)/ `replaceMembership` reason 服务端按路径判定(applyDispositions → disposition;Controller PUT group-membership 与 S0 退板 → manual)/ 三处直写点不标注 / 时间线 member 行复用 from/to 为对端组名 + `reason` / GroupHistoryLog 后缀渲染。真值表、验收、非目标不变。
+- **落码 = ②清单 11 文件**(迁移/Entities/Repositories/ItemGroupService/Controller/单测/集成测试/api.http/entities.puml/GroupHistoryLog.tsx/手测档);分支 `feat/YPJ-329-group-provenance` 6 commits(`df4f08d8` spec → `ef5cf3d6` 手测档),squash 合并。
+- **验证**:agent `:api:test` 517/517、集成 `itemgroup.*` 58/58 + `metrics.*` 16/16(Testcontainers;V77 过 Flyway)、ktlintCheck/tsc/format;用户全量 `integrationTest` 绿 + dev 手测 M-329-1~4 全过(DEMO1107,含重开后再处置、存量组无误标「→ Backlog」)。
+- **过程留痕**:两次假红已记 handoff 坐标(`--tests` 不带模块前缀;VS Code Java 扩展 Gradle daemon 并发 → jar 锁 + 陈旧测试类 `NoSuchMethodError`)。
+- **品味决策**:看板拉入(board-membership 自动挂)按 spec 不标注,用户未另指。**顺带发现未立票**:GroupHistoryLog join/leave 两行共用 `key={r.objectId}`(同一 DB 行)→ React 重复 key 警告(0175 遗留)。
+- **下游与挂账**:YPJ-330 消费本票四列写 item 活动归属行;YPJ-331 独立;父票 328 随 330/331 全 Done 而 Done(已移 In Progress)。prod 未迁 V76+V77,合并后首启连迁。

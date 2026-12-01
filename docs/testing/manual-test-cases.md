@@ -714,3 +714,4 @@
 - [x] M-329-1~4 —— 用户 2026-12-01 dev 手测全过(DEMO1107):关 Sprint 9 四进 Sprint 10 → A leave「→ Sprint 10」×4、B join「← 来自 Sprint 9 · 随组完成处置」×4;重开 Sprint 9 后关 Sprint 10(二回 Sprint 9 / 二回 Backlog)→ leave「→ Sprint 9」×2 +「→ Backlog」×2,Sprint 9 join「← 来自 Sprint 10 · 随组完成处置」×2;item detail 指定 sprint 与 sprint 页「拉入 item」均「手工指派」(同一端点);看板拉入无后缀;退板 → 「→ Backlog」;V33/V34 存量旧行无后缀且**无误标「→ Backlog」**(旧 leave 行 reason 空不判回池)
 - agent 自证:`:api:test` 517/517、集成 `itemgroup.*` 58/58 + `metrics.*` 16/16(Testcontainers,V77 过 Flyway)、ktlintCheck/tsc/format 绿
 - 品味决策:看板拉入(board-membership 自动挂)按 spec 不标注,用户未另指
+- 用户全量 `gradle integrationTest` 绿 → #303 合并(2026-12-01,main `396ccdd4`);As-built 见 spec 0201 ⑦
