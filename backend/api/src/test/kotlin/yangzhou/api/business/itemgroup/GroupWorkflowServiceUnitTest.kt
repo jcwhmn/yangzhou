@@ -12,6 +12,8 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** spec 0097 S2 单测:GroupWorkflowService(种子模板/START 态/FINAL 名集/动作白名单 409)。 */
 class GroupWorkflowServiceUnitTest {
@@ -126,4 +128,179 @@ class GroupWorkflowServiceUnitTest {
         every { groupStatuses.findByGroupTypeIdAndName(1L, "planned") } returns postpone
         assertEquals("active", service.applyAction(sprintType, "planned", "postpone"))
     }
+
+    @Test
+    fun workflowMapsEdgesWithLabelIconAndSurvivesBrokenJson() {
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns
+            listOf(
+                row(
+                    "planned",
+                    StatusType.START,
+                    """[{"function":"start","target":"active","label":"开始","icon":"p"},{"function":"noop","target":""}]""",
+                ),
+                row("broken", StatusType.ACTIVE, "not-json"),
+            )
+        val out = service.workflow(sprintType)
+        assertEquals(2, out.size)
+        assertEquals(
+            listOf(GroupWorkflowService.GroupTransitionDto("start", "active", "开始", "p")),
+            out[0].transitions,
+        )
+        assertTrue(out[1].transitions.isEmpty())
+    }
+
+    @Test
+    fun seedReleaseTemplateHasCompleteToReleased() {
+        val release = ItemGroupType(id = 4L, objectId = UUID(0, 4), projectObjectId = UUID(0, 9), typeKey = "release", name = "发布", builtin = true)
+        val saved = mutableListOf<GroupStatus>()
+        every { groupStatuses.deleteByGroupTypeId(any()) } returns Unit
+        every { groupStatuses.save(any()) } answers {
+            saved.add(firstArg())
+            firstArg()
+        }
+        service.seedFor(release)
+        assertEquals(listOf("planned", "released"), saved.map { it.name })
+        assertEquals(StatusType.FINAL, saved[1].statusType)
+        val edges = mapper.readTree(saved[0].transitions)
+        assertEquals("complete", edges[0]["function"].asString())
+        assertEquals("released", edges[0]["target"].asString())
+    }
+
+    @Test
+    fun updateWorkflowReplacesEdgesWithTrimmedLabelIcon() {
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns workflowRows()
+        val saved = mutableListOf<GroupStatus>()
+        every { groupStatuses.save(any()) } answers {
+            saved.add(firstArg())
+            firstArg()
+        }
+        service.updateWorkflow(
+            sprintType,
+            listOf(
+                GroupWorkflowService.StatusTransitionsRequest(
+                    "planned",
+                    listOf(GroupWorkflowService.TransitionRequest("switch", "active", "  开始  ", " s ")),
+                ),
+                GroupWorkflowService.StatusTransitionsRequest("active", emptyList()),
+                GroupWorkflowService.StatusTransitionsRequest("completed", emptyList()),
+            ),
+        )
+        assertEquals(3, saved.size)
+        val edges = mapper.readTree(saved[0].transitions)
+        assertEquals("switch", edges[0]["function"].asString())
+        assertEquals("开始", edges[0]["label"].asString())
+        assertEquals("s", edges[0]["icon"].asString())
+        assertTrue(mapper.readTree(saved[1].transitions).size() == 0)
+    }
+
+    @Test
+    fun updateWorkflowRejectsStateSetChanges() {
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns workflowRows()
+        assertFailsWith<yangzhou.api.error.ConflictException> {
+            service.updateWorkflow(
+                sprintType,
+                listOf(GroupWorkflowService.StatusTransitionsRequest("planned", emptyList())),
+            )
+        }
+        assertFailsWith<yangzhou.api.error.ConflictException> {
+            service.updateWorkflow(
+                sprintType,
+                listOf(
+                    GroupWorkflowService.StatusTransitionsRequest("planned", emptyList()),
+                    GroupWorkflowService.StatusTransitionsRequest("planned", emptyList()),
+                    GroupWorkflowService.StatusTransitionsRequest("completed", emptyList()),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun updateWorkflowRejectsBadEdges() {
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns workflowRows()
+        fun attempt(
+            name: String = "planned",
+            edge: GroupWorkflowService.TransitionRequest,
+        ) {
+            service.updateWorkflow(
+                sprintType,
+                workflowRows().map {
+                    GroupWorkflowService.StatusTransitionsRequest(it.name, if (it.name == name) listOf(edge) else emptyList())
+                },
+            )
+        }
+        // 未注册函数
+        assertFailsWith<yangzhou.api.error.ConflictException> {
+            attempt(edge = GroupWorkflowService.TransitionRequest("explode", "active"))
+        }
+        // 同状态出边 function 重复
+        assertFailsWith<yangzhou.api.error.ConflictException> {
+            service.updateWorkflow(
+                sprintType,
+                workflowRows().map {
+                    GroupWorkflowService.StatusTransitionsRequest(
+                        it.name,
+                        if (it.name == "planned") {
+                            listOf(
+                                GroupWorkflowService.TransitionRequest("switch", "active"),
+                                GroupWorkflowService.TransitionRequest("switch", "completed"),
+                            )
+                        } else {
+                            emptyList()
+                        },
+                    )
+                },
+            )
+        }
+        // 目标不在本 workflow
+        assertFailsWith<yangzhou.api.error.ConflictException> {
+            attempt(edge = GroupWorkflowService.TransitionRequest("switch", "ghost"))
+        }
+        // source 意图违例(reopen 只能从 FINAL 触发)
+        assertFailsWith<yangzhou.api.error.ConflictException> {
+            attempt(name = "active", edge = GroupWorkflowService.TransitionRequest("reopen", "active"))
+        }
+        // target 意图违例(complete 目标须 FINAL)
+        assertFailsWith<yangzhou.api.error.ConflictException> {
+            attempt(name = "active", edge = GroupWorkflowService.TransitionRequest("complete", "active"))
+        }
+        // label/icon 超长
+        assertFailsWith<yangzhou.api.error.BadRequestException> {
+            attempt(edge = GroupWorkflowService.TransitionRequest("switch", "active", "x".repeat(21)))
+        }
+        assertFailsWith<yangzhou.api.error.BadRequestException> {
+            attempt(edge = GroupWorkflowService.TransitionRequest("switch", "active", icon = "x".repeat(5)))
+        }
+    }
+
+    @Test
+    fun statusTypeAndStatusNameByType() {
+        every { groupStatuses.findByGroupTypeIdAndName(1L, "active") } returns row("active", StatusType.ACTIVE)
+        every { groupStatuses.findByGroupTypeIdAndName(1L, "ghost") } returns null
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns workflowRows()
+        assertEquals(StatusType.ACTIVE, service.statusType(sprintType, "active"))
+        assertNull(service.statusType(sprintType, "ghost"))
+        assertEquals("active", service.statusNameByType(sprintType, StatusType.ACTIVE))
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns listOf(row("planned", StatusType.START))
+        assertNull(service.statusNameByType(sprintType, StatusType.FINAL))
+    }
+
+    @Test
+    fun applyActionErrorsBecomeConflictOrIllegalState() {
+        every { groupStatuses.findByGroupTypeIdAndName(1L, "ghost") } returns null
+        assertFailsWith<IllegalStateException> { service.applyAction(sprintType, "ghost", "start") }
+        every { groupStatuses.findByGroupTypeIdAndName(1L, "planned") } returns
+            row("planned", StatusType.START, """[{"function":"start","target":"active"}]""")
+        assertFailsWith<yangzhou.api.error.ConflictException> { service.applyAction(sprintType, "planned", "complete") }
+        val dangling = row("active", StatusType.ACTIVE, """[{"function":"complete","target":"nowhere"}]""")
+        every { groupStatuses.findByGroupTypeIdAndName(1L, "active") } returns dangling
+        every { groupStatuses.findByGroupTypeIdAndName(1L, "nowhere") } returns null
+        assertFailsWith<IllegalStateException> { service.applyAction(sprintType, "active", "complete") }
+    }
+
+    private fun workflowRows() =
+        listOf(
+            row("planned", StatusType.START),
+            row("active", StatusType.ACTIVE),
+            row("completed", StatusType.FINAL),
+        )
 }
