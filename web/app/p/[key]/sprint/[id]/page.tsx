@@ -63,17 +63,25 @@ export default function SprintPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [confirmFlow, setConfirmFlow] = useState<
-    null | "start" | "complete" | "reopen"
+    null | "start" | "complete" | "reopen" | "backward" | "generic"
   >(null);
+  // spec 0200:未知 fn(cancel/forward/switch…)路由到既有开始/完成流时,按边自身 fn 发动作;
+  // 每次 actionClick 入口重置,无残留风险
+  const [pendingFn, setPendingFn] = useState<string | null>(null);
+  const [genericFlow, setGenericFlow] = useState<{
+    fn: string;
+    targetName: string;
+  } | null>(null);
   // 0106:组完成后的非终态成员处置(rows 默认全转入目标组,逐行可覆写回 Backlog;D2/D3)
   const [disp, setDisp] = useState<Disp | null>(null);
 
-  async function changeStatus(status: string) {
+  async function changeStatus(status: string, fnOverride?: string) {
     if (!sprint) return;
     try {
       // spec 0097 S2/YPJ-120:状态变更按当前状态到目标态的出边 function 名走
       // (builtin 工作流=start/complete;自定义默认三态循环=switch,spec 0114 T163B)
-      const fn = edgeFn(status);
+      // spec 0200:未知 fn 到已知目标态时按边自身 fn 直发(fnOverride),不走按名解析
+      const fn = fnOverride ?? edgeFn(status);
       if (!fn) throw new Error(`当前状态无到 ${status} 的出边`);
       await sprintAction(key, id, fn);
       sprintVer.current += 1;
@@ -111,12 +119,14 @@ export default function SprintPage() {
     else void doStart();
   }
   async function doStart() {
-    await changeStatus("active");
+    await changeStatus("active", pendingFn ?? undefined);
+    setPendingFn(null);
     setConfirmFlow(null);
   }
   /** 0110:全 Done 完成路径(确认弹窗「确认完成」)——无处置,直迁状态。 */
   async function completeEmpty() {
-    await changeStatus("completed");
+    await changeStatus("completed", pendingFn ?? undefined);
+    setPendingFn(null);
     setConfirmFlow(null);
   }
   function completeSprint() {
@@ -159,7 +169,10 @@ export default function SprintPage() {
       typeName: tn,
       pick: (actives[0] ?? planned[0])?.sprintId ?? "",
       newName: `${tn} ${n}`,
+      // spec 0200:未知 fn(如 cancel)到 FINAL 的处置按边自身 fn 发动作
+      fn: pendingFn ?? undefined,
     });
+    setPendingFn(null);
   }
 
   /** 0110:处置计划随完成单次提交——状态迁移+处置同一后端事务;失败整体回滚,弹窗保留可改计划重试。 */
@@ -201,7 +214,8 @@ export default function SprintPage() {
       return;
     }
     try {
-      const s = await sprintAction(key, id, finalFnOf(), {
+      // spec 0200:fn 取边自身(cancel 等自定义终态出边),缺省回退 finalFnOf()
+      const s = await sprintAction(key, id, disp.fn ?? finalFnOf(), {
         dispositions: disp.rows.map((r) => ({
           itemId: r.itemId,
           targetGroupId: r.toBacklog ? null : target,
@@ -225,7 +239,7 @@ export default function SprintPage() {
     if (!disp || busy) return;
     setBusy(true);
     try {
-      const s = await sprintAction(key, id, finalFnOf(), {
+      const s = await sprintAction(key, id, disp.fn ?? finalFnOf(), {
         dispositions: disp.rows.map((r) => ({
           itemId: r.itemId,
           targetGroupId: null,
@@ -244,8 +258,6 @@ export default function SprintPage() {
     setBusy(false);
   }
 
-  // spec 0097 S3/YPJ-120:按钮 = 当前状态出边(backward 仅 CLI/API 可及);
-  // 自定义默认工作流出边 function=switch(T163B),按目标态路由到既有语义
   function edgeFn(target: string): string | undefined {
     return wf
       .find((st) => st.name === sprint?.status)
@@ -264,15 +276,31 @@ export default function SprintPage() {
     const finalName = wf.find((s) => s.statusType === "FINAL")?.name;
     return (finalName ? edgeFn(finalName) : undefined) ?? "complete";
   }
+  // spec 0097 S3/YPJ-120:按钮 = 当前状态出边(0200 起 backward 不再排除,全出边可及);
+  // 已知 fn 走既有语义流;未知 fn(cancel/forward/switch…)按目标态 statusType 路由,
+  // 动作一律按边自身 fn 发(0200;不再靠 target 名/finalFnOf 解析,多终态自定义工作流不选错边)
   function actionClick(fn: string, target?: string) {
+    setPendingFn(null);
+    setGenericFlow(null);
     if (fn === "start") return startSprint();
     if (fn === "complete") return completeSprint();
     // 0108:重开低显著(outlined 由确认弹窗双闸防误触)+确认制
     if (fn === "reopen") return setConfirmFlow("reopen");
-    // 自定义默认三态循环(switch):按出边目标态路由到既有语义
-    if (target === "active") return startSprint();
-    if (target === "completed") return completeSprint();
-    if (target === "planned") return setConfirmFlow("reopen");
+    // 0200:退回同型确认制(active→planned 撤销进行中)
+    if (fn === "backward") return setConfirmFlow("backward");
+    const st = wf.find((w) => w.name === target)?.statusType;
+    if (st === "ACTIVE") {
+      setPendingFn(fn);
+      return startSprint();
+    }
+    if (st === "FINAL") {
+      setPendingFn(fn);
+      return completeSprint();
+    }
+    // 其余目标态(planned/cancelled 等):通用确认,目标态名随弹窗展示
+    setPendingFn(fn);
+    setGenericFlow({ fn, targetName: target ?? "" });
+    return setConfirmFlow("generic");
   }
   async function doReopen() {
     // 0108:重开出边按实际 function(reopen / 自定义工作流的 switch)
@@ -281,6 +309,33 @@ export default function SprintPage() {
     sprintVer.current += 1;
     setSprint(s);
     setConfirmFlow(null);
+  }
+
+  // spec 0200:退回(backward 出边,active→planned)——纯状态迁移,成员与历史不变
+  async function doBackward() {
+    try {
+      const s = await sprintAction(key, id, "backward");
+      sprintVer.current += 1;
+      setSprint(s);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "退回失败");
+    } finally {
+      setConfirmFlow(null);
+    }
+  }
+  // spec 0200:未知 fn 的非开始/终态出边——通用确认后按边自身 fn 直发
+  async function doGeneric() {
+    const fn = genericFlow?.fn;
+    setGenericFlow(null);
+    setConfirmFlow(null);
+    if (!fn) return;
+    try {
+      const s = await sprintAction(key, id, fn);
+      sprintVer.current += 1;
+      setSprint(s);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "动作失败");
+    }
   }
 
   // V13-S3:拉入/移出同一对话框——列出非终态 item 多选,确认后逐条走既有 PUT /items/{id}/sprint
@@ -368,6 +423,8 @@ export default function SprintPage() {
   const confirmFlowConfirm = () => {
     if (confirmFlow === "start") void doStart();
     else if (confirmFlow === "reopen") void doReopen();
+    else if (confirmFlow === "backward") void doBackward();
+    else if (confirmFlow === "generic") void doGeneric();
     else void completeEmpty();
   };
 
@@ -445,6 +502,7 @@ export default function SprintPage() {
               />
               <ConfirmFlowDialog
                 confirmFlow={confirmFlow}
+                genericFlow={genericFlow}
                 groupId={id}
                 typeName={typeName}
                 sprint={sprint}
