@@ -14,18 +14,22 @@ import {
 } from "@mui/material";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { t } from "@/lib/texts";
 import EstimateFillDialog from "../../../components/EstimateFillDialog";
-import { type Candidate } from "../types";
+import { type Candidate, type FormerCandidate } from "../types";
 
 /** AddMembersDialog(YPJ-252 自 page.tsx 搬出;V13-S3 拉入/退回,态留 page 拍板 4)。
  *  YPJ-216(spec 0164 途径④,2026-11-24 SRS 修订):选择控件保持原样不动(本组成员仍预选中);
- *  确认时勾选票有缺预估 → 先弹 EstimateFillDialog 补录,onApply 携带每票预估,页面先落预估再拉入。 */
+ *  确认时勾选票有缺预估 → 先弹 EstimateFillDialog 补录,onApply 携带每票预估,页面先落预估再拉入。
+ *  spec 0203(YPJ-331):重开组增「曾属本组」段(完成处置散落票,标现属组);勾选/预估/拉回全复用主列表路径。 */
 export function AddMembersDialog({
   open,
 
   projectKey,
 
   candidates,
+
+  former,
 
   selected,
 
@@ -42,6 +46,8 @@ export function AddMembersDialog({
   projectKey: string;
 
   candidates: Candidate[];
+
+  former: FormerCandidate[];
 
   selected: Set<string>;
 
@@ -70,7 +76,7 @@ export function AddMembersDialog({
 
   function confirmApply() {
     const needing = estimateRequired
-      ? candidates.filter(
+      ? [...candidates, ...former].filter(
           (it) => selected.has(it.itemId) && it.estimateValue == null,
         )
       : [];
@@ -103,12 +109,43 @@ export function AddMembersDialog({
               />
             </ListItem>
           ))}
-          {candidates.length === 0 && (
+          {candidates.length === 0 && former.length === 0 && (
             <Typography variant="caption" color="text.secondary">
               项目里没有可拉入的非终态 item。
             </Typography>
           )}
         </List>
+        {former.length > 0 && (
+          <>
+            <Typography variant="subtitle2" sx={{ mt: 1.5, mb: 0.5, px: 2 }}>
+              {t.sprintPage.formerSection}
+            </Typography>
+            <List dense disablePadding>
+              {former.map((it) => (
+                <ListItem key={it.itemId} dense disableGutters>
+                  <Checkbox
+                    size="small"
+                    checked={selected.has(it.itemId)}
+                    onChange={() => onToggle(it.itemId)}
+                  />
+                  <ListItemText
+                    primary={`${it.number} · ${it.title}`}
+                    secondary={[
+                      it.status,
+                      it.assignee ? `👤 ${it.assignee}` : null,
+                      t.sprintPage.formerNow.replace(
+                        "{name}",
+                        it.currentGroupName ?? "Backlog",
+                      ),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                </ListItem>
+              ))}
+            </List>
+          </>
+        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>取消</Button>
