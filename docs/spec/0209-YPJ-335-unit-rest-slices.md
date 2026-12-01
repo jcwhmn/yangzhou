@@ -96,4 +96,12 @@
 - [ ] 新增用例可单跑
 - [ ] `gradle test` 全绿
 
-## ④ As-built(合并后补)
+## ④ As-built(2026-12-02,#311 合并留痕)
+
+- **零生产改动**:`git diff main...feat/YPJ-335-unit-rest-slices` 仅测试 + 文档(spec/手测档);非目标(不碰集成/Controller/生产行为)全部守住。
+- **实际文件集与 ② 基本一致**:补 9 个存量测试类 + 新增 `SearchServiceUnitTest.kt`;`ItemServiceUnitTest` 扩 4 个 nested、`ProjectServiceUnitTest` 扩 2 个、`TimeEntryServiceUnitTest` 扩 3 个,存量断言未动。全分支共 +1343 行(含文档)。
+- **覆盖率**(全量 `gradle test` 后 jacoco 类计数,权威):ItemService **649/655 = 99.1%**、ProjectService **256/263 = 97.3%**、TimeEntryService **137/141 = 97.2%**、ReleaseService 175/178、MilestoneService 148/151、DependencyService 85/85、ProjectMemberService 59/59、SearchService 6/6、AttributeService 70/70、CapabilityService 40/41、ItemTypeService 35/36;其余存量业务类均 ≥95%(最低 TeamService 95.0%)。
+- **整体**:业务逻辑范围(128 类)88.0% → **98.7%(4498/4557)**,spec 0205 门禁线 ≥95% 达成;api 单测 **651 → 729 例 / 0 失败**;api 模块根计数 5124/5960 = 86.0%(含 Controller/DTO/基础设施,不入门禁)。
+- **验收轮**:用户环境验收通过(2026-12-02),`gradle build` / `integrationTest` / 手测 M-335-1~5 全过;`gradle ktlintFormat` 后无格式残留。
+- **口径备注**:报告 `index.html` Total 为 api 根计数,不是门禁口径(门禁 = 业务逻辑类),详见 ①/②;`ItemService` 余 6 行为冗余二次状态查询与构造行,未强行造断言;`AttributeService.update` 不回填 `categoryName` 属存量语义,测试按实况断言、未固化缺陷。
+- **合并**:squash main `c8bf7614`;分支 `feat/YPJ-335-unit-rest-slices` 远端删、本地保留。
