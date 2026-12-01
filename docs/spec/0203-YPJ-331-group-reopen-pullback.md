@@ -135,3 +135,10 @@
 5. 终态票(在别处 Done)不出现在段内(P2)
 
 (As-built 完工后补 ⑦。)
+
+## ⑦ As-built(2026-12-01,#305 合并留痕)
+
+- **合并**:PR #305 squash main `79785794`;远端分支删、本地 `feat/YPJ-331-reopen-pullback` 保留。**与 spec 零语义偏差**:P1(≥首次完成时刻)/ P2(排终态)按拍板推荐落地;2.4 原列的 `ItemService.finalStatusObjectIds` 未另建——终态过滤用 ItemGroupService 已注入的 item 状态仓库直取(验收轮已把 2.4 改写为实况)。
+- **验收轮追加**:①段头全选 Checkbox(indeterminate,态归 page `toggleAllFormer`,与主列表共用 `selected`);②api.http 第 27 节修正——新项目零种子类型(spec 0100 切片B)需节内先 `POST group-types`,建票体字段 `groupId`→`sprintId`(`CreateItemRequest` 实际字段,groupId 被 Jackson 静默忽略致票不入组);根因与 8082 全链回放绿见台账 A72。
+- **验证**:`GroupFormerMembersApiTest` 2/2;`itemgroup.*` 全包回归绿;`api.http` 27 节 8082 回放全绿(回放/复现残留项目 PBT901/PBR771/PBR772 已清场);`gradle build` / tsc / ktlintFormat / format 绿;用户自动化 + dev 手测 M-331-1~5 全过(2026-12-01)。
+- **顺带发现未立票**:主流程 api.http ~738/754/779「建票直入 sprint」块 `groupId` 静默失效(其中「无预估直入应 409」实为空调过)——台账 A72,建议下届开票;`GroupHistoryLog` 重复 key(0175,三届连提)仍未立。
