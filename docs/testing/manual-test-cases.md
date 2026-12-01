@@ -775,3 +775,13 @@
 - [ ] M-332-3 故意让一个单测失败 → 报告仍产出(finalizedBy 语义)
 - [ ] M-332-4 CI 跑一次,`jacoco-reports` 工件可下载且含 XML+HTML
 - [ ] M-332-5 盘点表 `docs/planning/2026-12-02-YPJ-332-覆盖率基线.md` 数字与报告一致(抽 api/business LINE 对账)
+
+## YPJ-333 后端单测补齐 A:metrics / ExcelExport / github(spec 0207)
+
+前置:`cd backend`;免 Docker(gradle test 纯单元)。
+
+- [ ] M-333-1 `gradle test` 全绿,api 用例数由 524 上升
+- [ ] M-333-2 报告复算:7 个目标类 LINE ≥95%
+- [ ] M-333-3 单类可单跑:`gradle :api:test --tests "yangzhou.api.business.metrics.MetricsServiceWorkloadTest"` 绿
+- [ ] M-333-4 不碰外部依赖:无 Docker/断网时 `gradle test` 仍绿
+- [ ] M-333-5 `gradle ktlintFormat` 后工作树无变更
