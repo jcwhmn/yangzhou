@@ -97,18 +97,19 @@
 └──────────────────────────────────────────────────┘
 ```
 
+段头 Checkbox = 全选/取消全选(验收轮 2026-12-01 用户追加;半选态 indeterminate,态归 page 与主列表共用 selected)。
+
 ### 2.4 改动清单
 
 | 触点 | 改动 |
 |---|---|
-| `ItemGroupService.kt` | + `formerMembers(key, groupId)`:门 → 史行首完成时刻 → episodes 过滤 → `itemService.list(key)` 交集(顺带排已删)+ 排终态/现成员 → 解析现属名 → 按 number 序返回;+ `data class FormerMemberDto(itemId, number, title, status, assignee, estimateValue, estimateUnit, currentGroupName: String?)`(null=Backlog) |
-| `ItemService.kt` | + `finalStatusObjectIds(key): Set<UUID>`(项目 item 状态 statusType=FINAL 的 objectId 集,~5 行) |
+| `ItemGroupService.kt` | + `formerMembers(key, groupId)`:门 → 史行首完成时刻 → episodes 过滤 → `itemService.list(key)` 交集(顺带排已删)+ 排终态(用已注入的 item 状态仓库,零 ItemService 改动)/现成员 → 解析现属名 → 按 number 序返回;+ `data class FormerMemberDto(itemId, number, title, status, assignee, estimateValue, estimateUnit, currentGroupName: String?)`(null=Backlog) |
 | `ItemGroupController.kt` | + `GET /projects/{key}/groups/{groupId}/former-members`,`requireMember` 读门(同 backlog/items) |
 | `sprint/[id]/types.ts` | + `FormerCandidate`(= Candidate 字段 + `currentGroupName: string \| null`) |
-| `sprint/[id]/page.tsx` | `openAdd` 并行取 backlog + former;backlog 按 formerIds 去重(段优先);`applyMembership` 遍历源改 `[...candidates, ...former]`;`former` state 随开窗重置 |
-| `AddMembersDialog.tsx` | props + `former`;非空渲染段(List 副标题「曾属本组」+ 行 secondary 追加 `现于 {name}`);`confirmApply` 缺预估过滤覆盖 `[...candidates, ...former]` |
-| `lib/texts.ts` | sprintPage + `formerSection: "曾属本组"`、`formerNow: "现于 {name}"`(Backlog 时 name="Backlog",插值范式同 `startBtn`) |
-| `backend/script/api.http` | + former-members GET 块(重开组拿候选 → 勾选拉回 PUT group-membership 验证链) |
+| `sprint/[id]/page.tsx` | `openAdd` 并行取 backlog + former;backlog 按 formerIds 去重(段优先);`applyMembership` 遍历源改 `[...candidates, ...former]`;`former` state 随开窗重置;`toggleAllFormer`(验收轮追加) |
+| `AddMembersDialog.tsx` | props + `former`;非空渲染段(段标题「曾属本组」+ 段头全选 Checkbox(indeterminate,验收轮追加)+ 行 secondary 追加 `现于 {name}`);`confirmApply` 缺预估过滤覆盖 `[...candidates, ...former]` |
+| `lib/texts.ts` | sprintPage + `formerSection: "曾属本组"`、`formerNow: "现于 {name}"`(Backlog 时 name="Backlog",插值范式同 `startBtn`)、`formerSelectAll: "全选曾属本组"`(验收轮追加) |
+| `backend/script/api.http` | + former-members GET 块(重开组拿候选 → 勾选拉回 PUT group-membership 验证链)。验收轮修正:节内先建 sprint 类型(新项目零种子类型,0100 切片B)+ 建票体 `groupId`→`sprintId`(`CreateItemRequest` 实际字段,groupId 被 Jackson 静默忽略);8082 全链回放绿 |
 
 ### 2.5 否决的备选
 

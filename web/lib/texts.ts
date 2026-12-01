@@ -650,6 +650,7 @@ export const t = {
     // spec 0203(YPJ-331):拉入对话框「曾属本组」段(完成处置散落票;currentGroupName 空=Backlog)
     formerSection: "曾属本组",
     formerNow: "现于 {name}",
+    formerSelectAll: "全选曾属本组",
     // spec 0200:组退回(backward 出边,active→planned;确认制,与重开同型双闸)
     backwardBtn: "← 退回计划",
     backwardConfirm:

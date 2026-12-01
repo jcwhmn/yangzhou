@@ -417,6 +417,15 @@ export default function SprintPage() {
       else next.add(itemId);
       return next;
     });
+  // spec 0203 验收轮追加:曾属本组段全选/取消全选
+  const toggleAllFormer = (checked: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      former.forEach((f) =>
+        checked ? next.add(f.itemId) : next.delete(f.itemId),
+      );
+      return next;
+    });
   const pickDisp = (sprintId: string) => {
     if (disp) setDisp({ ...disp, pick: sprintId });
   };
@@ -510,6 +519,7 @@ export default function SprintPage() {
                 selected={selected}
                 busy={busy}
                 onToggle={toggleCandidate}
+                onToggleAllFormer={toggleAllFormer}
                 onClose={() => setAddOpen(false)}
                 onApply={applyMembership}
               />

@@ -37,6 +37,8 @@ export function AddMembersDialog({
 
   onToggle,
 
+  onToggleAllFormer,
+
   onClose,
 
   onApply,
@@ -54,6 +56,9 @@ export function AddMembersDialog({
   busy: boolean;
 
   onToggle: (itemId: string) => void;
+
+  /** spec 0203 验收轮追加:段头全选/取消全选(态归 page,同 toggleCandidate) */
+  onToggleAllFormer: (checked: boolean) => void;
 
   onClose: () => void;
 
@@ -117,7 +122,28 @@ export function AddMembersDialog({
         </List>
         {former.length > 0 && (
           <>
-            <Typography variant="subtitle2" sx={{ mt: 1.5, mb: 0.5, px: 2 }}>
+            <Typography
+              variant="subtitle2"
+              sx={{
+                mt: 1.5,
+                mb: 0.5,
+                px: 2,
+                display: "flex",
+                alignItems: "center",
+              }}
+            >
+              <Checkbox
+                size="small"
+                sx={{ mr: 0.5, p: 0.25 }}
+                aria-label={t.sprintPage.formerSelectAll}
+                title={t.sprintPage.formerSelectAll}
+                checked={former.every((f) => selected.has(f.itemId))}
+                indeterminate={
+                  !former.every((f) => selected.has(f.itemId)) &&
+                  former.some((f) => selected.has(f.itemId))
+                }
+                onChange={(e) => onToggleAllFormer(e.target.checked)}
+              />
               {t.sprintPage.formerSection}
             </Typography>
             <List dense disablePadding>
