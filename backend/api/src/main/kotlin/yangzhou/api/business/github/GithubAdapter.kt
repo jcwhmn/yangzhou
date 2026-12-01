@@ -1,5 +1,6 @@
 package yangzhou.api.business.github
 
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
 import java.net.URI
@@ -13,8 +14,10 @@ import java.time.format.DateTimeFormatter
 @Component
 class GithubAdapter(
     private val mapper: ObjectMapper,
+    private val http: HttpClient,
 ) : VcsGateway {
-    private val http: HttpClient = HttpClient.newHttpClient()
+    /** YPJ-333(spec 0207):测试缝——单参构造供 Spring(生产走 newHttpClient),双参供单测注入假 HttpClient。 */
+    @Autowired constructor(mapper: ObjectMapper) : this(mapper, HttpClient.newHttpClient())
 
     private fun get(
         repo: String,
