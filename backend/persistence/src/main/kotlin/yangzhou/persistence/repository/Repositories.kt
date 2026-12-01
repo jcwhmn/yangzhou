@@ -522,19 +522,34 @@ interface ItemGroupMemberHistoryRepository : CrudRepository<ItemGroupMemberHisto
         itemObjectId: UUID,
     ): ItemGroupMemberHistory?
 
+    /** spec 0201(YPJ-329):join 行可携来源组与 addedReason;缺省空=不标注(直写点零改动)。 */
     fun recordAdd(
         groupObjectId: UUID,
         itemObjectId: UUID,
         at: Instant,
-    ): ItemGroupMemberHistory = save(ItemGroupMemberHistory(groupObjectId = groupObjectId, itemObjectId = itemObjectId, addedAt = at))
+        fromGroupObjectId: UUID? = null,
+        addedReason: String? = null,
+    ): ItemGroupMemberHistory = save(
+        ItemGroupMemberHistory(
+            groupObjectId = groupObjectId,
+            itemObjectId = itemObjectId,
+            addedAt = at,
+            fromGroupObjectId = fromGroupObjectId,
+            addedReason = addedReason,
+        ),
+    )
 
-    /** 无在册行即 no-op(存量态/幂等防护);removed 不可回填,见 spec 0041。 */
+    /** 无在册行即 no-op(存量态/幂等防护);removed 不可回填,见 spec 0041。spec 0201:leave 行携去向组(null=回 Backlog)与 removedReason(不动 addedReason)。 */
     fun recordRemove(
         groupObjectId: UUID,
         itemObjectId: UUID,
         at: Instant,
+        toGroupObjectId: UUID? = null,
+        removedReason: String? = null,
     ) {
-        findFirstByGroupObjectIdAndItemObjectIdAndRemovedAtIsNull(groupObjectId, itemObjectId)?.let { save(it.copy(removedAt = at)) }
+        findFirstByGroupObjectIdAndItemObjectIdAndRemovedAtIsNull(groupObjectId, itemObjectId)?.let {
+            save(it.copy(removedAt = at, toGroupObjectId = toGroupObjectId, removedReason = removedReason))
+        }
     }
 }
 

@@ -88,7 +88,9 @@ class ItemGroupService(
     )
 
     /** YPJ-284(spec 0175):组时间线行——kind=status(组迁移)/member(成员进出);统一时间列,DESC 出参。
-     *  itemNumber 仅 member 行(item 成员);存量组无 created 史行时由后端合成创建行(to=null)。 */
+     *  itemNumber 仅 member 行(item 成员);存量组无 created 史行时由后端合成创建行(to=null)。
+     *  spec 0201(YPJ-329):member 行复用 from/to 为对端组名——join:from=来源组名,leave:to=去向组名(null=回 Backlog);
+     *  reason=disposition/manual(join 取 addedReason、leave 取 removedReason),null=存量/直挂行不标注(leave 行 reason 非空 ⇔ to 空即回 Backlog)。 */
     data class GroupTimelineDto(
         val objectId: UUID,
         val kind: String,
@@ -99,6 +101,7 @@ class ItemGroupService(
         val itemTitle: String? = null,
         val itemNumber: Int? = null,
         val action: String? = null,
+        val reason: String? = null,
     )
 
     data class CreateGroupRequest(
@@ -423,6 +426,11 @@ class ItemGroupService(
             val groupNames =
                 ids.minus(titles.keys).takeIf { it.isNotEmpty() }?.let { groups.findAllByObjectIdIn(it) }
                     ?.associateBy { it.objectId }
+            // spec 0201(YPJ-329):来源/去向组名一次查齐(存量行为空集不查)
+            val relatedIds = mh.flatMap { listOfNotNull(it.fromGroupObjectId, it.toGroupObjectId) }.toSet()
+            val relatedNames =
+                relatedIds.takeIf { it.isNotEmpty() }?.let { groups.findAllByObjectIdIn(it) }
+                    ?.associateBy { it.objectId }
             mh.forEach { m ->
                 val it0 = titles[m.itemObjectId]
                 val name = it0?.title ?: groupNames?.get(m.itemObjectId)?.name ?: "-"
@@ -433,6 +441,8 @@ class ItemGroupService(
                     itemTitle = name,
                     itemNumber = it0?.number,
                     action = "join",
+                    from = m.fromGroupObjectId?.let { relatedNames?.get(it)?.name },
+                    reason = m.addedReason,
                 )
                 m.removedAt?.let { rm ->
                     rows += GroupTimelineDto(
@@ -442,6 +452,8 @@ class ItemGroupService(
                         itemTitle = name,
                         itemNumber = it0?.number,
                         action = "leave",
+                        to = m.toGroupObjectId?.let { relatedNames?.get(it)?.name },
+                        reason = m.removedReason,
                     )
                 }
             }
@@ -662,7 +674,7 @@ class ItemGroupService(
                         throw BadRequestException("处置行 targetGroupId 不合法:$it")
                     }
                 }
-            replaceMembership(id, MembershipRequest(groupId = tg, groupType = if (tg == null) g.type else null))
+            replaceMembership(id, MembershipRequest(groupId = tg, groupType = if (tg == null) g.type else null), reason = "disposition")
         }
     }
 
@@ -733,9 +745,11 @@ class ItemGroupService(
     /** spec 0099:看板拉入/退回请求。 */
     data class BoardMembershipRequest(val onBoard: Boolean)
 
+    /** spec 0201(YPJ-329):reason=进出原因,服务端按调用路径给(处置 disposition / 手工·退板 manual),客户端不可传;null=不标注。 */
     fun replaceMembership(
         itemObjectId: UUID,
         request: MembershipRequest,
+        reason: String? = null,
     ): ItemService.ItemDto {
         val item = itemRepo.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireEditor(item.projectObjectId) // 行 15:归置(sprint 归属变更)editor+(spec 0182)
@@ -781,9 +795,11 @@ class ItemGroupService(
                 return itemService.get(itemObjectId)
             }
         }
+        // spec 0201(YPJ-329):来源组=被删的同类型在册行——live 优先、stale 兜底(处置流组先置 FINAL 再跑处置,A 行此时已属 stale);去向组 null 即回 Backlog
+        val fromGroupObjectId = (live + stale).firstOrNull()?.groupObjectId
         (live + stale).forEach { m ->
             memberships.delete(m)
-            memberHistory.recordRemove(m.groupObjectId, m.itemObjectId, clock.instant())
+            memberHistory.recordRemove(m.groupObjectId, m.itemObjectId, clock.instant(), toGroupObjectId = target?.objectId, removedReason = reason)
         }
         // YPJ-238:移出 level-1 sprint(退板路径之一)→ 删排序行
         if (target == null && typeKey == level1Key(item.projectObjectId)) {
@@ -791,7 +807,7 @@ class ItemGroupService(
         }
         if (target != null && live.none { it.groupObjectId == target.objectId }) {
             memberships.save(ItemGroupMember(groupObjectId = target.objectId!!, itemObjectId = item.objectId!!))
-            memberHistory.recordAdd(target.objectId!!, item.objectId!!, clock.instant())
+            memberHistory.recordAdd(target.objectId!!, item.objectId!!, clock.instant(), fromGroupObjectId = fromGroupObjectId, addedReason = reason)
             // YPJ-216(spec 0164):timed sprint 拉入排期守卫(同事务)
             if (t.timed) itemService.applySprintPullSchedule(item)
         }
@@ -839,7 +855,7 @@ class ItemGroupService(
             itemRepo.save(item.copy(onBoard = false))
             // YPJ-238:退板删排序行(S0 走这里;有组走 replaceMembership 同一钩子,幂等)
             itemService.removeBoardOrder(item.objectId!!)
-            if (l1 != null) replaceMembership(itemObjectId, MembershipRequest(groupId = null, groupType = l1))
+            if (l1 != null) replaceMembership(itemObjectId, MembershipRequest(groupId = null, groupType = l1), reason = "manual")
         }
         return itemService.get(itemObjectId)
     }

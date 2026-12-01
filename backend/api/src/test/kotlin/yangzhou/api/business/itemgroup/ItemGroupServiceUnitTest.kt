@@ -232,10 +232,15 @@ class ItemGroupServiceUnitTest {
             val completed = group("S0", status = "completed")
             every { groups.findAllByObjectIdIn(any()) } returns listOf(oldSprint, completed)
 
-            service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = newSprint.objectId, groupType = null))
+            service.replaceMembership(
+                item.objectId!!,
+                ItemGroupService.MembershipRequest(groupId = newSprint.objectId, groupType = null),
+                reason = "manual",
+            )
             verify(exactly = 1) { memberships.delete(any()) } // 只删 live 旧行,历史行不动
-            verify { memberHistory.recordRemove(oldSprint.objectId!!, item.objectId!!, any()) }
-            verify { memberHistory.recordAdd(newSprint.objectId!!, item.objectId!!, any()) }
+            // spec 0201(YPJ-329):leave 带去向、join 带来源(live 优先、stale 兜底),reason 透传
+            verify { memberHistory.recordRemove(oldSprint.objectId!!, item.objectId!!, any(), newSprint.objectId!!, "manual") }
+            verify { memberHistory.recordAdd(newSprint.objectId!!, item.objectId!!, any(), oldSprint.objectId!!, "manual") }
         }
 
         @Test
@@ -262,7 +267,7 @@ class ItemGroupServiceUnitTest {
                 listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = live.objectId!!, itemObjectId = item.objectId!!))
             every { groups.findAllByObjectIdIn(any()) } returns listOf(live)
             service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = null, groupType = "sprint"))
-            verify { memberHistory.recordRemove(live.objectId!!, item.objectId!!, any()) }
+            verify { memberHistory.recordRemove(live.objectId!!, item.objectId!!, any(), null, null) } // 回 Backlog:去向空、未给原因
         }
 
         @Test
