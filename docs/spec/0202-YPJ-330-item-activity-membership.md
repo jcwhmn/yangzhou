@@ -162,3 +162,14 @@ alter table item_activity add constraint ck_item_activity_kind
 - [ ] **M-330-3 退回 Backlog(263-3)**:item 从 V33 移出(sprint 下拉清空或看板退回)→ 日志首行「归属变更: V33 修补与基建 → Backlog」,前行保留
 - [ ] **M-330-4 处置转入(263-4)**:建组 A(active)+B;item 挂 A;完成 A 处置进 B → 日志首行「归属变更: A → B(随组完成处置)」;另一 item 处置回 Backlog → 「A → Backlog(随组完成处置)」
 - [ ] **M-330-5 回归**:幂等重拉(已在 V33 再选 V33)不新增行;新建 item 直挂 V33 → 只有「创建」无归属行;S0 项目拉入不新增行;组时间线(329)照旧
+
+## ⑦ As-built(#304,2026-12-01 合并,main `c76db19d`)
+
+- **与 spec 零语义偏差**(三项开放决策按拍板:①A `(随组完成处置)` 不重复组名 / ② manual 不显 / ③ S0 不写):V78 只扩 CHECK 加 `membership_changed`(不建表不加列,cleanDatabase / entities.puml 不动)/ `ItemService.MEMBERSHIP_REASON_LABELS` + `logMembershipActivity` 薄包装(actor 同源 `actorId()`,格式化留 ItemService)/ `replaceMembership` 写入段末 + `boardMembershipInternal` 有组拉入各 +1 行 / 前端 `types.ts` `activityLabel` 一行,`ActivityTab` 零改。真值表、验收、非目标不变。
+- **落码 = ②清单 8 文件 + 手测档**(V78 / ItemService / ItemGroupService / ItemGroupServiceUnitTest / ItemServiceUnitTest / GroupDispositionTransactionApiTest / api.http / types.ts / manual-test-cases);分支 `feat/YPJ-330-item-activity-membership` 7 commits(`b4a7ba19` spec → `9d09a4f8` 手测档留痕),squash 合并。
+- **小偏差(零语义)**:api.http 注释没放 :3542,改放 group-membership / board-membership 写块旁 + 一个 GET activity 验证块(手测脚本顺手);编码期补了 spec 未列的幂等早返单测(`membershipIdempotentWhenAlreadyInTargetLogsNothing`,真值表末行钉死)。
+- **验证**:agent `:api:test` 523/523(+6)、集成 `itemgroup.*`+`activity.*`+`item.*` 155/155(Testcontainers;V78 过 Flyway;`BoardMembershipApiTest` 7 / `ItemsAutoSprintApiTest` 5 等既有 board 消费方零破坏)、`gradle build` 全模块、ktlint/tsc/format;用户全量 `integrationTest` 绿 + dev 手测 M-330-1~5 全过(DEMO1107,agent 只读探针逐条实锤 item 日志文案)。
+- **误报排除留痕**:手测前半段 7 次变更无归属行——`yz-dev-api-1 created=23:05:01`,全打在旧镜像,非缺陷(development.md「验收前先确认 dev 镜像」实锤一例)。
+- **测试写法坑(新)**:mockk 不允许一个 `slot` 捕获多次匹配的同一调用(`execution is being verified more than once… use a mutableList`)——一测一 save,拆例比 `mutableListWith` 贴本文件范式。
+- **下游与挂账**:YPJ-331 独立(方案甲不动 0108「成员与历史不变」);父票 328 保持 In Progress 随 331 Done 而 Done;prod 未迁 **V76+V77+V78**,下次 8080 首启连迁。看板拉入与手工挂 sprint 活动行同型不可区分(329 裁决延续,要区分 = `MEMBERSHIP_REASON_LABELS` 加一项)。
+- **顺带发现未立票**(沿 0201):`GroupHistoryLog` join/leave 两行共用 `key={r.objectId}`(React 重复 key 警告,0175 遗留)。

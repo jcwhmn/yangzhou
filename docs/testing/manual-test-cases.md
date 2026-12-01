@@ -731,3 +731,4 @@
 - [x] M-330-1~5 —— 用户 2026-12-01 dev 手测全过(DEMO1107),agent 只读探针逐条实锤 item 日志:备份脚本/看板装修 `Backlog → Sprint 9`(手工);引擎联调/孤儿任务 `Backlog → sprint666`(看板拉入,sprint666 时间线 join 行 reason 空实锤路径);看板装修 ×2/引擎联调 `Sprint 9 → Backlog`(退回);完成 sprint666 处置 → 孤儿任务 `sprint666 → Sprint 9(随组完成处置)`、引擎联调 `sprint666 → Backlog(随组完成处置)`;新建直挂 DEMO1107-10 零归属行;备份脚本幂等后仍 1 行
 - agent 自证:`:api:test` 523/523(+6 新例)、集成 `itemgroup.*`+`activity.*`+`item.*` 155/155(Testcontainers,V78 过 Flyway)、`gradle build` 全模块绿、tsc/format 绿
 - 误报排除:23:02~23:04 的 7 次变更无归属行——`yz-dev-api-1 created=23:05:01`,全打在旧镜像上,非本票缺陷
+- 用户全量 `gradle integrationTest` 绿 → #304 合并(2026-12-01,main `c76db19d`);As-built 见 spec 0202 ⑦
