@@ -56,21 +56,21 @@
 
 | # | 子票 | 范围 | 预估 | 验收 |
 |---|---|---|---|---|
-| S1 | jacoco 接入 + 覆盖率基线盘点(报告态) | 4 模块接 jacoco;CI 生成/上传报告;盘点表落 `docs/planning/` | 0.5d | `gradle test` 产出 XML;报告可下载;基线数字与 spec 0205 一致 |
-| S2 | 后端单测补齐 A | metrics + ExcelExport + github(~630 行缺口) | 2d | 该三切片 LINE ≥95%,测试可单跑 |
-| S3 | 后端单测补齐 B | itemgroup(~330 行 / 425 分支) | 2d | itemgroup LINE ≥95% |
-| S4 | 后端单测补齐 C | item + project + time + 其余(~570 行) | 2d | 上述切片 LINE ≥95%;整体业务类达标 |
-| S5 | 覆盖率门禁落地 | jacoco check 进 CI,阈值 95%,范围按策略 | 0.5d | 故意漏测即 CI 红;正常 PR 绿 |
-| S6 | 前端 vitest 接入 + lib 首批 | vitest/jsdom/RTL;lib 纯逻辑单测;CI job | 1.5d | `npm test` 绿;CI 绿;lib 覆盖率报告 |
-| S7 | 前端单测铺开 | hooks + components 行为 | 2d | 前端业务逻辑有单测;不依赖网络/真实后端 |
-| S8 | 比例门禁脚本 | 计数脚本 + CI 卡 8:1 | 0.5d | 本地/CI 均可算;阈值可调 |
+| S1(YPJ-332) | jacoco 接入 + 覆盖率基线盘点(报告态) | 4 模块接 jacoco;CI 生成/上传报告;盘点表落 `docs/planning/` | 0.5d | `gradle test` 产出 XML;报告可下载;基线数字与 spec 0205 一致 |
+| S2(YPJ-333) | 后端单测补齐 A | metrics + ExcelExport + github(~630 行缺口) | 2d | 该三切片 LINE ≥95%,测试可单跑 |
+| S3(YPJ-334) | 后端单测补齐 B | itemgroup(~330 行 / 425 分支) | 2d | itemgroup LINE ≥95% |
+| S4(YPJ-335) | 后端单测补齐 C | item + project + time + 其余(~570 行) | 2d | 上述切片 LINE ≥95%;整体业务类达标 |
+| S5(YPJ-336) | 覆盖率门禁落地 | jacoco check 进 CI,阈值 95%,范围按策略 | 0.5d | 故意漏测即 CI 红;正常 PR 绿 |
+| S6(YPJ-337) | 前端 vitest 接入 + lib 首批 | vitest/jsdom/RTL;lib 纯逻辑单测;CI job | 1.5d | `npm test` 绿;CI 绿;lib 覆盖率报告 |
+| S7(YPJ-338) | 前端单测铺开 | hooks + components 行为 | 2d | 前端业务逻辑有单测;不依赖网络/真实后端 |
+| S8(YPJ-339) | 比例门禁脚本 | 计数脚本 + CI 卡 8:1 | 0.5d | 本地/CI 均可算;阈值可调 |
 
 依赖:S1 → S2/S3/S4(可并行)→ S5;S6 → S7 → S8。
 
 ## ③ 手工测试用例(纯文档票,免 dev 环境)
 
 - [ ] `docs/agent/testing.md` 含:覆盖率门禁口径、集成准入判据、前端单测、比例门禁 四节。
-- [ ] YPJ-318 下存在 8 张子票,各带预估、父票指向 318、挂 V33。
+- [x] YPJ-318 下存在 8 张子票(YPJ-332~339),各带预估、父票指向 318、挂 V33。
 - [ ] spec 0205 合入 main。
 
 ## 验收标准(票面)
