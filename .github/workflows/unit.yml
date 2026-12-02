@@ -75,4 +75,4 @@ jobs:
         with:
           name: vitest-coverage
           path: ratio/web
-      - run: node web/scripts/unit-ratio.mjs --backend ratio/backend --web ratio/web/vitest-report.json --min 8
+      - run: node web/scripts/unit-ratio.mjs --backend ratio/backend --web ratio/web/vitest-report.json --min 99
