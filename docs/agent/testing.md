@@ -12,7 +12,7 @@
   - 落点/跑法(`backend/`):`gradle check`(含 `test` + `ktlintCheck` + `jacocoTestCoverageVerification`;CI 同款);只跑 `--tests` 子集时 exec 数据不全,校验会假红——门禁只对全量有意义。
   - 调整入口:阈值与范围都在 `backend/build.gradle.kts` §`coverageGateClasses` 段(阈值 = `minimum`,范围 = `coverageGateClasses`);实测口径 api 4571/4633 = 98.66%、domain 52/52;报告工件仍按全模块出(spec 0206/0210)。
 - **集成测试不扩(准入判据)**:只收三类——(a) HTTP 契约/参数校验/错误映射;(b) repository 自定义 SQL/约束/锁/迁移;(c) 跨模块关键路径主链一条。纯 service 分支/校验/状态迁移一律落单测;不为「全链路安全感」重复写集成。
-- **前端单测**:vitest + jsdom + @testing-library/react,`web/` 下 `npm test`,CI 独立 job;业务逻辑(lib/hooks/组件行为)归单测,视觉与端到端归 Playwright。
+- **前端单测**:vitest + jsdom(`@testing-library/react` 随 S7 组件测试引入),`web/` 下 `npm test`(= `vitest run --coverage`,报告在 `web/coverage/`),CI `web-unit` job(spec 0212);业务逻辑(lib/hooks/组件行为)归单测,视觉与端到端归 Playwright。
 - **比例门禁**:单元测试用例数(后端 gradle XML + 前端 vitest JSON):Playwright `test()` 用例数 ≥ **8:1**;集成测试不计入分子;计数脚本落仓,CI 执行。
 
 ## E2E(web/;Playwright,并行按用例隔离)

@@ -7,6 +7,8 @@
     "start": "next start -p 3000",
     "e2e": "playwright test",
     "e2e:headed": "playwright test --headed",
+    "test": "vitest run --coverage",
+    "test:watch": "vitest",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:reset": "node e2e/reset-db.mjs"
@@ -28,7 +30,10 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "jsdom": "^31.0.1",
     "prettier": "^3.9.10",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
   }
 }
