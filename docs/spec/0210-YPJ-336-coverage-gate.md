@@ -106,6 +106,34 @@ if (coverageGateClasses != null) {
 
 ## 验收(票面)
 
-- [ ] 故意删一个测试 → CI 红
-- [ ] 正常 PR 绿
-- [ ] 阈值/排除清单注释说明理由与调整入口
+- [x] 故意删一个测试 → CI 红(agent 侧红探针实证,见 ④)
+- [x] 正常 PR 绿(PR #312 `build` pass,2m05s)
+- [x] 阈值/排除清单注释说明理由与调整入口(`backend/build.gradle.kts` §coverageGateClasses)
+
+## ④ As-built(2026-12-02,PR #312 合并 `d7f5f8eb`)
+
+**落地形态**(与 ② 一致,无偏离):
+
+- `backend/build.gradle.kts`:domain/api 各一 `jacocoTestCoverageVerification`,`element = BUNDLE` + `LINE COVEREDRATIO ≥ 0.95`,范围过滤走 **`classDirectories`**(`domain` = `matching` 包;api = `business` 包后缀口径),`check.dependsOn(...)`;配置块注释含调整入口。
+- `.github/workflows/backend.yml`:`gradle test ktlintCheck` → **`gradle check`**;报告工件步骤不变。
+- `docs/agent/testing.md` 补门禁落点;`docs/testing/manual-test-cases.md` 立 §YPJ-336。
+
+**实测数字**(main @ d7f5f8eb,`gradle :api:test :api:jacocoTestReport` / `:domain:...`):
+
+| 口径 | 覆盖 | 用例 |
+|---|---|---|
+| api 全量单测 | — | **821 例 / 0 失败 / 0 跳过**(167 个结果 XML) |
+| api 业务类(LINE) | **99.16%**(4619/4658,166 类) | — |
+| api 业务类(BRANCH) | **83.83%**(2961/3532),只报告不设阈值 | — |
+| domain matching(LINE) | **52/52 = 100%** | 15 例(domain 模块) |
+| domain matching(BRANCH) | 33/34 | — |
+
+**红探针(实证)**:临时改名删掉 `MetricsServiceFlowTest` → `gradle :api:check` 红,消息 `lines covered ratio is 0.92, minimum 0.95`;恢复后绿。
+
+**实现坑(留给后来者)**:
+
+1. `element = BUNDLE` 下 rule 的 `includes` **静默失效**(聚合计数器被清空,规则永远跳过)→ 范围过滤必须走 `classDirectories`;`sourceSets`/`check` 在根脚本 `subprojects` 内需 `afterEvaluate`。
+2. 本地复测覆盖率前先删 `api/build/jacoco/test.exec`(默认 append,旧数据会掩盖删测试);删过测试类还要连 `build/classes/kotlin/test/<包>` 一起删。
+3. 违规消息只报聚合 ratio,定位漏分支须拿 exec 出 XML 按 `(sourcefile,line)` 对齐。
+
+**顺带产出**:单测 729 → 821;基础设施(AdminGuard / JwtAuthFilter / GithubWebhookController / GlobalExceptionHandler / ProjectGuard / JwtService / AccessLogFilter / S3ObjectStorage / 配置类)从零补到全分支;剩余未覆盖分支清单与补法见 `docs/planning/2026-12-02-单测集成归属与漏分支盘点.md` §七/§八。**遗留**:Controller 33 类仅 nightly 集成覆盖(CI 结构性缺口)、业务类 BRANCH 未设阈值,**均未决**,见盘点 §八「需要拍板」。
