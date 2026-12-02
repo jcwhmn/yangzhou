@@ -44,6 +44,13 @@ export default defineConfig({
         // YPJ-348(spec 0216):表格 shared(排序/搜索/列序/localStorage)+ 看板 assignee 谓词
         "app/p/[[]key[]]/table/shared.ts",
         "app/p/[[]key[]]/filter.ts",
+        // YPJ-349(spec 0217):api 请求层 + 3 个模块级 store + tokens/back
+        "lib/api.ts",
+        "lib/back.ts",
+        "lib/tokens.ts",
+        "lib/connection-store.ts",
+        "lib/me-store.ts",
+        "lib/notifications-store.ts",
       ],
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "./coverage",

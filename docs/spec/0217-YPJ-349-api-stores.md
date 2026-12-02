@@ -168,6 +168,17 @@
 - [ ] 反向探针绿点
 - [ ] 零生产代码改动
 
-## As-built
+## As-built(2026-12-03,agent 侧验证完成,待用户环境复验)
 
-(完工时补)
+- **用例数**:新增 **75 例**(`api.test.ts` 32 / `back.test.ts` 15 / `tokens.test.ts` 3 / `connection-store.test.ts` 5 / `me-store.test.ts` 9 / `notifications-store.test.ts` 11);全仓 `npm test` **325 → 400 例 / 26 文件**全绿。
+- **覆盖率**:六文件 **四维全 100%**(api 行 48/48·分支 41/41;back 12/12;tokens 1/1;connection 11/11;me 22/22;notifications 28/28·分支 16/16)。全仓汇总:语句 99.49% · 行 99.41% · 分支 97.09% · 函数 96.87%。
+  - 补测三轮才到 100%:首版留三个未覆盖分支(`changeMyPassword` 的 `?? message` 兜底两侧、`bootstrapOrLogin` 的 `"登录失败"` 兜底、`notifications-store` 的 SSR `typeof window` false 侧),各补 1 例后清空。
+- **反向探针**:改错三处断言(`401 在 /login 不跳` 期望 `""`→`"/login"`、重试耗尽 `3`→`4` 次 fetch、`sprint-` 空 id 期望兜底→`/sprint/`)→ `4 failed | 43 passed`(第 4 例因 `changeMyPassword` 与 401 用例共用同一断言串);还原后 `47 passed`。
+- **验证命令**:`npx tsc --noEmit` 0 错误;`npm run format:check` 绿;`npm test` 400 例绿。
+- **零生产代码改动**:本分支只新增 6 个测试文件 + `vitest.config.mts` 六项 include。
+- **免手工用例落档**:零 UI/行为变化(`development.md` §手工测试用例落档 例外条款);用例矩阵即回归清单。
+- **断言到的现状(不是缺陷,未修)**
+  1. `notifications-store` 退订到 0 只 `clearInterval`,**不移除 `window` focus 监听**(`addEventListener("focus", refresh)` 每次重建定时器都会再挂一个)→ 「全部退订后再订阅」会叠出多个 focus handler。本票规避法:测试用 `vi.spyOn(window, "addEventListener")` 捕获 handler 后直调,不 `dispatchEvent`(否则同文件旧实例的残留监听会一起触发,计数失真)。是否修留待评估。
+  2. `api()` 的 401 分支**先清 token 再判 pathname**:在 `/login` 页也清 token(仅不跳转)—— 已按现状断言。
+  3. 三个 store 都是模块级单例且无 reset 出口 → 测试统一 `vi.resetModules()` + 动态 import;`vi.mock` 工厂用 `vi.hoisted` 拿稳定引用。
+  4. `NEXT_PUBLIC_API_URL` 在模块加载时读 env,测试需 `vi.resetModules()` 后动态 import 才能断言前缀(1 例)。
