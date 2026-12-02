@@ -65,7 +65,7 @@
 
 | 派生 | 断言点 |
 |---|---|
-| `summaryOf` | `rows=null`/空数组 → null;无任何元素的叶 → null;仅 start → 零宽点 `[a,a]`;start+date-only due → `[a, due+1天零点]`;start+datetime due → `[a, due]`;start+Estimate(hour/day/week) → `[a, dueFromJs]`;dueEnd 与 estEnd 并存 → 取 `max`;start 优先于 anchorDate/groupStartOf;anchorDate 优先于 groupStartOf;仅 anchorDate → 零宽点;仅 groupStartOf → 零宽点;仅 dueDate(历史菱形)→ 零宽点 at due;`wd=null` → 全天窗(0–1440);`wd[2]=true` → Estimate 跳周末;仅 actualStart(无 actualEnd)→ `[s, now]`(`vi.setSystemTime`);actualStart+actualEnd → `[s,e]`;仅 actualEnd → 零宽点 at e;父行两叶 → 并集 `[min,max]`;父行两叶间隔跨越 → 包络覆盖间隙;中间父自有日期被忽略(只下探);多级(祖→父→孙)只取最深叶;非叶兄弟(有子)自身元素不计入;返回值为 ISO 串(`Z` 结尾) |
+| `summaryOf` | `rows=null`/空数组 → null;无任何元素的叶 → null;仅 start → 零宽点 `[a,a]`;start+date-only due → `[a, due+1天零点]`;start+datetime due → `[a, due]`;start+Estimate(hour/day/week) → `[a, dueFromJs]`;due 优先:`dueEnd` 存在即取 dueEnd,Estimate 只在无 due 时兜底(SRS §7.2,实码 `max(a, dueEnd ?? estEnd)`);start 优先于 anchorDate/groupStartOf;anchorDate 优先于 groupStartOf;仅 anchorDate → 零宽点;仅 groupStartOf → 零宽点;仅 dueDate(历史菱形)→ 零宽点 at due;`wd=null` → 全天窗(0–1440);`wd[2]=true` → Estimate 跳周末;仅 actualStart(无 actualEnd)→ `[s, now]`(`vi.setSystemTime`);actualStart+actualEnd → `[s,e]`;仅 actualEnd → 零宽点 at e;父行两叶 → 并集 `[min,max]`;父行两叶间隔跨越 → 包络覆盖间隙;中间父自有日期被忽略(只下探);多级(祖→父→孙)只取最深叶;非叶兄弟(有子)自身元素不计入;返回值为 ISO 串(`Z` 结尾) |
 | `descendantsOf` | 叶 → 0;两子 → 2;两级(子+孙)→ 3;孙不重复计;`rows=null` → 0;非同父不计 |
 | `visible`(折叠) | 无折叠 → 全量且顺序不变;折叠父 → 其全部后代隐藏、父保留;折叠中间父 → 其子隐藏、祖父保留;折叠深处叶子(无后代)→ 无影响;`collapsed` 含不存在 id → 无影响 |
 | `hasKid` | 叶 false;有一子 true |
@@ -101,6 +101,19 @@
 - [ ] 反向探针:改错任一断言 → 红
 - [ ] 非目标:零生产代码改动
 
-## As-built
+## As-built(2026-12-03,agent 侧验证完成,待用户环境复验)
 
-(实现完成后回填)
+- **用例数**:新增 **131 例**(timeCalculations 61 / useEnvelope 56 / statusTint 14;`it.each` 每行计 1 例);全仓 `npm test` = **129 + 131 = 260 例 / 18 文件**全绿,5.3s。
+- **覆盖率**(`npm test` 摘要,三模块已纳入 include):
+  - `gantt/utils/timeCalculations.ts`:行/语句/分支/函数 **100%**
+  - `gantt/hooks/useEnvelope.ts`:行/语句/函数 **100%**,分支 93.9%(未覆盖分支即台账 A78 的 `scheduled`/`actualEnd` 缺口)
+  - `gantt/statusTint.ts`:**100% / 100% / 100% / 100%**
+  - 全仓汇总:语句 99.3%、行 99.18%、分支 96.27%、函数 95.62%。
+- **反向探针**(三文件各改错一处 → 各自红,还原即绿):`offsetBadge` 期望 `+18h`→`+19h`、包络末值 `2026-01-09 10:00`→`11:00`、`statusTint` 封顶档 `ACTIVE[4]`→`ACTIVE[3]`;实跑 `3 failed | 128 passed`,还原后 `131 passed`。
+- **验证命令**:`npx tsc --noEmit` 0 错误;`npm run format:check` 绿。
+- **与 spec 草案的差异**:
+  1. 原写「dueEnd 与 estEnd 并存取 max」有误 —— 实码是 `Math.max(a, dueEnd ?? estEnd)`,**due 优先**,Estimate 只在无 due 时兜底(与 SRS §7.2 文案一致);用例已按实况改写。属 spec 措辞错误,非代码缺陷。
+  2. 新增 `web/app/p/[key]/gantt/fixtures.ts`(单测夹具 `ganttRow()`;GanttRow 22 字段逐个手写太吵),`timeCalculations.test.ts` 与 `useEnvelope.test.ts` 共用。
+  3. 时钟相关分支用 `vi.useFakeTimers` + `vi.setSystemTime(2026-01-06 09:00)` 固定(原计划只写「固定」)。
+- **发现(台账 A78,未改代码)**:`scheduled` 谓词漏 `actualEnd`,`scheduled`/`unscheduled` 不再互补,「仅 actualEnd」行两分组皆落空;现后端不可达(A169),未立票(建票归人,已在交付说明中提请)。
+- **未覆盖**:`useEnvelope` 的 6.1% 分支余量即 A78 缺口(`scheduled` 的 `actualEnd` 侧),按「不把缺口固化成契约」有意不写;其余两模块 100%。

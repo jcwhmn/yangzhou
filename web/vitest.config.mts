@@ -37,6 +37,10 @@ export default defineConfig({
         "app/p/[[]key[]]/i/[[]itemId[]]/hooks/useItemNav.ts",
         "app/p/[[]key[]]/i/[[]itemId[]]/hooks/useItemTime.ts",
         "app/p/[[]key[]]/i/[[]itemId[]]/hooks/useSubitems.ts",
+        // YPJ-347(spec 0215):甘特纯派生(时间计算/包络/状态色)
+        "app/p/[[]key[]]/gantt/utils/timeCalculations.ts",
+        "app/p/[[]key[]]/gantt/hooks/useEnvelope.ts",
+        "app/p/[[]key[]]/gantt/statusTint.ts",
       ],
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "./coverage",
