@@ -130,6 +130,14 @@ class WorkflowServiceUnitTest {
         }
 
         @Test
+        fun `坏 transitions JSON 被吞,listTransitions 返回空`() {
+            // YPJ-342(spec 0211):parseTransitions 的 catch(_: Exception) —— 坏 JSON 不炛,当无出边
+            every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns
+                listOf(todo.copy(transitions = "{not-json"))
+            assertTrue(service.listTransitions("CHE").isEmpty())
+        }
+
+        @Test
         fun replaceWritesEdgesIntoStatusJson() {
             every { statuses.save(any()) } answers { firstArg<Status>() }
             service.replaceTransitions("CHE", listOf(WorkflowService.TransitionDto("To Do", "Done", "start")))
