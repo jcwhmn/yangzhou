@@ -12,6 +12,11 @@ export default defineConfig({
     environment: "jsdom",
     include: ["lib/**/*.test.ts", "app/**/*.test.ts"],
     setupFiles: ["./test-setup.ts"],
+    // YPJ-339(spec 0214):json 报告供比例门禁读 numTotalTests(与默认报告并存,不重跑测试)
+    reporters: [
+      "default",
+      ["json", { outputFile: "coverage/vitest-report.json" }],
+    ],
     coverage: {
       provider: "v8",
       // 只统计有断言的模块;api/store/tokens/组件按切片逐步纳入
