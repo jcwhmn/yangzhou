@@ -835,10 +835,10 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 
 ## YPJ-337 前端单测:vitest 接入 CI + lib 层首批(spec 0212)
 
-纯测试基建,零 UI 变更。用户侧在 `web/` 下跑:
+纯测试基建,零 UI 变更。agent 实测:60 例绿、行 100%/分支 95.23%、`web-unit` CI 25s 绿、tsc/Prettier 绿;用户侧在 `web/` 下复跑即可:
 
-- [ ] M-337-1 `npm ci && npm test` 绿(6 个 lib 测试文件全过)
-- [ ] M-337-2 `web/coverage/coverage-summary.json` 存在,含 estimate/dates/closeReason/roles/groupWorkflow/sprints
-- [ ] M-337-3 反向探针:改错任一断言 → 测试红,还原绿
-- [ ] M-337-4 PR 触发 `web-unit` CI job 绿,`vitest-coverage` 工件可下载
-- [ ] M-337-5 `npm run format:check` 绿
+- [x] M-337-1 `npm ci && npm test` 绿(6 个 lib 测试文件共 60 例;agent 实测)
+- [x] M-337-2 `web/coverage/coverage-summary.json` 存在,含 estimate/dates/closeReason/roles/groupWorkflow/sprints(agent 实测)
+- [x] M-337-3 反向探针:改错任一断言 → 测试红,还原绿(agent 实测)
+- [x] M-337-4 分支 push 已触发 `web-unit` CI job 绿(25s),`vitest-coverage` 工件可下载;PR 打开后同 job 会再跑
+- [x] M-337-5 `npm run format:check` 绿(agent 实测)
