@@ -832,3 +832,13 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 - [x] M-342-3 反向探针:`FavoriteDtoTest` 断言改错 → 1 例红;还原绿(agent 实测)
 - [x] M-342-4 `gradle build`/`check` 绿(LINE 99.48%,较 336 的 99.16% 上升;BRANCH 83.83% 不变,说明见 spec 0211 ④)
 - [x] M-342-5 catch 清单核对:spec 0211 ④ 的 17 行逐条有测试归属(3 处新增,14 处既有)
+
+## YPJ-337 前端单测:vitest 接入 CI + lib 层首批(spec 0212)
+
+纯测试基建,零 UI 变更。用户侧在 `web/` 下跑:
+
+- [ ] M-337-1 `npm ci && npm test` 绿(6 个 lib 测试文件全过)
+- [ ] M-337-2 `web/coverage/coverage-summary.json` 存在,含 estimate/dates/closeReason/roles/groupWorkflow/sprints
+- [ ] M-337-3 反向探针:改错任一断言 → 测试红,还原绿
+- [ ] M-337-4 PR 触发 `web-unit` CI job 绿,`vitest-coverage` 工件可下载
+- [ ] M-337-5 `npm run format:check` 绿
