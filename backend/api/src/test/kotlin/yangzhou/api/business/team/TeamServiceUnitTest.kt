@@ -62,6 +62,17 @@ class TeamServiceUnitTest {
     }
 
     @Nested
+    inner class ListTeams {
+        @Test
+        fun `列出当前工作区分组并带成员名`() {
+            every { teams.findByWorkspaceObjectId(wsId) } returns listOf(team)
+            every { teamMembers.findByTeamObjectId(team.objectId!!) } returns emptyList()
+
+            assertEquals(listOf("后端"), service.list().map { it.name })
+        }
+    }
+
+    @Nested
     inner class Rename {
         @Test
         fun missingTeamRejected() {
@@ -95,6 +106,24 @@ class TeamServiceUnitTest {
             val dto = service.addMember(team.objectId, alice.objectId)
             io.mockk.verify(exactly = 0) { teamMembers.save(any()) } // 已在组内不重插
             assertEquals("后端", dto.name)
+        }
+
+        @Test
+        fun `新成员首次入组——写关联行`() {
+            every { memberService.requireMember(alice.objectId) } returns alice
+            every { members.findByObjectId(alice.objectId) } returns alice
+            every { teamMembers.existsByTeamObjectIdAndMemberObjectId(UUID(0, 1), UUID(0, 5)) } returns false
+            every { teamMembers.save(any()) } answers { firstArg() }
+            every { teamMembers.findByTeamObjectId(UUID(0, 1)) } returns emptyList()
+            every { members.findAll() } returns listOf(alice)
+
+            service.addMember(team.objectId, alice.objectId)
+
+            io.mockk.verify {
+                teamMembers.save(
+                    match { it.teamObjectId == team.objectId && it.memberObjectId == alice.objectId },
+                )
+            }
         }
 
         @Test

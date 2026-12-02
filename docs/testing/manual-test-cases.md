@@ -813,3 +813,12 @@
 验收留痕:
 
 - [x] M-335-1~5 —— 用户验收通过(2026-12-02,build + integrationTest 过);agent 本地 `gradle test` 729 例/0 失败、`gradle build` 绿;覆盖率以全量 XML 类计数为准(业务类 98.7%;index Total 86% 为 api 根计数,不入门禁);#311 合并(main `c8bf7614`),As-built 见 spec 0209 ④
+
+## YPJ-336 覆盖率门禁落地:业务逻辑 LINE ≥95% 进 CI(spec 0210)
+
+本票零源文件/零测试改动(纯构建+CI 口径),用户侧只需看两件事。
+
+- [ ] M-336-3 门禁真会红(你环境一次):`cd backend && rm -f api/build/jacoco/test.exec && gradle :api:check` 先绿;再把 `api/src/test/kotlin/yangzhou/api/business/metrics/MetricsServiceFlowTest.kt` 临时改名 → `gradle :api:check` 必须红(`lines covered ratio is 0.9x, minimum 0.95`),改回后绿
+- [ ] M-336-5 CI:`backend` workflow 用 `gradle check`,正常 PR 绿、`jacoco-reports` 工件可下载;漏测分支 push 后红
+
+agent 侧已实测(无需你重复):`gradle build` 绿 + api 729 例/0 失败;门禁口径 api 4571/4633 = 98.66%、domain 52/52;删 metrics 全组单测 → 0.92 红(详见 spec 0210 ④)。

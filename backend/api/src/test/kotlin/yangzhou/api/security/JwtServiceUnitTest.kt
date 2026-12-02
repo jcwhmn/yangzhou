@@ -58,6 +58,21 @@ class JwtServiceUnitTest {
     }
 
     @Test
+    fun `ClientType from——只有 cli 认 CLI,其余含 null 与非法值按 WEB`() {
+        assertEquals(ClientType.CLI, ClientType.from("cli"))
+        assertEquals(ClientType.WEB, ClientType.from("web"))
+        assertEquals(ClientType.WEB, ClientType.from(null))
+        assertEquals(ClientType.WEB, ClientType.from("CLI")) // 大小写不认
+        assertEquals(ClientType.WEB, ClientType.from("ghost"))
+    }
+
+    @Test
+    fun `dev profile 同样豁免默认密钥`() {
+        // 不抛即通过(dev profile 与 test 同豁免)
+        JwtService(JwtService.DEFAULT_DEV_SECRET, 8, 720, env("dev"))
+    }
+
+    @Test
     fun `verify 返回 subject+iat,无效 token 返回 null`() {
         val s = service()
         val v = s.verify(s.generate("sub-3", ClientType.WEB))

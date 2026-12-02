@@ -272,6 +272,23 @@ class MemberServiceUnitTest {
         }
 
         @Test
+        fun `六项审计引用全部入提示`() {
+            loginAs(member(id = 1L, name = "me", passwordHash = "h"))
+            every { items.findByAssigneeObjectIdAndDeletedAtIsNull(virtual.objectId) } returns emptyList()
+            every { comments.countByAuthorMemberObjectId(UUID(0, 5)) } returns 1
+            every { itemActivities.countByActorMemberObjectId(UUID(0, 5)) } returns 2
+            every { itemStatusHistories.countByActorMemberObjectId(UUID(0, 5)) } returns 3
+            every { timeEntries.countByMemberObjectId(UUID(0, 5)) } returns 4
+            every { projectViews.countByCreatorObjectId(UUID(0, 5)) } returns 5
+            every { notifications.countByActorMemberObjectId(UUID(0, 5)) } returns 6
+
+            val e = assertFailsWith<ConflictException> { service.delete(virtual.objectId) }
+
+            assertEquals("该成员有 21 条审计记录(评论 1、动态 2、状态历史 3、工时 4、视图 5、通知 6),不可删除;离职/退出请用「禁用」", e.message)
+            verify(exactly = 0) { members.delete(any()) }
+        }
+
+        @Test
         fun realAccountDeletedByAdmin() {
             // S2 放开:真账号(非自己)可删,守卫照走
             loginAs(member(id = 1L, name = "me", passwordHash = "h"))

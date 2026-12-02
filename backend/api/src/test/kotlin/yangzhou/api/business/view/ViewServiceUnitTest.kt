@@ -117,6 +117,14 @@ class ViewServiceUnitTest {
         }
 
         @Test
+        fun crossProjectDeleteIs404AndKeepsRow() {
+            val foreign = row("foreign", projectObjectId = UUID(0, 2))
+            every { views.findByObjectIdAndCreatorObjectId(foreign.objectId, UUID(0, 5)) } returns foreign
+            assertFailsWith<NotFoundException> { service.delete("CHE", foreign.objectId) }
+            verify(exactly = 0) { views.delete(any()) }
+        }
+
+        @Test
         fun renameConflictOnlyWhenNameChanged() {
             every { views.existsByProjectObjectIdAndCreatorObjectIdAndName(UUID(0, 1), UUID(0, 5), "other") } returns true
             every { views.save(any()) } answers { firstArg<ProjectView>() }

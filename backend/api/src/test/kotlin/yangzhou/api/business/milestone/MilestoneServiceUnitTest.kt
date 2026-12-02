@@ -445,5 +445,24 @@ class MilestoneServiceUnitTest {
             assertNull(dto.description)
             assertNull(dto.owner)
         }
+
+        @Test
+        fun `非空三态值——解析日期、改描述、解析 owner`() {
+            val owner = Member(id = 5L, objectId = UUID(0, 5), workspaceObjectId = UUID(0, 1), username = "me", passwordHash = null, displayName = "我")
+            every { members.findByObjectId(owner.objectId!!) } returns owner
+            every { milestones.save(any()) } answers { firstArg<Milestone>() }
+            every { milestoneItems.findByMilestoneObjectId(any()) } returns emptyList()
+
+            val dto =
+                service.update(
+                    "CHE",
+                    m.objectId!!,
+                    UpdateMilestoneRequest(targetDate = "2026-12-24", description = "新描述", owner = owner.objectId!!.toString()),
+                )
+
+            assertEquals("2026-12-24", dto.targetDate)
+            assertEquals("新描述", dto.description)
+            assertEquals(owner.objectId, dto.owner)
+        }
     }
 }

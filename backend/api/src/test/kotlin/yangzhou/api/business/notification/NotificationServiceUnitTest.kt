@@ -145,6 +145,18 @@ class NotificationServiceUnitTest {
         }
 
         @Test
+        fun `评论通知——摘要入 newValue,actor 不收自己`() {
+            service.notifyComment(item, actorMemberObjectId = creatorObjectId, excerpt = "看这个")
+
+            val slots = mutableListOf<Notification>()
+            verify { notifications.save(capture(slots)) }
+
+            assertTrue(slots.isNotEmpty())
+            assertTrue(slots.all { it.kind == KIND_COMMENTED && it.newValue == "看这个" })
+            assertTrue(slots.none { it.recipientMemberObjectId == creatorObjectId })
+        }
+
+        @Test
         fun assignedGoesToAssigneeOnly() {
             service.notifyAssigned(
                 item,

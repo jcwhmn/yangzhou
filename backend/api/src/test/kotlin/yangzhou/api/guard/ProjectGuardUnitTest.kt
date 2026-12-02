@@ -19,6 +19,8 @@ import yangzhou.persistence.repository.ProjectRepository
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** YPJ-299 单测(spec 0177 §5):ProjectGuard 四门判定矩阵。 */
 class ProjectGuardUnitTest {
@@ -97,6 +99,70 @@ class ProjectGuardUnitTest {
         every { adminGuard.isAdmin() } returns true
         guard.requireEditor("PAG")
         guard.requireEditor(projectObjectId)
+    }
+
+    @Test
+    fun `按 key 访问的项目不存在——404`() {
+        loginAs()
+        every { projects.findByKey("NOPE") } returns null
+        assertFailsWith<NotFoundException> { guard.requireMember("NOPE") }
+        assertFailsWith<NotFoundException> { guard.requireEditor("NOPE") }
+    }
+
+    @Test
+    fun `isEditor——admin 直接 true,无匹配角色 false`() {
+        every { adminGuard.isAdmin() } returns true
+        assertTrue(guard.isEditor(project))
+
+        every { adminGuard.isAdmin() } returns false
+        loginAs()
+        givenRoleRows(Role.LEAD.value)
+        every { memberRoles.findByMemberId(memberId) } returns
+            listOf(MemberRole(id = 22, memberId = memberId, role = Role.LEAD.value, projectId = 99L))
+        assertFalse(guard.isEditor(project))
+    }
+
+    @Test
+    fun `按 objectId 访问的项目不存在——404`() {
+        loginAs()
+        every { projects.findByObjectId(projectObjectId) } returns null
+        assertFailsWith<NotFoundException> { guard.requireMember(projectObjectId) }
+        assertFailsWith<NotFoundException> { guard.requireEditor(projectObjectId) }
+    }
+
+    @Test
+    fun `项目行无内部 id——角色判定假(保底不放过)`() {
+        loginAs()
+        every { projects.findByKey("PAG") } returns project.copy(id = null)
+        every { projects.findByObjectId(projectObjectId) } returns project.copy(id = null)
+        givenRoleRows(Role.LEAD.value)
+        assertFailsWith<ForbiddenException> { guard.requireEditor("PAG") }
+        assertFalse(guard.isEditor(project.copy(id = null)))
+    }
+
+    @Test
+    fun `主体非 UUID 或成员已删——403`() {
+        SecurityContextHolder.getContext().authentication =
+            UsernamePasswordAuthenticationToken("not-a-uuid", null, emptyList())
+        assertFailsWith<ForbiddenException> { guard.requireEditor("PAG") }
+
+        loginAs()
+        every { membersRepo.findByObjectId(meObjectId) } returns null
+        assertFailsWith<ForbiddenException> { guard.requireEditor("PAG") }
+        assertFailsWith<ForbiddenException> { guard.requireEditorAnywhere() }
+    }
+
+    @Test
+    fun `poolEditor 无 lead 行 403,目标池行项目查不到时交集为空`() {
+        loginAs()
+        every { memberRoles.findByMemberId(memberId) } returns listOf(roleRow(Role.LEAD.value, pid = null))
+        assertFailsWith<ForbiddenException> { guard.requirePoolEditor(UUID(0, 8)) }
+
+        givenRoleRows(Role.LEAD.value)
+        every { projectMembers.findByMemberObjectId(UUID(0, 8)) } returns
+            listOf(ProjectMember(id = 1L, objectId = UUID(0, 21), projectObjectId = UUID(0, 7), memberObjectId = UUID(0, 8)))
+        every { projects.findByObjectId(UUID(0, 7)) } returns null
+        assertFailsWith<ForbiddenException> { guard.requirePoolEditor(UUID(0, 8)) }
     }
 
     @Test

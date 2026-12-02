@@ -19,8 +19,8 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v4
-      - run: gradle test ktlintCheck
-      # YPJ-332(spec 0206):覆盖率报告工件(报告态,不设阈值;失败也上传便于诊断)
+      - run: gradle check
+      # YPJ-332(spec 0206):覆盖率报告工件(失败也上传便于诊断);YPJ-336(spec 0210):`gradle check` 内含 jacocoTestCoverageVerification 硬门禁(LINE ≥95%)
       - if: always()
         uses: actions/upload-artifact@v4
         with:

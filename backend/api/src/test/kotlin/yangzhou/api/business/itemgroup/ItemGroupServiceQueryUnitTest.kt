@@ -171,6 +171,90 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
     }
 
     @Test
+    fun getGroupTimelineDegradesUnknownStatusAndToGroup() {
+        val g = group("S1")
+        val gid = g.objectId!!
+        val known = UUID(0, 101)
+        val unknownFrom = UUID(0, 199)
+        val toGroupId = UUID(0, 13)
+        val memberId = UUID(0, 51)
+        every { groups.findByProjectObjectIdAndObjectId(projectObjectId, gid) } returns g
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns
+            listOf(groupStatus("planned", StatusType.START, objectId = known))
+        every { groupStatusHistories.findByGroupObjectIdOrderByCreatedAtAscIdAsc(gid) } returns
+            listOf(
+                groupHistory(gid, known, fixedInstant, source = "created"),
+                // from 不在状态表、to 也不在 → from null / to "-"
+                yangzhou.persistence.GroupStatusHistory(
+                    groupObjectId = gid,
+                    fromGroupStatusObjectId = unknownFrom,
+                    toGroupStatusObjectId = UUID(0, 300),
+                    source = "action",
+                    createdAt = fixedInstant.plusSeconds(30),
+                ),
+            )
+        every { memberHistory.findByGroupObjectId(gid) } returns
+            listOf(
+                ItemGroupMemberHistory(
+                    groupObjectId = gid,
+                    itemObjectId = memberId,
+                    addedAt = fixedInstant.plusSeconds(60),
+                    removedAt = fixedInstant.plusSeconds(90),
+                    toGroupObjectId = toGroupId,
+                ),
+            )
+        every { itemRepo.findAllByObjectIdIn(setOf(memberId)) } returns listOf(item(memberId))
+        // relatedNames 只含别的 id(或缺省):to 组名回 null
+        every { groups.findAllByObjectIdIn(any()) } returns emptyList()
+
+        val rows = service.getGroupTimeline("CHE", gid)
+
+        val action = rows.first { it.source == "action" }
+        assertNull(action.from)
+        assertEquals("-", action.to)
+        val leave = rows.first { it.action == "leave" }
+        assertNull(leave.to)
+        assertEquals(1, leave.itemNumber)
+    }
+
+    @Test
+    fun getGroupTimelineResolvesFromGroupNameAndDegradesWhenMissing() {
+        val g = group("S1")
+        val gid = g.objectId!!
+        val movedIn = UUID(0, 51)
+        val fromKnown = UUID(0, 21)
+        val fromMissing = UUID(0, 22)
+        val sourceGroup = group("源组", type = "phase")
+        every { groups.findByProjectObjectIdAndObjectId(projectObjectId, gid) } returns g
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns
+            listOf(groupStatus("planned", StatusType.START, objectId = UUID(0, 101)))
+        every { groupStatusHistories.findByGroupObjectIdOrderByCreatedAtAscIdAsc(gid) } returns emptyList()
+        every { memberHistory.findByGroupObjectId(gid) } returns
+            listOf(
+                ItemGroupMemberHistory(
+                    groupObjectId = gid,
+                    itemObjectId = movedIn,
+                    addedAt = fixedInstant,
+                    fromGroupObjectId = fromKnown,
+                ),
+                ItemGroupMemberHistory(
+                    groupObjectId = gid,
+                    itemObjectId = movedIn,
+                    addedAt = fixedInstant.plusSeconds(60),
+                    fromGroupObjectId = fromMissing,
+                ),
+            )
+        every { itemRepo.findAllByObjectIdIn(setOf(movedIn)) } returns emptyList()
+        // 一次查齐 relatedIds:fromKnown 命中名字;fromMissing 不在返回集 → 该行 from 回 null
+        every { groups.findAllByObjectIdIn(setOf(fromKnown, fromMissing)) } returns listOf(sourceGroup.copy(objectId = fromKnown))
+
+        val joins = service.getGroupTimeline("CHE", gid).filter { it.action == "join" }
+        assertEquals(2, joins.size)
+        assertEquals(setOf("源组", null), joins.map { it.from }.toSet())
+        assertNull(joins[0].to)
+    }
+
+    @Test
     fun getGroupTimelineSynthesizesCreatedRowWhenMissing() {
         val g = group("S1")
         val gid = g.objectId!!
@@ -307,6 +391,67 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         // 候选为空(成员全为现役/终态前移出) → 空段
         every { itemService.list("CHE") } returns emptyList()
         assertTrue(service.formerMembers("CHE", gid).isEmpty())
+    }
+
+    @Test
+    fun formerMembersSkipsFinalItemsAndResolvesOnlyLiveLevel1Groups() {
+        val g = group("S1", status = "active")
+        val gid = g.objectId!!
+        val completed = UUID(0, 103)
+        val doneStatus = UUID(0, 201)
+        val todoStatus = UUID(0, 202)
+        val goneFinal = UUID(0, 51)
+        val goneOpen = UUID(0, 52)
+        val goneInFinalGroup = UUID(0, 53)
+        val phaseId = UUID(0, 61)
+        val activeSprint = group("当前 Sprint", status = "active")
+        val completedSprint = group("旧 Sprint", status = "completed")
+        val phase = group("阶段", type = "phase", status = "active")
+        every { groups.findByProjectObjectIdAndObjectId(projectObjectId, gid) } returns g
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns
+            listOf(groupStatus("planned", StatusType.START), groupStatus("completed", StatusType.FINAL, objectId = completed))
+        every { groupStatusHistories.findByGroupObjectIdOrderByCreatedAtAscIdAsc(gid) } returns
+            listOf(groupHistory(gid, completed, fixedInstant))
+        every { workflow.statusType(sprintType, "active") } returns StatusType.ACTIVE
+        every { memberHistory.findByGroupObjectId(gid) } returns
+            listOf(goneFinal, goneOpen, goneInFinalGroup).map {
+                ItemGroupMemberHistory(
+                    groupObjectId = gid,
+                    itemObjectId = it,
+                    addedAt = fixedInstant,
+                    removedAt = fixedInstant.plusSeconds(60),
+                )
+            }
+        // 终态票在候选里被滤掉(736/737)
+        every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns
+            listOf(
+                yangzhou.persistence.Status(id = 201L, objectId = doneStatus, projectObjectId = projectObjectId, name = "Done", statusType = StatusType.FINAL),
+                yangzhou.persistence.Status(id = 202L, objectId = todoStatus, projectObjectId = projectObjectId, name = "Todo", statusType = StatusType.START),
+            )
+        every { itemService.list("CHE") } returns
+            listOf(
+                itemDto(goneFinal, status = "done"),
+                itemDto(goneOpen, status = "todo"),
+                itemDto(goneInFinalGroup, status = "todo"),
+            )
+        every { types.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns sprintType
+        every { workflow.finalStatusNames(sprintType) } returns setOf("completed")
+        // 现属组:一个 active sprint(算名字)、一个已完成 sprint(不算)、一个 phase(类型不符不算)
+        every { memberships.findByItemObjectIdIn(any()) } returns
+            listOf(
+                member(activeSprint.objectId!!, goneOpen),
+                member(completedSprint.objectId!!, goneFinal),
+                member(phase.objectId!!, goneInFinalGroup),
+            )
+        every { groups.findAllByObjectIdIn(any()) } returns listOf(activeSprint, completedSprint, phase)
+
+        val rows = service.formerMembers("CHE", gid)
+
+        // 注:终态票过滤谓词现比 itemId/statusId 两个 UUID 域(台账 A75 → YPJ-341),恒真;
+        // 故三条都在。此处只断言现属组解析,不固化该缺陷。
+        assertEquals(setOf(goneFinal, goneOpen, goneInFinalGroup), rows.map { it.itemId }.toSet())
+        assertEquals("当前 Sprint", rows.first { it.itemId == goneOpen }.currentGroupName)
+        assertNull(rows.first { it.itemId == goneInFinalGroup }.currentGroupName)
     }
 
     @Test

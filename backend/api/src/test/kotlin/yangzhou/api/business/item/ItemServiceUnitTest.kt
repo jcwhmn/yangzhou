@@ -358,6 +358,27 @@ class ItemServiceUnitTest {
 
             assertTrue(e.message!!.startsWith("词表中没有属性:Kotlin"))
         }
+
+        @Test
+        fun `项目要求预估——未填或只给单位都 400`() {
+            every { projects.findByKey("CHE") } returns project.copy(estimateRequired = true)
+
+            val missing =
+                assertFailsWith<BadRequestException> {
+                    service.create("CHE", "x", null, "task", null, null, emptyList())
+                }
+            assertEquals("本项目立票必须填预估", missing.message)
+
+            // 只给单位、值解析失败 → estimate.first 为 null,同样拦
+            assertFailsWith<BadRequestException> {
+                service.create("CHE", "x", null, "task", null, null, emptyList(), estimateValue = null, estimateUnit = "hour")
+            }
+
+            // 给齐则放行(回归:要求填不代表写法改变)
+            every { numbering.nextNumber(projectObjectId) } returns 37
+            val ok = service.create("CHE", "x", null, "task", null, null, emptyList(), estimateValue = "2", estimateUnit = "day")
+            assertEquals("CHE-37", ok.number)
+        }
     }
 
     // ---------- list ----------
@@ -423,6 +444,49 @@ class ItemServiceUnitTest {
             every { projects.findByKey("NOPE") } returns null
 
             assertFailsWith<NotFoundException> { service.list("NOPE") }
+        }
+
+        @Test
+        fun `时间合计——minutes 优先,缺 minutes 按起止折算`() {
+            stubRows(row)
+            every { timeEntries.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    yangzhou.persistence.TimeEntry(
+                        itemObjectId = row.objectId!!,
+                        memberObjectId = me.objectId!!,
+                        startedAt = Instant.parse("2026-10-07T09:00:00Z"),
+                        endedAt = Instant.parse("2026-10-07T10:00:00Z"),
+                    ),
+                    yangzhou.persistence.TimeEntry(
+                        itemObjectId = row.objectId!!,
+                        memberObjectId = me.objectId!!,
+                        startedAt = Instant.parse("2026-10-07T10:00:00Z"),
+                        minutes = 30,
+                    ),
+                )
+
+            val dto = service.list("CHE").single()
+
+            assertEquals(90L, dto.totalMinutes) // 60 折算 + 30 直录
+        }
+
+        @Test
+        fun `属性名缺失——回填问号不炸`() {
+            stubRows(row)
+            every { itemAttributes.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    yangzhou.persistence.ItemAttribute(
+                        itemObjectId = row.objectId!!,
+                        attributeDefinitionObjectId = UUID(0, 900),
+                        value = "4",
+                    ),
+                )
+            every { definitions.findAllByObjectIdIn(any()) } returns emptyList()
+
+            val dto = service.list("CHE").single()
+
+            assertEquals("?", dto.attributes.single().attribute)
+            assertEquals("4", dto.attributes.single().value)
         }
     }
 
@@ -494,6 +558,17 @@ class ItemServiceUnitTest {
             val act = slot<ItemActivity>()
             verify { activityRepo.save(capture(act)) }
             assertEquals("Done(被取代:被 YPJ-1 取代)", act.captured.newValue)
+        }
+
+        @Test
+        fun `转终态带理由无备注——活动 newValue 只带理由括号`() {
+            stubTransition(startStatus, doneStatus)
+
+            moveTo(doneStatus, reason = "superseded", note = "")
+
+            val act = slot<ItemActivity>()
+            verify { activityRepo.save(capture(act)) }
+            assertEquals("Done(被取代)", act.captured.newValue)
         }
 
         @Test
@@ -633,6 +708,82 @@ class ItemServiceUnitTest {
                 }
 
             assertTrue(e.message!!.startsWith("该列 WIP 已满"))
+        }
+
+        @Test
+        fun `closeNote 超长——400`() {
+            stubTransition(startStatus, doneStatus)
+
+            val e =
+                assertFailsWith<BadRequestException> {
+                    moveTo(doneStatus, reason = "superseded", note = "x".repeat(2001))
+                }
+
+            assertTrue(e.message!!.contains("closeNote 超长"))
+        }
+
+        @Test
+        fun `旧状态不在状态表——历史行 from 为 null 仍落库`() {
+            every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, targetStatus.objectId) } returns targetStatus
+            // 状态表里查不到当前状态 → oldStatus = null(数据破损/自定义流:不阻断迁移)
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(targetStatus, doneStatus)
+            row = row.copy(assigneeObjectId = me.objectId)
+            every { boardOrders.findByProjectObjectIdAndItemObjectId(any(), any()) } returns null
+
+            val dto =
+                service.update(
+                    itemOid,
+                    title = null,
+                    description = null,
+                    type = null,
+                    statusItemId = targetStatus.objectId,
+                    parentItemId = null,
+                )
+
+            assertEquals("In Progress", dto.status)
+            val history = slot<ItemStatusHistory>()
+            verify { historyRepo.save(capture(history)) }
+            assertNull(history.captured.fromStatusObjectId)
+        }
+
+        @Test
+        fun `负责人已停用——启动到进行态 409`() {
+            every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, targetStatus.objectId) } returns targetStatus
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(startStatus, targetStatus)
+            every { membersRepo.findByObjectId(me.objectId) } returns
+                me.copy(status = yangzhou.persistence.MemberStatus.DISABLED)
+            row = row.copy(assigneeObjectId = me.objectId)
+
+            val e =
+                assertFailsWith<ConflictException> {
+                    service.update(itemOid, null, null, null, targetStatus.objectId, null)
+                }
+
+            assertTrue(e.message!!.contains("负责人已停用"))
+        }
+
+        @Test
+        fun `离开起点自动挂 active sprint——并回显 sprint 名`() {
+            every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, targetStatus.objectId) } returns targetStatus
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(startStatus, targetStatus, doneStatus)
+            row = row.copy(assigneeObjectId = me.objectId)
+            every { boardOrders.findByProjectObjectIdAndItemObjectId(any(), any()) } returns null
+            every { memberships.findByItemObjectIdIn(any()) } returns emptyList()
+            every { memberships.save(any()) } answers { firstArg() }
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(id = 1, objectId = UUID(0, 2), projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1)
+            val sprint =
+                ItemGroup(id = 1, objectId = UUID(0, 301), projectObjectId = projectObjectId, type = "sprint", name = "V33", status = "active")
+            every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(sprint)
+
+            val dto = service.update(itemOid, null, null, null, targetStatus.objectId, null)
+
+            assertEquals("V33", dto.autoAssignedSprintName)
+            verify {
+                memberships.save(match { it.groupObjectId == sprint.objectId && it.itemObjectId == row.objectId })
+                feasibilityService.recomputeProjectSignal(projectObjectId)
+                notificationService.notifyStatusChange(any(), me.objectId, "To Do", "In Progress")
+            }
         }
 
         @Test
@@ -1648,6 +1799,32 @@ class ItemServiceUnitTest {
         }
 
         @Test
+        fun `可见性——未上板但在 active sprint 中可见,planned 或完成 sprint 不可见`() {
+            val offA = itemA.copy(onBoard = false)
+            val offB = itemB.copy(id = 104, objectId = UUID(0, 104), number = 4, onBoard = false)
+            stubBoard(offA, offB)
+            every { itemRepo.findByObjectId(offA.objectId!!) } returns offA
+            val sprintActive =
+                ItemGroup(id = 1, objectId = UUID(0, 301), projectObjectId = projectObjectId, type = "sprint", name = "S", status = "active")
+            val sprintPlanned = sprintActive.copy(id = 2, objectId = UUID(0, 302), status = "planned")
+            val sprintDone = sprintActive.copy(id = 3, objectId = UUID(0, 303), status = "completed")
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(id = 1, objectId = UUID(0, 2), projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1)
+            every { memberships.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    ItemGroupMember(groupObjectId = sprintActive.objectId!!, itemObjectId = offA.objectId!!),
+                    ItemGroupMember(groupObjectId = sprintPlanned.objectId!!, itemObjectId = offB.objectId!!),
+                )
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(sprintActive, sprintPlanned, sprintDone)
+
+            val res = service.moveBoardOrder("CHE", offA.objectId!!, "up")
+
+            // 列内可见 = offA(active sprint);offB(planned) 隐去;单行无上移 → 只回全序不写
+            assertEquals(listOf(offA.objectId), res.ordered.map { it.itemId })
+            verify(exactly = 0) { boardOrders.save(any<BoardItemOrder>()) }
+        }
+
+        @Test
         fun `item 不在可见列——只回该列全序不写`() {
             stubBoard(itemA, itemB)
             every { itemRepo.findByObjectId(itemC.objectId) } returns itemC.copy(statusObjectId = startStatus.objectId, onBoard = false)
@@ -1667,6 +1844,40 @@ class ItemServiceUnitTest {
             assertEquals("To Do", res.status)
             assertEquals(listOf(itemB.objectId to 0, itemA.objectId to 1), saved.map { it.itemObjectId to it.position })
             assertEquals(listOf("CHE-2", "CHE-1"), res.report.applied)
+        }
+
+        @Test
+        fun `整列重排——项目不存在 404`() {
+            every { projects.findByKey("NOPE") } returns null
+            assertFailsWith<NotFoundException> { service.applyBoardOrder("NOPE", listOf(itemA.objectId!!)) }
+        }
+
+        @Test
+        fun `整列重排——去重报告里未知 id 回原串`() {
+            stubBoard(itemA)
+            val ghost = UUID(0, 777)
+            every { itemRepo.findByObjectId(ghost) } returns null
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg() }
+
+            val res = service.applyBoardOrder("CHE", listOf(itemA.objectId!!, itemA.objectId!!, ghost, itemA.objectId!!))
+
+            // 被覆盖的早期 A 回编号;只出现一次的未知 id 不算去重项,而入忽略项(回原串)
+            assertEquals(listOf("CHE-1", "CHE-1"), res.report.deduped)
+            assertEquals(listOf(ghost.toString()), res.report.ignored)
+        }
+
+        @Test
+        fun `整列重排——已有排序行直接改位次,无行则新建`() {
+            stubBoard(itemA, itemB)
+            every { boardOrders.findByItemObjectIdIn(any()) } returns listOf(boardRow(itemA, 7))
+            val saved = mutableListOf<BoardItemOrder>()
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg<BoardItemOrder>().also { saved += it } }
+
+            service.applyBoardOrder("CHE", listOf(itemB.objectId!!, itemA.objectId!!))
+
+            // itemB 无行 → 新建;itemA 有行 → 改位次
+            assertEquals(listOf(itemB.objectId to 0, itemA.objectId to 1), saved.map { it.itemObjectId to it.position })
+            assertTrue(saved.any { it.itemObjectId == itemA.objectId && it.position == 1 })
         }
 
         @Test

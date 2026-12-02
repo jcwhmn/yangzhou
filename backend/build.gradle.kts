@@ -11,7 +11,7 @@ subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
     apply(plugin = "jacoco")
 
-    // YPJ-332(spec 0206):报告态,不设阈值门禁(硬门禁归 YPJ-336)
+    // YPJ-332(spec 0206):接入 jacoco;阈值门禁见下方 YPJ-336 段
     extensions.configure<org.gradle.testing.jacoco.plugins.JacocoPluginExtension> {
         toolVersion = "0.8.14" // Kotlin 2.3 行号映射需要 0.8.13+(0.8.12 及更早丢分支)
     }
@@ -23,6 +23,55 @@ subprojects {
         reports {
             xml.required.set(true)
             html.required.set(true)
+        }
+    }
+
+    // YPJ-336(spec 0210):覆盖率硬门禁 = 业务逻辑类 LINE ≥95%(口径 spec 0205 §②,数字见 spec 0210 ①)。
+    // 调整入口:① 阈值改下面的 minimum;② 范围改 coverageGateClasses。
+    // 实测口径(全量 test 后,filtered jacocoReport):api 4571/4633 = 98.66%(164 个 class 节点);
+    // domain 52/52 = 100%。比基线 4557 行多 76 行,因为 Ant 模式额外纳入 `XxxServiceKt` 文件级合成类等,
+    // 全为已覆盖行,不影响阈值判定。
+    // 不在范围(有因):cli 为进程式冒烟、jacoco agent 进不去(用户 2026-12-02 拍板排除);
+    // persistence 无测试源集;Controller 归集成;*Storage/*Filter/*Config 与 Adapter/Gateway/Scheduler
+    // 不在后缀口径内。报告工件仍全模块;门禁用聚合口径(BUNDLE,不做逐类下限:内部 DTO 类天然 0–90%)。
+    // 范围用 classDirectories 过滤而非 rule includes —— 实测 BUNDLE 元素下 includes 会把聚合计数器清空(规则静默跳过)。
+    val coverageGateClasses =
+        mapOf(
+            // 引擎包;根部 DemoKt(沙箱演示)与实体类不在范围
+            "domain" to listOf("**/matching/*.class"),
+            "api" to
+                listOf(
+                    "**/business/**/*Service*.class",
+                    "**/business/**/*Calculator*.class",
+                    "**/business/**/*Engine*.class",
+                    "**/business/**/*Parser*.class",
+                    "**/business/**/*Mapper*.class",
+                    "**/business/**/*Rules*.class",
+                    "**/business/**/*Policy*.class",
+                    "**/business/**/*Math*.class",
+                ),
+        )[name]
+    if (coverageGateClasses != null) {
+        // afterEvaluate:模块自身的 java/kotlin 插件已落地,sourceSets 与 check 才可用
+        afterEvaluate {
+            val mainClassesDirs = extensions.getByType<SourceSetContainer>()["main"].output.classesDirs
+            val gateDirs = files(mainClassesDirs.files.map { dir -> fileTree(dir) { include(coverageGateClasses) } })
+            tasks.withType<org.gradle.testing.jacoco.tasks.JacocoCoverageVerification>().configureEach {
+                dependsOn("test") // 校验读 test 的 exec 数据;只跑 --tests 子集时覆盖率不足会红(门禁只对全量有意义)
+                classDirectories.setFrom(gateDirs)
+                violationRules {
+                    rule {
+                        element = "BUNDLE"
+                        limit {
+                            counter = "LINE"
+                            value = "COVEREDRATIO"
+                            minimum = "0.95".toBigDecimal()
+                        }
+                    }
+                }
+            }
+            // 挂 check:本地 gradle build 与 CI gradle check 同源,不达标即红
+            tasks.named("check") { dependsOn("jacocoTestCoverageVerification") }
         }
     }
 }
