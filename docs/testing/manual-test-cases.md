@@ -842,3 +842,13 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 - [x] M-337-3 反向探针:改错任一断言 → 测试红,还原绿(agent 实测)
 - [x] M-337-4 分支 push 已触发 `web-unit` CI job 绿(25s),`vitest-coverage` 工件可下载;PR 打开后同 job 会再跑
 - [x] M-337-5 `npm run format:check` 绿(agent 实测)
+
+## YPJ-338 前端 hooks 单测铺开(S7a;spec 0213)
+
+纯测试新增,零 UI 变更。用户侧在 `web/` 下复跑:
+
+- [x] M-338-1 `npm ci && npm test` 绿(129 例:lib 60 + hooks 69)
+- [x] M-338-2 `web/coverage/coverage-summary.json` 含 9 个 hook 文件;行/分支见 spec 0213 ④(agent 实测 98.94%/96.31%)
+- [x] M-338-3 反向探针:改错任一断言 → 红,还原绿
+- [x] M-338-4 `npx tsc --noEmit` 绿;`npm run format:check` 绿(本地 `web/pnpm-lock.yaml` 会被 prettier 报,属 gitignore 产物)
+- [ ] M-338-5 CI `web-unit` 绿
