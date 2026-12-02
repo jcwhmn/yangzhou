@@ -86,8 +86,36 @@ await waitFor(() => expect(result.current.xxx).toHaveLength(1));
 3. 反向探针:改错任一断言 → 红,还原绿;
 4. `npm run format:check` 与 `npx tsc --noEmit` 绿;CI `web-unit` 绿。
 
+## ④ As-built(2026-12-02)
+
+### 结果
+
+| 项 | 计划 | 实际 |
+|---|---|---|
+| 单测文件 | 9 | **9**(与 hook 同名 .test.ts,同目录) |
+| 用例数 | — | **69**(全仓 129 = 60 lib + 69 hooks) |
+| 覆盖率(9 hook) | — | 行 **98.94%**(374/378)、分支 **96.31%**(209/217)、函数 94.69% |
+| 依赖 | RTL + jsdom | `@testing-library/react@^16.3.3` + `@testing-library/dom@^10.4.0` |
+| 配置 | include 扩 `app/**` | 另加 `resolve.alias "@"`(Vite 不读 tsconfig paths)+ `setupFiles: ./test-setup.ts` |
+
+### 与计划的偏差(实现时踩到的)
+
+1. **`@` 别名**:0212 只跑 `lib/`(相对 import),扩到 `app/` 后 `@/lib/api` 解析失败 → vitest 需显式 `resolve.alias`。
+2. **RTL cleanup**:vitest `globals` 关闭,RTL 无法自动注册 `afterEach(cleanup)`;不注册会串用例(前一个 hook 仍挂载、事件/轮询/共享 mock 计数污染)。新增 `web/test-setup.ts` 统一卸载。
+3. **`useItemChecklist` 无挂载拉取**(台账 A76):用例按实况写成「动作后重拉」;「首屏加载」缺口另立 **YPJ-344**。
+4. **`useSprintData` 序号守卫被无条件 `setSprint` 抹掉**(台账 A77):guard 的 false 分支是不可达死代码,未按「守卫有效」写断言;修法另立 **YPJ-345**。
+5. 剩余 4 条未覆盖分支均为防御性不可达:nav 的 `if (!list)`(所有分支都会赋 list)、subitems 的 `subitems ?? []`/`policy` 组合、checklist 的一行语句映射。逐条标注在用例注释里,不硬凑。
+6. `prettier --check` 在本机会报 `web/pnpm-lock.yaml`(gitignore 内的本地产物);CI 无该文件,不影响。
+
+### 待确认(票面允许再拆)
+
+- **S7b 甘特 4 hook**:`useEnvelope`(148)/`useTimelineScale`(446)/`useGanttInteraction`(131)/`useGanttData`(136),需视口/滚动/日期夹具,预估 1d。
+- **S7c components 29 个**(5925 行),建议再分「纯交互无网络」与「面板有网络」两批,预估 2d。
+
+本票先交付 S7a(1d 实际),上述两片等你拍板后立子票。
+
 ## 验收标准(票面)
 
-- [ ] hooks 关键行为有单测且可单跑(`npx vitest run app/p/.../useBoardData.test.ts` 形式)
-- [ ] `npm test` + CI 绿
-- [ ] 甘特 4 hook 与 components 的去向在 handoff/PR 里写明(待确认拆票)
+- [x] hooks 关键行为有单测且可单跑(`npx vitest run "app/p/[key]/hooks/useBoardData.test.ts"` 形式)
+- [x] `npm test` + CI 绿(129 例)
+- [ ] 甘特 4 hook 与 components 的去向在 handoff/PR 里写明(已写,拆票待确认)
