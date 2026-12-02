@@ -130,6 +130,12 @@ node web/scripts/unit-ratio.mjs [--backend <dir>] [--web <vitest-json>] [--e2e <
 - [ ] 计数口径写入 `docs/agent/testing.md`;脚本单测覆盖阈值边界
 - [ ] `gradle build` 视同不受影响;`npm run format:check` 绿
 
-## As-built
+## As-built(2026-12-03,agent 侧验证完成,待用户环境复验)
 
-(完工后补)
+- **实跑数字**:后端 XML api=1132 / cli=26 / domain=15 → 1173;前端 vitest 129;分子 1302;分母 156 → **8.35**(门槛 1248,余量 54)。
+- **脚本**:`web/scripts/unit-ratio.mjs`(导出 `countBackend`/`countVitest`/`countE2e`/`evaluate`,CLI 主入口有 main 守卫);`npm run ratio` 一条命令;退出码 0/1/2 本地实测(1247 红、1248 绿、缺报告报错)。自测 `web/scripts/unit-ratio.test.mjs` 5 例绿。
+- **CI**:`unit.yml` 三 job 实跑 —— run `46934279333` 全绿(ratio 日志 `比例 1302/156 = 8.35 ≥ 8.0 PASS`);红语义实锤 run `46934481841`(`--min 99` → `FAIL(需 ≥15444)`,ratio job exit 1),revert 后 run `46934653553` 全绿。
+- **工件布局实证**:`backend-test-results` 的 LCA 为 `backend/`,下载后布局 = `<module>/build/test-results/test/*.xml`(与脚本递归口径一致);`vitest-coverage` 根为 `web/coverage/` → `ratio/web/vitest-report.json`。
+- **与 spec 的差异**:CI 自测步骤用显式文件 `node --test scripts/unit-ratio.test.mjs` 而非目录参数(Node 26 下 `--test <dir>` 报 MODULE_NOT_FOUND,显式路径跨版本更稳)。
+- **未覆盖**:GitHub 仓库设置侧若存在 required checks(`backend` / `web-unit`),需人改为 `unit / backend`、`unit / web`、`unit / ratio`;仓库内无该配置。
+- 文档同步:`docs/agent/testing.md` §测试策略 比例门禁(命令/阈值/工件/失败语义)、手测档 §YPJ-339(M-339-1..7 全绿)。
