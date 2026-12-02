@@ -1,0 +1,152 @@
+package yangzhou.api.security
+
+import io.mockk.clearMocks
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.security.core.context.SecurityContextHolder
+import yangzhou.persistence.Member
+import yangzhou.persistence.MemberBlacklist
+import yangzhou.persistence.MemberStatus
+import yangzhou.persistence.repository.MemberBlacklistRepository
+import yangzhou.persistence.repository.MemberRepository
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** YPJ-336:JwtAuthFilter 单测。此前零单测(只在集成里跑过一次请求链),26 个分支无人守。 */
+class JwtAuthFilterUnitTest {
+    private val jwt = mockk<JwtService>(relaxed = true)
+    private val members = mockk<MemberRepository>(relaxed = true)
+    private val blacklists = mockk<MemberBlacklistRepository>(relaxed = true)
+    private val now = Instant.parse("2026-12-02T00:00:00Z")
+    private val clock = Clock.fixed(now, ZoneOffset.UTC)
+    private val filter = JwtAuthFilter(jwt, members, blacklists, clock)
+
+    private val meObjectId = UUID(0, 5)
+    private val me =
+        Member(
+            id = 5L,
+            objectId = meObjectId,
+            workspaceObjectId = UUID(0, 9),
+            username = "me",
+            passwordHash = "h",
+            displayName = "me",
+            status = MemberStatus.ACTIVE,
+        )
+    private val issuedAt = now.minusSeconds(3600)
+
+    @BeforeEach
+    fun setup() {
+        clearMocks(jwt, members, blacklists)
+        SecurityContextHolder.clearContext()
+        every { members.findByObjectId(meObjectId) } returns me
+        every { jwt.verify("good") } returns VerifiedToken(subject = meObjectId.toString(), issuedAt = issuedAt)
+        every { blacklists.findByMemberId(5L) } returns null
+    }
+
+    @AfterEach
+    fun tearDown() {
+        SecurityContextHolder.clearContext()
+    }
+
+    private fun run(authorization: String? = null): MockHttpServletRequest {
+        val request = MockHttpServletRequest("GET", "/api/projects")
+        authorization?.let { request.addHeader("Authorization", it) }
+        val response = MockHttpServletResponse()
+        var chained = false
+        filter.doFilter(request, response, jakarta.servlet.FilterChain { _, _ -> chained = true })
+        assertTrue(chained, "链必须往下走(鉴权失败由 entry point 统一 401)")
+        return request
+    }
+
+    private fun principal(): String? = SecurityContextHolder.getContext().authentication?.principal as? String
+
+    @Test
+    fun `有效 token——置 principal 为 member objectId`() {
+        run("Bearer good")
+        assertEquals(meObjectId.toString(), principal())
+    }
+
+    @Test
+    fun `无 Authorization 头——不置身份,链继续`() {
+        run(null)
+        assertNull(principal())
+    }
+
+    @Test
+    fun `非 Bearer 前缀——忽略`() {
+        run("Basic abc")
+        assertNull(principal())
+        verify(exactly = 0) { jwt.verify(any()) }
+    }
+
+    @Test
+    fun `验签失败——不置身份`() {
+        every { jwt.verify("bad") } returns null
+        run("Bearer bad")
+        assertNull(principal())
+    }
+
+    @Test
+    fun `subject 不是 UUID——不置身份`() {
+        every { jwt.verify("odd") } returns VerifiedToken(subject = "ghost", issuedAt = issuedAt)
+        run("Bearer odd")
+        assertNull(principal())
+    }
+
+    @Test
+    fun `成员不存在——不置身份`() {
+        every { members.findByObjectId(meObjectId) } returns null
+        run("Bearer good")
+        assertNull(principal())
+    }
+
+    @Test
+    fun `成员已禁用——不置身份`() {
+        every { members.findByObjectId(meObjectId) } returns me.copy(status = MemberStatus.DISABLED)
+        run("Bearer good")
+        assertNull(principal())
+    }
+
+    @Test
+    fun `黑名单有效行且踢出晚于签发——拒`() {
+        every { blacklists.findByMemberId(5L) } returns
+            MemberBlacklist(
+                memberId = 5L,
+                expiresAt = now.plusSeconds(86400),
+                createdAt = issuedAt.plusSeconds(10),
+            )
+        run("Bearer good")
+        assertNull(principal())
+    }
+
+    @Test
+    fun `黑名单行已过期——放行并惰性删除`() {
+        val expired = MemberBlacklist(memberId = 5L, expiresAt = now.minusSeconds(1), createdAt = issuedAt.plusSeconds(10))
+        every { blacklists.findByMemberId(5L) } returns expired
+
+        run("Bearer good")
+
+        assertEquals(meObjectId.toString(), principal())
+        verify { blacklists.delete(expired) }
+    }
+
+    @Test
+    fun `同秒重登——踢出秒等于签发秒,放行`() {
+        every { blacklists.findByMemberId(5L) } returns
+            MemberBlacklist(memberId = 5L, expiresAt = now.plusSeconds(86400), createdAt = issuedAt)
+        run("Bearer good")
+        assertEquals(meObjectId.toString(), principal())
+        verify(exactly = 0) { blacklists.delete(any()) }
+    }
+}
