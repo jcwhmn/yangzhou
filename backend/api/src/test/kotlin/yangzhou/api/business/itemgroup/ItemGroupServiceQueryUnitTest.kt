@@ -171,6 +171,43 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
     }
 
     @Test
+    fun getGroupTimelineResolvesFromGroupNameAndDegradesWhenMissing() {
+        val g = group("S1")
+        val gid = g.objectId!!
+        val movedIn = UUID(0, 51)
+        val fromKnown = UUID(0, 21)
+        val fromMissing = UUID(0, 22)
+        val sourceGroup = group("源组", type = "phase")
+        every { groups.findByProjectObjectIdAndObjectId(projectObjectId, gid) } returns g
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns
+            listOf(groupStatus("planned", StatusType.START, objectId = UUID(0, 101)))
+        every { groupStatusHistories.findByGroupObjectIdOrderByCreatedAtAscIdAsc(gid) } returns emptyList()
+        every { memberHistory.findByGroupObjectId(gid) } returns
+            listOf(
+                ItemGroupMemberHistory(
+                    groupObjectId = gid,
+                    itemObjectId = movedIn,
+                    addedAt = fixedInstant,
+                    fromGroupObjectId = fromKnown,
+                ),
+                ItemGroupMemberHistory(
+                    groupObjectId = gid,
+                    itemObjectId = movedIn,
+                    addedAt = fixedInstant.plusSeconds(60),
+                    fromGroupObjectId = fromMissing,
+                ),
+            )
+        every { itemRepo.findAllByObjectIdIn(setOf(movedIn)) } returns emptyList()
+        // 一次查齐 relatedIds:fromKnown 命中名字;fromMissing 不在返回集 → 该行 from 回 null
+        every { groups.findAllByObjectIdIn(setOf(fromKnown, fromMissing)) } returns listOf(sourceGroup.copy(objectId = fromKnown))
+
+        val joins = service.getGroupTimeline("CHE", gid).filter { it.action == "join" }
+        assertEquals(2, joins.size)
+        assertEquals(setOf("源组", null), joins.map { it.from }.toSet())
+        assertNull(joins[0].to)
+    }
+
+    @Test
     fun getGroupTimelineSynthesizesCreatedRowWhenMissing() {
         val g = group("S1")
         val gid = g.objectId!!

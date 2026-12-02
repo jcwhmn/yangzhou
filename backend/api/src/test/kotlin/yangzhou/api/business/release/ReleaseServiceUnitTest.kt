@@ -344,4 +344,27 @@ class ReleaseServiceUnitTest {
         assertNull(dto.version)
         assertNull(dto.targetDate)
     }
+
+    @Test
+    fun `update - 非空三态值走 trim 与解析分支`() {
+        saveReturns()
+        val dto =
+            service.update(
+                "CHE",
+                r.objectId!!,
+                UpdateReleaseRequest(name = " 2.0 ", version = " v2 ", targetDate = "2026-12-01"),
+            )
+        assertEquals("2.0", dto.name)
+        assertEquals("v2", dto.version)
+        assertEquals("2026-12-01", dto.targetDate)
+    }
+
+    @Test
+    fun `update - 非法状态值 400(planned→released 本身合法)`() {
+        saveReturns()
+        val bad = assertFailsWith<BadRequestException> { service.update("CHE", r.objectId!!, UpdateReleaseRequest(status = "ghost")) }
+        assertTrue(bad.message!!.contains("planned/released"))
+        // planned→released 是出边,放行并回填 releasedDate
+        assertEquals("released", service.update("CHE", r.objectId!!, UpdateReleaseRequest(status = "released")).status)
+    }
 }

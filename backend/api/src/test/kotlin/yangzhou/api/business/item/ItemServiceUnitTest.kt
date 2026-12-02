@@ -1771,6 +1771,20 @@ class ItemServiceUnitTest {
         }
 
         @Test
+        fun `整列重排——已有排序行直接改位次,无行则新建`() {
+            stubBoard(itemA, itemB)
+            every { boardOrders.findByItemObjectIdIn(any()) } returns listOf(boardRow(itemA, 7))
+            val saved = mutableListOf<BoardItemOrder>()
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg<BoardItemOrder>().also { saved += it } }
+
+            service.applyBoardOrder("CHE", listOf(itemB.objectId!!, itemA.objectId!!))
+
+            // itemB 无行 → 新建;itemA 有行 → 改位次
+            assertEquals(listOf(itemB.objectId to 0, itemA.objectId to 1), saved.map { it.itemObjectId to it.position })
+            assertTrue(saved.any { it.itemObjectId == itemA.objectId && it.position == 1 })
+        }
+
+        @Test
         fun `整列重排——重复取末次并报告被覆盖项`() {
             stubBoard(itemA, itemB)
             every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg() }
