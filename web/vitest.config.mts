@@ -41,6 +41,9 @@ export default defineConfig({
         "app/p/[[]key[]]/gantt/utils/timeCalculations.ts",
         "app/p/[[]key[]]/gantt/hooks/useEnvelope.ts",
         "app/p/[[]key[]]/gantt/statusTint.ts",
+        // YPJ-348(spec 0216):表格 shared(排序/搜索/列序/localStorage)+ 看板 assignee 谓词
+        "app/p/[[]key[]]/table/shared.ts",
+        "app/p/[[]key[]]/filter.ts",
       ],
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "./coverage",
