@@ -358,6 +358,27 @@ class ItemServiceUnitTest {
 
             assertTrue(e.message!!.startsWith("词表中没有属性:Kotlin"))
         }
+
+        @Test
+        fun `项目要求预估——未填或只给单位都 400`() {
+            every { projects.findByKey("CHE") } returns project.copy(estimateRequired = true)
+
+            val missing =
+                assertFailsWith<BadRequestException> {
+                    service.create("CHE", "x", null, "task", null, null, emptyList())
+                }
+            assertEquals("本项目立票必须填预估", missing.message)
+
+            // 只给单位、值解析失败 → estimate.first 为 null,同样拦
+            assertFailsWith<BadRequestException> {
+                service.create("CHE", "x", null, "task", null, null, emptyList(), estimateValue = null, estimateUnit = "hour")
+            }
+
+            // 给齐则放行(回归:要求填不代表写法改变)
+            every { numbering.nextNumber(projectObjectId) } returns 37
+            val ok = service.create("CHE", "x", null, "task", null, null, emptyList(), estimateValue = "2", estimateUnit = "day")
+            assertEquals("CHE-37", ok.number)
+        }
     }
 
     // ---------- list ----------

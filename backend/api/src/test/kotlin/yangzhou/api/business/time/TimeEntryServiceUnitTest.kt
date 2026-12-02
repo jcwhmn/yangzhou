@@ -28,6 +28,8 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -149,6 +151,33 @@ class TimeEntryServiceUnitTest {
             assertEquals(60L, dto.minutes) // 终止记录:endedAt-startedAt 自动算时长
             val stoppedOld = saved.filter { it.endedAt != null && it.startedAt < Instant.now().minusSeconds(3000) }
             assertEquals(1, stoppedOld.size) // 旧表已自动停(旧行为:先停全部未结束)
+        }
+
+        @Test
+        fun `计时模式 开始新计时——自动关掉我未结束的条目`() {
+            val stale =
+                TimeEntry(
+                    id = 2L,
+                    objectId = UUID(0, 2),
+                    itemObjectId = UUID(0, 9),
+                    memberObjectId = me.objectId!!,
+                    startedAt = Instant.parse("2026-10-07T09:00:00Z"),
+                )
+            every { timeEntries.findByMemberObjectIdAndEndedAtIsNull(me.objectId!!) } returns listOf(stale)
+            val saved = mutableListOf<TimeEntry>()
+            every { timeEntries.save(any()) } answers {
+                val arg: TimeEntry = firstArg()
+                saved.add(arg)
+                arg.copy(id = saved.size.toLong(), objectId = UUID(0, 100L + saved.size))
+            }
+
+            val dto = service.create(item.objectId, null, null, null, "开始写码")
+
+            assertNull(dto.endedAt) // 进行中
+            assertEquals("开始写码", dto.note)
+            val stopped = saved.filter { it.objectId == stale.objectId }
+            assertEquals(1, stopped.size) // 旧计时被 copy + endedAt 关掉
+            assertNotNull(stopped.single().endedAt)
         }
 
         @Test

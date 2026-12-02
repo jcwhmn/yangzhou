@@ -29,6 +29,8 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** YPJ-87 单测补齐:ProjectService(建项种子/组装/删除, groupWorkflow)。规则种子细节见 DefaultRuleSeedsUnitTest,不重复。 */
@@ -326,6 +328,39 @@ class ProjectServiceUnitTest {
             assertEquals("me", byId[childA.objectId]!!.assigneeName)
             assertEquals("Done", byId[childB.objectId]!!.statusName)
             assertEquals("2026-01-21T00:00:00Z", byId[childB.objectId]!!.actualEnd)
+        }
+
+        @Test
+        fun `逾期判定——期满未完才标逾期,终态与无期限不标`() {
+            val overdueOpen = item(1, 1, status = active, dueDate = LocalDateTime.parse("2020-01-01T00:00"))
+            val overdueDone = item(2, 2, status = done, dueDate = LocalDateTime.parse("2020-01-01T00:00"))
+            val noDue = item(3, 3, status = active)
+            val future = item(4, 4, status = active, dueDate = LocalDateTime.parse("2099-01-01T00:00"))
+            stubItems(overdueOpen, overdueDone, noDue, future)
+
+            val rows = service.gantt("CHE", "all", null).rows.associateBy { it.itemId }
+
+            assertTrue(rows[overdueOpen.objectId]!!.overdue)
+            assertFalse(rows[overdueDone.objectId]!!.overdue)
+            assertFalse(rows[noDue.objectId]!!.overdue)
+            assertFalse(rows[future.objectId]!!.overdue)
+        }
+
+        @Test
+        fun `看板范围——祖先不在范围时补祖先链,父缺失按 null`() {
+            val parent = item(10, 10)
+            val child = item(11, 11, parent = parent.objectId)
+            val orphan = item(12, 12, parent = UUID(0, 77)) // 父已硬删:byId 查不到
+            stubItems(parent, child, orphan)
+            every { itemGroupService.boardItemObjectIds("CHE") } returns setOf(child.objectId!!, orphan.objectId!!)
+
+            val rows = service.gantt("CHE", "board", null).rows.associateBy { it.itemId }
+
+            // keep = 命中 ∪ 祖先链:父入队(366-367 补链分支)
+            assertTrue(parent.objectId in rows)
+            // 孤児兜底:父已硬删 → effectiveParent 归 null,归根不消失(YPJ-218)
+            assertNull(rows[orphan.objectId]!!.anchorDate)
+            assertEquals(0, rows[orphan.objectId]!!.depth)
         }
 
         @Test
