@@ -61,7 +61,7 @@
 
 | 文件 | 动作 |
 |---|---|
-| `web/vitest.config.ts` | 新增:include `lib/**/*.test.ts`,environment `jsdom`,v8 coverage,报告器 `text-summary` + `json-summary` |
+| `web/vitest.config.mts` | 新增:include `lib/**/*.test.ts`,environment `jsdom`,v8 coverage,报告器 `text-summary` + `json-summary`(.mts 避免 Vite 按 CommonJS 加载的告警) |
 | `web/lib/estimate.test.ts` | 新增 |
 | `web/lib/dates.test.ts` | 新增 |
 | `web/lib/closeReason.test.ts` | 新增 |
