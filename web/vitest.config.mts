@@ -51,6 +51,9 @@ export default defineConfig({
         "lib/connection-store.ts",
         "lib/me-store.ts",
         "lib/notifications-store.ts",
+        // YPJ-356(spec 0218):甘特数据球 + 视口交互 hook
+        "app/p/[[]key[]]/gantt/hooks/useGanttData.ts",
+        "app/p/[[]key[]]/gantt/hooks/useGanttInteraction.ts",
       ],
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "./coverage",

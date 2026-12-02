@@ -101,6 +101,18 @@
 - [ ] 反向探针绿点
 - [ ] 零生产代码改动
 
-## As-built
+## As-built(2026-12-03,agent 侧验证完成,待用户环境复验)
 
-(完工时补)
+- **用例数**:新增 **37 例**(`useGanttData.test.ts` 19 / `useGanttInteraction.test.ts` 18);全仓 `npm test` **400 → 437 例 / 28 文件**全绿。
+- **覆盖率**:`useGanttData.ts` **四维 100%**(行 46/46 · 语句 55/55 · 分支 33/33 · 函数 13/13);`useGanttInteraction.ts` 行/函数 **100%**(55/55 · 14/14)、语句 98.41%(62/63)、分支 90%(18/20)。全仓:语句 99.45% · 行 99.48% · 分支 97.01% · 函数 97.21%。
+  - 未覆盖 = `useGanttInteraction` 里 `move`/`up` 的 `splitRef.current` 空值**防御守卫**(语句 `if (!s) return;` 的 return 与 `if (splitRef.current)` 的 false 侧):`mousemove`/`mouseup` 监听在 `up` 内摘除,故 `move` 时 `splitRef` 必非空;`up` 的 false 侧只在监听被外部摘除时可达 → **不可达防御分支**,不造假用例凑数。
+  - 补测两轮才到 100%:首版漏 `proj.estimateScales/statuses` 的 `?? []` null 侧与三个 `.catch(() => {})` 里的两个(只测了单路失败),各补/拆 1 例后清空。
+- **反向探针**:改错三处断言(序号守卫期望 `new`→实际灌 `old`、`pullDefault` 二级期望 `4`→`3`、夹取上界期望 `400`→`5000`)→ `3 failed | 34 passed`;还原后 `37 passed`。
+- **验证命令**:`npx tsc --noEmit` 0 错误(首版 `el.clientWidth = 1000` 报 TS2540,改 `defineProperty`);`npm run format:check` 绿;`npm test` 437 例绿。
+- **零生产代码改动**:只新增 2 个测试文件 + `vitest.config.mts` 两项 include。
+- **免手工用例落档**:零 UI/行为变化(`development.md` 例外条款)。
+- **断言到的现状(不是缺陷)**
+  1. 二级选项三请求只依 `key` 重拉:切 `scope/scopeIds` 不重拉选项(已断言)。
+  2. `titleW` 未测宽(`containerW=0`)时上界退化为 `TITLE_W_MIN`(120),故此时 `persistTitleW(300)` 得 120(已断言)。
+  3. 查询串逗号由 `URLSearchParams` 编码为 `%2C`(已断言字面 URL)。
+  4. SSR 分支测法:`typeof window === "undefined"` 的 `useState` 初值走默认——直接藏 `window` 会让 react-dom 渲染本身崩(`window.event`),故用包裹组件在 hook 调用期间藏、返回前复原。
