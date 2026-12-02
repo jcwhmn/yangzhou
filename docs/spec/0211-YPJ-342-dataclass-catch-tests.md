@@ -162,3 +162,57 @@ fun `CreateStatusRequest 合法输入零违规`() {
 - [ ] M-342-3 反向探针:随手删一个 `DtoTest` 里的一条 Validator 反例断言 → 该测试红;恢复绿
 - [ ] M-342-4 `gradle check` 绿:覆盖率门禁 LINE ≥95% 仍过,`jacoco-reports` 数字较 336 上升
 - [ ] M-342-5 catch 清单核对:spec 0211 ② 表 13 行逐行能在测试里 `rg` 到对应断言(或 As-built 的「不可达」说明)
+
+## ④ As-built(2026-12-02,分支 `feat/YPJ-342-dataclass-catch-tests`)
+
+**落地形态**:31 个新测试文件(28 个 `*DtoTest` + `AttachmentPropertiesTest` / `ApiErrorTest` / `VerifiedTokenTest`)+ 3 个既有测试类追加 catch 断言;**零生产改动**。
+
+**类清单核对**:
+
+- api 模块 `data class` 实际 **178 个**(比 ① 初盘 174 多 4 个,均为嵌套私有类):`FeasibilityService.BatchCtx`、`GithubCommitService.RefFetch`、`GroupWorkflowService.Edge`、`MilestoneService.GateRow` —— **private nested,测试不可达且非对外契约**,不硬凑。
+- 可测 **174/174 全覆盖**(脚本按「测试方法名含类名」核对,缺口仅 4 个私有类);其中带默认值 53、带 `@field:` 注解 27(44 处注解)。
+
+**实测数字**(`gradle :api:test --rerun-tasks` + jacoco XML):
+
+| 口径 | 336 合并时 | 本票后 |
+|---|---|---|
+| api 单测用例 | 821 / 0 失败 | **1132 / 0 失败**(+311) |
+| 新增测试文件 | — | 31 |
+| api 业务类 LINE | 99.16%(4619/4658) | **99.48%(4634/4658)** |
+| api 业务类 BRANCH | 83.83%(2961/3532) | 83.83%(不变)** |
+| `gradle build`(含覆盖率门禁 + ktlint) | 绿 | 绿 |
+
+**BRANCH 不变的说明**:data class 构造器与 catch 块在 jacoco 里不产生分支指令,311 个新用例不改变分支分子/分母;分支欠账仍是「`?.` 安全链 / if-when / elvis」形态,归后续票(盘点 §七 清单),本票不承诺提升。
+
+**catch 17 处逐条核对**(证据 = 测试方法/类):
+
+| # | 位置 | 断言所在测试 |
+|---|---|---|
+| 1 | `WorkflowService:162` parseTransitions | **新增** `WorkflowServiceUnitTest$Transitions > 坏 transitions JSON 被吞,listTransitions 返回空` |
+| 2 | `WorkflowService:87` update save 冲突 | `UpdateStatus > integrityViolationBecomesConflict` |
+| 3 | `WorkflowService:99` delete 冲突 | `DeleteStatus > integrityViolationBecomesConflict` |
+| 4 | `JwtService:68` 验签失败 | `JwtServiceUnitTest > verify 返回 subject+iat,无效 token 返回 null` |
+| 5 | `AccessLogFilter:66` 非 JSON 体 | `AccessLogFilterUnitTest > 非 JSON 体原样截断,不炸` |
+| 6 | `AuditingConfig:26` 无登录 | `AuditingConfigUnitTest > 无登录上下文——auditor 为空(系统任务列存 NULL)` |
+| 7 | `AttributeService:103` 更新冲突 | `AttributeServiceUnitTest$... > integrityViolationBecomesConflict` |
+| 8 | `AttributeService:121` 删除被引用 | `AttributeServiceUnitTest$... > referencedAttributeRejected` |
+| 9 | `ItemGroupService:160` parseDate | `ItemGroupServiceWriteUnitTest > 非法日期 → BadRequest`(createGroup `startDate="2026/12/01"`) |
+| 10 | `ItemGroupService:224` 类型并发冲突 | `ItemGroupServiceUnitTest > 类型 save 冲突 → 409` |
+| 11 | `ItemGroupService:351` create parentGroupId 非法 | `ItemGroupServiceWriteUnitTest > createGroupRejectsMissingTypeAndName` 尾部 `parentGroupId="not-a-uuid"` |
+| 12 | `ItemGroupService:518` update parentGroupId 非法 | `ItemGroupServiceWriteUnitTest > updateGroupRejectsBlankNameAndIllegalParent`(`parentGroupId="  bad  "`) |
+| 13 | `CapabilityService:68` 写入冲突 | `CapabilityServiceUnitTest$... > 写入冲突转 409` |
+| 14 | `GroupWorkflowService:228` parseTransitions | **新增** `GroupWorkflowServiceUnitTest > 坏 transitions JSON 被吞,workflow DTO 无出边` |
+| 15 | `MilestoneService:126` resolveOwner 非 UUID | **新增** `MilestoneServiceUnitTest$CreateMilestone > ownerMalformedUuidRejected` |
+| 16 | `MilestoneService:266` parseDate | `MilestoneServiceUnitTest$CreateMilestone > badDateRejected` |
+| 17 | `ReleaseService:335` parseDate | `ReleaseServiceUnitTest > 非法日期 → BadRequest`(create `targetDate="2026/01/01"`) |
+
+**红/绿探针**:临时把 `FavoriteDtoTest` 的 `assertEquals("s", x.key)` 改错 → `:api:test --tests '*FavoriteDtoTest'` 1 例红;还原后绿。
+
+**方法论备注(给后来者)**:
+
+- 174 类的构造/默认值断言由一次性脚本从源码生成骨架(`.scratch/emit.py`,未入仓),字段值取泛型占位(`"s"`/`7`/`sampleId`);有意不写业务语义值——这些测试只锁「构造参数 → 属性」映射与默认值,语义断言归各 `*UnitTest`。
+- 51 个 `List<DTO>` 字段用 `emptyList()` + `size == 0` 断言;`ByteArray` 用 `assertContentEquals`;`JsonNode` 用 `ObjectMapper().readTree("\"s\"")`;`UUID` 统一常量 `000...001` 便于比对。
+- Validator 走 `Validation.buildDefaultValidatorFactory()`(依赖已在 `testRuntimeClasspath`:`hibernate-validator 9.0.1` + `tomcat-embed-el 11.0.14`,未加依赖);否定用例断言的是 `propertyPath` 而非消息文案。
+- 反面:非空类型上的 `@field:NotNull`(如 `AddProjectMemberRequest.memberId: UUID`)无法构造成 null,该注解的反例**结构上不可测**,生成器跳过 —— 与「不可达兜底」同口径。
+
+**待办/遗留**:4 个私有嵌套 data class 不测;`BRANCH ≥90%` 台阶未决(盘点 §八,需用户拍板);Controller 33 类的 CI 结构性缺口未决(同上)。

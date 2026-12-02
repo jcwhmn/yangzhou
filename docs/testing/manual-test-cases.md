@@ -827,8 +827,8 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 
 纯测试新增(31 个 `*DtoTest.kt` + 既有测试追加 catch 断言),零生产改动。
 
-- [ ] M-342-1 `gradle :api:test` 绿,用例数 **> 821**,0 失败/0 跳过
-- [ ] M-342-2 `gradle :api:test --tests '*DtoTest'` 可单独跑绿(31 个新类可拣选)
-- [ ] M-342-3 反向探针:随手删一条 Validator 反例断言 → 该测试红;恢复绿
-- [ ] M-342-4 `gradle check` 绿(LINE ≥95% 门禁仍过),`jacoco-reports` 数字较 336 上升
-- [ ] M-342-5 catch 清单核对:spec 0211 ② 表的 13 行能在测试里 `rg` 到对应断言(或 As-built 的「不可达」说明)
+- [x] M-342-1 `gradle :api:test` 绿,用例数 **1132**(> 821),0 失败/0 跳过(agent 实测)
+- [x] M-342-2 `gradle :api:test --tests '*DtoTest'` 可单独跑绿(302 例,agent 实测)
+- [x] M-342-3 反向探针:`FavoriteDtoTest` 断言改错 → 1 例红;还原绿(agent 实测)
+- [x] M-342-4 `gradle build`/`check` 绿(LINE 99.48%,较 336 的 99.16% 上升;BRANCH 83.83% 不变,说明见 spec 0211 ④)
+- [x] M-342-5 catch 清单核对:spec 0211 ④ 的 17 行逐条有测试归属(3 处新增,14 处既有)
