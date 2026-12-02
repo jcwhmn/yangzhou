@@ -816,10 +816,9 @@
 
 ## YPJ-336 覆盖率门禁落地:业务逻辑 LINE ≥95% 进 CI(spec 0210)
 
-前置:`cd backend`;免 Docker;须全量 `gradle test` 数据(勿用 `--tests` 子集,exec 数据不全会假红)。
+本票零源文件/零测试改动(纯构建+CI 口径),用户侧只需看两件事。
 
-- [ ] M-336-1 `gradle test` 绿,用例数不变(729;本票零测试改动)
-- [ ] M-336-2 `gradle build` 绿,日志含 `jacocoTestCoverageVerification`(api / domain 各一)
-- [ ] M-336-3 反面探针:临时删/注释一个业务类单测 → `gradle check` 红并指门禁;恢复后绿
-- [ ] M-336-4 口径复算:业务逻辑范围 ≈4498/4557(98.7%),`domain` 引擎 52/52
-- [ ] M-336-5 CI:`backend` workflow 绿、`jacoco-reports` 工件可下载;漏测分支 push 后红
+- [ ] M-336-3 门禁真会红(你环境一次):`cd backend && rm -f api/build/jacoco/test.exec && gradle :api:check` 先绿;再把 `api/src/test/kotlin/yangzhou/api/business/metrics/MetricsServiceFlowTest.kt` 临时改名 → `gradle :api:check` 必须红(`lines covered ratio is 0.9x, minimum 0.95`),改回后绿
+- [ ] M-336-5 CI:`backend` workflow 用 `gradle check`,正常 PR 绿、`jacoco-reports` 工件可下载;漏测分支 push 后红
+
+agent 侧已实测(无需你重复):`gradle build` 绿 + api 729 例/0 失败;门禁口径 api 4571/4633 = 98.66%、domain 52/52;删 metrics 全组单测 → 0.92 红(详见 spec 0210 ④)。
