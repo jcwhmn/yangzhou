@@ -12,8 +12,11 @@
   - 落点/跑法(`backend/`):`gradle check`(含 `test` + `ktlintCheck` + `jacocoTestCoverageVerification`;CI 同款);只跑 `--tests` 子集时 exec 数据不全,校验会假红——门禁只对全量有意义。
   - 调整入口:阈值与范围都在 `backend/build.gradle.kts` §`coverageGateClasses` 段(阈值 = `minimum`,范围 = `coverageGateClasses`);实测口径 api 4571/4633 = 98.66%、domain 52/52;报告工件仍按全模块出(spec 0206/0210)。
 - **集成测试不扩(准入判据)**:只收三类——(a) HTTP 契约/参数校验/错误映射;(b) repository 自定义 SQL/约束/锁/迁移;(c) 跨模块关键路径主链一条。纯 service 分支/校验/状态迁移一律落单测;不为「全链路安全感」重复写集成。
-- **前端单测**:vitest + jsdom(`@testing-library/react` 随 S7 组件测试引入),`web/` 下 `npm test`(= `vitest run --coverage`,报告在 `web/coverage/`),CI `web-unit` job(spec 0212);业务逻辑(lib/hooks/组件行为)归单测,视觉与端到端归 Playwright。
-- **比例门禁**:单元测试用例数(后端 gradle XML + 前端 vitest JSON):Playwright `test()` 用例数 ≥ **8:1**;集成测试不计入分子;计数脚本落仓,CI 执行。
+- **前端单测**:vitest + jsdom(`@testing-library/react` 随 S7 组件测试引入),`web/` 下 `npm test`(= `vitest run --coverage`,报告在 `web/coverage/`),CI `unit` workflow 的 `web` job(spec 0212/0214);业务逻辑(lib/hooks/组件行为)归单测,视觉与端到端归 Playwright。
+- **比例门禁(≥8:1)**:分子 = 后端全模块 `test` 源集 XML 用例数(api/cli/domain)+ 前端 vitest 用例数;分母 = `web/e2e/*.spec.ts` 的 `test()` 静态计数;集成测试不计入分子。
+  - 命令:`cd web && npm run ratio`(= `node scripts/unit-ratio.mjs`;读 `backend/*/build/test-results/test/*.xml` 与 `web/coverage/vitest-report.json`,后者由 `npm test` 顺带产出)。交叉核验分母:`npx playwright test --list`(当前 156)。
+  - 阈值/失败语义:`--min`(缺省 8,判定 分子 ≥ ceil(min × 分母));低于阈值 → 脚本退出 1、CI `unit / ratio` 红并打印明细;输入文件缺失 → 退出 2。CI 改点 = `.github/workflows/unit.yml` 的 `ratio` job 的 `--min`。
+  - 工件:`unit.yml` 的 `backend-test-results`(test XML)与 `vitest-coverage`(含 `vitest-report.json`)。
 
 ## E2E(web/;Playwright,并行按用例隔离)
 

@@ -9,6 +9,7 @@
     "e2e:headed": "playwright test --headed",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
+    "ratio": "node scripts/unit-ratio.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:reset": "node e2e/reset-db.mjs"
