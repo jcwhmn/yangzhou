@@ -69,6 +69,14 @@ class MilestoneServiceUnitTest {
         }
 
         @Test
+        fun ownerMalformedUuidRejected() {
+            // YPJ-342(spec 0211):resolveOwner 的 catch(_: Exception) —— 非 UUID 文本→400(不是 404)
+            assertFailsWith<BadRequestException> {
+                service.create("CHE", CreateMilestoneRequest("M2", owner = "not-a-uuid"))
+            }
+        }
+
+        @Test
         fun descriptionAndOwnerSaved() {
             every { milestones.save(any()) } answers { firstArg<Milestone>() }
             val ownerId = UUID(0, 7)

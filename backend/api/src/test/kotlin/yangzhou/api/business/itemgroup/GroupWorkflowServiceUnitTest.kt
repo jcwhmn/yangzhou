@@ -297,6 +297,16 @@ class GroupWorkflowServiceUnitTest {
         assertFailsWith<IllegalStateException> { service.applyAction(sprintType, "active", "complete") }
     }
 
+    @Test
+    fun `坏 transitions JSON 被吞,workflow DTO 无出边`() {
+        // YPJ-342(spec 0211):parseTransitions 的 catch(_: Exception) —— 坏 JSON 不炛,当无出边
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns
+            listOf(row("active", StatusType.ACTIVE, "{not-json"))
+        val dto = service.workflow(sprintType).single()
+        assertEquals("active", dto.name)
+        assertTrue(dto.transitions.isEmpty())
+    }
+
     private fun workflowRows() = listOf(
         row("planned", StatusType.START),
         row("active", StatusType.ACTIVE),
