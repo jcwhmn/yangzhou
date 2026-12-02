@@ -822,3 +822,13 @@
 - [x] M-336-5 CI:`backend` workflow 用 `gradle check`,PR #312 `build` pass(其中含 `jacocoTestCoverageVerification`);`jacoco-reports` 工件仍上传
 
 agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业务类 LINE 99.16% = 4619/4658、domain 52/52;删 metrics 全组单测 → 0.92 红;详见 spec 0210 ④)。
+
+## YPJ-342 data class 三件套/Validator + catch 分支全覆盖(spec 0211)
+
+纯测试新增(31 个 `*DtoTest.kt` + 既有测试追加 catch 断言),零生产改动。
+
+- [ ] M-342-1 `gradle :api:test` 绿,用例数 **> 821**,0 失败/0 跳过
+- [ ] M-342-2 `gradle :api:test --tests '*DtoTest'` 可单独跑绿(31 个新类可拣选)
+- [ ] M-342-3 反向探针:随手删一条 Validator 反例断言 → 该测试红;恢复绿
+- [ ] M-342-4 `gradle check` 绿(LINE ≥95% 门禁仍过),`jacoco-reports` 数字较 336 上升
+- [ ] M-342-5 catch 清单核对:spec 0211 ② 表的 13 行能在测试里 `rg` 到对应断言(或 As-built 的「不可达」说明)
