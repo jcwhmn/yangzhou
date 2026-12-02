@@ -1,13 +1,20 @@
 import { defineConfig } from "vitest/config";
+import { fileURLToPath } from "node:url";
 
-// YPJ-337(spec 0212):前端单测 runner。只收 lib 纯逻辑用例;e2e 仍归 Playwright。
+// YPJ-337(spec 0212):前端单测 runner,lib 纯逻辑。
+// YPJ-338(spec 0213):扩 hooks 行为(页面数据球,renderHook + mock @/lib/api)。
 export default defineConfig({
+  // tsconfig 的 "@/*" 只给 Next/tsc 用,Vite 需显式映射(YPJ-338)
+  resolve: {
+    alias: { "@": fileURLToPath(new URL(".", import.meta.url)) },
+  },
   test: {
     environment: "jsdom",
-    include: ["lib/**/*.test.ts"],
+    include: ["lib/**/*.test.ts", "app/**/*.test.ts"],
+    setupFiles: ["./test-setup.ts"],
     coverage: {
       provider: "v8",
-      // 只统计首批有断言的模块;api/store/tokens 归 S7(YPJ-338)
+      // 只统计有断言的模块;api/store/tokens/组件按切片逐步纳入
       include: [
         "lib/estimate.ts",
         "lib/dates.ts",
@@ -15,6 +22,16 @@ export default defineConfig({
         "lib/roles.ts",
         "lib/groupWorkflow.ts",
         "lib/sprints.ts",
+        // YPJ-338 S7a:9 个页面数据 hook(方括号目录按字面写法,避免 glob 字符类误解析)
+        "app/p/[[]key[]]/hooks/useBoardData.ts",
+        "app/p/[[]key[]]/sprint/[[]id[]]/hooks/useSprintData.ts",
+        "app/p/[[]key[]]/i/[[]itemId[]]/hooks/useItemComments.ts",
+        "app/p/[[]key[]]/i/[[]itemId[]]/hooks/useItemChecklist.ts",
+        "app/p/[[]key[]]/i/[[]itemId[]]/hooks/useItemDependencies.ts",
+        "app/p/[[]key[]]/i/[[]itemId[]]/hooks/useItemRelease.ts",
+        "app/p/[[]key[]]/i/[[]itemId[]]/hooks/useItemNav.ts",
+        "app/p/[[]key[]]/i/[[]itemId[]]/hooks/useItemTime.ts",
+        "app/p/[[]key[]]/i/[[]itemId[]]/hooks/useSubitems.ts",
       ],
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "./coverage",
