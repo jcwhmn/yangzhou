@@ -445,6 +445,49 @@ class ItemServiceUnitTest {
 
             assertFailsWith<NotFoundException> { service.list("NOPE") }
         }
+
+        @Test
+        fun `时间合计——minutes 优先,缺 minutes 按起止折算`() {
+            stubRows(row)
+            every { timeEntries.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    yangzhou.persistence.TimeEntry(
+                        itemObjectId = row.objectId!!,
+                        memberObjectId = me.objectId!!,
+                        startedAt = Instant.parse("2026-10-07T09:00:00Z"),
+                        endedAt = Instant.parse("2026-10-07T10:00:00Z"),
+                    ),
+                    yangzhou.persistence.TimeEntry(
+                        itemObjectId = row.objectId!!,
+                        memberObjectId = me.objectId!!,
+                        startedAt = Instant.parse("2026-10-07T10:00:00Z"),
+                        minutes = 30,
+                    ),
+                )
+
+            val dto = service.list("CHE").single()
+
+            assertEquals(90L, dto.totalMinutes) // 60 折算 + 30 直录
+        }
+
+        @Test
+        fun `属性名缺失——回填问号不炸`() {
+            stubRows(row)
+            every { itemAttributes.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    yangzhou.persistence.ItemAttribute(
+                        itemObjectId = row.objectId!!,
+                        attributeDefinitionObjectId = UUID(0, 900),
+                        value = "4",
+                    ),
+                )
+            every { definitions.findAllByObjectIdIn(any()) } returns emptyList()
+
+            val dto = service.list("CHE").single()
+
+            assertEquals("?", dto.attributes.single().attribute)
+            assertEquals("4", dto.attributes.single().value)
+        }
     }
 
     // ---------- get ----------
@@ -515,6 +558,17 @@ class ItemServiceUnitTest {
             val act = slot<ItemActivity>()
             verify { activityRepo.save(capture(act)) }
             assertEquals("Done(被取代:被 YPJ-1 取代)", act.captured.newValue)
+        }
+
+        @Test
+        fun `转终态带理由无备注——活动 newValue 只带理由括号`() {
+            stubTransition(startStatus, doneStatus)
+
+            moveTo(doneStatus, reason = "superseded", note = "")
+
+            val act = slot<ItemActivity>()
+            verify { activityRepo.save(capture(act)) }
+            assertEquals("Done(被取代)", act.captured.newValue)
         }
 
         @Test
@@ -1666,6 +1720,32 @@ class ItemServiceUnitTest {
                 listOf(itemA.objectId to 0, itemB.objectId to 1, itemB.objectId to 0, itemA.objectId to 1),
                 saved.map { it.itemObjectId to it.position },
             )
+        }
+
+        @Test
+        fun `可见性——未上板但在 active sprint 中可见,planned 或完成 sprint 不可见`() {
+            val offA = itemA.copy(onBoard = false)
+            val offB = itemB.copy(id = 104, objectId = UUID(0, 104), number = 4, onBoard = false)
+            stubBoard(offA, offB)
+            every { itemRepo.findByObjectId(offA.objectId!!) } returns offA
+            val sprintActive =
+                ItemGroup(id = 1, objectId = UUID(0, 301), projectObjectId = projectObjectId, type = "sprint", name = "S", status = "active")
+            val sprintPlanned = sprintActive.copy(id = 2, objectId = UUID(0, 302), status = "planned")
+            val sprintDone = sprintActive.copy(id = 3, objectId = UUID(0, 303), status = "completed")
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(id = 1, objectId = UUID(0, 2), projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1)
+            every { memberships.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    ItemGroupMember(groupObjectId = sprintActive.objectId!!, itemObjectId = offA.objectId!!),
+                    ItemGroupMember(groupObjectId = sprintPlanned.objectId!!, itemObjectId = offB.objectId!!),
+                )
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(sprintActive, sprintPlanned, sprintDone)
+
+            val res = service.moveBoardOrder("CHE", offA.objectId!!, "up")
+
+            // 列内可见 = offA(active sprint);offB(planned) 隐去;单行无上移 → 只回全序不写
+            assertEquals(listOf(offA.objectId), res.ordered.map { it.itemId })
+            verify(exactly = 0) { boardOrders.save(any<BoardItemOrder>()) }
         }
 
         @Test

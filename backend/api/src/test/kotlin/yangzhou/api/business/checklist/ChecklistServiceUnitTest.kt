@@ -100,6 +100,17 @@ class ChecklistServiceUnitTest {
         }
 
         @Test
+        fun `改文本——去首尾空白后落库`() {
+            val e = entry(1L, "a")
+            every { checklists.findByObjectId(e.objectId) } returns e
+            every { checklists.save(any()) } answers { firstArg() }
+
+            val dto = service.update(e.objectId, text = "  新描述  ", done = null)
+
+            assertEquals("新描述", dto.text)
+        }
+
+        @Test
         fun blankTextRejected() {
             val e = entry(1L, "a")
             every { checklists.findByObjectId(e.objectId) } returns e

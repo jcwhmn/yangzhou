@@ -211,6 +211,19 @@ class FeasibilityServiceUnitTest {
 
             assertNull(service.recomputeProjectSignal(UUID(0, 100)))
         }
+
+        @Test
+        fun `按 key 重算——项目存在时走聚合与终态过滤`() {
+            every { projects.findByKey("YPJ") } returns project
+            // 终态与非终态并存:138 行 FINAL 过滤的两侧
+            val done = yangzhou.persistence.Status(id = 1L, objectId = UUID(0, 1), projectObjectId = UUID(0, 100), name = "Done", statusType = yangzhou.persistence.StatusType.FINAL, position = 4)
+            val todo = yangzhou.persistence.Status(id = 2L, objectId = UUID(0, 2), projectObjectId = UUID(0, 100), name = "To Do", statusType = yangzhou.persistence.StatusType.START, position = 0)
+            every { statusRepo.findByProjectObjectIdOrderByPosition(UUID(0, 100)) } returns listOf(todo, done)
+            stubItems(listOf(item(1L, 1, req(UUID(0, 10), 1))))
+            every { projects.findByObjectId(any()) } returns project
+
+            assertEquals("GREEN", service.recomputeByKey("YPJ"))
+        }
     }
 
     @Nested
