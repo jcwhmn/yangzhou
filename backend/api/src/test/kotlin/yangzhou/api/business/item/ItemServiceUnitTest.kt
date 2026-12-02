@@ -711,6 +711,82 @@ class ItemServiceUnitTest {
         }
 
         @Test
+        fun `closeNote 超长——400`() {
+            stubTransition(startStatus, doneStatus)
+
+            val e =
+                assertFailsWith<BadRequestException> {
+                    moveTo(doneStatus, reason = "superseded", note = "x".repeat(2001))
+                }
+
+            assertTrue(e.message!!.contains("closeNote 超长"))
+        }
+
+        @Test
+        fun `旧状态不在状态表——历史行 from 为 null 仍落库`() {
+            every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, targetStatus.objectId) } returns targetStatus
+            // 状态表里查不到当前状态 → oldStatus = null(数据破损/自定义流:不阻断迁移)
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(targetStatus, doneStatus)
+            row = row.copy(assigneeObjectId = me.objectId)
+            every { boardOrders.findByProjectObjectIdAndItemObjectId(any(), any()) } returns null
+
+            val dto =
+                service.update(
+                    itemOid,
+                    title = null,
+                    description = null,
+                    type = null,
+                    statusItemId = targetStatus.objectId,
+                    parentItemId = null,
+                )
+
+            assertEquals("In Progress", dto.status)
+            val history = slot<ItemStatusHistory>()
+            verify { historyRepo.save(capture(history)) }
+            assertNull(history.captured.fromStatusObjectId)
+        }
+
+        @Test
+        fun `负责人已停用——启动到进行态 409`() {
+            every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, targetStatus.objectId) } returns targetStatus
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(startStatus, targetStatus)
+            every { membersRepo.findByObjectId(me.objectId) } returns
+                me.copy(status = yangzhou.persistence.MemberStatus.DISABLED)
+            row = row.copy(assigneeObjectId = me.objectId)
+
+            val e =
+                assertFailsWith<ConflictException> {
+                    service.update(itemOid, null, null, null, targetStatus.objectId, null)
+                }
+
+            assertTrue(e.message!!.contains("负责人已停用"))
+        }
+
+        @Test
+        fun `离开起点自动挂 active sprint——并回显 sprint 名`() {
+            every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, targetStatus.objectId) } returns targetStatus
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(startStatus, targetStatus, doneStatus)
+            row = row.copy(assigneeObjectId = me.objectId)
+            every { boardOrders.findByProjectObjectIdAndItemObjectId(any(), any()) } returns null
+            every { memberships.findByItemObjectIdIn(any()) } returns emptyList()
+            every { memberships.save(any()) } answers { firstArg() }
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(id = 1, objectId = UUID(0, 2), projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1)
+            val sprint =
+                ItemGroup(id = 1, objectId = UUID(0, 301), projectObjectId = projectObjectId, type = "sprint", name = "V33", status = "active")
+            every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(sprint)
+
+            val dto = service.update(itemOid, null, null, null, targetStatus.objectId, null)
+
+            assertEquals("V33", dto.autoAssignedSprintName)
+            verify {
+                memberships.save(match { it.groupObjectId == sprint.objectId && it.itemObjectId == row.objectId })
+                feasibilityService.recomputeProjectSignal(projectObjectId)
+                notificationService.notifyStatusChange(any(), me.objectId, "To Do", "In Progress")
+            }
+        }
+
+        @Test
         fun `父 item 不属于该项目——400`() {
             val other = newItem().copy(objectId = UUID.randomUUID(), projectObjectId = UUID(0, 2))
 
@@ -1768,6 +1844,26 @@ class ItemServiceUnitTest {
             assertEquals("To Do", res.status)
             assertEquals(listOf(itemB.objectId to 0, itemA.objectId to 1), saved.map { it.itemObjectId to it.position })
             assertEquals(listOf("CHE-2", "CHE-1"), res.report.applied)
+        }
+
+        @Test
+        fun `整列重排——项目不存在 404`() {
+            every { projects.findByKey("NOPE") } returns null
+            assertFailsWith<NotFoundException> { service.applyBoardOrder("NOPE", listOf(itemA.objectId!!)) }
+        }
+
+        @Test
+        fun `整列重排——去重报告里未知 id 回原串`() {
+            stubBoard(itemA)
+            val ghost = UUID(0, 777)
+            every { itemRepo.findByObjectId(ghost) } returns null
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg() }
+
+            val res = service.applyBoardOrder("CHE", listOf(itemA.objectId!!, itemA.objectId!!, ghost, itemA.objectId!!))
+
+            // 被覆盖的早期 A 回编号;只出现一次的未知 id 不算去重项,而入忽略项(回原串)
+            assertEquals(listOf("CHE-1", "CHE-1"), res.report.deduped)
+            assertEquals(listOf(ghost.toString()), res.report.ignored)
         }
 
         @Test
