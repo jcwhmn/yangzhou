@@ -54,6 +54,8 @@ export default defineConfig({
         // YPJ-356(spec 0218):甘特数据球 + 视口交互 hook
         "app/p/[[]key[]]/gantt/hooks/useGanttData.ts",
         "app/p/[[]key[]]/gantt/hooks/useGanttInteraction.ts",
+        // YPJ-357(spec 0219):甘特时间轴(轴范围/刻度/缩放视点)
+        "app/p/[[]key[]]/gantt/hooks/useTimelineScale.ts",
       ],
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "./coverage",
