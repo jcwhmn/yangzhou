@@ -126,6 +126,16 @@
 - [ ] 反向探针绿点
 - [ ] 零生产代码改动
 
-## As-built
+## As-built(2026-12-03,agent 侧验证完成,待用户环境复验)
 
-(实现完成后回填)
+- **用例数**:新增 **65 例**(`table/shared.test.ts` 49 / `filter.test.ts` 16);全仓 `npm test` **260 → 325 例 / 20 文件**全绿。
+- **覆盖率**:`table/shared.ts` 行/语句/函数 **100%**、分支 98.63%;`filter.ts` 行/语句/函数 **100%**、分支 93.75%。全仓汇总:语句 99.39%、行 99.28%、分支 96.57%、函数 96.33%。
+  - `filter.ts` 未覆盖分支 = `parseFilter` 里 `Array.isArray(parsed) ? parsed : []` 的 false 侧:以 `[` 开头的**合法** JSON 必为数组,该分支不可达(防御性),不造假用例凑。
+  - `shared.ts` 未覆盖分支 = `labels` getter 里 `i.labels ?? []` 的一个子分支计数(语义路径已覆盖):行 100%,达标。
+- **反向探针**(两个文件各改错断言 → 各自红,还原即绿):`number` 自然序期望 `toBeLessThan`→`toBeGreaterThan`、`desc 不翻转 null 位置` 期望 `1`→`-1`、`parseFilter("all")` 期望 `[]`→`["all"]`;实跑 `3 failed | 62 passed`,还原后 `65 passed`。
+- **验证命令**:`npx tsc --noEmit` 0 错误;`npm run format:check` 绿。
+- **零生产代码改动**:本分支只新增两个测试文件 + `vitest.config.mts` 两项 include(票面差异与「不抽取」理由见 §②)。
+- **断言到的现状(不是缺陷)**
+  1. `normalizeOrder` 对重复 id 不去重(输出 `["title","title", …其余补尾]`)—— 已按现状断言并注明。
+  2. `parseFilter` 只把「以 `[` 开头」的串当 JSON;`{"a":1}` 这类非数组 JSON 走裸名分支,原样作为成员名 —— 已断言现状。
+- **提请人拍板**:表格的 status/priority/labels 筛选谓词内联在 `table/page.tsx` L315–332,本票未覆盖(见 §② 差异表);要不要另立 0.5h 票抽取 `applyTableFilters` 并补测。
