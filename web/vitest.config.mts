@@ -67,6 +67,7 @@ export default defineConfig({
         "app/p/[[]key[]]/table/components/ViewNameDialog.tsx",
         "components/Dropdown.tsx",
         "components/AssignPopover.tsx",
+        "components/DateInput.tsx",
       ],
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "./coverage",

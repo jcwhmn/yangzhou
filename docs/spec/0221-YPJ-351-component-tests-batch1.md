@@ -194,6 +194,24 @@
 - [ ] 反向探针:抽 3 处断言改错 → 红;还原 → 绿
 - [ ] `coverage.include` 与 spec As-built 同步
 
-## As-built(待补:编码完成后填实测例数/覆盖率/反向探针)
+## As-built(2026-12-03,agent 侧验证完成,待用户环境复验)
 
-> 2026-12-03 开工。分支 `test/YPJ-351-first-components`。
+- **例数**:共 **60 例** / 4 文件——`DateInput.test.tsx` 35(A4/B4/C6/D4/E3/F5/G4/H6)· `AssignPopover.test.tsx` 9 · `Dropdown.test.tsx` 9 · `ViewNameDialog.test.tsx` 7。全仓 **497 → 557 例 / 33 文件**全绿。
+- **配置**:`vitest.config.mts` 新增 `oxc.jsx = { runtime: "automatic", importSource: "react" }`(**必须**:tsconfig `jsx: "preserve"` 只服务 Next/SWC,oxc 不转换 JSX 会导致 `.tsx` 解析失败);`test.include` += `app/**/*.test.tsx`、`components/**/*.test.tsx`;`coverage.include` += 四文件。
+- **覆盖率(单文件)**:`ViewNameDialog` 行 100/分支 100/函数 100 · `Dropdown` 行 93.75/分支 82.35/函数 88.88 · `AssignPopover` 行 90.62/分支 95.45/函数 82.35 · `DateInput` 行 85.49/分支 76.79/函数 79.36。全仓:语句 95.97 · 行 96.32 · 分支 91.88 · 函数 93.46(**较纳入前下降**,原因就是新纳入 4 个低覆盖组件;分文件阈值待 YPJ-354 定)。
+- **反向探针**:三处断言改错(日期 C1 期望 `10→11`、日期 C4 `aria-invalid true→false`、下拉 S1 `甲→乙`)→ **3 failed / 41 passed**;还原 → 44 passed。
+- **验证命令**:`npm test`(557 例绿)· `npx tsc --noEmit`(0 错误)· `npm run format:check`(绿)· `node scripts/unit-ratio.mjs`(**1730/156 = 11.09 ≥ 8.0 PASS**)。
+- **需求面变化**:无(纯测试 + vitest 配置)。
+
+### 断言到的现状(不是缺陷,未修;票面「不动生产代码」)
+
+1. **空值聚焦预填与跳段 focus 的同步竞态(RTL 可复现)**:`DateInput` 在 `value === "" && 草稿空` 时聚焦即预填今天;若同一事件里紧接着 `focusSeg(下一段)`,下一段的 `onFocus` 闭包仍是「草稿空」的旧渲染 → 又预填一次并覆盖刚才的键入。因此本票所有改草稿的用例都用**非空初值**(预填只在空值触发);e2e 真实键入路径未受影响(`fillDate` 11 例常年绿)。
+2. **粘贴不置 dirty → 空值场粘完整日期后 Enter/失焦被丢弃**:见台账 **A79**(建议另立 0.5h 修复票)。单测只在非空初值下验证粘贴。
+3. **`Dropdown` 的 disabled 选项无组件层守卫**:禁用态靠 MUI `pointer-events` 拦截,`onClick` 仍会在程序化派发时执行;S9 只钉 `aria-disabled` / `Mui-disabled`。
+4. **弹层打开后触发位被 MUI Modal 置 `aria-hidden`**:RTL 的角色查询会跳过它,故「打开态 aria-expanded」类断言先取元素引用再读属性(不是缺陷)。
+
+### 未覆盖的缺口(句柄级说明,未造假用例凑数)
+
+- **`AssignPopover` 的 `.catch(() => setCands([]))` 一行未覆盖**:用 mock 拒绝(resolve/未定/reject 三种造法都试过)时,vitest 会把这条**已挂 catch** 的 rejection 仍记为测试错误(`Error: boom`,无 window error / uncaughtException 事件,来源未实锤)——实测组件行为正确(空态渲染到位),但测试恒红,故撤下该例(P6 已删,编号顺延)。
+- **`DateInput.onSegBeforeInput`(insertText 逐位路径)未覆盖**:jsdom 里原生 `beforeinput` 派发后 React 19 不代理 `onBeforeInput`(实测 `defaultPrevented=false`、值不变),该路径的线上唯一触发者是 Playwright fill/IME,单测无从模拟。
+- `DateInput` 其余未覆盖行:disabled 的 `pointer-events` sx、`onSegClick` 的 `setTimeout(0)` 选中复位、月历 `nextMonth`/`nextYear`(与已测的 prev 同一 `move()`)、不完整草稿的静默保留分支等。

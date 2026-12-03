@@ -22,7 +22,9 @@ function setup(over: Partial<Parameters<typeof ViewNameDialog>[0]> = {}) {
   const input = () =>
     within(dialog()).getByLabelText(t.view.viewName) as HTMLInputElement;
   const saveBtn = () =>
-    within(dialog()).getByRole("button", { name: t.view.save }) as HTMLButtonElement;
+    within(dialog()).getByRole("button", {
+      name: t.view.save,
+    }) as HTMLButtonElement;
   return { props, rerender, dialog, input, saveBtn };
 }
 
