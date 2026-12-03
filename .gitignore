@@ -31,5 +31,8 @@ web/next-env.d.ts
 backend/ijhttp.zip
 # YPJ-118:bootJar 产物复制为 Docker 构建上下文用(app-infra.ps1 build 生成,不入库)
 backend/app.jar
+# 手工用例查看器生成物(YPJ-364):源在 docs/testing/manual-cases/,由 node scripts/manual-cases.mjs 生成,不入库
+docs/testing/manual-cases.build.md
+docs/testing/manual-cases.build.html
 # PM prod 容器密钥(YPJ-118)
 infra/compose/prod.env
