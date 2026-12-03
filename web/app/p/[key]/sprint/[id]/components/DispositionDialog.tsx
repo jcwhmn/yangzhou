@@ -3,6 +3,7 @@
 import {
   Box,
   Button,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -110,6 +111,13 @@ export function DispositionDialog({
               key={r.itemId}
               sx={{ display: "flex", alignItems: "center", gap: 1 }}
             >
+              {/* spec 0232(YPJ-362):编号前置(首要识别信号),与看板卡同形态;flexShrink 防窄屏压缩 */}
+              <Chip
+                label={r.number}
+                size="small"
+                variant="outlined"
+                sx={{ flexShrink: 0 }}
+              />
               <Box
                 sx={{
                   flex: 1,
