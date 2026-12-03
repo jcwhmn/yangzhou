@@ -65,6 +65,7 @@ export default defineConfig({
         "app/p/[[]key[]]/gantt/hooks/useTimelineScale.ts",
         // YPJ-351(spec 0221):组件单测第一批
         "app/p/[[]key[]]/table/components/ViewNameDialog.tsx",
+        "components/Dropdown.tsx",
       ],
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "./coverage",
