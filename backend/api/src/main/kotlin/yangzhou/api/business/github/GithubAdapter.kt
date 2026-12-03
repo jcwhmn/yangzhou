@@ -126,7 +126,8 @@ class GithubAdapter(
             headRef = pr.get("head").get("ref").asString(),
             state =
             when {
-                !pr.path("merged_at").isNull() -> "merged"
+                // YPJ-340(A74):Jackson3 下缺键 path 是 MissingNode,isNull() 恒 false —— 必须先排除缺键,否则省略 null 字段的网关载荷把 closed-unmerged 误判 merged
+                !pr.path("merged_at").isMissingNode && !pr.path("merged_at").isNull() -> "merged"
                 pr.get("state").asString() == "open" -> "open"
                 else -> "closed"
             },
