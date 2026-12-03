@@ -888,3 +888,9 @@ hook 行为修复,UI 零变化。agent 实测:`useItemChecklist.test.ts` 8 例�
 - [x] M-344-1 打开含清单条目的 item 详情,切「依赖与清单」页签,条目与 x/y 完成度直接显示(无需先做动作)——2026-12-04 用户 dev 验收通过(YPJ-2 `0/2`、YPJ-3 `0/1` 刷新后直接可见)
 - [x] M-344-2 新增/勾选/删除条目照旧工作(2026-12-04 用户 dev 验收通过)
 - [x] M-344-3 `npm test`(或单文件 `npx vitest run app/p/[key]/i/[itemId]/hooks/useItemChecklist.test.ts`)8 例绿(agent 实测)
+## YPJ-359 notifications-store 退订后 focus 监听泄漏(spec 0229)
+
+一行成对移除修复。agent 实测:`notifications-store.test.ts` 13 例绿(11 旧含 1 例去「捕获直调」规避改真实 dispatch + 2 新);反向探针(去掉 removeEventListener → 3 例红 → 还原绿)已做;tsc/prettier 绿。
+
+- [x] M-359-1 打开应用后反复切走/切回窗口(focus),Network 面板每次恰 1 次 unread-count 请求,无叠加——2026-12-04 用户 dev 验收通过
+- [x] M-359-2 `npx vitest run lib/notifications-store.test.ts` 13 例绿(agent 实测)
