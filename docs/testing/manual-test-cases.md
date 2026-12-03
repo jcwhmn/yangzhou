@@ -906,3 +906,11 @@ hook 行为修复,UI 零变化。agent 实测:`useItemChecklist.test.ts` 8 例�
 
 - [x] M-345-1 sprint 详情页首屏加载完成前快速执行一个动作(如改属性/移动条目),UI 不回跳到旧数据——2026-12-04 用户 dev 验收通过(主路径回归);竞态窗口未刻意卡,防线为单测反向探针
 - [x] M-345-2 `npx vitest run app/p/[key]/sprint/[id]/hooks/useSprintData.test.ts` 7 例绿(agent 实测)
+
+## YPJ-363 e2e board-membership 定位器歧义(台账 A82;spec 0234)
+
+测试内 2 行定位器去歧义:成员行按 `getByRole("link")` 取,不再被组时间线同文本 caption 撞到 strict mode。
+
+- [ ] M-363-1 `npx playwright test e2e/board-membership.spec.ts --repeat-each=10` 全绿
+- [ ] M-363-2 CI 该票 run 的 e2e job 无 flaky 标记
+- [ ] M-363-3 整跑 e2e 全绿
