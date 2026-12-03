@@ -870,4 +870,4 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 单处谓词修复(改按状态名过滤)。agent 实测:单测 14 例绿(既有例翻语义:终态票被滤);集成 3 例绿(新增「终态散落票不入段」);反向探针(过滤恒真化 → 既有例红 → 修复还原绿)已做;ktlintFormat 绿。
 
 - [x] M-341-1 `gradle :api:test --tests '*ItemGroupServiceQueryUnitTest*'` 14 例绿 + `gradle :api:integrationTest --tests '*GroupFormerMembersApiTest*'` 3 例绿(agent 实测)
-- [ ] M-341-2 手工:重开组拉入对话框「曾属本组」段不含已置终态(如 Done)的票
+- [x] M-341-2 手工:重开组拉入对话框「曾属本组」段不含已置终态(如 Done)的票(2026-12-03 用户 dev 验收:完成 Sprint 9 → reopen → 打开添加成员,段 4 行,已完成票 #3/#7/#9 均被正确排除)
