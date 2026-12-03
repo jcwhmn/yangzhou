@@ -880,4 +880,4 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 - [ ] M-362-2 编号与看板卡(outlined small Chip)、表格编号一致(同 `number` 字段)
 - [ ] M-362-3 窄窗口(约 400px)+ 超长标题:编号完整可见,标题省略号截断
 - [ ] M-362-4 「回 Backlog」/「撤销」与摘要计数照旧
-- [ ] M-362-5 `npm test` 绿(含新增 3 例)、`npx tsc --noEmit` 0 错误、`npm run format:check` 绿
+- [x] M-362-5 `npm test` 绿(59 文件 767 例,含新增 3 例)、`npx tsc --noEmit` 0 错误、`npm run format:check` 绿(仅本地 `pnpm-lock.yaml` 报,属 gitignore 产物);反向探针:删编号 Chip → 3 例全红,还原绿(agent 实测)
