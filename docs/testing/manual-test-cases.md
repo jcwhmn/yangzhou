@@ -871,3 +871,13 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 
 - [x] M-341-1 `gradle :api:test --tests '*ItemGroupServiceQueryUnitTest*'` 14 例绿 + `gradle :api:integrationTest --tests '*GroupFormerMembersApiTest*'` 3 例绿(agent 实测)
 - [x] M-341-2 手工:重开组拉入对话框「曾属本组」段不含已置终态(如 Done)的票(2026-12-03 用户 dev 验收:完成 Sprint 9 → reopen → 打开添加成员,段 4 行,已完成票 #3/#7/#9 均被正确排除)
+
+## YPJ-362 完成 Sprint 处置对话框 item 行补编号(spec 0232)
+
+纯前端展示:行内编号 Chip(与看板卡同形态),数据取既有 `Item.number`,API 与流程零改动。用户侧在 `web/` 下复跑:
+
+- [ ] M-362-1 组详情页完成 Sprint → 处置对话框:每行左侧编号 Chip,其后标题
+- [ ] M-362-2 编号与看板卡(outlined small Chip)、表格编号一致(同 `number` 字段)
+- [ ] M-362-3 窄窗口(约 400px)+ 超长标题:编号完整可见,标题省略号截断
+- [ ] M-362-4 「回 Backlog」/「撤销」与摘要计数照旧
+- [x] M-362-5 `npm test` 绿(59 文件 767 例,含新增 3 例)、`npx tsc --noEmit` 0 错误、`npm run format:check` 绿(仅本地 `pnpm-lock.yaml` 报,属 gitignore 产物);反向探针:删编号 Chip → 3 例全红,还原绿(agent 实测)

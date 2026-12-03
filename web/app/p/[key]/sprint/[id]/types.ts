@@ -63,7 +63,8 @@ export type FormerCandidate = Candidate & {
 };
 // 0106:组完成后的非终态成员处置(rows 默认全转入目标组,逐行可覆写回 Backlog;D2/D3)
 export type Disp = {
-  rows: { itemId: string; title: string; toBacklog: boolean }[];
+  // spec 0232(YPJ-362):行带 number——编号是首要识别信号,标题可重复/可改名
+  rows: { itemId: string; number: string; title: string; toBacklog: boolean }[];
   actives: Sprint[];
   planned: Sprint[];
   typeName: string;

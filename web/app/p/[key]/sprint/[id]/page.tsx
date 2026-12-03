@@ -164,6 +164,7 @@ export default function SprintPage() {
     setDisp({
       rows: nonFinal.map((it) => ({
         itemId: it.itemId,
+        number: it.number,
         title: it.title,
         toBacklog: false,
       })),
