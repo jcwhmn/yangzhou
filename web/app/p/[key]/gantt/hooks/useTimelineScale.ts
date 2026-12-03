@@ -139,7 +139,8 @@ export function useTimelineScale(opts: {
         else hi = mid - 1;
       }
       const g = segs[lo];
-      const inSeg = tc >= g.s ? tc - g.s : 0;
+      // 段内偏移钳到当日窗:窗后 → 段末,窗前 → 段首(YPJ-358;整体两端钳位在 tc 已做)
+      const inSeg = Math.min(Math.max(tc - g.s, 0), g.e - g.s);
       return (cum[lo] + inSeg) * pxPerMs;
     };
 

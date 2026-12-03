@@ -245,15 +245,41 @@ describe("useTimelineScale:work 折叠几何(跳周末)", () => {
     expect(result.current.axis.timelineW).toBe(800);
   });
 
-  it("B2 周末时刻折叠到末段(x = timelineW)", () => {
+  it("B2 周末/轴外时刻折叠到轴端(x = timelineW)", () => {
     const { result } = work(800);
     expect(result.current.axis.tToX(at(2026, 1, 10))).toBe(800);
     expect(result.current.axis.tToX(at(2026, 1, 17))).toBe(800);
-    // 现状:只有整体两端钳位,「日内窗外时刻」(18:00 之后)不钳到当日段末 → 会溢进累计坐标
-    expect(result.current.axis.tToX(at(2026, 1, 7, 23, 0))).toBeCloseTo(
-      568.89,
+  });
+
+  it("B6 窗后时刻 → 钳到当日段末(不再溢进次日,YPJ-358)", () => {
+    const { result } = work(800);
+    expect(result.current.axis.tToX(at(2026, 1, 5, 20, 0))).toBeCloseTo(160, 1);
+    expect(result.current.axis.tToX(at(2026, 1, 5, 20, 0))).toBe(
+      result.current.axis.tToX(at(2026, 1, 5, 18, 0)),
+    );
+    expect(result.current.axis.tToX(at(2026, 1, 7, 23, 0))).toBeCloseTo(480, 1);
+  });
+
+  it("B7 窗前时刻 → 钳到前一段末(与段首同 x)", () => {
+    const { result } = work(800);
+    expect(result.current.axis.tToX(at(2026, 1, 6, 8, 0))).toBe(
+      result.current.axis.tToX(at(2026, 1, 5, 18, 0)),
+    );
+    expect(result.current.axis.tToX(at(2026, 1, 5, 8, 0))).toBe(0);
+  });
+
+  it("B8 窗内时刻不受钳位影响", () => {
+    const { result } = work(800);
+    expect(result.current.axis.tToX(at(2026, 1, 6, 12, 0))).toBeCloseTo(
+      213.33,
       1,
     );
+  });
+
+  it("B9 今日线落在窗外时同样钳到段末(todayX 走同一函数)", () => {
+    vi.setSystemTime(new Date(2026, 0, 9, 20, 0, 0)); // 周五 20:00
+    const { result } = work(800);
+    expect(result.current.axis.todayX).toBeCloseTo(800, 1);
   });
 
   it("B3 首段起点 x=0;窗内 3 小时按比例", () => {
