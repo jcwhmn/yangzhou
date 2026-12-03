@@ -65,6 +65,13 @@ export default defineConfig({
         "app/p/[[]key[]]/gantt/hooks/useTimelineScale.ts",
         // YPJ-351(spec 0221):组件单测第一批
         "app/p/[[]key[]]/table/components/ViewNameDialog.tsx",
+        // YPJ-352(spec 0222):6 大设置面板
+        "components/GroupTypesPanel.tsx",
+        "components/WorkflowEditor.tsx",
+        "components/ProjectSettingsPanel.tsx",
+        "components/ProjectMembersPanel.tsx",
+        "components/GithubSettingsPanel.tsx",
+        "components/ItemTypePanel.tsx",
         "components/Dropdown.tsx",
         "components/AssignPopover.tsx",
         "components/DateInput.tsx",
