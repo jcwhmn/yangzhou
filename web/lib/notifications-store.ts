@@ -56,6 +56,10 @@ export function subscribeUnread(l: Listener): () => void {
     if (listeners.size === 0 && timer) {
       clearInterval(timer);
       timer = null;
+      // YPJ-359:focus 监听与 timer 成对移除,否则全退订→再订阅会叠加 handler
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", refresh);
+      }
     }
   };
 }
