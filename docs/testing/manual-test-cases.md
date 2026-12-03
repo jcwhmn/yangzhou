@@ -874,16 +874,23 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 
 ## YPJ-362 完成 Sprint 处置对话框 item 行补编号(spec 0232)
 
-纯前端展示:行内编号 Chip(与看板卡同形态),数据取既有 `Item.number`,API 与流程零改动。用户侧在 `web/` 下复跑:
+纯前端展示:行内编号 Chip(与看板卡同形态),数据取既有 `Item.number`,API 与流程零改动。**2026-12-04 用户 dev 验收通过**(build + rebuild test + e2e + api.http + 手工):
 
-- [ ] M-362-1 组详情页完成 Sprint → 处置对话框:每行左侧编号 Chip,其后标题
-- [ ] M-362-2 编号与看板卡(outlined small Chip)、表格编号一致(同 `number` 字段)
-- [ ] M-362-3 窄窗口(约 400px)+ 超长标题:编号完整可见,标题省略号截断
-- [ ] M-362-4 「回 Backlog」/「撤销」与摘要计数照旧
+- [x] M-362-1 组详情页完成 Sprint → 处置对话框:每行左侧编号 Chip,其后标题
+- [x] M-362-2 编号与看板卡(outlined small Chip)、表格编号一致(同 `number` 字段)
+- [x] M-362-3 窄窗口(约 400px)+ 超长标题:编号完整可见,标题省略号截断
+- [x] M-362-4 「回 Backlog」/「撤销」与摘要计数照旧
 - [x] M-362-5 `npm test` 绿(59 文件 767 例,含新增 3 例)、`npx tsc --noEmit` 0 错误、`npm run format:check` 绿(仅本地 `pnpm-lock.yaml` 报,属 gitignore 产物);反向探针:删编号 Chip → 3 例全红,还原绿(agent 实测)
+## YPJ-344 详情页检查清单首屏不加载:挂载即拉(spec 0227)
+
+hook 行为修复,UI 零变化。agent 实测:`useItemChecklist.test.ts` 8 例绿(7 旧例语义保留 + 新增「挂载即拉」)、`tsc`/prettier 绿;用户侧在 `web/` 下复跑:
+
+- [x] M-344-1 打开含清单条目的 item 详情,切「依赖与清单」页签,条目与 x/y 完成度直接显示(无需先做动作)——2026-12-04 用户 dev 验收通过(YPJ-2 `0/2`、YPJ-3 `0/1` 刷新后直接可见)
+- [x] M-344-2 新增/勾选/删除条目照旧工作(2026-12-04 用户 dev 验收通过)
+- [x] M-344-3 `npm test`(或单文件 `npx vitest run app/p/[key]/i/[itemId]/hooks/useItemChecklist.test.ts`)8 例绿(agent 实测)
 ## YPJ-359 notifications-store 退订后 focus 监听泄漏(spec 0229)
 
 一行成对移除修复。agent 实测:`notifications-store.test.ts` 13 例绿(11 旧含 1 例去「捕获直调」规避改真实 dispatch + 2 新);反向探针(去掉 removeEventListener → 3 例红 → 还原绿)已做;tsc/prettier 绿。
 
-- [ ] M-359-1 打开应用后反复切走/切回窗口(focus),Network 面板每次恰 1 次 unread-count 请求,无叠加
+- [x] M-359-1 打开应用后反复切走/切回窗口(focus),Network 面板每次恰 1 次 unread-count 请求,无叠加——2026-12-04 用户 dev 验收通过
 - [x] M-359-2 `npx vitest run lib/notifications-store.test.ts` 13 例绿(agent 实测)
