@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
@@ -89,7 +95,9 @@ describe("ProjectSettingsPanel", () => {
   it("P2:首响落地后控件齐备(开关/五档刻度),保存可用", async () => {
     route({ [PROJECT]: () => PROJECT_DTO() });
     setup();
-    await waitFor(() => expect(screen.queryByText(t.settings.loading)).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText(t.settings.loading)).toBeNull(),
+    );
     expect(switchOf(t.settings.release).checked).toBe(true);
     expect(switchOf(t.settings.milestone).checked).toBe(false);
     expect(screen.getAllByLabelText("key")).toHaveLength(5);
@@ -122,15 +130,17 @@ describe("ProjectSettingsPanel", () => {
     const keys = screen.getAllByLabelText("key") as HTMLInputElement[];
     expect(keys[0].disabled).toBe(true);
     expect(keys[1].disabled).toBe(true);
-    expect((screen.getAllByLabelText("名称")[0] as HTMLInputElement).disabled).toBe(
-      false,
-    );
+    expect(
+      (screen.getAllByLabelText("名称")[0] as HTMLInputElement).disabled,
+    ).toBe(false);
   });
 
   it("P5:默认刻度五档 key 可编辑", async () => {
     route({ [PROJECT]: () => PROJECT_DTO() });
     setup();
-    await waitFor(() => expect(screen.getAllByLabelText("key")).toHaveLength(5));
+    await waitFor(() =>
+      expect(screen.getAllByLabelText("key")).toHaveLength(5),
+    );
     expect(
       (screen.getAllByLabelText("key")[0] as HTMLInputElement).disabled,
     ).toBe(false);
@@ -139,7 +149,9 @@ describe("ProjectSettingsPanel", () => {
   it("P6:key 格式非法 → 行内错误 + 整表错误条 + 保存禁用", async () => {
     route({ [PROJECT]: () => PROJECT_DTO() });
     setup();
-    await waitFor(() => expect(screen.getAllByLabelText("key")).toHaveLength(5));
+    await waitFor(() =>
+      expect(screen.getAllByLabelText("key")).toHaveLength(5),
+    );
     fireEvent.change(screen.getAllByLabelText("key")[0], {
       target: { value: "A" },
     });
@@ -151,7 +163,9 @@ describe("ProjectSettingsPanel", () => {
   it("P7:key 重复 / 名称空 / 数值越界 各自报错且保存禁用", async () => {
     route({ [PROJECT]: () => PROJECT_DTO() });
     setup();
-    await waitFor(() => expect(screen.getAllByLabelText("key")).toHaveLength(5));
+    await waitFor(() =>
+      expect(screen.getAllByLabelText("key")).toHaveLength(5),
+    );
 
     // 逐项制造错误并复位:整表错误条取第一条,顺序 = 行序 → 字段序
     fireEvent.change(screen.getAllByLabelText("名称")[0], {
@@ -180,8 +194,12 @@ describe("ProjectSettingsPanel", () => {
   it("P8:加一档(key 可编辑,名称空→禁存)与名称超 16 字符", async () => {
     route({ [PROJECT]: () => PROJECT_DTO() });
     setup();
-    await waitFor(() => expect(screen.getAllByLabelText("key")).toHaveLength(5));
-    fireEvent.click(screen.getByRole("button", { name: t.settings.estimateAdd }));
+    await waitFor(() =>
+      expect(screen.getAllByLabelText("key")).toHaveLength(5),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: t.settings.estimateAdd }),
+    );
     expect(screen.getAllByLabelText("key")).toHaveLength(6);
     expect(
       (screen.getAllByLabelText("key")[5] as HTMLInputElement).disabled,
@@ -241,9 +259,14 @@ describe("ProjectSettingsPanel", () => {
   });
 
   it("P11:三开关可切换,保存体带对应布尔值", async () => {
-    route({ [PROJECT]: () => PROJECT_DTO(), "PATCH /api/projects/P1/settings": () => undefined });
+    route({
+      [PROJECT]: () => PROJECT_DTO(),
+      "PATCH /api/projects/P1/settings": () => undefined,
+    });
     setup();
-    await waitFor(() => expect(switchOf(t.settings.milestone).checked).toBe(false));
+    await waitFor(() =>
+      expect(switchOf(t.settings.milestone).checked).toBe(false),
+    );
     fireEvent.click(switchOf(t.settings.release));
     fireEvent.click(switchOf(t.settings.milestone));
     fireEvent.click(switchOf(t.settings.estimateRequired));
@@ -260,7 +283,9 @@ describe("ProjectSettingsPanel", () => {
   it("P12:缺省预估区:档位/单位显示回退,偏移只留数字", async () => {
     route({ [PROJECT]: () => PROJECT_DTO() });
     setup();
-    await waitFor(() => expect(screen.getAllByLabelText("key")).toHaveLength(5));
+    await waitFor(() =>
+      expect(screen.getAllByLabelText("key")).toHaveLength(5),
+    );
     // 档位未选时回退 m(5day):下拉显示「中(5day)」,单位显示「天」,占位 5
     expect(screen.getByText("中(5day)")).toBeTruthy();
     expect(
@@ -277,9 +302,14 @@ describe("ProjectSettingsPanel", () => {
   });
 
   it("P13:保存(缺省留空)→ null 三件套 + onChanged + onClose", async () => {
-    route({ [PROJECT]: () => PROJECT_DTO(), "PATCH /api/projects/P1/settings": () => undefined });
+    route({
+      [PROJECT]: () => PROJECT_DTO(),
+      "PATCH /api/projects/P1/settings": () => undefined,
+    });
     const { onClose, onChanged } = setup();
-    await waitFor(() => expect(screen.getAllByLabelText("key")).toHaveLength(5));
+    await waitFor(() =>
+      expect(screen.getAllByLabelText("key")).toHaveLength(5),
+    );
     fireEvent.click(saveBtn());
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -325,7 +355,9 @@ describe("ProjectSettingsPanel", () => {
         Promise.reject(new Error("保存被拒")),
     });
     const { onClose, onChanged } = setup();
-    await waitFor(() => expect(screen.getAllByLabelText("key")).toHaveLength(5));
+    await waitFor(() =>
+      expect(screen.getAllByLabelText("key")).toHaveLength(5),
+    );
     fireEvent.click(saveBtn());
     expect(await screen.findByText("保存被拒")).toBeTruthy();
     expect(onChanged).not.toHaveBeenCalled();
@@ -335,8 +367,15 @@ describe("ProjectSettingsPanel", () => {
   it("P16:关闭再打开重走加载;同轮重复 open 不重复请求", async () => {
     route({ [PROJECT]: () => PROJECT_DTO() });
     const onClose = vi.fn();
-    const props = { embedded: true, projectKey: "P1", onClose, onChanged: vi.fn() };
-    const { rerender } = render(<ProjectSettingsPanel {...props} open={false} />);
+    const props = {
+      embedded: true,
+      projectKey: "P1",
+      onClose,
+      onChanged: vi.fn(),
+    };
+    const { rerender } = render(
+      <ProjectSettingsPanel {...props} open={false} />,
+    );
     expect(callsTo(PROJECT)).toHaveLength(0); // 关闭态不请求
     rerender(<ProjectSettingsPanel {...props} open={true} />);
     await waitFor(() => expect(callsTo(PROJECT)).toHaveLength(1));

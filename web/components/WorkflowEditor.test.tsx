@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
@@ -122,7 +128,9 @@ describe("WorkflowEditor", () => {
     const emptyIcon = screen.getAllByPlaceholderText("图标")[1];
     fireEvent.change(emptyIcon, { target: { value: "✅" } });
     fireEvent.blur(emptyIcon);
-    await waitFor(() => expect(callsTo(statusUrl("st2"), "PATCH")).toHaveLength(1));
+    await waitFor(() =>
+      expect(callsTo(statusUrl("st2"), "PATCH")).toHaveLength(1),
+    );
     expect(patchBody(statusUrl("st2"))).toEqual({ icon: "✅" });
   });
 
@@ -132,14 +140,18 @@ describe("WorkflowEditor", () => {
       [statusUrl("st2")]: () => ({ ...STATUSES[1], position: 7 }),
     });
     setup();
-    await waitFor(() => expect(screen.getAllByLabelText("位置")).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getAllByLabelText("位置")).toHaveLength(2),
+    );
     const pos = screen.getAllByLabelText("位置")[1] as HTMLInputElement;
     fireEvent.blur(pos); // 未变化
     expect(callsTo(statusUrl("st2"), "PATCH")).toHaveLength(0);
 
     fireEvent.change(pos, { target: { value: "7" } });
     fireEvent.blur(pos);
-    await waitFor(() => expect(callsTo(statusUrl("st2"), "PATCH")).toHaveLength(1));
+    await waitFor(() =>
+      expect(callsTo(statusUrl("st2"), "PATCH")).toHaveLength(1),
+    );
     expect(patchBody(statusUrl("st2"))).toEqual({ position: 7 });
   });
 
@@ -157,7 +169,9 @@ describe("WorkflowEditor", () => {
         name: t.wf.final,
       }),
     );
-    await waitFor(() => expect(callsTo(statusUrl("st1"), "PATCH")).toHaveLength(1));
+    await waitFor(() =>
+      expect(callsTo(statusUrl("st1"), "PATCH")).toHaveLength(1),
+    );
     expect(patchBody(statusUrl("st1"))).toEqual({ statusType: "FINAL" });
   });
 
@@ -170,7 +184,9 @@ describe("WorkflowEditor", () => {
     await waitFor(() => expect(screen.getByDisplayValue("Todo")).toBeTruthy());
     const switches = screen.getAllByLabelText(t.closeReason.askClose);
     fireEvent.click(switches[0]);
-    await waitFor(() => expect(callsTo(statusUrl("st1"), "PATCH")).toHaveLength(1));
+    await waitFor(() =>
+      expect(callsTo(statusUrl("st1"), "PATCH")).toHaveLength(1),
+    );
     expect(patchBody(statusUrl("st1"))).toEqual({ requireCloseReason: true });
   });
 
@@ -278,7 +294,9 @@ describe("WorkflowEditor", () => {
     await waitFor(() => expect(callsTo(TRANSITIONS, "PUT")).toHaveLength(1));
     expect(
       JSON.parse(String(callsTo(TRANSITIONS, "PUT")[0]![1]!.body)),
-    ).toEqual({ transitions: [{ from: "Done", to: "Todo", function: "backward" }] });
+    ).toEqual({
+      transitions: [{ from: "Done", to: "Todo", function: "backward" }],
+    });
     await waitFor(() => expect(screen.queryByText("[完成]")).toBeNull());
     expect(screen.getByText("[后退]")).toBeTruthy();
   });
@@ -286,7 +304,10 @@ describe("WorkflowEditor", () => {
   it("W12:移除迁移失败就地报原文,列表保持", async () => {
     route({
       ...baseHandlers(),
-      [TRANSITIONS]: () => [...TRANS, { from: "Done", to: "Todo", function: "cancel" }],
+      [TRANSITIONS]: () => [
+        ...TRANS,
+        { from: "Done", to: "Todo", function: "cancel" },
+      ],
       "PUT /api/projects/P1/transitions": () =>
         Promise.reject(new Error("迁移被锁")),
     });
@@ -328,10 +349,10 @@ describe("WorkflowEditor", () => {
     await waitFor(() => expect(callsTo(TRANSITIONS, "PUT")).toHaveLength(1));
     expect(
       JSON.parse(String(callsTo(TRANSITIONS, "PUT")[0]![1]!.body)),
-    ).toEqual({ transitions: [{ from: "Todo", to: "Done", function: "switch" }] });
-    await waitFor(() =>
-      expect(screen.getByText("[切换]")).toBeTruthy(),
-    );
+    ).toEqual({
+      transitions: [{ from: "Todo", to: "Done", function: "switch" }],
+    });
+    await waitFor(() => expect(screen.getByText("[切换]")).toBeTruthy());
   });
 
   it("W14:无状态时迁移下拉无选项、添加禁用", async () => {
@@ -340,19 +361,27 @@ describe("WorkflowEditor", () => {
     await waitFor(() => expect(screen.getByText(t.wf.free)).toBeTruthy());
     // 先断言按钮(弹层打开后触发位会被 MUI Modal 置 aria-hidden)
     expect(
-      (screen.getByRole("button", { name: t.wf.addTransition }) as HTMLButtonElement)
-        .disabled,
+      (
+        screen.getByRole("button", {
+          name: t.wf.addTransition,
+        }) as HTMLButtonElement
+      ).disabled,
     ).toBe(true);
     fireEvent.click(screen.getByRole("combobox", { name: t.wf.from }));
-    expect(within(screen.getByRole("listbox")).queryAllByRole("option")).toHaveLength(
-      0,
-    );
+    expect(
+      within(screen.getByRole("listbox")).queryAllByRole("option"),
+    ).toHaveLength(0);
   });
 
   it("W15:非 embedded 有标题;embedded 无", async () => {
     route(baseHandlers());
     const { unmount } = render(
-      <WorkflowEditor projectKey="P1" open onClose={vi.fn()} onChanged={vi.fn()} />,
+      <WorkflowEditor
+        projectKey="P1"
+        open
+        onClose={vi.fn()}
+        onChanged={vi.fn()}
+      />,
     );
     expect(screen.getByText(t.wf.title)).toBeTruthy();
     unmount();
