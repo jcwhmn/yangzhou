@@ -78,4 +78,12 @@ include 改 glob 后全量跑一次(未提交的勘察,数字与提交后一致,
 - [ ] `npm test` 绿;报告可下载;阈值方案给用户拍板后再进门禁(本票不进门禁)
 - [ ] 文档 `docs/agent/testing.md` 前端节补口径
 
-## As-built
+## As-built(2026-12-04,agent 侧验证完成,待用户环境复验)
+
+- **配置**:`coverage.include` = 4 行目录 glob(`lib/**/*.ts`、`components/**/*.tsx`、`app/**/*.ts`、`app/**/*.tsx`)+ `exclude` = `["**/types.ts", "**/texts.ts"]`;63 项白名单及其按票注释删除(历史归 git)。`reporter`/test `reporters`/CI 均未动。net −74 行。
+- **基线复测(提交态)**:全源码 **140 文件**(145 源文件 − types.ts×4 − texts.ts×1),`*.test.*` 零泄漏;语句 44.87 · 行 **44.51%** · 分支 **41.05%** · 函数 42.17%;分层:lib 行 100/分支 97.55 · hooks/utils 行 99.22/分支 96.84 · 组件 79 文件行 58.46/分支 50.72 · 页面 32 文件行 1.14/分支 0.54。与勘察数字逐位一致。
+- **验证**:`npm test` 764 例全绿(31s)· `npx tsc --noEmit` 0 错误 · `npm run format:check` 绿 · ratio 口径未动(vitest-report.json 分子不变)。
+- **文档**:`docs/agent/testing.md` 前端节补口径(计量范围/白名单废止/分阶段门禁)。
+- **待拍板**:分层阈值候选甲/乙/丙(见上文「分层阈值候选方案」);拍板后单独开票进门禁。本票 CI 仍只报告不红。
+- **范围外保留**(handoff 已记):`vitest-report.json` 单跑被覆盖致本地 ratio 假红的 reporter 语义(待拍板 #7),本票不动。
+- **需求面变化**:无(纯测试基建:配置 + 文档 + spec)。
