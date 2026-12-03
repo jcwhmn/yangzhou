@@ -45,3 +45,10 @@ await expect(page.getByRole("link", { name: "BM 冲刺 item" })).toHaveCount(0);
 - [ ] M-363-1 `npx playwright test e2e/board-membership.spec.ts --repeat-each=10` 全绿
 - [ ] M-363-2 CI 该票 run 的 e2e job 无 flaky 标记(报告里不再出现 board-membership 首次失败)
 - [ ] M-363-3 整跑 e2e 全绿(155+ 例)
+## ④ As-built(2026-12-04)
+
+- 实改 2 行 + 1 行注释,与 ② 一致(`e2e/board-membership.spec.ts` 仅此文件)。
+- **正向**:`npx playwright test e2e/board-membership.spec.ts --repeat-each=10` → **42 passed**(2.8m,含 auth 12)。
+- **反向探针(实时锤)**:把断言还原成 `getByText`,但先等时间线渲染(`getByText(/· 成员 · \+/)`),再断 `getByText("BM 冲刺 item").count() === 2` → **14 passed**,即旧定位器在时间线到场后**确实命中 2 个**(=strict mode 必红)。探针不提交。
+- **为何 CI 才红**:直接还原成旧定位器连跑 5 次也全绿(27 passed)——时间线异步,多数情况下断言先于它;正是这个时序差构成 flaky,与 CI 报告(error-context 里 2 elements)一致。
+- `retries` 未动(仍是 CI 1 / 本地 0):重试是兜底,不再被本 spec 消耗。
