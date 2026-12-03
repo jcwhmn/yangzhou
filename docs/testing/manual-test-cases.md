@@ -864,3 +864,10 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 - [x] M-339-5 脚本自测:`node --test scripts/unit-ratio.test.mjs` 5 例绿(含阈值边界 1248 过 / 1247 红)(agent 实测)
 - [x] M-339-6 CI 正向:分支 push 触发 `unit` 三 job 全绿(backend/web/ratio),`ratio` 日志 = `1302/156 = 8.35 ≥ 8.0 PASS`;工件路径已由该 run 实证(agent 实测 run 46934279333)
 - [x] M-339-7 CI 失败语义:`--min 99` 临时提交 → `unit / ratio` 红(`比例 1302/156 = 8.35 < 99.0 FAIL(需 ≥15444)`,exit 1);revert 后绿(agent 实测 run 46934481841,已 revert)
+
+## YPJ-340 GithubAdapter.toRepoPr 缺 merged_at 键误判 merged(spec 0230)
+
+单处判定修复。agent 实测:`GithubAdapterTest` 16 例绿(toRepoPr @Nested 5 例含 2 缺键新例);反向探针(还原缺陷 → 缺键 2 例红、显式 null 例不回归 → 修复还原绿)已做;ktlintFormat/compileTestKotlin 绿。
+
+- [x] M-340-1 `gradle :api:test --tests '*GithubAdapter*'` 16 例绿(agent 实测)
+- [ ] M-340-2 `gradle build` 全绿
