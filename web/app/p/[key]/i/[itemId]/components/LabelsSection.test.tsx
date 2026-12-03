@@ -14,7 +14,11 @@ function setup(over: Partial<Props> = {}) {
     ...over,
   };
   const r = render(<LabelsSection {...props} />);
-  return { props, rerender: (n: Partial<Props>) => r.rerender(<LabelsSection {...props} {...n} />) };
+  return {
+    props,
+    rerender: (n: Partial<Props>) =>
+      r.rerender(<LabelsSection {...props} {...n} />),
+  };
 }
 
 describe("LabelsSection", () => {
@@ -24,7 +28,9 @@ describe("LabelsSection", () => {
     expect(screen.getByText("B")).toBeTruthy();
     rerender({ labels: [] });
     expect(screen.getByText("—")).toBeTruthy();
-    expect(screen.getByRole("button", { name: t.sidebar.labelsEdit })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: t.sidebar.labelsEdit }),
+    ).toBeTruthy();
   });
 
   it("LB2:进入编辑态——输入框、保存/取消、词表候选", () => {
@@ -32,8 +38,12 @@ describe("LabelsSection", () => {
     fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsEdit }));
     const input = screen.getByRole("combobox", { name: t.sidebar.labels });
     expect(input).toBeTruthy();
-    expect(screen.getByRole("button", { name: t.sidebar.labelsSave })).toBeTruthy();
-    expect(screen.getByRole("button", { name: t.sidebar.labelsCancel })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: t.sidebar.labelsSave }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: t.sidebar.labelsCancel }),
+    ).toBeTruthy();
     // 词表外的名字不出候选
     fireEvent.focus(input);
     expect(screen.queryByRole("option", { name: "C" })).toBeTruthy();
@@ -46,8 +56,12 @@ describe("LabelsSection", () => {
     fireEvent.focus(input);
     fireEvent.click(screen.getByRole("option", { name: "C" })); // 追加(点已选项=取消)
     fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsSave }));
-    await waitFor(() => expect(props.onSave).toHaveBeenCalledWith(["A", "B", "C"]));
-    expect(screen.queryByRole("combobox", { name: t.sidebar.labels })).toBeNull(); // 成功后回只读
+    await waitFor(() =>
+      expect(props.onSave).toHaveBeenCalledWith(["A", "B", "C"]),
+    );
+    expect(
+      screen.queryByRole("combobox", { name: t.sidebar.labels }),
+    ).toBeNull(); // 成功后回只读
   });
 
   it("LB4:pending 文本并入结果(trim/去空)", async () => {
@@ -56,7 +70,9 @@ describe("LabelsSection", () => {
     const input = screen.getByRole("combobox", { name: t.sidebar.labels });
     fireEvent.change(input, { target: { value: "  新标签  " } });
     fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsSave }));
-    await waitFor(() => expect(props.onSave).toHaveBeenCalledWith(["A", "新标签"]));
+    await waitFor(() =>
+      expect(props.onSave).toHaveBeenCalledWith(["A", "新标签"]),
+    );
   });
 
   it("LB5:保存失败 → 原始错误,仍在编辑态", async () => {
@@ -66,26 +82,38 @@ describe("LabelsSection", () => {
     setup({ onSave });
     fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsEdit }));
     fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsSave }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("词表写失败"));
-    expect(screen.getByRole("button", { name: t.sidebar.labelsSave })).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("词表写失败"),
+    );
+    expect(
+      screen.getByRole("button", { name: t.sidebar.labelsSave }),
+    ).toBeTruthy();
   });
 
   it("LB6:取消不保存;saving 期间两按钮禁用", () => {
     const { props, rerender } = setup();
     fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsEdit }));
-    fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsCancel }));
+    fireEvent.click(
+      screen.getByRole("button", { name: t.sidebar.labelsCancel }),
+    );
     expect(props.onSave).not.toHaveBeenCalled();
-    expect(screen.queryByRole("combobox", { name: t.sidebar.labels })).toBeNull();
+    expect(
+      screen.queryByRole("combobox", { name: t.sidebar.labels }),
+    ).toBeNull();
 
     const hanging = vi.fn(() => new Promise<void>(() => {}));
     rerender({ onSave: hanging });
     fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsEdit }));
     fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsSave }));
     expect(
-      screen.getByRole("button", { name: t.sidebar.labelsSave }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: t.sidebar.labelsSave })
+        .hasAttribute("disabled"),
     ).toBe(true);
     expect(
-      screen.getByRole("button", { name: t.sidebar.labelsCancel }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: t.sidebar.labelsCancel })
+        .hasAttribute("disabled"),
     ).toBe(true);
   });
 });

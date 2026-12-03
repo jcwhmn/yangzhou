@@ -28,10 +28,14 @@ describe("DependencyAddForm", () => {
     apiMock.mockResolvedValue(items);
     const onAdd = vi.fn();
     render(<DependencyAddForm projectKey="YPJ" selfId="i1" onAdd={onAdd} />);
-    await waitFor(() => expect(screen.getByRole("option", { name: "YPJ-2 前置" })).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "YPJ-2 前置" })).toBeTruthy(),
+    );
     const add = screen.getByRole("button", { name: "确认添加依赖" });
     expect(add.hasAttribute("disabled")).toBe(true);
-    fireEvent.change(screen.getByLabelText("被依赖 item"), { target: { value: "i2" } });
+    fireEvent.change(screen.getByLabelText("被依赖 item"), {
+      target: { value: "i2" },
+    });
     fireEvent.click(add);
     expect(onAdd).toHaveBeenCalledWith("i2");
   });

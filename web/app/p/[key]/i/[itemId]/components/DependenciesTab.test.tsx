@@ -48,7 +48,11 @@ function setup(over: Partial<Props> = {}) {
     ...over,
   };
   const r = render(<DependenciesTab {...props} />);
-  return { props, rerender: (n: Partial<Props>) => r.rerender(<DependenciesTab {...props} {...n} />) };
+  return {
+    props,
+    rerender: (n: Partial<Props>) =>
+      r.rerender(<DependenciesTab {...props} {...n} />),
+  };
 }
 
 describe("DependenciesTab", () => {
@@ -74,7 +78,9 @@ describe("DependenciesTab", () => {
     rerender({ newCheckText: "验收" });
     fireEvent.click(screen.getByRole("button", { name: "添加" }));
     expect(props.onAddCheck).toHaveBeenCalledTimes(1);
-    fireEvent.change(screen.getByPlaceholderText("加一条检查项…"), { target: { value: "x" } });
+    fireEvent.change(screen.getByPlaceholderText("加一条检查项…"), {
+      target: { value: "x" },
+    });
     expect(props.onCheckTextChange).toHaveBeenCalledWith("x");
   });
 
@@ -92,7 +98,10 @@ describe("DependenciesTab", () => {
 
   it("DP4:依赖行——final 与非 final、移除回调", () => {
     const { props } = setup({
-      deps: [dep({ final: true, statusName: "Done" }), dep({ dependencyItemId: "d2", number: "YPJ-3", title: "另一票" })],
+      deps: [
+        dep({ final: true, statusName: "Done" }),
+        dep({ dependencyItemId: "d2", number: "YPJ-3", title: "另一票" }),
+      ],
     });
     expect(screen.getByText("YPJ-2")).toBeTruthy();
     expect(screen.getByText("前置票")).toBeTruthy();

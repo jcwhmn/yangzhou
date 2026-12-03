@@ -40,7 +40,25 @@ export function makeItem(over: Partial<Item> = {}): Item {
 }
 
 export const STATUSES: Status[] = [
-  { statusId: "s1", name: "To Do", statusType: "START", position: 1, requireCloseReason: false },
-  { statusId: "s2", name: "Doing", statusType: "ACTIVE", position: 2, requireCloseReason: false },
-  { statusId: "s3", name: "Done", statusType: "FINAL", position: 3, requireCloseReason: true },
+  {
+    statusId: "s1",
+    name: "To Do",
+    statusType: "START",
+    position: 1,
+    requireCloseReason: false,
+  },
+  {
+    statusId: "s2",
+    name: "Doing",
+    statusType: "ACTIVE",
+    position: 2,
+    requireCloseReason: false,
+  },
+  {
+    statusId: "s3",
+    name: "Done",
+    statusType: "FINAL",
+    position: 3,
+    requireCloseReason: true,
+  },
 ];

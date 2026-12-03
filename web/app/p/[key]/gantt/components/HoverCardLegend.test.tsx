@@ -28,7 +28,9 @@ describe("HoverCard", () => {
         wd={null}
       />,
     );
-    expect(screen.getByText(/实际:2026-12-01 09:00 → 2026-12-01 18:00 · 工时 9h/)).toBeTruthy();
+    expect(
+      screen.getByText(/实际:2026-12-01 09:00 → 2026-12-01 18:00 · 工时 9h/),
+    ).toBeTruthy();
     expect(screen.getByText(/Doing · 甲/)).toBeTruthy();
     expect(screen.queryByText(/上次完成/)).toBeNull();
   });
@@ -77,7 +79,12 @@ describe("LegendPopover", () => {
 describe("UnscheduledGroup", () => {
   it("HL6:空列表不渲染", () => {
     const { container } = render(
-      <UnscheduledGroup unscheduled={[]} showUnscheduled={false} onToggle={vi.fn()} projectKey="YPJ" />,
+      <UnscheduledGroup
+        unscheduled={[]}
+        showUnscheduled={false}
+        onToggle={vi.fn()}
+        projectKey="YPJ"
+      />,
     );
     expect(container.firstChild).toBeNull();
   });
@@ -89,7 +96,12 @@ describe("UnscheduledGroup", () => {
       row({ itemId: "u2", number: "YPJ-10", title: "未排 B" }),
     ];
     const { rerender } = render(
-      <UnscheduledGroup unscheduled={items} showUnscheduled={false} onToggle={onToggle} projectKey="YPJ" />,
+      <UnscheduledGroup
+        unscheduled={items}
+        showUnscheduled={false}
+        onToggle={onToggle}
+        projectKey="YPJ"
+      />,
     );
     expect(screen.getByText("▶ 未排期(2)")).toBeTruthy();
     expect(screen.queryByText("未排 A")).toBeNull();
@@ -97,7 +109,12 @@ describe("UnscheduledGroup", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
 
     rerender(
-      <UnscheduledGroup unscheduled={items} showUnscheduled onToggle={onToggle} projectKey="YPJ" />,
+      <UnscheduledGroup
+        unscheduled={items}
+        showUnscheduled
+        onToggle={onToggle}
+        projectKey="YPJ"
+      />,
     );
     expect(screen.getByText("▼ 未排期(2)")).toBeTruthy();
     expect(screen.getByText("未排 A")).toBeTruthy();

@@ -1,4 +1,9 @@
-import type { GanttRow, HeaderRow, MilestoneMarker, ReleaseMarker } from "../types";
+import type {
+  GanttRow,
+  HeaderRow,
+  MilestoneMarker,
+  ReleaseMarker,
+} from "../types";
 
 /** spec 0223:甘特组件 fixture。 */
 export function row(over: Partial<GanttRow> = {}): GanttRow {
@@ -69,4 +74,5 @@ export const WEEK_ROW: HeaderRow = {
 };
 
 /** 日期 → 确定性 x(日号 × 10),未知/空 → null。 */
-export const xOf = (d: string | null) => (d ? Number(d.slice(8, 10)) * 10 : null);
+export const xOf = (d: string | null) =>
+  d ? Number(d.slice(8, 10)) * 10 : null;

@@ -343,4 +343,33 @@
 - [ ] 反向验证:改错 2–3 处组件行为 → 红;还原 → 绿
 - [ ] `coverage.include` 与 spec As-built 同步
 
-## As-built(待填:验证完成后回填例数/覆盖率/反向探针)
+## As-built(2026-12-04,agent 侧验证完成,待用户环境复验)
+
+- **例数**:共 **122 例** / **19 文件**——详情 **71**(DetailSmall 8 · ItemSidebar 10 · TimeLogTab 6 · GithubTab 6 · CreateBranchDialog 6 · DependenciesTab 6 · DependencyAddForm 3 · SubitemsBlock 6 · LabelsSection 6 · RequirementsDialog 5 · AttrEditor 4 · CommentsTab 5)· table **17**(ItemsTable 7 · TableFilterBar 5 · TableToolbar 5)· gantt **34**(TitleColumn 6 · MilestoneLines 8 · GanttBars 12 · HoverCardLegend 8)。全仓 **642 → 764 例 / 39 → 58 文件**全绿。
+- **配置**:`coverage.include` += 32 项(详情 16 + table 3 + gantt 13);helper `testUtils.ts` 不计覆盖。
+- **覆盖率(全仓)**:语句 96.04 · 行 96.54 · 分支 89.27 · 函数 94.36。新纳入文件行覆盖:**26/32 文件 100%**(全部小件与 TitleColumn/ItemsTable/MilestoneLines 等);偏低:`ItemSidebar` 88 · `LegendPopover` 88.88 · `TimeLogTab` 90.9 · `GithubTab` 93.75 · `CreateBranchDialog` 94.44 · `LabelsSection` 96.42。
+- **反向探针**:3 处**生产行为**改错(PlanBar `caseNo` 分支、ItemsTable 理由 chip 判据、TimeLogTab 补录禁用门)→ **5 红**(GB4/GB5/TL1/TL4/IT3);还原 → 25 passed。
+- **验证命令**:`npm test`(764 例绿)· `npx tsc --noEmit`(0 错误)· `npm run format:check`(绿)· `node scripts/unit-ratio.mjs`(**1937/156 = 12.42 ≥ 8.0 PASS**)。
+- **需求面变化**:无(纯测试 + vitest 配置 + 文档)。
+
+### 脚手架结论(可回填后续批次)
+
+1. **本仓 `Dropdown`** 用 `fireEvent.click(input)` 开;MUI `Autocomplete`:有 `openOnFocus` 的 `fireEvent.focus` 即可,无则需 `mouseDown`。菜单开启时 MUI 将其余 UI 置 `aria-hidden` → 必须点选选项关菜单后再查按钮(否则 `getByRole` 报找不到)。
+2. **`TextField` 的 `aria-label` 不落在 input 上** → 查行内值输入用「非 readonly textbox」过滤(`queryAllByRole("textbox").filter(!readonly)`)。
+3. **`useState(initial)` 固化 props 的组件**(`AttrEditor`)rerender 不重置状态 → 需改值的用例必须首渲染就给完整初值。
+4. **Chip disabled** 可断言 `aria-disabled="true"`,但 `fireEvent.click` 仍能触发其 onClick 打开浮层(MUI Chip 未拦此路径)。
+
+### 断言到的现状(不是缺陷,未修;票面「不动生产代码」)
+
+1. `ItemSidebar` 的保存按钮只受 `estInvalid || saving` 锁,**不锁 `timelineLocked`**;时间四框与预估才受 `timelineLocked` 锁。
+2. `AttrEditor` 零行时保存按钮**可用**(提交空属性集);`rows` 由 `useState(initial)` 固化,不随 `initial` prop 变化。
+3. `TableFilterBar` 的列配置 chip 在 `loaded=false` 时 `aria-disabled=true`,但点击仍会打开浮层。
+4. `MilestoneLines` 全部分层超限时**整组返回 null**(旗标与竖线都不渲染);`xOf` 返回 null 时按 x=0 落位。
+5. `ItemsTable` 未指派行也挂 `AssignPopover`(点「未指派」chip 可直接指派)。
+6. `HoverCard` 返工行同时出现「实际:… → 进行中」与「上次完成:…(返工中)」两段。
+
+### 未覆盖的缺口(句柄级说明,未造假用例凑数)
+
+- `GithubTab` 的 PR `closed` 状态文案(与 open/merged 同构,同段代码未单列);`CreateBranchDialog` 提交瞬间 busy 按钮态(已由 `disabled` 表达式覆盖,未单列用例)。
+- `LegendPopover` 的 12 个 swatch 色值(只断文案与数量口径,不测颜色)。
+- `ItemSidebar` 的段与段交叉组合(如 `estRequired` + `estEmptyHint` 同显)留 page 级 e2e。

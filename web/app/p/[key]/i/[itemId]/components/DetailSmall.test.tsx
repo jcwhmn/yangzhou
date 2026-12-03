@@ -59,9 +59,9 @@ describe("ItemHeader", () => {
       />,
     );
     expect(screen.getByText("1 / 2")).toBeTruthy();
-    expect(
-      screen.getByLabelText("previous item").getAttribute("href"),
-    ).toBe("/p/YPJ/i/i0");
+    expect(screen.getByLabelText("previous item").getAttribute("href")).toBe(
+      "/p/YPJ/i/i0",
+    );
     expect(screen.getByLabelText("next item").getAttribute("href")).toBe(
       "/p/YPJ/i/i2",
     );
@@ -87,7 +87,12 @@ describe("ActivityTab", () => {
         activity={[
           activity({ objectId: "a1", actorMemberId: null }),
           activity({ objectId: "a2", actorMemberId: "u9" }),
-          activity({ objectId: "a3", kind: "created", oldValue: null, newValue: null }),
+          activity({
+            objectId: "a3",
+            kind: "created",
+            oldValue: null,
+            newValue: null,
+          }),
         ]}
         memberNames={new Map([["u1", "甲"]])}
       />,
@@ -131,7 +136,9 @@ describe("RequirementsTab", () => {
 
 describe("FeasibilityTab", () => {
   it("DS6:无判定 → 空态 + 零聚合", () => {
-    render(<FeasibilityTab feasibility={feasibility()} onRequestEdit={vi.fn()} />);
+    render(
+      <FeasibilityTab feasibility={feasibility()} onRequestEdit={vi.fn()} />,
+    );
     expect(screen.getByText("(无需求)")).toBeTruthy();
     expect(screen.getByText("缺门 0 · 总差距 0 级")).toBeTruthy();
   });
@@ -164,18 +171,26 @@ describe("AttributesTab", () => {
     const rows: AttrRow[] = [{ attribute: "Kotlin", value: "3" }];
     const onSaveAttrs = vi.fn();
     render(
-      <AttributesTab attributes={attributes} itemAttributes={rows} onSaveAttrs={onSaveAttrs} />,
+      <AttributesTab
+        attributes={attributes}
+        itemAttributes={rows}
+        onSaveAttrs={onSaveAttrs}
+      />,
     );
     expect(screen.getByText("自定义属性")).toBeTruthy();
     // initial 回填:下拉展示值 = "Kotlin"
     expect(screen.getByDisplayValue("Kotlin")).toBeTruthy();
     // 下拉选项只含 custom
-    fireEvent.click(screen.getByRole("combobox", { name: t.item.itemAttributes }));
+    fireEvent.click(
+      screen.getByRole("combobox", { name: t.item.itemAttributes }),
+    );
     const options = within(screen.getByRole("listbox")).getAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual(["Kotlin"]);
     fireEvent.click(options[0]); // 选中即关菜单(菜单开着时其余 UI 被 MUI aria-hidden)
 
     fireEvent.click(screen.getByRole("button", { name: t.item.save }));
-    expect(onSaveAttrs).toHaveBeenCalledWith([{ attribute: "Kotlin", value: "3" }]);
+    expect(onSaveAttrs).toHaveBeenCalledWith([
+      { attribute: "Kotlin", value: "3" },
+    ]);
   });
 });

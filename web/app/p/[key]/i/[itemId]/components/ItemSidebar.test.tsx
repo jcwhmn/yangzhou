@@ -4,7 +4,12 @@ import { t } from "@/lib/texts";
 import { ItemSidebar } from "./ItemSidebar";
 import { makeItem, STATUSES } from "./testUtils";
 import type { EstimateScale } from "@/lib/estimate";
-import type { Feasibility, MilestoneLite, SprintLite, TimeEntry } from "../types";
+import type {
+  Feasibility,
+  MilestoneLite,
+  SprintLite,
+  TimeEntry,
+} from "../types";
 
 /** spec 0223 SB1–SB10:右栏各条件段(只断条件渲染/文案/回调,不测样式)。 */
 const SCALES: EstimateScale[] = [
@@ -19,8 +24,8 @@ const SPRINTS: SprintLite[] = [
 ];
 
 const MILESTONES: MilestoneLite[] = [
-   { milestoneId: "ms1", name: "M1", status: "planned" },
-   { milestoneId: "ms2", name: "M2", status: "planned" },
+  { milestoneId: "ms1", name: "M1", status: "planned" },
+  { milestoneId: "ms2", name: "M2", status: "planned" },
 ];
 
 const feasibility = (over: Partial<Feasibility> = {}): Feasibility => ({
@@ -137,9 +142,11 @@ describe("ItemSidebar", () => {
       item: makeItem({ assignee: "甲", assigneeDisabled: true }),
     });
     expect(screen.getByText(t.assign.assigneeDisabled)).toBeTruthy();
-    fireEvent.click(screen.getByTestId("item-sidebar").querySelector(
-      ".MuiChip-deleteIcon",
-    ) as Element);
+    fireEvent.click(
+      screen
+        .getByTestId("item-sidebar")
+        .querySelector(".MuiChip-deleteIcon") as Element,
+    );
     expect(props.onAssign).toHaveBeenCalledWith(null);
 
     rerender({ item: makeItem({ assignee: null }) });
@@ -156,26 +163,37 @@ describe("ItemSidebar", () => {
   it("SB5:saving/estInvalid 门;已保存提示", () => {
     const { rerender } = setup({ saving: true, saved: true });
     expect(
-      screen.getByRole("button", { name: t.item.save }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: t.item.save })
+        .hasAttribute("disabled"),
     ).toBe(true);
     expect(screen.getByText(t.item.saved)).toBeTruthy();
 
     rerender({ saving: false, estInvalid: true });
     expect(
-      screen.getByRole("button", { name: t.item.save }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: t.item.save })
+        .hasAttribute("disabled"),
     ).toBe(true);
   });
 
   it("SB6:startEmptyHint 仅在开始日期为空时出现", () => {
-    const { rerender } = setup({ startDate: "", startEmptyHint: "缺省:当前时间" });
+    const { rerender } = setup({
+      startDate: "",
+      startEmptyHint: "缺省:当前时间",
+    });
     expect(screen.getByText("缺省:当前时间")).toBeTruthy();
     rerender({ startDate: "2026-12-01" });
     expect(screen.queryByText("缺省:当前时间")).toBeNull();
   });
 
   it("SB7:sprint 已完成项禁用/过滤、release 与 type 历史值兜底", () => {
-    const { rerender } = setup({ item: makeItem({ sprintId: "sp1", sprintName: "V33" }) });
-    const sprintCombo = screen.getByRole("combobox", { name: t.item.sprint });
+    const { rerender } = setup({
+      item: makeItem({ sprintId: "sp1", sprintName: "V33" }),
+    });
+    const sprintCombo = screen.getByRole("combobox", {
+      name: t.item.sprint,
+    }) as HTMLInputElement;
     expect(sprintCombo.value).toBe("V33");
     fireEvent.click(sprintCombo);
     const options = within(screen.getByRole("listbox")).getAllByRole("option");
@@ -185,16 +203,24 @@ describe("ItemSidebar", () => {
 
     rerender({ item: makeItem({ sprintId: "sp3", sprintName: "V32" }) });
     fireEvent.click(screen.getByRole("combobox", { name: t.item.sprint }));
-    const withCompleted = within(screen.getByRole("listbox")).getAllByRole("option");
+    const withCompleted = within(screen.getByRole("listbox")).getAllByRole(
+      "option",
+    );
     const completed = withCompleted.find((o) => o.textContent?.includes("V32"));
     expect(completed?.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(withCompleted[0]);
 
-    rerender({ releaseId: "r2", releases: [{ releaseId: "r1", name: "v1" }], type: "epic" });
-    expect((screen.getByLabelText(t.item.release) as HTMLInputElement).value).toBe(
-      t.releases.released,
+    rerender({
+      releaseId: "r2",
+      releases: [{ releaseId: "r1", name: "v1" }],
+      type: "epic",
+    });
+    expect(
+      (screen.getByLabelText(t.item.release) as HTMLInputElement).value,
+    ).toBe(t.releases.released);
+    expect((screen.getByLabelText(t.item.type) as HTMLInputElement).value).toBe(
+      "epic",
     );
-    expect((screen.getByLabelText(t.item.type) as HTMLInputElement).value).toBe("epic");
   });
 
   it("SB8:里程碑段——空不出、有则按 milestoneIds 选中并回调", () => {
@@ -249,7 +275,9 @@ describe("ItemSidebar", () => {
     });
     expect(screen.getByText("42m")).toBeTruthy();
     expect(screen.getByText(`${t.time.running} 12m`)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: t.sidebar.timelogDetail }));
+    fireEvent.click(
+      screen.getByRole("button", { name: t.sidebar.timelogDetail }),
+    );
     expect(props.onGoTimelog).toHaveBeenCalledTimes(1);
   });
 });

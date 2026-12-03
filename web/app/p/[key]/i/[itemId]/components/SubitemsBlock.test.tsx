@@ -20,7 +20,12 @@ function setup(over: Partial<Props> = {}) {
     ...over,
   };
   const r = render(<SubitemsBlock {...props} />);
-  return { props, container: r.container, rerender: (n: Partial<Props>) => r.rerender(<SubitemsBlock {...props} {...n} />) };
+  return {
+    props,
+    container: r.container,
+    rerender: (n: Partial<Props>) =>
+      r.rerender(<SubitemsBlock {...props} {...n} />),
+  };
 }
 
 describe("SubitemsBlock", () => {
@@ -32,7 +37,15 @@ describe("SubitemsBlock", () => {
 
   it("SU2:子条目行——number/标题链接/状态 chip", () => {
     const { container } = setup({
-      subitems: [makeItem({ itemId: "i2", number: "YPJ-8", title: "子项", status: "Doing", overdue: true })],
+      subitems: [
+        makeItem({
+          itemId: "i2",
+          number: "YPJ-8",
+          title: "子项",
+          status: "Doing",
+          overdue: true,
+        }),
+      ],
     });
     expect(screen.getByText("YPJ-8")).toBeTruthy();
     expect(screen.getByText("Doing")).toBeTruthy();
@@ -48,7 +61,9 @@ describe("SubitemsBlock", () => {
     rerender({ newSubTitle: "新子项" });
     fireEvent.click(screen.getByRole("button", { name: "添加" }));
     expect(props.onAdd).toHaveBeenCalledTimes(1);
-    fireEvent.change(screen.getByPlaceholderText("加一个子条目…"), { target: { value: "x" } });
+    fireEvent.change(screen.getByPlaceholderText("加一个子条目…"), {
+      target: { value: "x" },
+    });
     expect(props.onSubTitleChange).toHaveBeenCalledWith("x");
   });
 

@@ -25,21 +25,37 @@ const planBase = {
 describe("GanttBars", () => {
   it("GB1:计划条无进度覆盖", () => {
     const { container } = render(<PlanBar {...planBase} />);
-    expect(container.querySelector('[data-testid="gantt-bar-YPJ-7"]')).toBeTruthy();
-    expect(container.querySelector('[data-testid="gantt-fill-YPJ-7"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="gantt-bar-YPJ-7"]'),
+    ).toBeTruthy();
+    expect(
+      container.querySelector('[data-testid="gantt-fill-YPJ-7"]'),
+    ).toBeNull();
   });
 
   it("GB2:fillW>0 出进度覆盖", () => {
     const { container } = render(<PlanBar {...planBase} fillW={40} />);
-    expect(container.querySelector('[data-testid="gantt-fill-YPJ-7"]')).toBeTruthy();
+    expect(
+      container.querySelector('[data-testid="gantt-fill-YPJ-7"]'),
+    ).toBeTruthy();
   });
 
   it("GB3:dueOnly 菱形分支无圆点 testid", () => {
-    const { container } = render(<PlanBar {...planBase} planIsBar={false} dueOnly />);
-    expect(container.querySelector('[data-testid="gantt-bar-YPJ-7"]')).toBeTruthy();
-    expect(container.querySelector('[data-testid^="gantt-plandot-"]')).toBeNull();
-    expect(container.querySelector('[data-testid^="gantt-anchor-"]')).toBeNull();
-    expect(container.querySelector('[data-testid^="gantt-grouppoint-"]')).toBeNull();
+    const { container } = render(
+      <PlanBar {...planBase} planIsBar={false} dueOnly />,
+    );
+    expect(
+      container.querySelector('[data-testid="gantt-bar-YPJ-7"]'),
+    ).toBeTruthy();
+    expect(
+      container.querySelector('[data-testid^="gantt-plandot-"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid^="gantt-anchor-"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid^="gantt-grouppoint-"]'),
+    ).toBeNull();
   });
 
   it("GB4:有锚无开始 → anchor 圆点", () => {
@@ -47,10 +63,16 @@ describe("GanttBars", () => {
       <PlanBar
         {...planBase}
         planIsBar={false}
-        r={row({ anchorDate: "2026-12-02T09:00", startDate: null, statusType: "ACTIVE" })}
+        r={row({
+          anchorDate: "2026-12-02T09:00",
+          startDate: null,
+          statusType: "ACTIVE",
+        })}
       />,
     );
-    expect(container.querySelector('[data-testid="gantt-anchor-YPJ-7"]')).toBeTruthy();
+    expect(
+      container.querySelector('[data-testid="gantt-anchor-YPJ-7"]'),
+    ).toBeTruthy();
   });
 
   it("GB5:case1 → grouppoint;终态带 data-final", () => {
@@ -63,9 +85,13 @@ describe("GanttBars", () => {
         r={row({ statusType: "FINAL" })}
       />,
     );
-    expect(container.querySelector('[data-testid="gantt-grouppoint-YPJ-7"]')).toBeTruthy();
     expect(
-      container.querySelector('[data-testid="gantt-bar-YPJ-7"]')?.getAttribute("data-final"),
+      container.querySelector('[data-testid="gantt-grouppoint-YPJ-7"]'),
+    ).toBeTruthy();
+    expect(
+      container
+        .querySelector('[data-testid="gantt-bar-YPJ-7"]')
+        ?.getAttribute("data-final"),
     ).toBe("");
   });
 
@@ -100,17 +126,30 @@ describe("GanttBars", () => {
       number: "YPJ-7",
     };
     const { container, rerender } = render(<ActualBar {...base} />);
-    expect(container.querySelector('[data-testid="gantt-complete-YPJ-7"]')).toBeTruthy();
+    expect(
+      container.querySelector('[data-testid="gantt-complete-YPJ-7"]'),
+    ).toBeTruthy();
     rerender(<ActualBar {...base} visible={false} />);
-    expect(container.querySelector('[data-testid="gantt-actual-YPJ-7"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="gantt-actual-YPJ-7"]'),
+    ).toBeNull();
   });
 
   it("GB8:无汇总 → 无汇总条、无折叠徽标", () => {
     const { container } = render(
-      <SummaryBar summary={null} summaryLeft={0} summaryWidth={100} collapsed descendants={0} number="YPJ-7" />,
+      <SummaryBar
+        summary={null}
+        summaryLeft={0}
+        summaryWidth={100}
+        collapsed
+        descendants={0}
+        number="YPJ-7"
+      />,
     );
     expect(container.querySelector("[data-summary]")).toBeNull();
-    expect(container.querySelector('[data-testid="gantt-collapsed-YPJ-7"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="gantt-collapsed-YPJ-7"]'),
+    ).toBeNull();
   });
 
   it("GB9:汇总条存在;折叠时出聚合徽标", () => {
@@ -125,9 +164,10 @@ describe("GanttBars", () => {
       />,
     );
     expect(container.querySelector("[data-summary]")).toBeTruthy();
-    expect(container.querySelector('[data-testid="gantt-collapsed-YPJ-7"]')?.textContent).toBe(
-      "+2 子任务",
-    );
+    expect(
+      container.querySelector('[data-testid="gantt-collapsed-YPJ-7"]')
+        ?.textContent,
+    ).toBe("+2 子任务");
   });
 
   it("GB10:进度覆盖 testid 跟随票号", () => {
@@ -139,15 +179,26 @@ describe("GanttBars", () => {
     const { container, rerender } = render(
       <OffsetBadge badge={null} left={0} number="YPJ-7" />,
     );
-    expect(container.querySelector('[data-testid="gantt-offset-YPJ-7"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="gantt-offset-YPJ-7"]'),
+    ).toBeNull();
     rerender(
-      <OffsetBadge badge={{ label: "+2d", color: "red" }} left={0} number="YPJ-7" />,
+      <OffsetBadge
+        badge={{ label: "+2d", color: "red" }}
+        left={0}
+        number="YPJ-7"
+      />,
     );
-    expect(container.querySelector('[data-testid="gantt-offset-YPJ-7"]')?.textContent).toBe("+2d");
+    expect(
+      container.querySelector('[data-testid="gantt-offset-YPJ-7"]')
+        ?.textContent,
+    ).toBe("+2d");
   });
 
   it("GB12:今日线仅在轴内;网格线需要 day/hour 行", () => {
-    const { container, rerender } = render(<TodayLine todayX={-1} timelineW={100} />);
+    const { container, rerender } = render(
+      <TodayLine todayX={-1} timelineW={100} />,
+    );
     expect(container.firstChild).toBeNull();
     rerender(<TodayLine todayX={50} timelineW={100} />);
     expect(container.firstChild).not.toBeNull();

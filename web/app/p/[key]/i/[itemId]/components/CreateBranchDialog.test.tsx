@@ -24,11 +24,17 @@ function setup(over: Partial<Props> = {}) {
     ...over,
   };
   const r = render(<CreateBranchDialog {...props} />);
-  return { props, ...r, rerender: (n: Partial<Props>) => r.rerender(<CreateBranchDialog {...props} {...n} />) };
+  return {
+    props,
+    ...r,
+    rerender: (n: Partial<Props>) =>
+      r.rerender(<CreateBranchDialog {...props} {...n} />),
+  };
 }
 
 const repos = [{ repoId: "r1", repo: "o/n" }];
-const nameInput = () => screen.getByLabelText(t.gh.branchName) as HTMLInputElement;
+const nameInput = () =>
+  screen.getByLabelText(t.gh.branchName) as HTMLInputElement;
 
 describe("CreateBranchDialog", () => {
   it("CB1:open=false 不发请求、无 dialog", () => {
@@ -38,25 +44,31 @@ describe("CreateBranchDialog", () => {
   });
 
   it("CB2:拉 repos+依赖、默认首仓、ASCII 标题带 slug 与依赖票号", async () => {
-    apiMock
-      .mockResolvedValueOnce(repos)
-      .mockResolvedValueOnce({ dependencies: [{ number: "YPJ-5" }, { number: "?" }] });
+    apiMock.mockResolvedValueOnce(repos).mockResolvedValueOnce({
+      dependencies: [{ number: "YPJ-5" }, { number: "?" }],
+    });
     setup();
     await waitFor(() =>
       expect(nameInput().value).toBe("task/YPJ-7,YPJ-5-fix-the-bug"),
     );
     // 默认仓库回显 = 下拉展示值(repos[0])
-    expect((screen.getByLabelText(t.gh.branchRepo) as HTMLInputElement).value).toBe("o/n");
+    expect(
+      (screen.getByLabelText(t.gh.branchRepo) as HTMLInputElement).value,
+    ).toBe("o/n");
   });
 
   it("CB3:依赖失败只用主票号;非 ASCII 标题无 slug", async () => {
-    apiMock.mockResolvedValueOnce(repos).mockRejectedValueOnce(new Error("dep"));
-    const { rerender } = setup();
-    await waitFor(() => expect(nameInput().value).toBe("task/YPJ-7-fix-the-bug"));
-
     apiMock
       .mockResolvedValueOnce(repos)
-      .mockResolvedValueOnce({ dependencies: [{ number: "YPJ-5" }, { number: "?" }] });
+      .mockRejectedValueOnce(new Error("dep"));
+    const { rerender } = setup();
+    await waitFor(() =>
+      expect(nameInput().value).toBe("task/YPJ-7-fix-the-bug"),
+    );
+
+    apiMock.mockResolvedValueOnce(repos).mockResolvedValueOnce({
+      dependencies: [{ number: "YPJ-5" }, { number: "?" }],
+    });
     rerender({ itemTitle: "修复缺陷" });
     await waitFor(() => expect(nameInput().value).toBe("task/YPJ-7,YPJ-5"));
   });
@@ -66,7 +78,9 @@ describe("CreateBranchDialog", () => {
     setup();
     await waitFor(() => expect(screen.getByText(t.gh.repoEmpty)).toBeTruthy());
     expect(
-      screen.getByRole("button", { name: t.gh.branchCreate }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: t.gh.branchCreate })
+        .hasAttribute("disabled"),
     ).toBe(true);
   });
 
@@ -81,14 +95,20 @@ describe("CreateBranchDialog", () => {
       ),
     );
     const { props } = setup();
-    await waitFor(() => expect(nameInput().value).toBe("task/YPJ-7-fix-the-bug"));
+    await waitFor(() =>
+      expect(nameInput().value).toBe("task/YPJ-7-fix-the-bug"),
+    );
     fireEvent.change(nameInput(), { target: { value: "  feat/x  " } });
-    fireEvent.change(screen.getByLabelText(t.gh.branchBase), { target: { value: " main " } });
+    fireEvent.change(screen.getByLabelText(t.gh.branchBase), {
+      target: { value: " main " },
+    });
     fireEvent.click(screen.getByRole("button", { name: t.gh.branchCreate }));
 
     await waitFor(() => expect(props.onCreated).toHaveBeenCalledTimes(1));
     expect(props.onClose).toHaveBeenCalledTimes(1);
-    const [url, init] = apiMock.mock.calls.find(([, i]) => i?.method === "POST")!;
+    const [url, init] = apiMock.mock.calls.find(
+      ([, i]) => i?.method === "POST",
+    )!;
     expect(url).toBe("/api/items/i1/branches");
     expect(JSON.parse(String(init?.body))).toEqual({
       repoId: "r1",
@@ -108,15 +128,21 @@ describe("CreateBranchDialog", () => {
     const { props } = setup();
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: t.gh.branchCreate }).hasAttribute("disabled"),
+        screen
+          .getByRole("button", { name: t.gh.branchCreate })
+          .hasAttribute("disabled"),
       ).toBe(false),
     );
     fireEvent.click(screen.getByRole("button", { name: t.gh.branchCreate }));
-    await waitFor(() => expect(screen.getByText("already exists")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("already exists")).toBeTruthy(),
+    );
     expect(props.onClose).not.toHaveBeenCalled();
     expect(props.onCreated).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("button", { name: t.gh.branchCreate }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: t.gh.branchCreate })
+        .hasAttribute("disabled"),
     ).toBe(false);
   });
 });

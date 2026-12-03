@@ -69,7 +69,11 @@ function setup(over: Partial<Props> = {}) {
     ...over,
   };
   const r = render(<ItemsTable {...props} />);
-  return { props, rerender: (n: Partial<Props>) => r.rerender(<ItemsTable {...props} {...n} />) };
+  return {
+    props,
+    rerender: (n: Partial<Props>) =>
+      r.rerender(<ItemsTable {...props} {...n} />),
+  };
 }
 
 describe("ItemsTable", () => {
@@ -80,7 +84,8 @@ describe("ItemsTable", () => {
     ];
     const { props } = setup({ sorts });
     // 多列排序时激活列表头带序号 1/2
-    const titleHeader = screen.getByText("标题").closest("span")?.parentElement as HTMLElement;
+    const titleHeader = screen.getByText("标题").closest("span")
+      ?.parentElement as HTMLElement;
     expect(within(titleHeader).getByText("1")).toBeTruthy();
     expect(screen.getByText("2")).toBeTruthy();
 
@@ -93,16 +98,18 @@ describe("ItemsTable", () => {
   it("IT2:number/title 列——父号前缀与表格来源链接", () => {
     setup({ paged: [item({ parentNumber: "YPJ-1" })] });
     expect(screen.getByText("YPJ-1 › YPJ-7")).toBeTruthy();
-    expect(screen.getByText("YPJ-1 › YPJ-7").closest("a")?.getAttribute("href")).toBe(
-      "/p/YPJ/i/YPJ-7?from=table",
-    );
+    expect(
+      screen.getByText("YPJ-1 › YPJ-7").closest("a")?.getAttribute("href"),
+    ).toBe("/p/YPJ/i/YPJ-7?from=table");
     expect(screen.getByText("示例票").closest("a")?.getAttribute("href")).toBe(
       "/p/YPJ/i/YPJ-7?from=table",
     );
   });
 
   it("IT3:状态列——非完成关闭出理由 chip,完成关闭纯文本", () => {
-    const { rerender } = setup({ paged: [item({ status: "Done", closeReason: "wontfix" })] });
+    const { rerender } = setup({
+      paged: [item({ status: "Done", closeReason: "wontfix" })],
+    });
     expect(screen.getByText(t.closeReason.wontfix)).toBeTruthy();
 
     rerender({ paged: [item({ status: "Done", closeReason: "done" })] });
@@ -163,7 +170,10 @@ describe("ItemsTable", () => {
       count: 100,
       page: 1,
       rowsPerPage: 20,
-      paged: [item({ itemId: "i21", number: "YPJ-21" }), item({ itemId: "i22", number: "YPJ-22" })],
+      paged: [
+        item({ itemId: "i21", number: "YPJ-21" }),
+        item({ itemId: "i22", number: "YPJ-22" }),
+      ],
     });
     expect(screen.getByText("21-40 / 100")).toBeTruthy();
     const next = screen.getByRole("button", { name: /next page/i });

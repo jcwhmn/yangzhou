@@ -24,12 +24,21 @@ function setup(over: Partial<Props> = {}) {
     ...over,
   };
   const r = render(<CommentsTab {...props} />);
-  return { props, rerender: (n: Partial<Props>) => r.rerender(<CommentsTab {...props} {...n} />) };
+  return {
+    props,
+    rerender: (n: Partial<Props>) =>
+      r.rerender(<CommentsTab {...props} {...n} />),
+  };
 }
 
 describe("CommentsTab", () => {
   it("CM1:列表——作者/时间/正文/删除回调", () => {
-    const { props } = setup({ comments: [comment(), comment({ commentId: "c2", body: "第二条", author: "乙" })] });
+    const { props } = setup({
+      comments: [
+        comment(),
+        comment({ commentId: "c2", body: "第二条", author: "乙" }),
+      ],
+    });
     expect(screen.getByText("第一条")).toBeTruthy();
     expect(screen.getByText("第二条")).toBeTruthy();
     expect(screen.getByText(/甲 · /)).toBeTruthy();
@@ -49,7 +58,9 @@ describe("CommentsTab", () => {
     expect(
       screen.getByRole("button", { name: "发送" }).hasAttribute("disabled"),
     ).toBe(true);
-    fireEvent.change(screen.getByPlaceholderText("写评论…"), { target: { value: "hi" } });
+    fireEvent.change(screen.getByPlaceholderText("写评论…"), {
+      target: { value: "hi" },
+    });
     expect(props.onCommentChange).toHaveBeenCalledWith("hi");
     rerender({ newComment: "hi" });
     expect(

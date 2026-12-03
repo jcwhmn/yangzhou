@@ -16,7 +16,15 @@ const BLOCKS: CommitBlock[] = [
     ref: "feat/x",
     viaPr: true,
     prNumber: 12,
-    commits: [{ sha: "abcdef1234", message: "fix it", author: "甲", date: null, url: null }],
+    commits: [
+      {
+        sha: "abcdef1234",
+        message: "fix it",
+        author: "甲",
+        date: null,
+        url: null,
+      },
+    ],
   },
   { repo: "o/n", ref: "gone", commits: [] },
 ];
@@ -37,7 +45,8 @@ function setup(over: Partial<Props> = {}) {
   return { props, ...render(<GithubTab {...props} />) };
 }
 
-const commitsButton = () => screen.getByRole("button", { name: t.gh.loadCommits });
+const commitsButton = () =>
+  screen.getByRole("button", { name: t.gh.loadCommits });
 
 describe("GithubTab", () => {
   it("GH1:无关联 → 空提示 + 创建分支入口", () => {
@@ -49,8 +58,20 @@ describe("GithubTab", () => {
   it("GH2:分支/PR chip 三态与链接", () => {
     const { container } = setup({
       gitRefs: [
-        { kind: "branch", repo: "o/n", ref: "feat/x", url: "https://gh/feat", state: null },
-        { kind: "pr", repo: "o/n", ref: "#12", url: "https://gh/pr/12", state: "merged" },
+        {
+          kind: "branch",
+          repo: "o/n",
+          ref: "feat/x",
+          url: "https://gh/feat",
+          state: null,
+        },
+        {
+          kind: "pr",
+          repo: "o/n",
+          ref: "#12",
+          url: "https://gh/pr/12",
+          state: "merged",
+        },
         { kind: "pr", repo: "o/n", ref: "#13", url: null, state: "open" },
       ],
     });
@@ -72,7 +93,9 @@ describe("GithubTab", () => {
     expect(commitsButton().hasAttribute("disabled")).toBe(true);
 
     resolve(BLOCKS);
-    await waitFor(() => expect(screen.getByText(/o\/n · feat\/x/)).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText(/o\/n · feat\/x/)).toBeTruthy(),
+    );
     expect(screen.getByText(`${t.gh.viaPr} #12`)).toBeTruthy();
     expect(screen.getByText(/abcdef1 fix it · 甲/)).toBeTruthy();
     expect(screen.getByText(t.gh.noCommits)).toBeTruthy();
@@ -83,7 +106,9 @@ describe("GithubTab", () => {
     apiMock.mockRejectedValue(new Error("remote unreachable"));
     setup();
     fireEvent.click(commitsButton());
-    await waitFor(() => expect(screen.getByText("remote unreachable")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("remote unreachable")).toBeTruthy(),
+    );
     expect(screen.queryByText(t.gh.commitsHint)).toBeNull();
   });
 

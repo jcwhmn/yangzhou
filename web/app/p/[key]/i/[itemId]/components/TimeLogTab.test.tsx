@@ -44,7 +44,11 @@ function setup(over: Partial<Props> = {}) {
     ...over,
   };
   const r = render(<TimeLogTab {...props} />);
-  return { props, rerender: (n: Partial<Props>) => r.rerender(<TimeLogTab {...props} {...n} />) };
+  return {
+    props,
+    rerender: (n: Partial<Props>) =>
+      r.rerender(<TimeLogTab {...props} {...n} />),
+  };
 }
 
 describe("TimeLogTab", () => {
@@ -53,7 +57,9 @@ describe("TimeLogTab", () => {
     fireEvent.click(screen.getByRole("button", { name: t.time.start }));
     expect(props.onStartTimer).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByRole("button", { name: t.time.addManual }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: t.time.addManual })
+        .hasAttribute("disabled"),
     ).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: t.time.suggest }));
     expect(props.onLoadSuggestions).toHaveBeenCalledTimes(1);
@@ -64,7 +70,12 @@ describe("TimeLogTab", () => {
       timeLog: {
         entries: [
           entry(),
-          entry({ timeEntryId: "te2", member: "乙", minutes: 45, note: "调样式" }),
+          entry({
+            timeEntryId: "te2",
+            member: "乙",
+            minutes: 45,
+            note: "调样式",
+          }),
         ],
         totalMinutes: 75,
       },
@@ -91,7 +102,10 @@ describe("TimeLogTab", () => {
   });
 
   it("TL4:补录——空分钟禁用、填值回调、两输入透传", () => {
-    const { props, rerender } = setup({ manualMinutes: "45", manualNote: "复盘" });
+    const { props, rerender } = setup({
+      manualMinutes: "45",
+      manualNote: "复盘",
+    });
     const add = screen.getByRole("button", { name: t.time.addManual });
     fireEvent.click(add);
     expect(props.onAddManual).toHaveBeenCalledTimes(1);
@@ -105,7 +119,9 @@ describe("TimeLogTab", () => {
 
     rerender({ manualMinutes: "" });
     expect(
-      screen.getByRole("button", { name: t.time.addManual }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: t.time.addManual })
+        .hasAttribute("disabled"),
     ).toBe(true);
   });
 
@@ -115,10 +131,14 @@ describe("TimeLogTab", () => {
 
     rerender({ suggestions: [suggestion()], suggestionsBusy: true });
     expect(
-      screen.getByRole("button", { name: t.time.suggest }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: t.time.suggest })
+        .hasAttribute("disabled"),
     ).toBe(true);
     expect(
-      screen.getByRole("button", { name: t.time.logSuggestion }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: t.time.logSuggestion })
+        .hasAttribute("disabled"),
     ).toBe(true);
   });
 

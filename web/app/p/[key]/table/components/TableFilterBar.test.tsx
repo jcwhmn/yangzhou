@@ -31,7 +31,11 @@ function setup(over: Partial<Props> = {}) {
     ...over,
   };
   const r = render(<TableFilterBar {...props} />);
-  return { props, rerender: (n: Partial<Props>) => r.rerender(<TableFilterBar {...props} {...n} />) };
+  return {
+    props,
+    rerender: (n: Partial<Props>) =>
+      r.rerender(<TableFilterBar {...props} {...n} />),
+  };
 }
 
 const combo = (name: string) => screen.getByRole("combobox", { name });
@@ -49,7 +53,10 @@ describe("TableFilterBar", () => {
     const { props } = setup();
     fireEvent.click(combo(t.view.filterStatus));
     const options = within(screen.getByRole("listbox")).getAllByRole("option");
-    expect(options.map((o) => o.textContent?.replace(/\s/g, ""))).toEqual(["ToDo", "Doing"]);
+    expect(options.map((o) => o.textContent?.replace(/\s/g, ""))).toEqual([
+      "ToDo",
+      "Doing",
+    ]);
     fireEvent.click(options[1]);
     expect(props.onFilterChange).toHaveBeenCalledWith({ status: "Doing" });
   });
@@ -75,7 +82,9 @@ describe("TableFilterBar", () => {
 
   it("FB4:标签控件仅在有选项时出现,多选回调", () => {
     const { props, rerender } = setup();
-    expect(screen.queryByRole("combobox", { name: t.view.filterLabels })).toBeNull();
+    expect(
+      screen.queryByRole("combobox", { name: t.view.filterLabels }),
+    ).toBeNull();
 
     rerender({ labelOptions: ["A", "B"] });
     const input = screen.getByRole("combobox", { name: t.view.filterLabels });
@@ -87,7 +96,9 @@ describe("TableFilterBar", () => {
   it("FB5:dirty 文案;列配置 disabled 跟随 loaded", () => {
     const { rerender } = setup({ dirty: true, loaded: false });
     expect(screen.getByText(t.view.dirty)).toBeTruthy();
-    const chip = screen.getByText(/列配置/).closest(".MuiChip-root") as HTMLElement;
+    const chip = screen
+      .getByText(/列配置/)
+      .closest(".MuiChip-root") as HTMLElement;
     expect(chip.getAttribute("aria-disabled")).toBe("true");
 
     rerender({ loaded: true });

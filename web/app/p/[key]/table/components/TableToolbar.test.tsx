@@ -24,7 +24,11 @@ function setup(over: Partial<Props> = {}) {
     ...over,
   };
   const r = render(<TableToolbar {...props} />);
-  return { props, rerender: (n: Partial<Props>) => r.rerender(<TableToolbar {...props} {...n} />) };
+  return {
+    props,
+    rerender: (n: Partial<Props>) =>
+      r.rerender(<TableToolbar {...props} {...n} />),
+  };
 }
 
 describe("TableToolbar", () => {
@@ -56,7 +60,9 @@ describe("TableToolbar", () => {
       screen.getByRole("button", { name: /保存/ }).hasAttribute("disabled"),
     ).toBe(true);
     expect(
-      screen.getByRole("button", { name: t.view.saveAs }).hasAttribute("disabled"),
+      screen
+        .getByRole("button", { name: t.view.saveAs })
+        .hasAttribute("disabled"),
     ).toBe(true);
   });
 

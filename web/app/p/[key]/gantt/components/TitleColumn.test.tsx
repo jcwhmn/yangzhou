@@ -83,7 +83,14 @@ describe("TitleColumn", () => {
 
   it("TC3:无子 → 无折叠按钮,标题链接带甘特来源", () => {
     render(
-      <TitleCell r={row()} projectKey="YPJ" hasKid={hasKid} toggle={vi.fn()} collapsed={new Set()} tintOf={() => null} />,
+      <TitleCell
+        r={row()}
+        projectKey="YPJ"
+        hasKid={hasKid}
+        toggle={vi.fn()}
+        collapsed={new Set()}
+        tintOf={() => null}
+      />,
     );
     expect(screen.queryByRole("button", { name: "▼" })).toBeNull();
     expect(screen.getByText("示例票").closest("a")?.getAttribute("href")).toBe(
@@ -93,7 +100,14 @@ describe("TitleColumn", () => {
 
   it("TC4:预估与阻塞 chip", () => {
     const { rerender } = render(
-      <TitleCell r={row()} projectKey="YPJ" hasKid={hasKid} toggle={vi.fn()} collapsed={new Set()} tintOf={() => null} />,
+      <TitleCell
+        r={row()}
+        projectKey="YPJ"
+        hasKid={hasKid}
+        toggle={vi.fn()}
+        collapsed={new Set()}
+        tintOf={() => null}
+      />,
     );
     expect(screen.queryByTestId("gantt-est-YPJ-7")).toBeNull();
 
@@ -117,7 +131,9 @@ describe("TitleColumn", () => {
 
     const onToggleCompleted = vi.fn();
     rerender({
-      completedRows: [row({ itemId: "c1", number: "YPJ-1", title: "已完成票" })],
+      completedRows: [
+        row({ itemId: "c1", number: "YPJ-1", title: "已完成票" }),
+      ],
       showCompleted: false,
       onToggleCompleted,
     });
@@ -133,7 +149,12 @@ describe("TitleColumn", () => {
   it("TC6:Splitter——双击重置、方向键 ±16、可分隔", () => {
     const persistTitleW = vi.fn();
     render(
-      <Splitter titleW={220} splitting={false} onSplitMouseDown={vi.fn()} persistTitleW={persistTitleW} />,
+      <Splitter
+        titleW={220}
+        splitting={false}
+        onSplitMouseDown={vi.fn()}
+        persistTitleW={persistTitleW}
+      />,
     );
     const sep = screen.getByTestId("gantt-splitter");
     expect(sep.getAttribute("role")).toBe("separator");
