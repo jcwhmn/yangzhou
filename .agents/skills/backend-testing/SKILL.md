@@ -1,6 +1,6 @@
 ---
 name: backend-testing
-description: yangzhou 后端测试规矩(Kotlin/Spring + Testcontainers)。写/改任何后端测试、新建 Flyway 迁移、动 AbstractApiTest 或 cleanDatabase 表清单、跑 gradle test / integrationTest / build 验证前必读。触发:"写测试/加测试/单元测试/集成测试"、"测试红了/测试失败"、"新表/迁移/建表"、"AbstractApiTest"、"cleanDatabase"、"gradle 验证/跑测试"。
+description: yangzhou 后端测试规矩(Kotlin/Spring + Testcontainers)。写/改任何后端测试、新增后端功能、新建 Flyway 迁移、动 AbstractApiTest 或 cleanDatabase 表清单、动覆盖率门禁、跑 gradle test / integrationTest / build 验证前必读。触发:"写测试/加测试/单元测试/集成测试"、"测试红了/测试失败"、"新表/迁移/建表"、"AbstractApiTest"、"cleanDatabase"、"覆盖率门禁/coverage"、"gradle 验证/跑测试"。
 ---
 
 # Backend Testing
@@ -71,6 +71,16 @@ flake 温床——本仓 e2e 的 globalSetup 清库就是历史教训的产物,�
 凡代码读时间(截止/超时/过期/审计),构造注入 `java.time.Clock`,测试用
 `Clock.fixed(...)` 钉死时刻,断言才确定。存量 `Instant.now()` 直散属历史债:
 新代码按此约定,重构触碰即顺手迁移。
+
+## 覆盖率门禁(先绿后门;spec 0206/0210)
+
+- 阈值与范围都在 `backend/build.gradle.kts` §`coverageGateClasses` 段:阈值 = `minimum`,范围 = `coverageGateClasses`(业务类白名单;报告工件仍按全模块出——口径诚实,门禁不掩缺口)。
+- **先绿后门**:门禁落地当日必须达标,避免先红后补;新代码把范围内聚合拉下线即红,是门禁的目的不是事故。
+- **反向探针**:门禁/测试落地后,临时改错一段生产行为 → 预期红 → 还原;探针不提交,取证记 As-built(spec 0223 三红五例、spec 0225 lib branches 99→红)。
+
+## CI 红先取证(2026-12-04 事故口径;台账 `docs/planning/问题处理记录.md`)
+
+backend job **秒挂(<40s)+ `Could not find …jar` + main 同挂 + 本机 curl 同 URL 200** → runner 出网故障,非代码问题:不排查代码、不盲目重试刷绿,等恢复后 `gh run rerun --failed`,判据 = main rerun 转绿;处置必记台账。PR backend 红先对 main 同挂与否取证,再谈修复。
 
 ## 跑法(backend/ 目录下;`./gradlew` 同效)
 
