@@ -732,9 +732,10 @@ class ItemGroupService(
                 .map { it.itemObjectId }
                 .toSet()
         if (episodes.isEmpty()) return emptyList()
-        val itemFinalIds =
-            statuses.findByProjectObjectIdOrderByPosition(g.projectObjectId).filter { it.statusType == StatusType.FINAL }.mapNotNull { it.objectId }.toSet()
-        val cands = itemService.list(key).filter { it.itemId in episodes && it.itemId !in itemFinalIds } // list 只出未删票,顺带排已删
+        // YPJ-341:终态过滤按状态名(ItemDto.status 与状态表 name 同源);旧实现比 itemId/status 表 objectId 两域恒真
+        val itemFinalNames =
+            statuses.findByProjectObjectIdOrderByPosition(g.projectObjectId).filter { it.statusType == StatusType.FINAL }.map { it.name }.toSet()
+        val cands = itemService.list(key).filter { it.itemId in episodes && it.status !in itemFinalNames } // list 只出未删票,顺带排已删
         if (cands.isEmpty()) return emptyList()
         val l1 = level1Key(g.projectObjectId)
         val l1FinalNames = l1?.let { workflow.finalStatusNames(typeOfPid(g.projectObjectId, it)) } ?: emptySet()

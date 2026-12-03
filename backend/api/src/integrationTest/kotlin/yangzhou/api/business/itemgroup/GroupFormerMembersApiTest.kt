@@ -139,4 +139,54 @@ class GroupFormerMembersApiTest : AbstractApiTest() {
         assertEquals(1, members.size())
         assertEquals(item, members[0]["itemId"].asText())
     }
+
+    /** YPJ-341(spec 0231):散落票若已置终态,重开组「曾属本组」段不再出现(spec 0203 P2)。 */
+    @Test
+    fun `终态散落票不入段——回池后置 Done 只剩非终态票`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "FMB")
+        val a = createGroup(authed, "FMB", "A")
+        val i1 = createItem(authed, "FMB", "甲置终态", estimate = true)["itemId"].asText()
+        val i2 = createItem(authed, "FMB", "乙保持", estimate = true)["itemId"].asText()
+        listOf(i1, i2).forEach { assertEquals(200, assign(authed, it, a).status.value()) }
+        assertEquals(200, action(authed, "FMB", a, "start").status.value())
+        assertEquals(
+            200,
+            action(
+                authed,
+                "FMB",
+                a,
+                "complete",
+                mapOf(
+                    "dispositions" to
+                        listOf(
+                            mapOf("itemId" to i1),
+                            mapOf("itemId" to i2),
+                        ),
+                ),
+            ).status.value(),
+        )
+        assertEquals(200, action(authed, "FMB", a, "reopen").status.value())
+        assertEquals(2, former(authed, "FMB", a).size(), "回池两票先都在段")
+
+        val statusIds =
+            json
+                .readTree(
+                    authed
+                        .get()
+                        .uri("/api/projects/FMB")
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String::class.java)
+                        .returnResult()
+                        .responseBody!!,
+                )["statuses"]
+                .associate { it["name"].asText() to it["statusId"].asText() }
+        authed.patch().uri("/api/items/$i1").body(mapOf("statusItemId" to statusIds["Done"])).exchange().expectStatus().isOk()
+
+        val rows = former(authed, "FMB", a)
+        assertEquals(1, rows.size(), "终态票应被滤:$rows")
+        assertEquals(i2, rows[0]["itemId"].asText())
+    }
 }
