@@ -61,6 +61,16 @@ YPJ-318 系(spec 0205–0225,11 月底至今)沉淀了大量测试实操教训,�
 - [ ] AGENTS.md 真相源挂接 frontend-testing
 - [ ] 新条目均可溯源到 spec 号/票号
 
+## 后端测试结构约定(2026-12-04 用户拍板,grill 九问闭合)
+
+YPJ-361 review 过程中用户追加拍板,并入本票(均写入 backend-testing skill 新节「方法级 @Nested 结构与 fixture 函数」):
+
+1. **@Nested 全域**:每个方法级被测对象(service 方法、domain 构造/校验、repository 自定义 SQL、controller 端点)一个 `@Nested inner class`,类名 = 方法名(无方法名用 `Init`);单用例也嵌套隔离;用例名 = backtick should 句式。已实锤:并行 = Gradle maxParallelForks + JUnit 内部并行显式关,@Nested 零影响;ratio 计数 classname `Outer$Nested` 照计。
+2. **fixture 函数 `aXxx(缺省常用值...)`**:可空参数 = 显式造缺位;**被测分支显式传参**,缺省只给无关字段;`now()` 缺省只给时间无关测试;批量数据三层(显式组合 / 缺省容器确定性派生禁随机 / test resources 逃生口);**禁 Java 式 Builder 类**(Kotlin 缺省+命名参数 = Object Mother+Builder 合体,见下)。
+3. **builder 谱系结论**(用户问:builder 是不是 Java 专属的退而求其次?):是——Java 无缺省/命名参数才有 GOOS Test Data Builder 与 Lombok @Builder;Kotlin 下 `aXxx()` 即第一顺位习语,本仓 data class + `copy()` 齐(备),fixture 覆盖走单调用不用 copy 链(缺省语义只住 builder 一处)。
+4. **位置**:unit 与 integrationTest 各源集各放 fixture 文件,不上 testFixtures 插件;源集分离的 fixture 冗余 = 用户有意接受的代价(防「合并源集」翻案)。集成侧 builder 造请求 DTO,入库走 REST seam。
+5. **存量不集中改**:新码必须,改到旧文件顺手迁,无专项迁移票。
+
 ## As-built(2026-12-04,agent 侧验证完成,待用户复验)
 
 - **backend-testing 增量**(3691a20b):新增两节——「覆盖率门禁(先绿后门)」(coverageGateClasses/minimum、口径诚实、反向探针方法论,源 0206/0210/0223/0225)与「CI 红先取证」(2026-12-04 事故口径);YAML description 补「新增后端功能」「覆盖率门禁/coverage」触发词。存量节未动。
@@ -69,3 +79,7 @@ YPJ-318 系(spec 0205–0225,11 月底至今)沉淀了大量测试实操教训,�
 - **验证**:两 skill frontmatter 解析合法(name/description 在位);AGENTS.md 引用路径与实存文件一致;无生产代码/CI 变更。
 - **手工验证留给用户**:新会话触发体感(说「写个组件测试」应命中 frontend-testing)。
 - **需求面变化**:AGENTS.md 真相源 +1 行(加严,不放松;符合宪法「项目级可加严」)。
+
+### 增补(同日第二轮,后端结构约定落盘)
+
+- backend-testing skill 新增「方法级 @Nested 结构与 fixture 函数」节(上述拍板 1–5 全量落文);frontend-testing skill scaffold 节补 `makeXxx(over: Partial<T>)` fixture 工厂惯例(前端 0223 起已是现状,与后端对称)。

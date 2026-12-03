@@ -72,6 +72,27 @@ flake 温床——本仓 e2e 的 globalSetup 清库就是历史教训的产物,�
 `Clock.fixed(...)` 钉死时刻,断言才确定。存量 `Instant.now()` 直散属历史债:
 新代码按此约定,重构触碰即顺手迁移。
 
+## 方法级 @Nested 结构与 fixture 函数(2026-12-04 用户定,YPJ-361)
+
+**每个方法级被测对象一个 `@Nested inner class`,类名 = 方法名**;单用例也嵌套隔离。全域适用:service 方法、domain 构造/校验(无方法名用 `Init`,有具名工厂用其名)、repository 自定义 SQL、controller 端点。用例名 = backtick should 句式:
+
+```kotlin
+@Nested
+inner class exportTotalsCsv {
+    @Test
+    fun `should handle grpc error on store look up`() { ... }
+}
+```
+
+**fixture 函数(测试数据工厂,Kotlin 一等习语)**:顶层 `fun aXxx(field = 最常用缺省, ...)`,测试用 `aXxx(totalRefunds = "20.0".toBigDecimal())` 覆盖:
+
+- Kotlin 的缺省+命名参数同时干完 Object Mother(集中缺省)与 Test Data Builder(部分覆盖)两个模式的活——**禁为测试写 Java 式 Builder 类**(那是对 Java 无缺省参数的语言缺口的补洞;仅 Java 互操作类型才考虑)。
+- **可空参数 = 显式造缺位**测空分支;**被测分支的入参必须显式传**,缺省值只给与本测试无关的字段(改默认值才不会悄悄改几十个测试的语义)。
+- `now()` 缺省只给时间无关测试;时间敏感显式固定时刻/配 Clock.fixed(见上节)。
+- 批量数据三层:被测集合**显式组合**(`listOf(aX(...), aX(...))`,成员承担哪个分支一目了然);形状无关用缺省容器 `someXxx(n)`(`repeat(n)` 确定性派生 `"x-$i"`,禁随机);数据真 bulky 且多测共用才上 test resources(逃生口,不投机)。
+- **位置**:unit(src/test)与 integrationTest 各自源集各放各的 fixture 文件(如 `TestObjects.kt`),不上 testFixtures 插件;源集分离导致的 fixture 冗余是有意接受的代价(用户拍板,防「合并源集」翻案)。集成侧 builder 造请求 DTO,**入库永远走 REST seam**,不直插库。
+- **存量不集中改**:新码必须;改到旧文件顺手迁该文件,无专项迁移票。嵌套不影响 ratio 计数(XML classname `Outer$Nested` 仍计入)。
+
 ## 覆盖率门禁(先绿后门;spec 0206/0210)
 
 - 阈值与范围都在 `backend/build.gradle.kts` §`coverageGateClasses` 段:阈值 = `minimum`,范围 = `coverageGateClasses`(业务类白名单;报告工件仍按全模块出——口径诚实,门禁不掩缺口)。

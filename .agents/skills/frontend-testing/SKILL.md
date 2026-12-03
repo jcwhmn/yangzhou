@@ -39,7 +39,7 @@ npm run ratio                   # 单测:e2e ≥ 8:1(读 vitest-report.json,详�
 
 ## scaffold 惯例(spec 0222/0223 起)
 
-- 每个测试区域一份 `testUtils.ts`(如 `i/[itemId]/components/`、`gantt/components/`),放公共 mock/包装/helper;**helper 不计覆盖**。
+- 每个测试区域一份 `testUtils.ts`(如 `i/[itemId]/components/`、`gantt/components/`),放公共 mock/包装/helper;**helper 不计覆盖**。fixture 工厂用 **`makeXxx(over: Partial<T>)`**(与后端 `aXxx()` 对称,缺省集中一处、被测字段显式传,0223 起实为现状)。
 - **mock 重置放 `afterEach`**(0222 实锤):`vi.mocked(...).mockReset()`,rejected mock 才全部可测。
 - **`useState(initial)` 固化 props 的组件**(如 AttrEditor)rerender 不重置状态 → 需改值的用例**首渲染就给完整初值**。
 - hooks 用 `renderHook` + mock `@/lib/api`(spec 0213 模式)。
