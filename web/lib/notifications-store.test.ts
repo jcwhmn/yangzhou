@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * notifications-store(V9-Q4)= 未读数单例 + 全局唯一 30s 定时器。
- * 每例 resetModules 重置单例;focus 监听走 addEventListener 捕获后直调,
- * 避免旧模块实例的残留监听被一次 dispatch 全部触发。
+ * 每例 resetModules 重置单例;focus 监听退订成对移除(YPJ-359)后,
+ * 每例保证 off() 即无跨例残留,dispatch 真实触发安全。
  */
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
@@ -30,10 +30,11 @@ afterEach(() => {
 describe("notifications-store(未读数单例)", () => {
   it("无 token:订阅收到 0,不发请求", async () => {
     const listener = vi.fn();
-    store.subscribeUnread(listener);
+    const off = store.subscribeUnread(listener);
     await flush();
     expect(listener).toHaveBeenCalledWith(0);
     expect(apiMock).not.toHaveBeenCalled();
+    off(); // 无 token 也建 timer/focus 监听,off 防跨例残留
   });
 
   it("有 token:订阅 → GET unread-count → 收到 count", async () => {
@@ -112,19 +113,45 @@ describe("notifications-store(未读数单例)", () => {
     expect(apiMock).toHaveBeenCalledTimes(1);
   });
 
-  it("window focus → 触发刷新", async () => {
+  it("window focus → 触发刷新(真实 dispatch,YPJ-359 修复后无残留干扰)", async () => {
     localStorage.setItem("yz-token", "t");
     apiMock.mockResolvedValue({ count: 2 });
-    const addSpy = vi.spyOn(window, "addEventListener");
     const off = store.subscribeUnread(() => undefined);
     await flush();
-    const handler = addSpy.mock.calls.find(([ev]) => ev === "focus")?.[1];
-    expect(typeof handler).toBe("function");
+    expect(apiMock).toHaveBeenCalledTimes(1);
     apiMock.mockResolvedValue({ count: 9 });
-    (handler as EventListener)(new Event("focus"));
+    window.dispatchEvent(new Event("focus"));
     await flush();
     expect(apiMock).toHaveBeenCalledTimes(2);
     off();
+  });
+
+  it("全部退订后 dispatch focus → 无请求(监听成对移除)", async () => {
+    localStorage.setItem("yz-token", "t");
+    apiMock.mockResolvedValue({ count: 1 });
+    const off = store.subscribeUnread(() => undefined);
+    await flush();
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    off();
+    window.dispatchEvent(new Event("focus"));
+    await flush();
+    expect(apiMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("全退订→再订阅:dispatch focus 只 1 次请求(不叠加 handler)", async () => {
+    localStorage.setItem("yz-token", "t");
+    apiMock.mockResolvedValue({ count: 1 });
+    const offA = store.subscribeUnread(() => undefined);
+    await flush();
+    offA();
+    const offB = store.subscribeUnread(() => undefined);
+    await flush();
+    expect(apiMock).toHaveBeenCalledTimes(2); // A 首拉 1 + B 首拉 1
+    const before = apiMock.mock.calls.length;
+    window.dispatchEvent(new Event("focus"));
+    await flush();
+    expect(apiMock.mock.calls.length).toBe(before + 1); // 缺陷版叠加 → +2
+    offB();
   });
 
   it("无 window(SSR):订阅不抛、不发请求、不注册 focus", async () => {

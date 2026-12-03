@@ -22,7 +22,7 @@
 | 全退订 → 再订阅(**修复后**) | 1 | 1 次 |
 | 全退订 → 再订阅(修复前) | 2 | 2 次(缺陷) |
 
-### 测试(现有 11 例 → 12 例;票面 1-2 例)
+### 测试(现有 11 例 → 13 例:11 旧(1 例改造)+ 2 新;票面 1-2 例)
 
 - **改**「window focus → 触发刷新」:去掉「捕获 handler 直调」规避,改真实 `window.dispatchEvent(new Event("focus"))`(修复后退订成对移除后,无跨例残留污染,直调规避不再必要)。
 - **补**例 1「全部退订后 dispatch focus → 无请求」:订阅 → flush → off → dispatch → flush → 请求计数不变。
@@ -32,4 +32,4 @@
 ## ③ 手工测试用例(供用户 build/debug;落档 manual-test-cases.md)
 
 - [ ] M-359-1 打开应用(铃铛挂载)→ 切走再切回窗口(focus),Network 面板恰 1 次 unread-count 请求;反复切回无叠加
-- [x] M-359-2 `npx vitest run lib/notifications-store.test.ts` 12 例绿(agent 实测)
+- [x] M-359-2 `npx vitest run lib/notifications-store.test.ts` 13 例绿(agent 实测)

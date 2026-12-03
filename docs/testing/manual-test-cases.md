@@ -864,3 +864,10 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 - [x] M-339-5 脚本自测:`node --test scripts/unit-ratio.test.mjs` 5 例绿(含阈值边界 1248 过 / 1247 红)(agent 实测)
 - [x] M-339-6 CI 正向:分支 push 触发 `unit` 三 job 全绿(backend/web/ratio),`ratio` 日志 = `1302/156 = 8.35 ≥ 8.0 PASS`;工件路径已由该 run 实证(agent 实测 run 46934279333)
 - [x] M-339-7 CI 失败语义:`--min 99` 临时提交 → `unit / ratio` 红(`比例 1302/156 = 8.35 < 99.0 FAIL(需 ≥15444)`,exit 1);revert 后绿(agent 实测 run 46934481841,已 revert)
+
+## YPJ-359 notifications-store 退订后 focus 监听泄漏(spec 0229)
+
+一行成对移除修复。agent 实测:`notifications-store.test.ts` 13 例绿(11 旧含 1 例去「捕获直调」规避改真实 dispatch + 2 新);反向探针(去掉 removeEventListener → 3 例红 → 还原绿)已做;tsc/prettier 绿。
+
+- [ ] M-359-1 打开应用后反复切走/切回窗口(focus),Network 面板每次恰 1 次 unread-count 请求,无叠加
+- [x] M-359-2 `npx vitest run lib/notifications-store.test.ts` 13 例绿(agent 实测)
