@@ -864,3 +864,11 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 - [x] M-339-5 脚本自测:`node --test scripts/unit-ratio.test.mjs` 5 例绿(含阈值边界 1248 过 / 1247 红)(agent 实测)
 - [x] M-339-6 CI 正向:分支 push 触发 `unit` 三 job 全绿(backend/web/ratio),`ratio` 日志 = `1302/156 = 8.35 ≥ 8.0 PASS`;工件路径已由该 run 实证(agent 实测 run 46934279333)
 - [x] M-339-7 CI 失败语义:`--min 99` 临时提交 → `unit / ratio` 红(`比例 1302/156 = 8.35 < 99.0 FAIL(需 ≥15444)`,exit 1);revert 后绿(agent 实测 run 46934481841,已 revert)
+
+## YPJ-344 详情页检查清单首屏不加载:挂载即拉(spec 0227)
+
+hook 行为修复,UI 零变化。agent 实测:`useItemChecklist.test.ts` 8 例绿(7 旧例语义保留 + 新增「挂载即拉」)、`tsc`/prettier 绿;用户侧在 `web/` 下复跑:
+
+- [ ] M-344-1 打开含清单条目的 item 详情,切「依赖与清单」页签,条目与 x/y 完成度直接显示(无需先做动作)
+- [ ] M-344-2 新增/勾选/删除条目照旧工作
+- [x] M-344-3 `npm test`(或单文件 `npx vitest run app/p/[key]/i/[itemId]/hooks/useItemChecklist.test.ts`)8 例绿(agent 实测)

@@ -21,8 +21,8 @@ const list = (
   totalCount: entries.length,
 });
 
-// 该 hook 不暴露 reloadChecklist,也不在挂载时自拉(现状;首屏缺失已记台账 A76),
-// 因此清单只能经动作后的重拉进入状态——用例按此实况断言。
+// YPJ-344(A76)修复后:挂载即拉一次(itemId 非空),暴露 reloadChecklist;
+// 增/勾/删动作后的重拉不变——动作后计数均含挂载那 1 次。
 const setup = (itemId = "I1") => {
   const setError = vi.fn();
   const hook = renderHook(() => useItemChecklist(itemId, setError));
@@ -43,10 +43,23 @@ describe("useItemChecklist", () => {
     expect(apiMock).not.toHaveBeenCalled();
   });
 
-  it("addCheckEntry:空白不请求", async () => {
+  it("挂载即拉:非空 itemId 挂载后拉取一次,条目直接落状态", async () => {
+    apiMock.mockResolvedValue(
+      list([{ id: "k1", text: "已有条目", done: false }]),
+    );
+    const { result } = setup("I1");
+    await waitFor(() => expect(result.current.checklist?.totalCount).toBe(1));
+    expect(getCalls("/api/items/I1/checklist")).toBe(1);
+  });
+
+  it("addCheckEntry:空白不请求(仅挂载 GET,无 POST)", async () => {
     const { result, setError } = setup();
     await result.current.addCheckEntry();
-    expect(apiMock).not.toHaveBeenCalled();
+    expect(apiMock).toHaveBeenCalledTimes(1); // 只有挂载拉取
+    expect(apiMock).not.toHaveBeenCalledWith(
+      "/api/items/I1/checklist",
+      expect.objectContaining({ method: "POST" }),
+    );
     expect(setError).not.toHaveBeenCalled();
   });
 
@@ -77,7 +90,7 @@ describe("useItemChecklist", () => {
 
     expect(setError).toHaveBeenCalledWith("失败了");
     expect(result.current.newCheckText).toBe("y");
-    expect(getCalls("/api/items/I1/checklist")).toBe(1); // 只有失败的 POST,未重拉
+    expect(getCalls("/api/items/I1/checklist")).toBe(2); // 挂载 1 + 失败的 POST,未重拉
   });
 
   it("addCheckEntry 失败(非 Error)用兜底文案", async () => {
@@ -97,12 +110,12 @@ describe("useItemChecklist", () => {
       method: "PATCH",
       body: JSON.stringify({ done: true }),
     });
-    expect(getCalls("/api/items/I1/checklist")).toBe(1);
+    expect(getCalls("/api/items/I1/checklist")).toBe(2); // 挂载 1 + 重拉
 
     // PATCH 失败被吞,重拉照旧
     apiMock.mockRejectedValueOnce(new Error("ignored"));
     await result.current.toggleCheckEntry("k1", false);
-    expect(getCalls("/api/items/I1/checklist")).toBe(2);
+    expect(getCalls("/api/items/I1/checklist")).toBe(3);
   });
 
   it("removeCheckEntry:DELETE 后重拉", async () => {
@@ -112,6 +125,6 @@ describe("useItemChecklist", () => {
     expect(apiMock).toHaveBeenCalledWith("/api/checklist/k1", {
       method: "DELETE",
     });
-    expect(getCalls("/api/items/I1/checklist")).toBe(1);
+    expect(getCalls("/api/items/I1/checklist")).toBe(2); // 挂载 1 + 重拉
   });
 });
