@@ -864,3 +864,10 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 - [x] M-339-5 脚本自测:`node --test scripts/unit-ratio.test.mjs` 5 例绿(含阈值边界 1248 过 / 1247 红)(agent 实测)
 - [x] M-339-6 CI 正向:分支 push 触发 `unit` 三 job 全绿(backend/web/ratio),`ratio` 日志 = `1302/156 = 8.35 ≥ 8.0 PASS`;工件路径已由该 run 实证(agent 实测 run 46934279333)
 - [x] M-339-7 CI 失败语义:`--min 99` 临时提交 → `unit / ratio` 红(`比例 1302/156 = 8.35 < 99.0 FAIL(需 ≥15444)`,exit 1);revert 后绿(agent 实测 run 46934481841,已 revert)
+
+## YPJ-345 useSprintData 序号守卫失效:删无条件 setSprint(spec 0228)
+
+一行缺陷修复,零 UI 变化。agent 实测:`useSprintData.test.ts` 7 例绿(新增守卫用例);反向探针(临时还原缺陷行 → 新用例红 → 还原绿)已做;`tsc`/prettier 绿。
+
+- [ ] M-345-1 sprint 详情页首屏加载完成前快速执行一个动作(如改属性/移动条目),UI 不回跳到旧数据
+- [x] M-345-2 `npx vitest run app/p/[key]/sprint/[id]/hooks/useSprintData.test.ts` 7 例绿(agent 实测)

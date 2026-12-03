@@ -44,8 +44,7 @@ export function useSprintData(projectKey: string, groupId: string) {
       ),
     ])
       .then(([s, its, p, gs, tps]) => {
-        if (sprintVer.current === ver) setSprint(s);
-        setSprint(s);
+        if (sprintVer.current === ver) setSprint(s); // YPJ-345(A77):守卫为 sprint 唯一写入口,慢首响不覆盖动作后本地状态
         setItems(its);
         setStatuses(p.statuses);
         setGroups(gs);
