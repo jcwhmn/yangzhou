@@ -189,7 +189,7 @@ class GithubCommitService(
     }
 
     private fun wrap(e: Throwable): Nothing {
-        if (e is VcsApiException) throw BadRequestException("GitHub API 错误(${e.status}):先检查 PAT/仓库名")
+        if (e is VcsApiException) throw BadRequestException("GitHub API 错误(${e.status}):检查 PAT/仓库名/网络")
         // 网络层失败(超时/连接重置)原样抛会兆成 500 INTERNAL;翻译成可操作错误让用户重试(YPJ-52 实测)
         if (e is java.io.IOException) throw BadRequestException("GitHub 暂时不可达(网络错误),请稍后重试")
         throw e

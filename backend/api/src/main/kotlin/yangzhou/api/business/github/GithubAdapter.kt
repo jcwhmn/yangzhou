@@ -3,10 +3,12 @@ package yangzhou.api.business.github
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
+import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
@@ -17,7 +19,21 @@ class GithubAdapter(
     private val http: HttpClient,
 ) : VcsGateway {
     /** YPJ-333(spec 0207):测试缝——单参构造供 Spring(生产走 newHttpClient),双参供单测注入假 HttpClient。 */
-    @Autowired constructor(mapper: ObjectMapper) : this(mapper, HttpClient.newHttpClient())
+    @Autowired constructor(mapper: ObjectMapper) : this(mapper, newHttpClient())
+
+    /** YPJ-136(spec 0233):网络层失败(超时/不可达/中断)归一 504,复用既有「GitHub 错 → 400」。 */
+    private fun send(
+        request: HttpRequest,
+        path: String,
+    ): HttpResponse<String> = try {
+        http.send(request, HttpResponse.BodyHandlers.ofString())
+    } catch (e: IOException) {
+        // 含 HttpTimeoutException/HttpConnectTimeoutException;归一 504 走既有「GitHub 错 → 400」
+        throw VcsApiException(NETWORK_ERROR_STATUS, "GitHub 网络超时/不可达:$path")
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        throw VcsApiException(NETWORK_ERROR_STATUS, "GitHub 请求被中断:$path")
+    }
 
     private fun get(
         repo: String,
@@ -30,9 +46,10 @@ class GithubAdapter(
                 .header("Authorization", "Bearer $token")
                 .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28")
+                .timeout(REQUEST_TIMEOUT)
                 .GET()
                 .build()
-        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+        val response = send(request, path)
         if (response.statusCode() >= 300) throw VcsApiException(response.statusCode(), "GitHub API ${response.statusCode()} on $path")
         return response.body()
     }
@@ -120,6 +137,15 @@ class GithubAdapter(
     )
 
     companion object {
+        /** request 总超时(read);connect 5s 单独设在客户端上(spec 0233)。 */
+        private val REQUEST_TIMEOUT: Duration = Duration.ofSeconds(15)
+
+        /** 网络层失败(超时/不可达/中断)归一的伪 status,仅用于复用既有 4xx 映射。 */
+        private const val NETWORK_ERROR_STATUS = 504
+
+        /** 生产客户端:connect 5s(黑洞时不再无限挂);容器需代理时由 JAVA_TOOL_OPTIONS 注系统属性,无需改代码。 */
+        fun newHttpClient(): HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+
         /** 列表载荷无 merged 布尔,只有 merged_at(dogfood JCW-113 抓到的 NPE):非空即已合并。 */
         fun toRepoPr(pr: tools.jackson.databind.JsonNode): RepoPr = RepoPr(
             number = pr.get("number").asInt(),
@@ -155,9 +181,10 @@ class GithubAdapter(
                 .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28")
                 .header("Content-Type", "application/json")
+                .timeout(REQUEST_TIMEOUT)
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build()
-        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+        val response = send(request, "git/refs")
         if (response.statusCode() >= 300) throw VcsApiException(response.statusCode(), "GitHub API ${response.statusCode()} on git/refs")
     }
 }
