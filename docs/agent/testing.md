@@ -13,7 +13,7 @@
   - 调整入口:阈值与范围都在 `backend/build.gradle.kts` §`coverageGateClasses` 段(阈值 = `minimum`,范围 = `coverageGateClasses`);实测口径 api 4571/4633 = 98.66%、domain 52/52;报告工件仍按全模块出(spec 0206/0210)。
 - **集成测试不扩(准入判据)**:只收三类——(a) HTTP 契约/参数校验/错误映射;(b) repository 自定义 SQL/约束/锁/迁移;(c) 跨模块关键路径主链一条。纯 service 分支/校验/状态迁移一律落单测;不为「全链路安全感」重复写集成。
 - **前端单测**:vitest + jsdom(`@testing-library/react` 随 S7 组件测试引入),`web/` 下 `npm test`(= `vitest run --coverage`,报告在 `web/coverage/`),CI `unit` workflow 的 `web` job(spec 0212/0214);业务逻辑(lib/hooks/组件行为)归单测,视觉与端到端归 Playwright。
-- **前端覆盖口径(YPJ-354,spec 0224)**:计量 = 全源码三目录 `lib/**` + `components/**` + `app/**`(排除 `types.ts`/`texts.ts`;测试/配置走 vitest 默认排除),**不维护白名单**(0212–0223 按票手加 include 的做法废止,后续测试票不再补 include)。阈值分阶段:先全量报告出基线(全源码行 44.51% / 分支 41.05%,分层基线与候选方案见 spec 0224),用户拍板分层方案后**单独开票**用 vitest per-glob `coverage.thresholds` 进门禁;在此之前 CI `web` job 只报告不红。
+- **前端覆盖口径(YPJ-354,spec 0224)**:计量 = 全源码三目录 `lib/**` + `components/**` + `app/**`(排除 `types.ts`/`texts.ts`;测试/配置走 vitest 默认排除),**不维护白名单**(0212–0223 按票手加 include 的做法废止,后续测试票不再补 include)。门禁已落地(YPJ-360,spec 0225,方案甲):vitest per-glob `coverage.thresholds`,`lib/**` 与 app 纯逻辑(hooks/utils/shared/filter/statusTint)行 ≥95 / 分支 ≥90;组件与页面只报告,等组件批次铺开再议。
 - **比例门禁(≥8:1)**:分子 = 后端全模块 `test` 源集 XML 用例数(api/cli/domain)+ 前端 vitest 用例数;分母 = `web/e2e/*.spec.ts` 的 `test()` 静态计数;集成测试不计入分子。
   - 命令:`cd web && npm run ratio`(= `node scripts/unit-ratio.mjs`;读 `backend/*/build/test-results/test/*.xml` 与 `web/coverage/vitest-report.json`,后者由 `npm test` 顺带产出)。交叉核验分母:`npx playwright test --list`(当前 156)。
   - 阈值/失败语义:`--min`(缺省 8,判定 分子 ≥ ceil(min × 分母));低于阈值 → 脚本退出 1、CI `unit / ratio` 红并打印明细;输入文件缺失 → 退出 2。CI 改点 = `.github/workflows/unit.yml` 的 `ratio` job 的 `--min`。

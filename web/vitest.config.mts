@@ -35,6 +35,15 @@ export default defineConfig({
       ],
       // 票面排除:纯类型声明与外置文案(其余测试/配置走 vitest 默认排除)
       exclude: ["**/types.ts", "**/texts.ts"],
+      // YPJ-360(spec 0225)方案甲:纯逻辑层门禁;组件/页面只报告
+      thresholds: {
+        "lib/**": { lines: 95, branches: 90 },
+        "app/**/hooks/**": { lines: 95, branches: 90 },
+        "app/**/utils/**": { lines: 95, branches: 90 },
+        "**/shared.ts": { lines: 95, branches: 90 },
+        "**/filter.ts": { lines: 95, branches: 90 },
+        "**/statusTint.ts": { lines: 95, branches: 90 },
+      },
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "./coverage",
     },
