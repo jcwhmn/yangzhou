@@ -205,4 +205,32 @@
 - [ ] 反向探针:抽 3 处断言改错 → 红;还原 → 绿
 - [ ] `coverage.include` 与 spec As-built 同步
 
-## As-built(待补,编码完成后填)
+## As-built(2026-12-03,agent 侧验证完成,待用户环境复验)
+
+- **例数**:共 **85 例** / 6 文件——`GroupTypesPanel` **21**(G1–G21,比 spec 多 1 例:面板关闭即弃草稿)· `WorkflowEditor` 15 · `ProjectSettingsPanel` 17 · `ProjectMembersPanel` 13 · `GithubSettingsPanel` 10 · `ItemTypePanel` 9。全仓 **557 → 642 例 / 33 → 39 文件**全绿。
+- **配置**:`coverage.include` += 六文件(测试 include 已有 `components/**/*.test.tsx`,无需改)。
+- **覆盖率(单文件,行/分支/函数)**:`ItemTypePanel` 100/80.95/100 · `ProjectMembersPanel` 100/90.74/100 · `GithubSettingsPanel` 97.91/73.91/100 · `GroupTypesPanel` 96.03/84.21/95.91 · `WorkflowEditor` 95.91/77.04/97.95 · `ProjectSettingsPanel` 93.18/87.17/82.05。全仓:语句 95.91 · 行 96.40 · 分支 90.20 · 函数 93.91(**分支较纳入前下降**,就是六个大盘子的边角分支;分文件阈值待 YPJ-354)。
+- **反向探针**:三处断言改错(ItemType T3 保存体 `goal→goalZ`、Workflow W2 `待办→别的`、GroupTypes G16 图标 `↔→✓`)→ **3 处红**;还原 → 45 passed。
+- **验证命令**:`npm test`(642 例绿)· `npx tsc --noEmit`(0 错误)· `npm run format:check`(绿)· `node scripts/unit-ratio.mjs`(**1815/156 = 11.63 ≥ 8.0 PASS**)。
+- **需求面变化**:无(纯测试 + vitest 配置)。
+
+### 脚手架结论(可回填 0221 的「未实锤」项)
+
+1. **0221 的 P6「mock 拒绝恒记测试错误」根因实锤**:`vi.fn` 的 `mockReset()`/`mockClear()` 放在 `beforeEach` 时,任何返回 rejected promise 的 mock 调用即使被组件 `.catch` 住,vitest 5.1.2 仍将该 rejection 记在**当前测试**上(错误栈指向 `new Error(...)` 构造点);把重置移到 **`afterEach`** 即不再复现(本票 10 处错误路径全部可测)。据此 0221 P6 的缺口可重开,不需 vitest 配置豁免。
+2. **MUI `required` 字段的 label 带 `*`**:`getByLabelText("显示名")` 匹配不到,需用正则 `/显示名/`(ProjectAccountDialog 用例实测)。
+3. **MUI `Select`(非本仓 `Dropdown`)在 jsdom 可交互**:`fireEvent.mouseDown(combobox)` → 点 `role="option"` → `onChange` 生效(GroupTypes G20 实测),原计划「降级为间接断言」未启用。
+
+### 断言到的现状(不是缺陷,未修;票面「不动生产代码」)
+
+1. **同壳异语义**:`ItemTypePanel` 删除两段确认(首击标红、失败复位),`GroupTypesPanel` 一键删(无确认);两个「类型管理」面板交互不一致,若统一属产品决策。
+2. **`GithubSettingsPanel` 加载失败显示的是原始异常文本**,`t.gh.loadFailed` 只在抛非 `Error` 时兜底(同理 `ProjectMembersPanel` 的「加载失败」)。
+3. **`ProjectSettingsPanel` 加载失败后 `loaded` 置 true、保存按钮可用**(默认刻度合法);即用户可在未读到服务端配置时保存默认刻度覆盖远端——按现状由 `PATCH` 全量覆盖,风险由后端兜底,标给用户复核。
+4. **虚拟成员在池内永远不出现「授/收 lead」**(`!m.virtual` 前置);与「虚拟成员恒 member」语义一致,但与 disabled 的处理同层,Launcher 侧不可授予。
+5. `ProjectMembersPanel` 的「移除」按钮文案是裸字符串(未走文案表),其余面板错误兜底也有裸字符串(`"加载失败"`/`"挂载失败"`)。
+
+### 未覆盖的缺口(句柄级说明,未造假用例凑数)
+
+- `GroupTypesPanel` 的 icon `Select` 换图标、target `Select` 换目标(与 G20 同构,同一 `setEdge`,未单列);MUI 弹层关闭动画后的卸载未断言(见非目标)。
+- `ProjectSettingsPanel` 的单位/档位 `Select` 只断言显示回退与保存回退,未逐项点选(选择路径与 MUI `Select` 已在 G20 验证同一机制)。
+- `ProjectMembersPanel` 的「项目内建号」表单校验(密码 ≥8 禁用提交)归 `ProjectAccountDialog` 自己的入口,本票只钉挂载/提交/卸载链路。
+
