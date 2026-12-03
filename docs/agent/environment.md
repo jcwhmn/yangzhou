@@ -19,6 +19,7 @@
 - JDK 25(LTS)。后端在 `backend/`:`gradle build`(单元测试,不含集成)/ `gradle integrationTest`(集成,需 Docker)/ `gradle :domain:run`(引擎 Demo,输出与 prototype S1–S7 可比对)。`./gradlew` 同效;首次需下载发行包,国内网络慢属已知,用本地 gradle 即可。
 - CI(GitHub Actions):`backend.yml` 跑 `gradle test`(纯单元,免 Docker;spec 0014);`nightly.yml` 每日全量兜底(含集成,红了必修);`e2e.yml` web/backend 变更起 bootRun + Playwright 整跑 E2E。
 - PM 实例部署形态(已拍板):本机常驻即可;Postgres 备份手工期(`pg_dump`),自动化另票。
+- **容器出网(GitHub)**:2026-12-04 探针实测 test 容器可直连 `api.github.com`(TLS 200)→ 无需代理配置(spec 0233)。若某天再断(表现为 `api.http` §12 建分支 ReadTimeout、容器内 `bash /dev/tcp/api.github.com/443` 不通),按 A 方案注入 JVM 系统属性即可,**不改代码**:重建 test/dev 容器时给 `JAVA_TOOL_OPTIONS=-Dhttps.proxyHost=host.docker.internal -Dhttps.proxyPort=<宿主代理端口> -Dhttp.proxyHost=host.docker.internal -Dhttp.proxyPort=<宿主代理端口>`(`127.0.0.1` 在容器内是容器自己,必须走 `host.docker.internal`)。`GithubAdapter` 已带 connect 5s / request 15s,再断也是 5s 内回 400 而非挂死。
 
 ## 进程管理(本机实操)
 
