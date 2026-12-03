@@ -50,7 +50,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
-      # YPJ-337(spec 0212):vitest lib 首批 + v8 覆盖率报告(不设阈值)
+      # YPJ-337(spec 0212):vitest lib 首批 + v8 覆盖率报告;YPJ-360(spec 0225)纯逻辑层阈值门禁(阈值超限即红)
       - run: npm test
       # YPJ-339(spec 0214):比例门禁脚本自测
       - run: node --test scripts/unit-ratio.test.mjs
