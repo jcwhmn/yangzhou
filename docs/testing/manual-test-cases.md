@@ -865,6 +865,22 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 - [x] M-339-6 CI 正向:分支 push 触发 `unit` 三 job 全绿(backend/web/ratio),`ratio` 日志 = `1302/156 = 8.35 ≥ 8.0 PASS`;工件路径已由该 run 实证(agent 实测 run 46934279333)
 - [x] M-339-7 CI 失败语义:`--min 99` 临时提交 → `unit / ratio` 红(`比例 1302/156 = 8.35 < 99.0 FAIL(需 ≥15444)`,exit 1);revert 后绿(agent 实测 run 46934481841,已 revert)
 
+## YPJ-341 formerMembers 终态过滤失效:itemId 误比 statusObjectId(spec 0231)
+
+单处谓词修复(改按状态名过滤)。agent 实测:单测 14 例绿(既有例翻语义:终态票被滤);集成 3 例绿(新增「终态散落票不入段」);反向探针(过滤恒真化 → 既有例红 → 修复还原绿)已做;ktlintFormat 绿。
+
+- [x] M-341-1 `gradle :api:test --tests '*ItemGroupServiceQueryUnitTest*'` 14 例绿 + `gradle :api:integrationTest --tests '*GroupFormerMembersApiTest*'` 3 例绿(agent 实测)
+- [x] M-341-2 手工:重开组拉入对话框「曾属本组」段不含已置终态(如 Done)的票(2026-12-03 用户 dev 验收:完成 Sprint 9 → reopen → 打开添加成员,段 4 行,已完成票 #3/#7/#9 均被正确排除)
+
+## YPJ-362 完成 Sprint 处置对话框 item 行补编号(spec 0232)
+
+纯前端展示:行内编号 Chip(与看板卡同形态),数据取既有 `Item.number`,API 与流程零改动。用户侧在 `web/` 下复跑:
+
+- [ ] M-362-1 组详情页完成 Sprint → 处置对话框:每行左侧编号 Chip,其后标题
+- [ ] M-362-2 编号与看板卡(outlined small Chip)、表格编号一致(同 `number` 字段)
+- [ ] M-362-3 窄窗口(约 400px)+ 超长标题:编号完整可见,标题省略号截断
+- [ ] M-362-4 「回 Backlog」/「撤销」与摘要计数照旧
+- [x] M-362-5 `npm test` 绿(59 文件 767 例,含新增 3 例)、`npx tsc --noEmit` 0 错误、`npm run format:check` 绿(仅本地 `pnpm-lock.yaml` 报,属 gitignore 产物);反向探针:删编号 Chip → 3 例全红,还原绿(agent 实测)
 ## YPJ-345 useSprintData 序号守卫失效:删无条件 setSprint(spec 0228)
 
 一行缺陷修复,零 UI 变化。agent 实测:`useSprintData.test.ts` 7 例绿(新增守卫用例);反向探针(临时还原缺陷行 → 新用例红 → 还原绿)已做;`tsc`/prettier 绿。
