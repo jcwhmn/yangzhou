@@ -33,7 +33,7 @@ backend `gradle ktlintFormat`、web `npm run format`;CI 有 format check,格式�
 
 ## 手工测试用例落档(2026-11-20 定,YPJ-244 验收复盘)
 
-除一眼可见的冒烟验证,每个任务(票)的手工测试用例落档到 `docs/testing/manual-test-cases.md` 并维护:开工时立节,交付用户时给勾选清单,验收逐条勾(`[ ]`未验/`[x]`过/`[!]`红未解,红例记台账),As-built 同步结果;历史用例不删留作回归。环境 dev 3001;验收前先确认 dev 容器跑的是含目标票代码的镜像(容器 Image sha 对比 `docker images` 最新,曾实锤旧镜像导致误报)。
+除一眼可见的冒烟验证,每个任务(票)的手工测试用例落档到 `docs/testing/manual-cases/<日期>-<票号>.md` 并维护(**每票一文件,只追加不改别人的**;头四行 `item/spec/date/tags`,规矩与查看器用法见该目录 `README.md`,汇总视图 `node scripts/manual-cases.mjs`):开工时立文件,交付用户时给勾选清单,验收逐条勾(`[ ]`未验/`[x]`过/`[!]`红未解,红例记台账),As-built 同步结果;历史用例不删留作回归。环境 dev 3001;验收前先确认 dev 容器跑的是含目标票代码的镜像(容器 Image sha 对比 `docker images` 最新,曾实锤旧镜像导致误报)。
 
 **例外(2026-11-22)**:纯文档/调研票、纯结构零语义重构且 e2e 已覆盖回归、无任何 UI/行为变化的内部调整 → 可免落档,PR 描述注明理由;其余功能票一律落档。
 
