@@ -31,7 +31,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 
 - **开票/推进状态/指派/排期/分支/PR/合并/sprint 收口前** → `docs/agent/workflow.md`
 - **写 spec/设计/实现/交付/验收/诊断前** → `docs/agent/development.md`
-- **写或跑任何测试(单元/集成/E2E/api.http)或手工验收前** → `docs/agent/testing.md`;写/改后端测试、新建迁移、动 AbstractApiTest、跑 gradle 验证另必读 skill `.agents/skills/backend-testing/SKILL.md`
+- **写或跑任何测试(单元/集成/E2E/api.http)或手工验收前** → `docs/agent/testing.md`;写/改后端测试、新建迁移、动 AbstractApiTest、跑 gradle 验证另必读 skill `.agents/skills/backend-testing/SKILL.md`;写/改前端测试、新增前端功能、动 vitest 配置/覆盖率阈值另必读 skill `.agents/skills/frontend-testing/SKILL.md`
 - **起停容器/查端口/动数据库/杀进程/CLI 中文乱码** → `docs/agent/environment.md`
 - **测试红/bug/异常行为,处理前** → `docs/agent/troubleshooting.md`(处理后必记台账)
 
