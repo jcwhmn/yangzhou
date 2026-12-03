@@ -864,3 +864,10 @@ agent 侧已实测(`gradle build` 绿 + api **821 例**/0 失败;门禁口径业
 - [x] M-339-5 脚本自测:`node --test scripts/unit-ratio.test.mjs` 5 例绿(含阈值边界 1248 过 / 1247 红)(agent 实测)
 - [x] M-339-6 CI 正向:分支 push 触发 `unit` 三 job 全绿(backend/web/ratio),`ratio` 日志 = `1302/156 = 8.35 ≥ 8.0 PASS`;工件路径已由该 run 实证(agent 实测 run 46934279333)
 - [x] M-339-7 CI 失败语义:`--min 99` 临时提交 → `unit / ratio` 红(`比例 1302/156 = 8.35 < 99.0 FAIL(需 ≥15444)`,exit 1);revert 后绿(agent 实测 run 46934481841,已 revert)
+
+## YPJ-341 formerMembers 终态过滤失效:itemId 误比 statusObjectId(spec 0231)
+
+单处谓词修复(改按状态名过滤)。agent 实测:单测 14 例绿(既有例翻语义:终态票被滤);集成 3 例绿(新增「终态散落票不入段」);反向探针(过滤恒真化 → 既有例红 → 修复还原绿)已做;ktlintFormat 绿。
+
+- [x] M-341-1 `gradle :api:test --tests '*ItemGroupServiceQueryUnitTest*'` 14 例绿 + `gradle :api:integrationTest --tests '*GroupFormerMembersApiTest*'` 3 例绿(agent 实测)
+- [x] M-341-2 手工:重开组拉入对话框「曾属本组」段不含已置终态(如 Done)的票(2026-12-03 用户 dev 验收:完成 Sprint 9 → reopen → 打开添加成员,段 4 行,已完成票 #3/#7/#9 均被正确排除)
