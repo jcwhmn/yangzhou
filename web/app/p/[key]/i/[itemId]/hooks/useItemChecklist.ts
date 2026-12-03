@@ -1,5 +1,5 @@
 // YPJ-257 页面重构(纯结构):清单域状态与动作自 page 下沉
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 
@@ -18,6 +18,11 @@ export function useItemChecklist(
       await api<Checklist>(`/api/items/${itemId}/checklist`).catch(() => null),
     );
   }, [itemId]);
+
+  // YPJ-344(A76):挂载即拉,首开「依赖与清单」页签条目直接可见;空 itemId 防御不拉
+  useEffect(() => {
+    if (itemId) void reloadChecklist();
+  }, [reloadChecklist]);
 
   const addCheckEntry = useCallback(async () => {
     if (!newCheckText.trim()) return;
@@ -69,5 +74,6 @@ export function useItemChecklist(
     addCheckEntry,
     toggleCheckEntry,
     removeCheckEntry,
+    reloadChecklist,
   };
 }
