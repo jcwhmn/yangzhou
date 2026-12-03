@@ -61,4 +61,11 @@ YPJ-318 系(spec 0205–0225,11 月底至今)沉淀了大量测试实操教训,�
 - [ ] AGENTS.md 真相源挂接 frontend-testing
 - [ ] 新条目均可溯源到 spec 号/票号
 
-## As-built
+## As-built(2026-12-04,agent 侧验证完成,待用户复验)
+
+- **backend-testing 增量**(3691a20b):新增两节——「覆盖率门禁(先绿后门)」(coverageGateClasses/minimum、口径诚实、反向探针方法论,源 0206/0210/0223/0225)与「CI 红先取证」(2026-12-04 事故口径);YAML description 补「新增后端功能」「覆盖率门禁/coverage」触发词。存量节未动。
+- **frontend-testing 新建**(3691a20b):八节——双轨/spec 先行与矩阵/命令(web 根)/scaffold 惯例/MUI 交互坑/覆盖口径与门禁(方案甲+探针+json reporter 现状)/比例门禁 8:1/流程纪律;每条目标 spec 号/票号可溯源。
+- **AGENTS.md 挂接**(45a2cfb0):测试真相源行补 frontend-testing 半句(写/改前端测试、新增前端功能、动 vitest 配置/阈值时必读),与 backend 半句对称。
+- **验证**:两 skill frontmatter 解析合法(name/description 在位);AGENTS.md 引用路径与实存文件一致;无生产代码/CI 变更。
+- **手工验证留给用户**:新会话触发体感(说「写个组件测试」应命中 frontend-testing)。
+- **需求面变化**:AGENTS.md 真相源 +1 行(加严,不放松;符合宪法「项目级可加严」)。
