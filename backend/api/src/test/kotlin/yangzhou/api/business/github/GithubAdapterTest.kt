@@ -7,14 +7,17 @@ import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import tools.jackson.databind.ObjectMapper
+import java.io.IOException
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.net.http.HttpTimeoutException
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** YPJ-333(spec 0207):Adapter 解析与错误归一(假 HttpClient,不出网)。 */
 class GithubAdapterTest {
@@ -201,5 +204,37 @@ class GithubAdapterTest {
 
         val e = assertFailsWith<VcsApiException> { adapter.createBranch("o/r", "dup", "main", "t") }
         assertEquals(422, e.status)
+    }
+    // ---------- 超时与网络异常(spec 0233,YPJ-136) ----------
+
+    @Test
+    fun `newHttpClient 带 connect 5s 超时`() {
+        assertEquals(5L, GithubAdapter.newHttpClient().connectTimeout().get().toSeconds())
+    }
+
+    @Test
+    fun `GET 请求带 15s 总超时`() {
+        respond(200, "[]")
+
+        adapter.listBranches("o/r", "t")
+
+        assertEquals(15L, lastRequest().timeout().get().toSeconds())
+    }
+
+    @Test
+    fun `发送超时归一 VcsApiException 504`() {
+        every { http.send(any(), any<HttpResponse.BodyHandler<String>>()) } throws HttpTimeoutException("timeout")
+
+        val e = assertFailsWith<VcsApiException> { adapter.listBranches("o/r", "t") }
+        assertEquals(504, e.status)
+        assertTrue(e.message!!.contains("/branches"))
+    }
+
+    @Test
+    fun `连不上归一 VcsApiException 504`() {
+        every { http.send(any(), any<HttpResponse.BodyHandler<String>>()) } throws IOException("connection refused")
+
+        val e = assertFailsWith<VcsApiException> { adapter.createBranch("o/r", "b", "main", "t") }
+        assertEquals(504, e.status)
     }
 }
