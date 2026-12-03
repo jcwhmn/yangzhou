@@ -130,6 +130,26 @@ describe("useSprintData", () => {
     await waitFor(() => expect(result.current.error).toBe("加载失败"));
   });
 
+  it("旧响应晚到不覆盖新状态:动作 bump ver 后,慢首响的 sprint 被守卫丢弃(A77)", async () => {
+    let slow!: (s: Sprint) => void;
+    getSprintMock.mockImplementationOnce(
+      () =>
+        new Promise<Sprint>((res) => {
+          slow = res;
+        }),
+    );
+    const { result } = renderHook(() => useSprintData("P", "G"));
+
+    // 模拟动作后本地状态(page 层 setSprint + ver bump,spec 0110 竞态实锤场景)
+    const local = sprint({ name: "本地新状态" });
+    result.current.setSprint(local);
+    result.current.sprintVer.current += 1;
+
+    slow(sprint({ name: "慢首响旧值" }));
+    await waitFor(() => expect(result.current.items).not.toBeNull()); // 其余字段照常落位
+    expect(result.current.sprint).toBe(local);
+  });
+
   it("parentSel:成功落候选、失败落 null", async () => {
     listParentCandidatesMock.mockResolvedValue({
       name: "Epic",
