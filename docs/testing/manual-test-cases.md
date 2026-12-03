@@ -911,7 +911,7 @@ hook 行为修复,UI 零变化。agent 实测:`useItemChecklist.test.ts` 8 例�
 
 后端:HttpClient connect 5s / request 15s + 网络异常归一 504。出网策略按 2026-12-04 探针定案(容器可直连,零配置改动;代理配方留在 `docs/agent/environment.md` 作回退)。
 
-- [ ] M-136-1 `gradle :api:test --tests '*GithubAdapter*'` 绿(11 例)
-- [ ] M-136-2 `gradle build` 绿
-- [ ] M-136-3 test 容器重建后 `api.http` §12 GitHub 段全过(清场 → 建分支 → 补挂)
+- [x] M-136-1 `gradle :api:test --tests '*GithubAdapter*'` 绿(13 例,agent 实测;`:api:test` 全量 1140 例绿)
+- [x] M-136-2 `gradle build` 绿(2026-12-04 用户验收运行:build + rebuild test + e2e + api.http 全过)
+- [x] M-136-3 test 容器重建后 `api.http` §12 GitHub 段全过(清场 → 建分支 → 补挂)——2026-12-04 用户验收通过
 - [ ] M-136-4 可选:容器断网后建分支 5s 内回 400(不再转圈)
