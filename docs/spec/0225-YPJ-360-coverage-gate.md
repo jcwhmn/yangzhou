@@ -60,4 +60,10 @@ thresholds: {
 - [ ] CI unit web job 绿
 - [ ] 文档同步(testing.md + unit.yml 注释)
 
-## As-built
+## As-built(2026-12-04,agent 侧验证完成,待用户环境复验)
+
+- **配置**:`coverage.thresholds` 六组 glob(`lib/**` + `app/**/hooks/**` + `app/**/utils/**` + `**/shared.ts` + `**/filter.ts` + `**/statusTint.ts`),均行 ≥95 / 分支 ≥90,组内聚合判定;include/exclude/reporter/CI 命令均未动。`unit.yml` web job 注释同步;`testing.md` 口径句改为「门禁已落地(甲)」;CI 事故台账条目(2026-12-04)随票入库。
+- **反向探针(门禁生效实锤)**:`lib/**` branches 临时调 99 → `npm test` **exit=1**,失败明细 `Coverage for branches (97.54%) does not meet "lib/**" threshold (99%)`(组内聚合、点名 glob,与设计一致);还原 90 → exit=0。
+- **验证**:`npm test` exit=0(764 例全绿,阈值达标)· `npx tsc --noEmit` 0 错误 · `npm run format:check` 绿。
+- **CI**:web job 命令未变,阈值随 `npm test` 生效;当前六组全达标,落地当日 CI 不红(先绿后门)。
+- **需求面变化**:无(纯配置 + 文档)。
