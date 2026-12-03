@@ -430,9 +430,9 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
             )
         every { itemService.list("CHE") } returns
             listOf(
-                itemDto(goneFinal, status = "done"),
-                itemDto(goneOpen, status = "todo"),
-                itemDto(goneInFinalGroup, status = "todo"),
+                itemDto(goneFinal, status = "Done"), // YPJ-341:状态名与状态表同源,fixture 对齐
+                itemDto(goneOpen, status = "Todo"),
+                itemDto(goneInFinalGroup, status = "Todo"),
             )
         every { types.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns sprintType
         every { workflow.finalStatusNames(sprintType) } returns setOf("completed")
@@ -447,11 +447,11 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
 
         val rows = service.formerMembers("CHE", gid)
 
-        // 注:终态票过滤谓词现比 itemId/statusId 两个 UUID 域(台账 A75 → YPJ-341),恒真;
-        // 故三条都在。此处只断言现属组解析,不固化该缺陷。
-        assertEquals(setOf(goneFinal, goneOpen, goneInFinalGroup), rows.map { it.itemId }.toSet())
+        // YPJ-341 已修:终态票按状态名滤除,段只剩非终态两张;现属组解析断言不变
+        assertEquals(setOf(goneOpen, goneInFinalGroup), rows.map { it.itemId }.toSet())
         assertEquals("当前 Sprint", rows.first { it.itemId == goneOpen }.currentGroupName)
         assertNull(rows.first { it.itemId == goneInFinalGroup }.currentGroupName)
+        assertEquals("Todo", rows.first { it.itemId == goneOpen }.status)
     }
 
     @Test
