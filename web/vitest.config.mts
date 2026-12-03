@@ -66,6 +66,7 @@ export default defineConfig({
         // YPJ-351(spec 0221):组件单测第一批
         "app/p/[[]key[]]/table/components/ViewNameDialog.tsx",
         "components/Dropdown.tsx",
+        "components/AssignPopover.tsx",
       ],
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "./coverage",
