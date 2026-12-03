@@ -915,3 +915,10 @@ hook 行为修复,UI 零变化。agent 实测:`useItemChecklist.test.ts` 8 例�
 - [x] M-136-2 `gradle build` 绿(2026-12-04 用户验收运行:build + rebuild test + e2e + api.http 全过)
 - [x] M-136-3 test 容器重建后 `api.http` §12 GitHub 段全过(清场 → 建分支 → 补挂)——2026-12-04 用户验收通过
 - [ ] M-136-4 可选:容器断网后建分支 5s 内回 400(不再转圈)
+## YPJ-363 e2e board-membership 定位器歧义(台账 A82;spec 0234)
+
+测试内 2 行定位器去歧义:成员行按 `getByRole("link")` 取,不再被组时间线同文本 caption 撞到 strict mode。
+
+- [ ] M-363-1 `npx playwright test e2e/board-membership.spec.ts --repeat-each=10` 全绿
+- [ ] M-363-2 CI 该票 run 的 e2e job 无 flaky 标记
+- [ ] M-363-3 整跑 e2e 全绿

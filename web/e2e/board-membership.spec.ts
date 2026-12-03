@@ -67,7 +67,8 @@ test("有 active sprint——拉入同时挂 sprint_退回清成员", async ({
   await put2; // 同上:先等 PUT 落库再导航
   // 拉入 = 同时挂最早 active sprint:sprint 页成员可见
   await page.goto(`/p/${projectKey}/sprint/${sprintId}`);
-  await expect(page.getByText("BM 冲刺 item")).toBeVisible();
+  // spec 0234(YPJ-363):成员行按链接取——组时间线 caption 含同标题,全页 getByText 必撞(strict mode)
+  await expect(page.getByRole("link", { name: "BM 冲刺 item" })).toBeVisible();
   // 看板退回 → 成员行清(重回 backlog)
   await page.goto(`/p/${projectKey}/board`);
   const put3 = page.waitForResponse(
@@ -77,7 +78,7 @@ test("有 active sprint——拉入同时挂 sprint_退回清成员", async ({
   await page.getByRole("button", { name: "退回 Backlog" }).click();
   await put3; // 同上
   await page.goto(`/p/${projectKey}/sprint/${sprintId}`);
-  await expect(page.getByText("BM 冲刺 item")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "BM 冲刺 item" })).toHaveCount(0);
   await page.goto(`/p/${projectKey}/backlog`);
   await expect(page.getByText("BM 冲刺 item")).toBeVisible();
 });
