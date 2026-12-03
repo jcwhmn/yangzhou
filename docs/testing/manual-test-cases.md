@@ -898,5 +898,5 @@ hook 行为修复,UI 零变化。agent 实测:`useItemChecklist.test.ts` 8 例�
 
 一行缺陷修复,零 UI 变化。agent 实测:`useSprintData.test.ts` 7 例绿(新增守卫用例);反向探针(临时还原缺陷行 → 新用例红 → 还原绿)已做;`tsc`/prettier 绿。
 
-- [ ] M-345-1 sprint 详情页首屏加载完成前快速执行一个动作(如改属性/移动条目),UI 不回跳到旧数据
+- [x] M-345-1 sprint 详情页首屏加载完成前快速执行一个动作(如改属性/移动条目),UI 不回跳到旧数据——2026-12-04 用户 dev 验收通过(主路径回归);竞态窗口未刻意卡,防线为单测反向探针
 - [x] M-345-2 `npx vitest run app/p/[key]/sprint/[id]/hooks/useSprintData.test.ts` 7 例绿(agent 实测)
