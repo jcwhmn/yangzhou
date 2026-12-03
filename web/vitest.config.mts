@@ -4,13 +4,20 @@ import { fileURLToPath } from "node:url";
 // YPJ-337(spec 0212):前端单测 runner,lib 纯逻辑。
 // YPJ-338(spec 0213):扩 hooks 行为(页面数据球,renderHook + mock @/lib/api)。
 export default defineConfig({
+  // tsconfig 的 "jsx": "preserve" 只给 Next 的 SWC 用;Vite(oxc)需显式 automatic,否则 .tsx 解析失败(YPJ-351)
+  oxc: { jsx: { runtime: "automatic", importSource: "react" } },
   // tsconfig 的 "@/*" 只给 Next/tsc 用,Vite 需显式映射(YPJ-338)
   resolve: {
     alias: { "@": fileURLToPath(new URL(".", import.meta.url)) },
   },
   test: {
     environment: "jsdom",
-    include: ["lib/**/*.test.ts", "app/**/*.test.ts"],
+    include: [
+      "lib/**/*.test.ts",
+      "app/**/*.test.ts",
+      "app/**/*.test.tsx",
+      "components/**/*.test.tsx",
+    ],
     setupFiles: ["./test-setup.ts"],
     // YPJ-339(spec 0214):json 报告供比例门禁读 numTotalTests(与默认报告并存,不重跑测试)
     reporters: [
@@ -56,6 +63,8 @@ export default defineConfig({
         "app/p/[[]key[]]/gantt/hooks/useGanttInteraction.ts",
         // YPJ-357(spec 0219):甘特时间轴(轴范围/刻度/缩放视点)
         "app/p/[[]key[]]/gantt/hooks/useTimelineScale.ts",
+        // YPJ-351(spec 0221):组件单测第一批
+        "app/p/[[]key[]]/table/components/ViewNameDialog.tsx",
       ],
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "./coverage",
