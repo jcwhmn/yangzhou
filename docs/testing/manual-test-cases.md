@@ -894,3 +894,9 @@ hook 行为修复,UI 零变化。agent 实测:`useItemChecklist.test.ts` 8 例�
 
 - [x] M-359-1 打开应用后反复切走/切回窗口(focus),Network 面板每次恰 1 次 unread-count 请求,无叠加——2026-12-04 用户 dev 验收通过
 - [x] M-359-2 `npx vitest run lib/notifications-store.test.ts` 13 例绿(agent 实测)
+## YPJ-340 GithubAdapter.toRepoPr 缺 merged_at 键误判 merged(spec 0230)
+
+单处判定修复。agent 实测:`GithubAdapterTest` 16 例绿(toRepoPr @Nested 5 例含 2 缺键新例);反向探针(还原缺陷 → 缺键 2 例红、显式 null 例不回归 → 修复还原绿)已做;ktlintFormat/compileTestKotlin 绿。
+
+- [x] M-340-1 `gradle :api:test --tests '*GithubAdapter*'` 16 例绿(agent 实测)
+- [ ] M-340-2 `gradle build` 全绿

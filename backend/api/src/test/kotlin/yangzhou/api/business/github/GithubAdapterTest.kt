@@ -5,6 +5,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Nested
 import tools.jackson.databind.ObjectMapper
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -47,40 +48,64 @@ class GithubAdapterTest {
 
     // ---------- 解析 ----------
 
-    @Test
-    fun `toRepoPr 三态_merged 优先于 closed`() {
-        val merged = mapper.readTree("""{"number":7,"head":{"ref":"f"},"state":"closed","merged_at":"2026-01-01T00:00:00Z","html_url":"u"}""")
-        assertEquals("merged", GithubAdapter.toRepoPr(merged).state)
-        assertEquals(7, GithubAdapter.toRepoPr(merged).number)
-        assertEquals("u", GithubAdapter.toRepoPr(merged).url)
+    @Nested
+    inner class toRepoPr {
+        @Test
+        fun `should 判 merged_at 有值为 merged`() {
+            val merged = mapper.readTree("""{"number":7,"head":{"ref":"f"},"state":"closed","merged_at":"2026-01-01T00:00:00Z","html_url":"u"}""")
+            assertEquals("merged", GithubAdapter.toRepoPr(merged).state)
+            assertEquals(7, GithubAdapter.toRepoPr(merged).number)
+            assertEquals("u", GithubAdapter.toRepoPr(merged).url)
+        }
 
-        // 显式 null(GitHub 真实载荷形态)
-        val closed = mapper.readTree("""{"number":8,"head":{"ref":"f"},"state":"closed","merged_at":null}""")
-        assertEquals("closed", GithubAdapter.toRepoPr(closed).state)
+        @Test
+        fun `should 判显式 null merged_at 为 closed_GitHub 真实载荷形态不回归`() {
+            val closed = mapper.readTree("""{"number":8,"head":{"ref":"f"},"state":"closed","merged_at":null}""")
+            assertEquals("closed", GithubAdapter.toRepoPr(closed).state)
+        }
 
-        val open = mapper.readTree("""{"number":9,"head":{"ref":"f"},"state":"open","merged_at":null}""")
-        assertEquals("open", GithubAdapter.toRepoPr(open).state)
-        assertNull(GithubAdapter.toRepoPr(open).url)
+        @Test
+        fun `should 判显式 null merged_at 且 open 为 open`() {
+            val open = mapper.readTree("""{"number":9,"head":{"ref":"f"},"state":"open","merged_at":null}""")
+            assertEquals("open", GithubAdapter.toRepoPr(open).state)
+            assertNull(GithubAdapter.toRepoPr(open).url)
+        }
+
+        @Test
+        fun `should 判缺 merged_at 键且 closed 为 closed_不误判 merged_A74`() {
+            // 网关省略 null 字段形态:merged_at 键完全不存在
+            val closed = mapper.readTree("""{"number":10,"head":{"ref":"f"},"state":"closed"}""")
+            assertEquals("closed", GithubAdapter.toRepoPr(closed).state)
+        }
+
+        @Test
+        fun `should 判缺 merged_at 键且 open 为 open`() {
+            val open = mapper.readTree("""{"number":11,"head":{"ref":"f"},"state":"open"}""")
+            assertEquals("open", GithubAdapter.toRepoPr(open).state)
+        }
     }
 
-    @Test
-    fun `parseCommit 取首行消息_author 优先 login 回退 name`() {
-        respond(
-            200,
-            """[{"sha":"a1","commit":{"message":"首行\n\n正文","author":{"name":"张三","date":"2026-03-01T00:00:00Z"}},
-                "author":{"login":"zs"},"html_url":"u1"},
-               {"sha":"a2","commit":{"message":"没有 login","author":{"name":"李四"}}}]""",
-        )
+    @Nested
+    inner class parseCommit {
+        @Test
+        fun `should 取首行消息_author 优先 login 回退 name`() {
+            respond(
+                200,
+                """[{"sha":"a1","commit":{"message":"首行\n\n正文","author":{"name":"张三","date":"2026-03-01T00:00:00Z"}},
+                    "author":{"login":"zs"},"html_url":"u1"},
+                   {"sha":"a2","commit":{"message":"没有 login","author":{"name":"李四"}}}]""",
+            )
 
-        val commits = adapter.listCommits("o/r", "main", null, "t")
+            val commits = adapter.listCommits("o/r", "main", null, "t")
 
-        assertEquals(listOf("a1", "a2"), commits.map { it.sha })
-        assertEquals("首行", commits[0].message)
-        assertEquals("zs", commits[0].author)
-        assertEquals("2026-03-01T00:00:00Z", commits[0].date)
-        assertEquals("u1", commits[0].url)
-        assertEquals("李四", commits[1].author) // login 缺失回退 commit.author.name
-        assertNull(commits[1].date)
+            assertEquals(listOf("a1", "a2"), commits.map { it.sha })
+            assertEquals("首行", commits[0].message)
+            assertEquals("zs", commits[0].author)
+            assertEquals("2026-03-01T00:00:00Z", commits[0].date)
+            assertEquals("u1", commits[0].url)
+            assertEquals("李四", commits[1].author) // login 缺失回退 commit.author.name
+            assertNull(commits[1].date)
+        }
     }
 
     // ---------- HTTP ----------
