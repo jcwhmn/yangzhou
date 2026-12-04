@@ -30,7 +30,8 @@ test("开始 backlog item 自动挂最早 active sprint 并 toast @smoke", async
   await apiCall(
     "POST",
     `/api/projects/${projectKey}/groups/${bId}/actions/start`,
-    {},
+    // 0237(YPJ-116):存在 active A 时必须显式 rollover 决策;本用例测并行并存 → closeActive=false
+    { closeActive: false },
   );
 
   const itemId = await apiCreateItem(projectKey, "自动入 sprint item");

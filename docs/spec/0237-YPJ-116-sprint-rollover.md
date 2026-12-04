@@ -46,7 +46,9 @@ data class GroupActionRequest(
    - `keep`:不调(成员行保留;旧组 completed 后其未完成成员经 backlog 派生谓词「不在 planned/active level-1 组」自动回池可见)
 4. `propagateParent` 对新组与每个被收尾旧组各跑一次(0111 联动)。
 
-**复用与否决**:迁移走 0110 `replaceMembership` 管道(旧组先 FINAL 再处置 → live/stale 行清理已内建;reason 服务端给,客户端不可传,同 0201)。否决备选:客户端逐票构造 `dispositions` 行——大 sprint body 超长且时序脆弱,改为服务端按策略批量计算。>1 个旧 active(历史脏态):同策略逐个处理,文档化。
+**复用与否决**:迁移走 0110 `replaceMembership` 管道(旧组先 FINAL 再处置 → live/stale 行清理已内建;reason 服务端给,客户端不可传,同 0201;DB CHECK 白名单 disposition|manual,不引入新值)。否决备选:客户端逐票构造 `dispositions` 行——大 sprint body 超长且时序脆弱,改为服务端按策略批量计算。>1 个旧 active(历史脏态):同策略逐个处理,文档化。
+
+**波及面(实现期实锤)**:reopen(completed→ACTIVE)也命中「目标 ACTIVE」分支 → 重开时存在其他 active 同样需显式决策;web 重开走 0108 语义(纯状态迁移成员不动)恒发 `{closeActive:false}`。存量适配:`ItemsAutoSprintApiTest`(并行激活最早胜出)、`GroupParentApiTest`(父子联动多子并存)、e2e `auto-sprint.spec` 三处并存启动已改显式 `closeActive:false`。
 
 **留痕**:组 transition 史行 ×(新+旧)、member history(reason=disposition;DB CHECK 白名单 disposition|manual,不引入新值避免 migration)、item activity,全部既有机制,零新表、零 migration。
 

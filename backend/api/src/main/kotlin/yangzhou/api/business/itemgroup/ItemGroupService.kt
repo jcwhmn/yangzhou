@@ -610,7 +610,8 @@ class ItemGroupService(
             if (workflow.statusType(t, target) == StatusType.ACTIVE) {
                 groups.findByProjectObjectIdOrderByCreatedAt(g.projectObjectId)
                     .filter {
-                        it.type == g.type && it.objectId != g.objectId &&
+                        it.type == g.type &&
+                            it.objectId != g.objectId &&
                             workflow.statusType(t, it.status) == StatusType.ACTIVE
                     }
             } else {

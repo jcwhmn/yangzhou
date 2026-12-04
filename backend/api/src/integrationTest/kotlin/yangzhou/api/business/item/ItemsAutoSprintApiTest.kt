@@ -24,8 +24,14 @@ class ItemsAutoSprintApiTest : AbstractApiTest() {
         .let { json.readTree(it) }["groupId"].asText()
 
     /** POST 建出的 sprint 默认 planned;激活是用户动作(sprints move active)。 */
-    private fun activateSprint(authed: RestTestClient, sprintId: String) {
-        authed.post().uri("/api/projects/CHE/groups/$sprintId/actions/start")
+    private fun activateSprint(
+        authed: RestTestClient,
+        sprintId: String,
+        parallel: Boolean = false,
+    ) {
+        // 0237(YPJ-116):存在其他 active 同型组时需显式决策;并行并存场景 closeActive=false
+        val spec = authed.post().uri("/api/projects/CHE/groups/$sprintId/actions/start")
+        (if (parallel) spec.body(mapOf("closeActive" to false)) else spec)
             .exchange().expectStatus().isOk()
     }
 
@@ -59,7 +65,7 @@ class ItemsAutoSprintApiTest : AbstractApiTest() {
         val a = createSprint(authed, "A")
         val b = createSprint(authed, "B") // 第二个 active;最早创建的 A 应胜出
         activateSprint(authed, a)
-        activateSprint(authed, b)
+        activateSprint(authed, b, parallel = true)
         assignToMe(authed, itemId)
 
         val resp = patchStatus(authed, itemId, statusId(authed, "In Progress"))

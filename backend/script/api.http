@@ -807,6 +807,30 @@ Content-Type: application/json
   "status": "active"
 }
 
+### rollover 开始(0237/YPJ-116):存在其他 active 同型组时,无 body → 409 确认制探针
+POST {{host}}/api/projects/{{pkey}}/groups/{{plannedSprintId}}/actions/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+### rollover 开始(to-new):新组激活 + 旧组收尾 completed + 旧组非终态成员迁入新组,单事务
+POST {{host}}/api/projects/{{pkey}}/groups/{{plannedSprintId}}/actions/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "closeActive": true,
+  "carryOver": "to-new"
+}
+
+### rollover 开始(并行并存显式化):closeActive=false 不收尾旧组、不迁移成员(carryOver 必须缺省,否则 400)
+POST {{host}}/api/projects/{{pkey}}/groups/{{plannedSprintId}}/actions/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "closeActive": false
+}
+
 ### 指派 item 到 Sprint(按类型替换归属;YPJ-330 后写一条 membership_changed 活动行)
 PUT {{host}}/api/items/{{itemId}}/group-membership
 Authorization: Bearer {{token}}
