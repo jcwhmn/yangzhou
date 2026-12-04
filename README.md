@@ -42,7 +42,7 @@ createdb yangzhou
 cd backend && gradle :api:bootRun
 
 # 3. 前端(3000,代理到后端;BACKEND_URL 可覆盖)
-cd web && npm install && npm run dev
+cd web && pnpm install && pnpm run dev
 
 # 4. CLI(首次自动构建 fat-jar)
 backend/script/yz login --server http://localhost:8080   # 全新服务器自动 bootstrap

@@ -12,17 +12,17 @@
   - 落点/跑法(`backend/`):`gradle check`(含 `test` + `ktlintCheck` + `jacocoTestCoverageVerification`;CI 同款);只跑 `--tests` 子集时 exec 数据不全,校验会假红——门禁只对全量有意义。
   - 调整入口:阈值与范围都在 `backend/build.gradle.kts` §`coverageGateClasses` 段(阈值 = `minimum`,范围 = `coverageGateClasses`);实测口径 api 4571/4633 = 98.66%、domain 52/52;报告工件仍按全模块出(spec 0206/0210)。
 - **集成测试不扩(准入判据)**:只收三类——(a) HTTP 契约/参数校验/错误映射;(b) repository 自定义 SQL/约束/锁/迁移;(c) 跨模块关键路径主链一条。纯 service 分支/校验/状态迁移一律落单测;不为「全链路安全感」重复写集成。
-- **前端单测**:vitest + jsdom(`@testing-library/react` 随 S7 组件测试引入),`web/` 下 `npm test`(= `vitest run --coverage`,报告在 `web/coverage/`),CI `unit` workflow 的 `web` job(spec 0212/0214);业务逻辑(lib/hooks/组件行为)归单测,视觉与端到端归 Playwright。
+- **前端单测**:vitest + jsdom(`@testing-library/react` 随 S7 组件测试引入),`web/` 下 `pnpm test`(= `vitest run --coverage`,报告在 `web/coverage/`),CI `unit` workflow 的 `web` job(spec 0212/0214);业务逻辑(lib/hooks/组件行为)归单测,视觉与端到端归 Playwright。
 - **前端覆盖口径(YPJ-354,spec 0224)**:计量 = 全源码三目录 `lib/**` + `components/**` + `app/**`(排除 `types.ts`/`texts.ts`;测试/配置走 vitest 默认排除),**不维护白名单**(0212–0223 按票手加 include 的做法废止,后续测试票不再补 include)。门禁已落地(YPJ-360,spec 0225,方案甲):vitest per-glob `coverage.thresholds`,`lib/**` 与 app 纯逻辑(hooks/utils/shared/filter/statusTint)行 ≥95 / 分支 ≥90;组件与页面只报告,等组件批次铺开再议。
 - **比例门禁(≥8:1)**:分子 = 后端全模块 `test` 源集 XML 用例数(api/cli/domain)+ 前端 vitest 用例数;分母 = `web/e2e/*.spec.ts` 的 `test()` 静态计数;集成测试不计入分子。
-  - 命令:`cd web && npm run ratio`(= `node scripts/unit-ratio.mjs`;读 `backend/*/build/test-results/test/*.xml` 与 `web/coverage/vitest-report.json`,后者由 `npm test` 顺带产出)。交叉核验分母:`npx playwright test --list`(当前 156)。
+  - 命令:`cd web && pnpm run ratio`(= `node scripts/unit-ratio.mjs`;读 `backend/*/build/test-results/test/*.xml` 与 `web/coverage/vitest-report.json`,后者由 `pnpm test` 顺带产出)。交叉核验分母:`pnpm exec playwright test --list`(当前 156)。
   - 阈值/失败语义:`--min`(缺省 8,判定 分子 ≥ ceil(min × 分母));低于阈值 → 脚本退出 1、CI `unit / ratio` 红并打印明细;输入文件缺失 → 退出 2。CI 改点 = `.github/workflows/unit.yml` 的 `ratio` job 的 `--min`。
   - 工件:`unit.yml` 的 `backend-test-results`(test XML)与 `vitest-coverage`(含 `vitest-report.json`)。
 
 ## E2E(web/;Playwright,并行按用例隔离)
 
 - 后端跑 **test 容器**(库 yangzhou_test):`script/app-infra.ps1 up test`(api http://localhost:8082);调试改码可换 bootRun test profile,须 `--server.port=8082`;前端由 webServer 拉起 prod server(`next build && next start`,独立构建目录 .next-e2e,不踩日常 dev 的 .next);凭证与地址在 `web/e2e/.env`(模板 `.env.example`),不硬编码不提交。
-- 标准全量跑法(web/ 下):`E2E_FRONT_PORT=3002 E2E_BASE_URL=http://localhost:3002 E2E_API_URL=http://127.0.0.1:8082 BACKEND_URL=http://127.0.0.1:8082 npx playwright test`;globalSetup 自带**清测试库**(残渣 flake 解法;Fast Refresh 类由 prod server 根除,spec 0021 As-built),勿绕过;BACKEND_URL 必须 8082(test 容器;指 8080 会打 prod 容器、污染 PM 库);手动清库 `npm run db:reset`
+- 标准全量跑法(web/ 下):`E2E_FRONT_PORT=3002 E2E_BASE_URL=http://localhost:3002 E2E_API_URL=http://127.0.0.1:8082 BACKEND_URL=http://127.0.0.1:8082 pnpm exec playwright test`;globalSetup 自带**清测试库**(残渣 flake 解法;Fast Refresh 类由 prod server 根除,spec 0021 As-built),勿绕过;BACKEND_URL 必须 8082(test 容器;指 8080 会打 prod 容器、污染 PM 库);手动清库 `pnpm run db:reset`
 - **运行期间 3002 独占(A64)**:全量/子集 e2e 运行中不得在 3002 做任何人工操作(尤其「账号→修改密码」——自助改密即踢入黑名单,全部 worker 缓存 token 秒级失效);人工验收一律 3001/8081
 - CI e2e.yml 只跑 **@smoke 冒烟**(`npx playwright test --grep "@smoke"`;grep 不作用于依赖项目,auth 3 例全跑提供登录前提,实跑 ~12 例);完整套件 = merge 前本地全量,跑法不变(spec 0015)
 - 用例按模块分文件(一个功能域一个 `*.spec.ts`),`fullyParallel`;每用例经 fixture 独享唯一 key 项目(API 预置),**不依赖其它用例留下的状态,可单跑**。

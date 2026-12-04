@@ -20,7 +20,7 @@ spec 增量节含:①需求(写细,含范围/非目标)②详细设计(代码级
 
 ## 格式化走工具链(YPJ-121)
 
-backend `gradle ktlintFormat`、web `npm run format`;CI 有 format check,格式不对 build 红。行尾纪律真相源 = `.gitattributes`(默认 LF,ps1/bat/cmd CRLF)。
+backend `gradle ktlintFormat`、web `pnpm run format`;CI 有 format check,格式不对 build 红。行尾纪律真相源 = `.gitattributes`(默认 LF,ps1/bat/cmd CRLF)。
 
 ## 验证与停等边界(2026-11-22 澄清)
 
@@ -29,7 +29,7 @@ backend `gradle ktlintFormat`、web `npm run format`;CI 有 format check,格式�
 - 验收过 → agent 开 PR → 用户审阅合并 → agent 走合并回合(workflow.md)
 - 后端「验证绿」定义:`gradle build` + `integrationTest` 绿 + bootRun 能启动(临时端口验证,起后即停;integrationTest 需 Docker,CI 兕底 nightly)
 - 编码完成后**停**:功能代码+测试代码写完即停,等用户 build/debug,通过后再 PR
-- **交付前自检 = 只信跑过的检查**(2026-11-28,YPJ-299):停之前跑完廉价项——backend `gradle ktlintFormat` + `compileTestKotlin`、web `npm run format`;没跑的检查必然把红漏到用户端(ktlint 格式错实锤一次)
+- **交付前自检 = 只信跑过的检查**(2026-11-28,YPJ-299):停之前跑完廉价项——backend `gradle ktlintFormat` + `compileTestKotlin`、web `pnpm run format`;没跑的检查必然把红漏到用户端(ktlint 格式错实锤一次)
 
 ## 手工测试用例落档(2026-11-20 定,YPJ-244 验收复盘)
 

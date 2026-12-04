@@ -4,5 +4,6 @@ node_modules
 test-results
 playwright-report
 package-lock.json
+pnpm-lock.yaml
 tsconfig.tsbuildinfo
 build-out.txt
