@@ -5269,6 +5269,7 @@ Content-Type: application/json
   "estimateValue": "3",
   "estimateUnit": "hour"
 }
+> {% client.assert(response.status === 201, "建甲应 201,实际 " + response.status + " " + response.body); %}
 
 POST {{host}}/api/projects/{{roKey}}/items
 Authorization: Bearer {{token}}
@@ -5280,11 +5281,13 @@ Content-Type: application/json
   "estimateValue": "3",
   "estimateUnit": "hour"
 }
+> {% client.assert(response.status === 201, "建乙应 201,实际 " + response.status + " " + response.body); %}
 
 ### 激活 S1(项目无其他 active → 无 body 直发)
 POST {{host}}/api/projects/{{roKey}}/groups/{{roS1}}/actions/start
 Authorization: Bearer {{token}}
 Content-Type: application/json
+> {% client.assert(response.status === 200, "激活 S1 应 200,实际 " + response.status + " " + response.body); %}
 
 ### 建计划组 RO-S2(rollover 目标)
 POST {{host}}/api/projects/{{roKey}}/groups
@@ -5331,13 +5334,19 @@ Content-Type: application/json
 GET {{host}}/api/projects/{{roKey}}/groups/{{roS1}}
 Authorization: Bearer {{token}}
 
-> {% client.assert(response.body.status === "completed", "S1 应 completed,实际 " + response.body.status); %}
+> {%
+    const g = typeof response.body === "string" ? JSON.parse(response.body) : response.body;
+    client.assert(g.status === "completed", "S1 应 completed,实际 " + g.status);
+ %}
 
 ### 验证:甲乙已迁入 S2
 GET {{host}}/api/projects/{{roKey}}/groups/{{roS2}}/items
 Authorization: Bearer {{token}}
 
-> {% client.assert(response.body.length === 2, "S2 应含甲乙 2 票,实际 " + response.body.length); %}
+> {%
+    const items = typeof response.body === "string" ? JSON.parse(response.body) : response.body;
+    client.assert(Array.isArray(items) && items.length === 2, "S2 应含甲乙 2 票,实际 " + items.length + ":[ " + items.map(i => i.title).join(" | ") + " ]");
+ %}
 
 ### 并行并存显式化:建 RO-S3 → closeActive=false 启动(S2 保持 active,不迁移)
 POST {{host}}/api/projects/{{roKey}}/groups
@@ -5363,7 +5372,10 @@ Content-Type: application/json
 GET {{host}}/api/projects/{{roKey}}/groups/{{roS2}}
 Authorization: Bearer {{token}}
 
-> {% client.assert(response.body.status === "active", "S2 应保持 active,实际 " + response.body.status); %}
+> {%
+    const g = typeof response.body === "string" ? JSON.parse(response.body) : response.body;
+    client.assert(g.status === "active", "S2 应保持 active,实际 " + g.status);
+ %}
 
 ### 清场:删项目 RO{{run}}(物理删)
 DELETE {{host}}/api/projects/{{roKey}}?force=true

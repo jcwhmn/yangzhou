@@ -3,8 +3,11 @@
 # compose 内 web→api 恒为 http://api:8080,三环境同值,故默认值写死、单镜像通吃
 FROM node:22-alpine AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+# 0237 随手修 YPJ-346 遗留:锁文件真相源已切 pnpm-lock.yaml(packageManager 字段钉版),npm ci 引用已失效
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable pnpm
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
 COPY . .
 ARG BACKEND_URL=http://api:8080
 ENV BACKEND_URL=$BACKEND_URL
