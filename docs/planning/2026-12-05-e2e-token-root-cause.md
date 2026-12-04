@@ -48,20 +48,26 @@
 
 spec 0240 之前旧 token 只要未进黑名单就一直有效,多 token 共存不互踢;0240 起 `(member, clientType)` **只保留最新一个 jti**。而 e2e 的基建假设是「一个 `me` token 给所有 worker/页面长期复用」——两者直接冲突。
 
-## 4. api.http 的归因(有一条待补)
+## 4. api.http 的归因(2026-12-05 追加实锤)
 
-- 文件顶部「登录」**未传 `clientType`** → 默认 **WEB**;与 8082 上任何 `me` 的 WEB 登录(`auth.spec` 的 `uiLogin`、手动浏览器、其它 playwright 套件)共享同一个单点槽。
-- 若运行期间发生任意一次 `me`/WEB 登录 → 文件中 `{{token}}` 立刻失效;后续请求返回 401 错误体 `{code,message}`。
-- #545 handler:
-  ```js
-  const items = ...;
-  client.assert(Array.isArray(items) && items.length === 2, "..." + items.map(...));
-  ```
-  即便断言条件失败,消息表达式 **先求值**,`{code,message}.map` 不是函数 → handler 抛 TypeError,只显示「Failed Response Handler」,看不到真实原因。
-- **我已用 Python 直连 8082 复刻同一段请求序列**:建项目 → 建类型/S1 → 甲乙入 S1 → 激活 S1 → 建 S2 → 无 body 409 → 非法 carryOver 400 → `to-new` 200 → S1 completed → **S2 items = 2**。→ 迁移逻辑与断言语义本身没问题,问题在「#545 实际拿到的响应」。
-- 缺口:需要用户侧捕获 #545 的真实 `response.status` 与 body(或 assert 文案)来区分:
-  - (a) 401(token 中途被踢,§4 主推断);或
-  - (b) 200 但 items 数 ≠ 2(则需检查该轮 `{{run}}` 是否复用/前置请求是否被跳过)。
+**真正根因:IntelliJ HTTP Client 不会把「响应处理块之后的另一个请求」当独立请求——这两条 POST 之间缺 `###` 分隔,第二条(建乙)被静默跳过,从未发送。**
+
+- 实测:用 JetBrains 官方 CLI `ijhttp` 跑全文件,`549 requests completed`;而文件里有 556 条请求 → **恰好 7 条被跳过**。
+  这 7 条正是「同一个 `###` 块里有 2 条请求」的 7 处;其中第 5268 块的第二条就是「建 item 乙」。
+- 后果:S1 只进了甲,`to-new` 只迁移 1 票;`验证:甲乙已迁入 S2` 断言 2 → **实际 1:[甲]**,即用户看到的 #545。
+- 修复:给这 7 处第二条请求补 `###`;`ijhttp` 复跑 → **556 requests, 0 failed, RUN SUCCESSFUL**。
+- 连带暴露并修复:274 节的两条 activity 断言用 `.pop()` 取到**最旧**一条,而 API 返回 `createdAt desc`(最新在前);这两条请求此前也被跳过,补齐 `###` 后才现形。改为 `[0]`。
+
+自查命令(本机已装 `ijhttp`):
+
+```bash
+cd backend/script
+/c/installed/ijhttp/ijhttp --no-progress -e test \
+  -v http-client.env.json -p http-client.private.env.json -r /tmp/ijreport api.http
+# 末尾应为: N requests completed, 0 have failed tests / RUN SUCCESSFUL
+```
+
+规则:`###` 是请求分隔符;响应处理块(`> {% ... %}`)之后的任何新请求都必须重新起 `###`,否则会被当成本块的一部分而跳过。
 
 ## 5. 方案对比
 

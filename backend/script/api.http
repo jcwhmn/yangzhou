@@ -505,6 +505,8 @@ Authorization: Bearer {{token}}
     client.assert(row && row.admin === false, "收 admin 后池行应 admin=false");
  %}
 
+
+### 池列表透出 admin=false,role 仍 member(不虚报 lead) · 续1
 DELETE {{host}}/api/projects/{{pkey}}/members/{{poolAdminId}}
 Authorization: Bearer {{token}}
 
@@ -1341,6 +1343,8 @@ Authorization: Bearer {{token}}
     client.global.set("ms", response.body[0].milestoneId);
  %}
 
+
+### 甘特范围——milestone(handler 回填 ms;需项目已有里程碑) · 续1
 GET {{host}}/api/projects/{{pkey}}/gantt?scope=milestone&scopeIds={{ms}}
 Authorization: Bearer {{token}}
 
@@ -1352,6 +1356,8 @@ Authorization: Bearer {{token}}
     client.global.set("rel", response.body[0].releaseId);
  %}
 
+
+### 甘特范围——release(handler 回填 rel;需项目已有发布) · 续1
 GET {{host}}/api/projects/{{pkey}}/gantt?scope=release&scopeIds={{rel}}
 Authorization: Bearer {{token}}
 
@@ -3578,11 +3584,13 @@ Content-Type: application/json
     client.log("转终态带理由+备注 ✓");
 %}
 
+
+### [正例③] 转终态带理由 + 备注 → 写入;活动 newValue 带理由:备注 · 续1
 GET {{host}}/api/items/{{item274a}}/activity
 Authorization: Bearer {{token}}
 
 > {%
-    const a = response.body.filter(x => x.kind === "status_changed").pop();
+    const a = response.body.filter(x => x.kind === "status_changed")[0]; // activity 按 createdAt desc
     if (a.newValue !== "Done(被取代:被 274-b 取代)") throw new Error("活动应为 Done(被取代:…),实际:" + a.newValue);
     client.log("活动带理由 ✓");
 %}
@@ -3599,11 +3607,13 @@ Content-Type: application/json
     client.log("改回 done 清 note ✓");
 %}
 
+
+### [正例④] 终态票只改理由(不动状态)→ close_reason_changed 活动 · 续1
 GET {{host}}/api/items/{{item274a}}/activity
 Authorization: Bearer {{token}}
 
 > {%
-    const a = response.body.filter(x => x.kind === "close_reason_changed").pop();
+    const a = response.body.filter(x => x.kind === "close_reason_changed")[0]; // activity 按 createdAt desc
     if (!a || a.oldValue !== "被取代" || a.newValue !== "完成") throw new Error("close_reason_changed 异常:" + JSON.stringify(a));
     client.log("close_reason_changed 留痕 ✓");
 %}
@@ -5278,6 +5288,8 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 201, "建甲应 201,实际 " + response.status + " " + response.body); %}
 
+
+### 建 item 甲/乙 直入 S1(带预估,YPJ-216 守卫) · 续1
 POST {{host}}/api/projects/{{roKey}}/items
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -5357,6 +5369,7 @@ Authorization: Bearer {{token}}
 
 > {%
     const items = typeof response.body === "string" ? JSON.parse(response.body) : response.body;
+    client.log("[api.http#545 验证甲乙] status=" + response.status + " body=" + response.body);
     client.assert(response.status === 200 && Array.isArray(items), "S2 items 应 200 数组,实际 status=" + response.status + " body=" + response.body);
     client.assert(items.length === 2, "S2 应含甲乙 2 票,实际 " + items.length + ":[ " + items.map(i => i.title).join(" | ") + " ]");
  %}
@@ -5373,6 +5386,8 @@ Content-Type: application/json
 
 > {% client.global.set("roS3", response.body.groupId); %}
 
+
+### 并行并存显式化:建 RO-S3 → closeActive=false 启动(S2 保持 active,不迁移) · 续1
 POST {{host}}/api/projects/{{roKey}}/groups/{{roS3}}/actions/start
 Authorization: Bearer {{token}}
 Content-Type: application/json
