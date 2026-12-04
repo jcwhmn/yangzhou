@@ -4,12 +4,20 @@
 // Fast Refresh 广播类 flake 物理根除——预热机制(warmup.mjs / pid 收尾)已随 dev 模式删除。
 // 实测顺序:webServer 先起、globalSetup 后跑;globalSetup 不再接触前端服务,顺序无关紧要。
 import { ensureBootstrapUser, resetDb } from "./reset-db.mjs";
+import { acquire, release } from "./setup-lock.mjs";
 
 export default async function globalSetup() {
   if (process.env.CI) {
     console.log("CI:globalSetup 短路(service 库全新)");
     return; // 勿 process.exit:会连整个测试运行一起退出
   }
-  resetDb();
-  await ensureBootstrapUser();
+  // spec 0235:本地双套件并发起跑 → 第二条显式报错(清库互踩防护);CI 已短路,不走锁
+  acquire();
+  try {
+    resetDb();
+    await ensureBootstrapUser();
+  } catch (e) {
+    release();
+    throw e;
+  }
 }
