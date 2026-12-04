@@ -95,10 +95,56 @@ data class GroupActionRequest(
 - 后端集成(`ItemGroupApiTest` 风格):①无 active + 带 body → 忽略照常激活;②有 active 无 body → 409;③to-new → 旧 completed、成员迁新组、transition/member history/activity 三处断言;④to-backlog → 回池;⑤keep → 成员行保留 + backlog 可见;⑥closeActive=false+carryOver → 400;⑦旧组无 FINAL 出边 → 409。
 - 前端:RolloverDialog 组件测试(默认 to-new、确认上行 body、取消无请求);page startSprint 分支(有/无 active)。
 
-## 3. 手工测试用例(用户 build/debug 阶段)
+## 3. 手工测试用例(dev,web 3001;前置数据已由 agent 于 2026-12-04 预置)
 
-- **M-116-1** rollover 主路径:active「V35」下建 planned「V36」拉 2 张票(1 完成 1 未完成)→ V36 详情「开始」→ 弹窗显示「V35 · 未完成 1」→ 确认 → V35 completed、V36 active、未完成票在 V36 列表、已完成票留 V35 历史段。
-- **M-116-2** 回池:去向选「回池 Backlog」→ 票出现在 backlog,不在任何 sprint。
-- **M-116-3** 留在旧 sprint:选「留在旧 Sprint」→ 票仍在 V35 历史段列表且 backlog 可见。
-- **M-116-4** 无其他 active:直接开始 → 轻确认直达,无 RolloverDialog。
-- **M-116-5** 留痕:两组成员历史/活动日志均出现 disposition 记录;旧 sprint 详情显示 completed 徽标与 transition 史行。
+> **测前一次性动作**:重建 dev 镜像(当前 dev 跑旧版,无本票功能):`cd D:\code\yangzhou && powershell -File script/app-infra.ps1 rebuild dev`。数据一次性;同场景复测需重建同形数据。
+
+### 3.0 前置数据清单(dev 已备,登录 3001 即见)
+
+**项目 `ROL116`「116 rollover 手测(两级组)」**(组类型 Sprint=timed L1 / Epic=L2,三个 Epic 各挂一对 sprint):
+
+| Epic | 旧组(active) | 新组(planned) |
+|---|---|---|
+| E1 主线 | **Sprint 10**:甲-未完成应迁入11(To Do)、乙-进行中应迁入11(In Progress,负责人=我)、丙-已完成留10(Done) | **Sprint 11**:丁-已在11不动(To Do) |
+| E2 备用 | **Sprint 20**:戊-未完成回池预期(To Do)、己-未完成回池预期(To Do) | **Sprint 21**(空) |
+| E3 备用 | **Sprint 30**:庚-未完成留守预期(To Do) | **Sprint 31**(空) |
+
+**项目 `ROL116D`「116 手测-无并存」**:仅 **Sprint 40**(planned,项目内无其他组)。
+
+### 3.1 M-116-1 主路径 to-new(两级组 + 父子联动)
+
+**前置**:如 3.0 表 E1 行——两个 sprint:Sprint 10 进行中(甲乙丙,丙已 Done)、Sprint 11 计划中(丁)。
+
+**步骤**:侧栏进 Sprint 11 →「▶ 开始 Sprint」→ 弹窗核对:检测到进行中的 Sprint:「Sprint 10」;未完成 item:2 个(已完成 1 个留历史段);去向默认「移入新 Sprint」→「开始并收尾」。
+
+**预期**:S11 active、S10 completed(徽标 + 历史 banner);甲乙出现在 S11 列表,丙留在 S10 历史段;S10 时间线有甲乙 leave + status→completed 史行;E1 全程 active(父子联动不断链)。
+
+### 3.2 M-116-2 回池 to-backlog(含取消不改态)
+
+**前置**:如 3.0 表 E2 行——Sprint 20 进行中(戊己)、Sprint 21 计划中(空)。
+
+**步骤**:进 S21 →开始 →弹窗选「回池 Backlog」→ 先点「取消」:核对 S21 仍 planned、S20 仍 active、戊己未动 → 再开始 → 选「回池 Backlog」→「开始并收尾」。
+
+**预期**:S21 active、S20 completed;戊己出现在侧栏 Backlog;S20 历史段不再列戊己。
+
+### 3.3 M-116-3 留守 keep
+
+**前置**:如 3.0 表 E3 行——Sprint 30 进行中(庚)、Sprint 31 计划中(空)。
+
+**步骤**:进 S31 →开始 →选「留在旧 Sprint(仅收尾,成员不动)」→「开始并收尾」。
+
+**预期**:S31 active、S30 completed;庚仍在 S30 列表(历史段)+ Backlog 可见(派生谓词,该行为已知非缺陷)。
+
+### 3.4 M-116-4 无并存 → 轻确认直达(无 rollover 弹窗)
+
+**前置**:项目 ROL116D——仅 Sprint 40 planned,无其他组。
+
+**步骤**:进 S40 →「▶ 开始 Sprint」→ 轻确认弹窗(无去向 radio)→ 确认。
+
+**预期**:S40 直接 active,全程无 RolloverDialog。
+
+### 3.5 M-116-5 留痕
+
+**前置**:3.1 完成后检查。
+
+**预期**:S10/S11 详情页时间线:成员进出(join/leave,带甲乙名)+ 状态迁移(planned→active / active→completed)史行齐全。
