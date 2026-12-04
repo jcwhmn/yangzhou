@@ -183,6 +183,22 @@ class JwtAuthFilterUnitTest {
     }
 
     @Test
+    fun `single-session-enabled=false——jti 不匹配也放行(8082 测试实例)`() {
+        val relaxed = JwtAuthFilter(jwt, members, blacklists, memberTokens, clock, singleSessionEnabled = false)
+        every { jwt.verify("good") } returns token(UUID(7, 7).toString())
+        every { memberTokens.findByMemberIdAndClientType(5L, "WEB") } returns
+            MemberToken(memberId = 5L, clientType = "WEB", jti = currentJti)
+
+        val request = MockHttpServletRequest("GET", "/api/projects")
+        request.addHeader("Authorization", "Bearer good")
+        var chained = false
+        relaxed.doFilter(request, MockHttpServletResponse(), jakarta.servlet.FilterChain { _, _ -> chained = true })
+
+        assertTrue(chained)
+        assertEquals(meObjectId.toString(), SecurityContextHolder.getContext().authentication?.principal)
+    }
+
+    @Test
     fun `无 jti 的存量 token——放行至自然过期`() {
         every { jwt.verify("good") } returns token(jti = null)
 

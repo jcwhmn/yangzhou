@@ -25,17 +25,8 @@ async function authFetch(
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (res.status === 401) {
-    await refreshToken();
-    res = await fetch(`${config.apiURL}${path}`, {
-      method,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${await apiToken()}`,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  }
+  // spec 0240:8082 关闭单点校验;若 401,直接交回调用方断言,不做自动重登——
+  // 自动重登会旋转共享 token,连带踢掉其它 worker 已注入的会话、引发 401 雪崩。
   return res;
 }
 
@@ -102,16 +93,6 @@ async function login(): Promise<string> {
     loginPromise = null;
   });
   return loginPromise;
-}
-
-async function refreshToken(): Promise<string> {
-  cachedToken = null;
-  try {
-    fs.unlinkSync(API_TOKEN_FILE);
-  } catch {
-    /* 文件不存在 */
-  }
-  return login();
 }
 
 export async function apiToken(): Promise<string> {

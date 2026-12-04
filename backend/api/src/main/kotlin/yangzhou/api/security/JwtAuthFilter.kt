@@ -3,6 +3,7 @@ package yangzhou.api.security
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
@@ -19,6 +20,8 @@ import java.util.UUID
  * 请求链(spec 0177 §4.2):验签+exp → member 按 sub 存在(删号即拒)→ status == active(禁用即拒)
  * → 黑名单无有效行(expires_at > now 即拒;过期行顺带删,惰性清理 §4.3)→ principal=member.objectId。
  * 两次单行索引查询(spec §4.2 允许「实现定」);任一不过 → 不置身份,由 entry point 统一 401。
+ * spec 0240 单点校验可用 `yangzhou.auth.single-session-enabled` 关闭:8082 测试实例关(多 client 共存),
+ * 集成测试保持默认 true 守契约。
  */
 @Component
 class JwtAuthFilter(
@@ -27,6 +30,7 @@ class JwtAuthFilter(
     private val blacklists: MemberBlacklistRepository,
     private val memberTokens: MemberTokenRepository,
     private val clock: Clock,
+    @Value("\${yangzhou.auth.single-session-enabled:true}") private val singleSessionEnabled: Boolean = true,
 ) : OncePerRequestFilter() {
     override fun doFilterInternal(
         request: HttpServletRequest,
@@ -44,7 +48,7 @@ class JwtAuthFilter(
                 if (member != null &&
                     member.status == MemberStatus.ACTIVE &&
                     !blacklisted(member.id!!, verified.issuedAt) &&
-                    singleSessionOk(member.id!!, verified)
+                    (!singleSessionEnabled || singleSessionOk(member.id!!, verified))
                 ) {
                     SecurityContextHolder.getContext().authentication =
                         UsernamePasswordAuthenticationToken(member.objectId.toString(), null, emptyList())

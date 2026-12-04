@@ -55,6 +55,8 @@ jobs:
           # YPJ-169:容器 job 里 service 容器走网络别名(job 容器的 localhost 不是宿主回环,四跑实锤 Connection refused);
           # SPRING_DATASOURCE_URL 覆盖 application-test.yml 的 localhost,仅 CI 生效,本地 8082 test 容器不受影响
           SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/yangzhou_test
+          # spec 0240:e2e 后端与 8082 同义(多 worker 共享 me 单会话);契约由 integrationTest 守
+          YANGZHOU_AUTH_SINGLE_SESSION_ENABLED: "false"
         # YPJ-169:容器 job 无预装全局 gradle,用仓库 wrapper(宿主/容器通吃);github.workspace 表达式=宿主路径,必须用 $GITHUB_WORKSPACE(容器内 /__w/...)
         run: ./gradlew :api:bootRun --args='--spring.profiles.active=test' --console=plain > $GITHUB_WORKSPACE/api.log 2>&1 &
 

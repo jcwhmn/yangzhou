@@ -32,7 +32,8 @@ Content-Type: application/json
 
 {
   "username": "me",
-  "password": "secret123"
+  "password": "secret123",
+  "clientType": "cli"
 }
 
 > {%
@@ -5356,7 +5357,8 @@ Authorization: Bearer {{token}}
 
 > {%
     const items = typeof response.body === "string" ? JSON.parse(response.body) : response.body;
-    client.assert(Array.isArray(items) && items.length === 2, "S2 应含甲乙 2 票,实际 " + items.length + ":[ " + items.map(i => i.title).join(" | ") + " ]");
+    client.assert(response.status === 200 && Array.isArray(items), "S2 items 应 200 数组,实际 status=" + response.status + " body=" + response.body);
+    client.assert(items.length === 2, "S2 应含甲乙 2 票,实际 " + items.length + ":[ " + items.map(i => i.title).join(" | ") + " ]");
  %}
 
 ### 并行并存显式化:建 RO-S3 → closeActive=false 启动(S2 保持 active,不迁移)
