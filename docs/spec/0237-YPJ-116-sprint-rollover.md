@@ -41,14 +41,14 @@ data class GroupActionRequest(
 1. 新 sprint 按出边迁 ACTIVE + `recordTransition`(现状不变);
 2. 逐个旧 active 组(同 typeKey、status=active、id≠本组):按其出边解析至 FINAL 态 fn(语义按「迁至 FINAL」,同 0110,不按字面量 complete)+ `recordTransition(source="action")`;出边无 FINAL → 409(自定义工作流未配收尾);
 3. 按 `carryOver` 迁移旧组**非终态成员**(item 状态经项目 item workflow statusType 判定;已完成票不动,留历史段):
-   - `to-new`:`replaceMembership(itemId, {groupId=新组}, reason="rollover")`
-   - `to-backlog`:`replaceMembership(itemId, {groupId=null, groupType=旧type}, reason="rollover")`
+   - `to-new`:`replaceMembership(itemId, {groupId=新组}, reason="disposition")`
+   - `to-backlog`:`replaceMembership(itemId, {groupId=null, groupType=旧type}, reason="disposition")`
    - `keep`:不调(成员行保留;旧组 completed 后其未完成成员经 backlog 派生谓词「不在 planned/active level-1 组」自动回池可见)
 4. `propagateParent` 对新组与每个被收尾旧组各跑一次(0111 联动)。
 
 **复用与否决**:迁移走 0110 `replaceMembership` 管道(旧组先 FINAL 再处置 → live/stale 行清理已内建;reason 服务端给,客户端不可传,同 0201)。否决备选:客户端逐票构造 `dispositions` 行——大 sprint body 超长且时序脆弱,改为服务端按策略批量计算。>1 个旧 active(历史脏态):同策略逐个处理,文档化。
 
-**留痕**:组 transition 史行 ×(新+旧)、member history(reason=rollover)、item activity,全部既有机制,零新表、零 migration。
+**留痕**:组 transition 史行 ×(新+旧)、member history(reason=disposition;DB CHECK 白名单 disposition|manual,不引入新值避免 migration)、item activity,全部既有机制,零新表、零 migration。
 
 ### 2.2 web(`web/app/p/[key]/sprint/[id]/`)
 
@@ -99,4 +99,4 @@ data class GroupActionRequest(
 - **M-116-2** 回池:去向选「回池 Backlog」→ 票出现在 backlog,不在任何 sprint。
 - **M-116-3** 留在旧 sprint:选「留在旧 Sprint」→ 票仍在 V35 历史段列表且 backlog 可见。
 - **M-116-4** 无其他 active:直接开始 → 轻确认直达,无 RolloverDialog。
-- **M-116-5** 留痕:两组成员历史/活动日志均出现 rollover 记录;旧 sprint 详情显示 completed 徽标与 transition 史行。
+- **M-116-5** 留痕:两组成员历史/活动日志均出现 disposition 记录;旧 sprint 详情显示 completed 徽标与 transition 史行。
