@@ -1,9 +1,14 @@
 // API 预置/清理 helpers:数据准备全走 API,用例本体只测 UI 行为
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { config } from "../config";
 
 let cachedToken: string | null = null;
+/** spec 0240:globalSetup 写一次、全 worker 只读——各自登录会因单点登录互相踢。 */
+const API_TOKEN_FILE = path.join(os.tmpdir(), "yangzhou-e2e-api-token.json");
 
 /** 带鉴权的 fetch:401(如 me 被踢入黑名单,A64)时清缓存重登再试一次——踢出后重登的新 token 必然放行(JwtAuthFilter 语义);只重试一次防循环;断言语义留在调用方(409 容忍各异) */
 async function authFetch(
@@ -49,6 +54,17 @@ async function assertOk(res: Response, what: string): Promise<void> {
 
 export async function apiToken(): Promise<string> {
   if (cachedToken) return cachedToken;
+  try {
+    const shared = JSON.parse(fs.readFileSync(API_TOKEN_FILE, "utf8")) as {
+      token: string;
+    };
+    if (shared.token) {
+      cachedToken = shared.token;
+      return shared.token;
+    }
+  } catch {
+    /* globalSetup 未写(如单测直调 helpers):回退各 worker 自登录 */
+  }
   const boot = await fetch(`${config.apiURL}/api/auth/bootstrap`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -2,7 +2,15 @@
 // CLI:npm run db:reset;也导出 resetDb() 供 global-setup.mjs 复用;CI 由调用方短路
 import { execSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+/** 全 worker 共享的 API token 文件:spec 0240 单点登录下,每 worker 各自登录会互相踢。 */
+export const API_TOKEN_FILE = path.join(
+  os.tmpdir(),
+  "yangzhou-e2e-api-token.json",
+);
 
 export function resetDb() {
   const container = process.env.POSTGRES_CONTAINER ?? "postgres";
@@ -46,4 +54,32 @@ if (
   }
   resetDb();
   await ensureBootstrapUser();
+}
+
+/** globalSetup 阶段登录一次(cli 槽),把 token 写到共享文件;各 worker 只读不登录。 */
+export async function primeApiToken() {
+  const api = process.env.E2E_API_URL ?? "http://127.0.0.1:8082";
+  await fetch(`${api}/api/auth/bootstrap`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "me", password: "secret123" }),
+  }).catch(() => null);
+  const res = await fetch(`${api}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      username: "me",
+      password: "secret123",
+      clientType: "cli",
+    }),
+  }).catch(() => null);
+  if (!res || !res.ok) {
+    console.warn(
+      `共享 token 登录失败(status=${res ? res.status : "网络错误"})`,
+    );
+    return;
+  }
+  const { token } = await res.json();
+  fs.writeFileSync(API_TOKEN_FILE, JSON.stringify({ token }), "utf8");
+  console.log("共享 API token 已写入(单点登录:worker 不再各自登录)");
 }

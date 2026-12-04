@@ -5287,6 +5287,7 @@ Content-Type: application/json
 POST {{host}}/api/projects/{{roKey}}/groups/{{roS1}}/actions/start
 Authorization: Bearer {{token}}
 Content-Type: application/json
+
 > {% client.assert(response.status === 200, "激活 S1 应 200,实际 " + response.status + " " + response.body); %}
 
 ### 建计划组 RO-S2(rollover 目标)
