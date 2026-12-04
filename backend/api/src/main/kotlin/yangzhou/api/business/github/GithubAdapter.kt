@@ -158,6 +158,8 @@ class GithubAdapter(
                 else -> "closed"
             },
             url = pr.path("html_url").asString(null),
+            title = pr.path("title").asString(null),
+            authorLogin = pr.path("user").path("login").asString(null),
         )
     }
 

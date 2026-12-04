@@ -55,6 +55,8 @@ data class RepoPr(
     val state: String,
     val url: String? = null,
     val authorLogin: String? = null,
+    /** YPJ-376 topic map:标题内的票号(KEY-N)参与 item 关联;作者须映射成员才采信。 */
+    val title: String? = null,
 )
 
 /** message 只留首行(列表语义);author 优先 login,无则 commit.author.name。 */

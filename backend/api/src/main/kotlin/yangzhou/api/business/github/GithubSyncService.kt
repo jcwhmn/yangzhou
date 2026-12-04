@@ -46,6 +46,9 @@ class GithubSyncService(
         private const val KIND_BRANCH = "branch"
         private const val KIND_PR = "pr"
         private const val ACT_GITHUB = "github_status_changed"
+
+        /** YPJ-376:一个 PR 标题最多采信多少票，防标题刷屏。 */
+        private const val MAX_TITLE_ITEMS = 10
     }
 
     /** 每轮同步:无 PAT / 无挂载仓库静默跳过;单仓库失败只 WARN,不炸下一轮。 */
@@ -83,53 +86,85 @@ class GithubSyncService(
         }
 
         for (pr in gateway.listPullRequests(repo, token)) {
-            val existingRows = gitRefs.findByRepoAndKindAndRef(repo, KIND_PR, pr.number.toString())
-            when {
-                existingRows.isNotEmpty() -> {
-                    // YPJ-39:PR 行按票各持一行,状态更新扇出到全部行
-                    for (row in existingRows) {
-                        if (row.state == pr.state) continue
-                        gitRefs.save(row.copy(state = pr.state, updatedAt = Instant.now()))
-                        applyEvent(project, row.itemObjectId, eventForState(pr.state), "pr #${pr.number} ${pr.url.orEmpty()}")
-                    }
-                }
-                else -> {
-                    // YPJ-39:PR 扇出——head 分支挂多票则各落一行;分支未入册回退 head 内嵌键(既有行为)
-                    val targets =
-                        gitRefs
-                            .findByRepoAndKindAndRef(repo, KIND_BRANCH, pr.headRef)
-                            .mapNotNull { items.findByObjectId(it.itemObjectId) }
-                            .distinctBy { it.objectId }
-                            .ifEmpty { listOfNotNull(headItem(project, pr.headRef)) }
-                    for (item in targets) {
-                        gitRefs.save(
-                            ItemGitRef(
-                                itemObjectId = item.objectId!!,
-                                kind = KIND_PR,
-                                repo = repo,
-                                ref = pr.number.toString(),
-                                url = pr.url,
-                                state = pr.state,
-                            ),
-                        )
-                        // V10-S5:PR author → github_username 映射成员 → 池内自动 assign(未配置池/找不到则留痕跳过)
-                        val wsId = projects.findByObjectId(project.objectId)?.workspaceObjectId ?: continue
-                        if (item.assigneeObjectId == null && pr.authorLogin != null) {
-                            val authorMember = members.findByWorkspaceObjectIdAndGithubUsername(wsId, pr.authorLogin)
-                            if (authorMember != null && authorMember.objectId != null) {
-                                val authorId = authorMember.objectId
-                                runCatching { projectMembers.assertAssignable(project.objectId!!, authorId!!) }
-                                    .onFailure { log.warn("PR 自动指派跳过(作者不在指派池?),事件照常应用: {}", it.message) }
-                                    .onSuccess {
-                                        items.save(item.copy(assigneeObjectId = authorMember.objectId))
-                                    }
-                            }
-                        }
-                        applyEvent(project, item.objectId!!, eventForState(pr.state), "pr #${pr.number} ${pr.url.orEmpty()}")
-                    }
-                }
+            val prRef = pr.number.toString()
+            val existingRows = gitRefs.findByRepoAndKindAndRef(repo, KIND_PR, prRef)
+            // YPJ-39:既有 PR 行按票扇出状态(行内 itemObjectId 直用,不经 item 解析)
+            for (row in existingRows) {
+                if (row.state == pr.state) continue
+                gitRefs.save(row.copy(state = pr.state, updatedAt = Instant.now()))
+                applyEvent(project, row.itemObjectId, eventForState(pr.state), "pr #${pr.number} ${pr.url.orEmpty()}")
+            }
+            // YPJ-376 topic map:新目标 = 分支行 ∪ 标题票号 ∪ 分支名内嵌键(后者仅在两处都未入册时回退)。
+            // 不能用「PR 行非空即短路」——那样标题新增的票（乃至 #342 漏掉的 327）永远补不上。
+            val branchRows = gitRefs.findByRepoAndKindAndRef(repo, KIND_BRANCH, pr.headRef)
+            val fallback = if (existingRows.isEmpty() && branchRows.isEmpty()) listOfNotNull(headItem(project, pr.headRef)) else emptyList()
+            val existingIds = existingRows.map { it.itemObjectId }.toSet()
+            val newTargets =
+                (
+                    branchRows.mapNotNull { items.findByObjectId(it.itemObjectId) } +
+                        titleItems(project, pr) +
+                        fallback
+                    ).distinctBy { it.objectId }
+                    .filter { it.objectId !in existingIds }
+
+            for (item in newTargets) {
+                gitRefs.save(
+                    ItemGitRef(
+                        itemObjectId = item.objectId!!,
+                        kind = KIND_PR,
+                        repo = repo,
+                        ref = prRef,
+                        url = pr.url,
+                        state = pr.state,
+                    ),
+                )
+                autoAssign(project, item, pr)
+                applyEvent(project, item.objectId!!, eventForState(pr.state), "pr #${pr.number} ${pr.url.orEmpty()}")
             }
         }
+    }
+
+    /**
+     * YPJ-376:PR 标题里的票号(KEY-N,同分支名正则)。标题外界可控,仅当作者映射到本 workspace
+     * 成员时采信;跨项目键/重复键忽略,最多 MAX_TITLE_ITEMS 票(防标题刷屏)。
+     */
+    private fun titleItems(
+        project: Project,
+        pr: RepoPr,
+    ): List<Item> {
+        val title = pr.title ?: return emptyList()
+        val keys =
+            ITEM_KEY
+                .findAll(title)
+                .filter { it.groupValues[1] == project.key }
+                .map { it.groupValues[2].toInt() }
+                .distinct()
+                .take(MAX_TITLE_ITEMS)
+                .toList()
+        if (keys.isEmpty()) return emptyList()
+        val login = pr.authorLogin
+        if (login == null || members.findByWorkspaceObjectIdAndGithubUsername(project.workspaceObjectId, login) == null) {
+            log.warn("PR #{} 标题含票号 {} 但作者 {} 未映射成员,忽略 topic map", pr.number, keys, login ?: "(匿名)")
+            return emptyList()
+        }
+        return keys
+            .mapNotNull { items.findByProjectObjectIdAndNumber(project.objectId!!, it) }
+            .distinctBy { it.objectId }
+    }
+
+    /** V10-S5:PR author → github_username 映射成员 → 池内自动 assign(未配置池/找不到则留痕跳过)。 */
+    private fun autoAssign(
+        project: Project,
+        item: Item,
+        pr: RepoPr,
+    ) {
+        if (item.assigneeObjectId != null || pr.authorLogin == null) return
+        val wsId = projects.findByObjectId(project.objectId)?.workspaceObjectId ?: return
+        val authorMember = members.findByWorkspaceObjectIdAndGithubUsername(wsId, pr.authorLogin) ?: return
+        val authorId = authorMember.objectId ?: return
+        runCatching { projectMembers.assertAssignable(project.objectId!!, authorId) }
+            .onFailure { log.warn("PR 自动指派跳过(作者不在指派池?),事件照常应用: {}", it.message) }
+            .onSuccess { items.save(item.copy(assigneeObjectId = authorId)) }
     }
 
     /** head/分支名内嵌 item 键解析(YPJ-39 自 PR 循环抽出复用):跨项目/解析不出返回 null。 */

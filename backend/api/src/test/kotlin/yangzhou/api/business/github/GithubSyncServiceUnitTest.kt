@@ -12,6 +12,7 @@ import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.ItemGitRef
 import yangzhou.persistence.ItemStatusHistory
+import yangzhou.persistence.Member
 import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectRepo
 import yangzhou.persistence.ProjectWorkflowRule
@@ -294,6 +295,96 @@ class GithubSyncServiceUnitTest {
             service.syncAll()
 
             verify(exactly = 0) { gitRefs.save(any()) }
+        }
+
+        // ---------- YPJ-376:PR topic map ----------
+
+        private val item8 = Item(id = 10L, objectId = UUID(0, 8), projectObjectId = UUID(0, 100), number = 8, title = "八", statusObjectId = todoOid)
+        private val author = Member(id = 1L, objectId = UUID(0, 2), workspaceObjectId = UUID(0, 1), username = "cw", passwordHash = "x", displayName = "CW", githubUsername = "jcwhmn")
+
+        /** PR 场景公共桩:无分支行/无 PR 行;标题/作者按参入。 */
+        private fun stubPr(
+            title: String?,
+            authorLogin: String? = "jcwhmn",
+            state: String = "open",
+        ): MutableList<ItemGitRef> {
+            stubMount()
+            every { gateway.listBranches("jcwhmn/yangzhou", "tok") } returns emptyList()
+            every { gateway.listPullRequests("jcwhmn/yangzhou", "tok") } returns
+                listOf(RepoPr(number = 1, headRef = "fix/x", state = state, url = "u", authorLogin = authorLogin, title = title))
+            every { gitRefs.findByRepoAndKindAndRef("jcwhmn/yangzhou", "pr", "1") } returns emptyList()
+            every { gitRefs.findByRepoAndKindAndRef("jcwhmn/yangzhou", "branch", "fix/x") } returns emptyList()
+            every { members.findByWorkspaceObjectIdAndGithubUsername(UUID(0, 1), "jcwhmn") } returns author
+            every { items.findByProjectObjectIdAndNumber(UUID(0, 100), 7) } returns item
+            every { items.findByProjectObjectIdAndNumber(UUID(0, 100), 8) } returns item8
+            every { rules.findByProjectObjectIdAndEventType(UUID(0, 100), any()) } returns null
+            val saved = mutableListOf<ItemGitRef>()
+            every { gitRefs.save(any()) } answers {
+                firstArg<ItemGitRef>().also { saved.add(it) }
+            }
+            return saved
+        }
+
+        @Test
+        fun `标题多票 - 各落一行 PR ref`() {
+            val saved = stubPr("YPJ-7 单点登录 + YPJ-8 api.http: 收口")
+
+            service.syncAll()
+
+            assertEquals(setOf(UUID(0, 9), UUID(0, 8)), saved.filter { it.kind == "pr" }.map { it.itemObjectId }.toSet())
+        }
+
+        @Test
+        fun `标题跨项目键 - 只取本项目`() {
+            val saved = stubPr("CHE-9 other + YPJ-7 ours")
+
+            service.syncAll()
+
+            assertEquals(listOf(UUID(0, 9)), saved.filter { it.kind == "pr" }.map { it.itemObjectId })
+        }
+
+        @Test
+        fun `标题重复键 - 去重只落一行`() {
+            val saved = stubPr("YPJ-7, YPJ-7 修两次")
+
+            service.syncAll()
+
+            assertEquals(1, saved.filter { it.kind == "pr" }.count { it.itemObjectId == UUID(0, 9) })
+        }
+
+        @Test
+        fun `作者未映射成员 - 标题键忽略`() {
+            val saved = stubPr("YPJ-7 + YPJ-8", authorLogin = "stranger")
+            every { members.findByWorkspaceObjectIdAndGithubUsername(UUID(0, 1), "stranger") } returns null
+
+            service.syncAll()
+
+            assertEquals(0, saved.count { it.kind == "pr" })
+        }
+
+        @Test
+        fun `PR 行已存在且状态未变 - 标题新增票补行不重发旧票`() {
+            stubMount()
+            every { gateway.listBranches("jcwhmn/yangzhou", "tok") } returns emptyList()
+            every { gateway.listPullRequests("jcwhmn/yangzhou", "tok") } returns
+                listOf(RepoPr(1, "fix/x", "merged", "u", "jcwhmn", "YPJ-7 + YPJ-8"))
+            every { gitRefs.findByRepoAndKindAndRef("jcwhmn/yangzhou", "pr", "1") } returns
+                listOf(ItemGitRef(itemObjectId = UUID(0, 9), kind = "pr", repo = "jcwhmn/yangzhou", ref = "1", state = "merged"))
+            every { gitRefs.findByRepoAndKindAndRef("jcwhmn/yangzhou", "branch", "fix/x") } returns emptyList()
+            every { members.findByWorkspaceObjectIdAndGithubUsername(UUID(0, 1), "jcwhmn") } returns author
+            every { items.findByObjectId(UUID(0, 9)) } returns item
+            every { items.findByProjectObjectIdAndNumber(UUID(0, 100), 7) } returns item
+            every { items.findByProjectObjectIdAndNumber(UUID(0, 100), 8) } returns item8
+            every { rules.findByProjectObjectIdAndEventType(UUID(0, 100), any()) } returns null
+            val saved = mutableListOf<ItemGitRef>()
+            every { gitRefs.save(any()) } answers {
+                firstArg<ItemGitRef>().also { saved.add(it) }
+            }
+
+            service.syncAll()
+
+            // 历史 PR 重扫:327 类漏关联自愈——旧票不重复落行,新票补一行
+            assertEquals(listOf(UUID(0, 8)), saved.filter { it.kind == "pr" }.map { it.itemObjectId })
         }
     }
 }
