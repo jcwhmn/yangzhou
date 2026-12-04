@@ -3391,6 +3391,7 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {"title": "238-a"}
+
 > {% client.global.set("item238a", response.body.itemId); %}
 
 ### 238-b
@@ -3399,6 +3400,7 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {"title": "238-b"}
+
 > {% client.global.set("item238b", response.body.itemId); %}
 
 ### 238-c
@@ -3407,6 +3409,7 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {"title": "238-c"}
+
 > {% client.global.set("item238c", response.body.itemId); %}
 
 ### 三张票上板(S0 置 onBoard)
@@ -5234,6 +5237,7 @@ Content-Type: application/json
   "key": "RO{{run}}",
   "name": "rollover 场景 {{run}}"
 }
+
 > {% client.global.set("roKey", response.body.key); %}
 
 ### 建 sprint 类型(新项目零种子,先建 timed level-1)
@@ -5256,6 +5260,7 @@ Content-Type: application/json
   "typeKey": "sprint",
   "name": "RO-S1"
 }
+
 > {% client.global.set("roS1", response.body.groupId); %}
 
 ### 建 item 甲/乙 直入 S1(带预估,YPJ-216 守卫)
@@ -5269,6 +5274,7 @@ Content-Type: application/json
   "estimateValue": "3",
   "estimateUnit": "hour"
 }
+
 > {% client.assert(response.status === 201, "建甲应 201,实际 " + response.status + " " + response.body); %}
 
 POST {{host}}/api/projects/{{roKey}}/items
@@ -5281,6 +5287,7 @@ Content-Type: application/json
   "estimateValue": "3",
   "estimateUnit": "hour"
 }
+
 > {% client.assert(response.status === 201, "建乙应 201,实际 " + response.status + " " + response.body); %}
 
 ### 激活 S1(项目无其他 active → 无 body 直发)
@@ -5299,6 +5306,7 @@ Content-Type: application/json
   "typeKey": "sprint",
   "name": "RO-S2"
 }
+
 > {% client.global.set("roS2", response.body.groupId); %}
 
 ### [负例] 无 body 启动 S2 → 409 确认制(存在进行中 RO-S1)
@@ -5317,6 +5325,7 @@ Content-Type: application/json
   "closeActive": true,
   "carryOver": "移入新组"
 }
+
 > {% client.assert(response.status === 400, "非法 carryOver 应 400,实际 " + response.status); %}
 
 ### to-new:启动 S2 → S1 收尾 completed + 甲乙迁入 S2(单事务)
@@ -5328,6 +5337,7 @@ Content-Type: application/json
   "closeActive": true,
   "carryOver": "to-new"
 }
+
 > {% client.assert(response.status === 200, "to-new 应 200,实际 " + response.status); %}
 > {% client.global.set("roS2Name", response.body.name); %}
 
@@ -5358,6 +5368,7 @@ Content-Type: application/json
   "typeKey": "sprint",
   "name": "RO-S3"
 }
+
 > {% client.global.set("roS3", response.body.groupId); %}
 
 POST {{host}}/api/projects/{{roKey}}/groups/{{roS3}}/actions/start
@@ -5367,6 +5378,7 @@ Content-Type: application/json
 {
   "closeActive": false
 }
+
 > {% client.assert(response.status === 200, "closeActive=false 应 200,实际 " + response.status); %}
 
 ### 验证:S2 并行存活(S3 启动未收尾它)

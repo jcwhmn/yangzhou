@@ -17,7 +17,8 @@ test("悬浮票占位:空预估显「缺省:5天」、空开始显「缺省:当�
   await page.getByLabel("预估").click();
   await page.getByRole("option", { name: /自定义/ }).click();
   await page.getByLabel("数值", { exact: true }).fill("2");
-  await fillDate(page, "开始日期", "2026-12-05");
+  // 用非今天的固定日期:DateInput 聚焦空值会预填今天,若填今天则 fill 无变更、dirty 不置位
+  await fillDate(page, "开始日期", "2026-06-15");
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page.getByText("缺省:5天")).toHaveCount(0);
   await expect(page.getByText("缺省:当前时间")).toHaveCount(0);
