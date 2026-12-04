@@ -47,6 +47,14 @@ e2e job 从 `ubuntu-latest` + `playwright install --with-deps`(运行时 apt 动
 - C-169-2 PR 触发 e2e workflow 全绿;job 日志确认「装 Playwright chromium」步消失、无 apt hack 残留
 - C-169-3 时长对照:迁移后 e2e job 总时长不显著劣化(镜像拉取 ≈ 换来的 install 步删除)
 
-## As-built
+## As-built(2026-12-04→05,PR #341)
 
-(完工后补)
+- 主改动与 ② 一致:`container: mcr.microsoft.com/playwright:v1.65.0` + 整步删装依赖;其余步骤原样。
+- **四处 CI 实跑修正(容器拓扑首迁连环暴露,各首红实锤后才改)**:
+
+  1. `${{ github.workspace }}` 在容器 job 解析为**宿主路径**(`/home/runner/work/...` 容器内不存在)→ 改 `$GITHUB_WORKSPACE`(首跑:api.log 不存在,bootRun 从未启动)。
+  2. 容器无预装全局 gradle → 改仓库 wrapper `./gradlew`(二跑 `gradle: not found`);并发现 `backend/gradlew` 在 git index **无可执行位** → `update-index --chmod=+x`(三跑 `Permission denied`;宿主 runner 一直用预装 gradle,wrapper 从未被走过故从未暴露)。
+  3. **② 实勘 2 被证伪**:容器 job 里 service 容器**不可达 localhost**(GitHub 文档容器 job 示例用的是 service 别名主机名)→ 后端步加 `SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/yangzhou_test` 覆盖(四跑 `Connection refused`;仅 CI 生效,本地 8082 test 容器不受影响)。
+  4. **A86 root-cause(3/3 触发强制)随票修复**:auth N5 在 shell 未定型时 hover——AppNav 是 `next/dynamic ssr:false`(YPJ-52 防抖遗留),CI 慢时在 hover 后 ~100ms 才挂载,整页下推一个导航栏高,行脱离静止光标 → mouseleave 清掉 MUI enterDelay 定时器 → tooltip 永不挂载(trace 三帧实锤:导航栏消失→出现、cell 在光标下→脱离、网络/console 全静默)。修法:N5 hover 前先等 `link「成员」` 可见(= me.admin 门 → 导航栏已挂载 → 布局已定型)。与容器迁移无关(host 拓扑同红),本地快所以从不复现。
+
+- C-169-3 时长对照:(绿后补)

@@ -379,6 +379,12 @@ test("spec 0194 N5 停用候选提示;勾 admin→对方硬刷新 nav 出现「�
     await page.goto("/members");
     await expect(row).toBeVisible();
     await expect(row.getByText("无任何项目,考虑禁用")).toBeVisible();
+    // A86 根因(3/3 强制):AppNav 是 next/dynamic ssr:false(YPJ-52),晚挂载把整页下推一个导航栏高,
+    // 行脱离静止光标 → mouseleave 清掉 MUI enterTimer,tooltip 永不挂载(CI 慢才现,本地快从不复现)。
+    // 先等「成员」导航链(= me.admin 门 → 导航栏已挂载 → 布局已定型)再 hover。
+    await expect(
+      page.getByRole("link", { name: "成员", exact: true }),
+    ).toBeVisible();
     // YPJ-312:0 项目 → tooltip「(无项目)」
     await row.getByRole("cell").nth(3).hover();
     await expect(page.getByRole("tooltip")).toHaveText("(无项目)");
