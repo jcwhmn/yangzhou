@@ -64,6 +64,8 @@ export async function apiToken(): Promise<string> {
     body: JSON.stringify({
       username: config.username,
       password: config.password,
+      // spec 0240:同类型会话踢旧。e2e API 预置走 CLI 型,不与浏览器 UI 的 web 会话互踢。
+      clientType: "cli",
     }),
   });
   if (!login.ok) await assertOk(login, "login");
