@@ -125,7 +125,10 @@ export default function SprintPage() {
         s.status === "active" &&
         s.sprintId !== id,
     );
-    if (others.length === 0) return setConfirmFlow("start");
+    if (others.length === 0) {
+      void doStart();
+      return;
+    }
     const oldIds = others.map((s) => s.sprintId);
     setRollover({
       names: others.map((s) => s.name),
@@ -246,10 +249,13 @@ export default function SprintPage() {
       if (actives.length > 0) {
         target = pick || actives[0].sprintId;
       } else if (planned.length === 1) {
-        await sprintAction(key, planned[0].sprintId, startFnOf());
+        // 0237:中间启动发生在被完成组仍 active 时 → 显式并行(closeActive=false);随后 complete 同事务收尾
+        await sprintAction(key, planned[0].sprintId, startFnOf(), {
+          closeActive: false,
+        });
         target = planned[0].sprintId;
       } else if (planned.length > 1) {
-        await sprintAction(key, pick, startFnOf());
+        await sprintAction(key, pick, startFnOf(), { closeActive: false });
         target = pick;
       } else {
         const name = disp.newName.trim() || `${disp.typeName} 1`;
@@ -266,7 +272,8 @@ export default function SprintPage() {
             parentGroupId: sprint?.parentGroupId ?? null,
           }))
         ).sprintId;
-        await sprintAction(key, target, startFnOf());
+        // 0237:新建接盘组同上,被完成组此刻仍 active → 显式并行
+        await sprintAction(key, target, startFnOf(), { closeActive: false });
       }
     } catch (err) {
       // 目标组未就绪 → 事务未发生,组未完成;改计划重试

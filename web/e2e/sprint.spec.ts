@@ -169,17 +169,31 @@ test("V13-S4 状态单向按钮——开始时多进行中提示 + 完成", asyn
   await expect(
     page.getByRole("button", { name: "✓ 完成 Sprint" }),
   ).toBeVisible();
-  // 开始 B:已有进行中 A → 确认框提示并存
+  // 开始 B:已有进行中 A → rollover 预览弹窗(0237:确认制+收尾,取代旧「并存提示」);A 无成员,默认 to-new 无迁移
   await page
     .getByRole("link", { name: /Sprint B/ })
     .first()
     .click();
   await page.getByRole("button", { name: "▶ 开始 Sprint" }).click();
-  await expect(page.getByText(/仍要开始本 Sprint/)).toBeVisible();
-  await page.getByRole("button", { name: "仍要开始" }).click();
+  const rollover = page.getByRole("dialog");
+  await expect(
+    rollover.getByText(/检测到进行中的 Sprint:「Sprint A」/),
+  ).toBeVisible();
+  await rollover.getByRole("button", { name: "开始并收尾" }).click();
+  await expect(rollover).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   await expect(
     page.getByRole("button", { name: "✓ 完成 Sprint" }),
   ).toBeVisible();
+  // 旧组 A 已收尾(0237:收尾取代并存);B 为项目唯一 active
+  await page
+    .getByRole("link", { name: /Sprint A/ })
+    .first()
+    .click();
+  await expect(page.getByText(/此 Sprint 已完成/)).toBeVisible();
+  await page
+    .getByRole("link", { name: /Sprint B/ })
+    .first()
+    .click();
   // 完成 B:确认框明示未完成 item 回 Backlog
   await page.getByRole("button", { name: "✓ 完成 Sprint" }).click();
   await expect(page.getByText(/进入处置/)).toBeVisible();

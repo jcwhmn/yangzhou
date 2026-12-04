@@ -49,8 +49,11 @@ async function completeAndOpen(
   gid: string,
 ) {
   // 处置弹窗只在 UI 完成流(doComplete)出现——API 完成不触发;
-  // planned 态无「完成」出边按钮(0097 按钮=当前状态出边),先 API 激活
-  await apiCall("POST", `/api/projects/${key}/groups/${gid}/actions/start`, {});
+  // planned 态无「完成」出边按钮(0097 按钮=当前状态出边),先 API 激活;
+  // 0237:目标接盘组已 active → 本启动为显式并行(closeActive=false,不动接盘组)
+  await apiCall("POST", `/api/projects/${key}/groups/${gid}/actions/start`, {
+    closeActive: false,
+  });
   await page.goto(`/p/${key}/sprint/${gid}`);
   await page.getByRole("button", { name: /完成 Sprint/ }).click();
   // 0110:非终态成员 → 直接弹处置;全 Done → 确认弹窗须再点确认
