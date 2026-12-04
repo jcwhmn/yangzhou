@@ -40,7 +40,7 @@ test.describe("无组S0——拉入置标记语义", () => {
       .click();
     await page.getByRole("button", { name: "完成" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeHidden(); // MUI 淡出期吞点击,先等关
+    await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235); // MUI 淡出期吞点击,先等关
     await expect(page.getByText("BM 对话框 item")).toBeVisible();
   });
 });

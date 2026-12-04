@@ -25,7 +25,7 @@ test.describe("estimateRequired=true——三途径缺预估弹补录", () => {
     await expect(dlg.getByText("day", { exact: true })).toBeVisible();
     await dlg.getByLabel("预估", { exact: true }).fill("2");
     await dlg.getByRole("button", { name: "确定并拉入" }).click();
-    await expect(dlg).toBeHidden();
+    await expect(dlg).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
     await expect(page.getByText("EG 补录甲")).toHaveCount(0); // 离开 backlog
   });
 
