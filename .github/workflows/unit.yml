@@ -4,6 +4,7 @@ name: unit
 # (两条独立 workflow 各自带 paths 过滤,跨 workflow 取件在单侧 PR 上必然缺件)。
 on:
   push:
+    branches: [main]  # 分支推送由 pull_request 事件跑,避免同 commit 双跑(YPJ-346)
     paths: [backend/**, web/**, .github/workflows/unit.yml]
   pull_request:
     paths: [backend/**, web/**, .github/workflows/unit.yml]
@@ -44,16 +45,21 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+      # YPJ-346(spec 0236):npm → pnpm,pnpm 版本单一真相源 = web/package.json packageManager 字段
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm ci
       # YPJ-337(spec 0212):vitest lib 首批 + v8 覆盖率报告;YPJ-360(spec 0225)纯逻辑层阈值门禁(阈值超限即红)
-      - run: npm test
+      - run: pnpm test
       # YPJ-339(spec 0214):比例门禁脚本自测
       - run: node --test scripts/unit-ratio.test.mjs
+      # YPJ-364:手工用例工具自检(根 scripts/,纯 node:test 零依赖;working-directory 显式回根)
+      - run: node --test scripts/manual-cases.test.mjs
+        working-directory: .
       - if: always()
         uses: actions/upload-artifact@v4
         with:

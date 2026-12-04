@@ -59,7 +59,7 @@ compose 文件顶部 `name:` 三文件互异——同名 project 会互相顶替
   E2E_FRONT_PORT=3002 E2E_BASE_URL=http://localhost:3002 E2E_API_URL=http://127.0.0.1:8082 BACKEND_URL=http://127.0.0.1:8082 npx playwright test
   ```
 
-  `BACKEND_URL` 必须 8082——指 8080 会打 prod 容器、污染 PM 库。手动清测试库:`npm run db:reset`。
+  `BACKEND_URL` 必须 8082——指 8080 会打 prod 容器、污染 PM 库。手动清测试库:`pnpm run db:reset`。
 - **集成测试**(gradle):不用本 compose——Testcontainers 自起一次性容器,只需 Docker 在跑。
 
 ## 五、调试改码(不走容器)

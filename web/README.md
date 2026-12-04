@@ -6,8 +6,8 @@ Next.js + MUI + TypeScript,OpenAPI 契约的瘦客户端(API-first,无业务逻�
 
 ```bash
 # 前置:API 在跑(默认 http://localhost:8080,可用 NEXT_PUBLIC_API_URL 覆盖)
-npm install
-npm run dev        # http://localhost:3000
+pnpm install
+pnpm run dev        # http://localhost:3000
 ```
 
 ## 手工 smoke 清单(每版本跑一遍)

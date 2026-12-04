@@ -2,6 +2,7 @@ name: e2e
 
 on:
   push:
+    branches: [main]  # 分支推送由 pull_request 事件跑,避免同 commit 双跑(YPJ-346)
     paths: [web/**, backend/api/**, backend/domain/**, backend/persistence/**, .github/workflows/e2e.yml]  # YPJ-119:cli 变更不触发 E2E(不起镜像)
   pull_request:
     paths: [web/**, backend/api/**, backend/domain/**, backend/persistence/**, .github/workflows/e2e.yml]  # YPJ-119:cli 变更不触发 E2E(不起镜像)
@@ -35,11 +36,12 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v4
+      - uses: pnpm/action-setup@v4  # YPJ-346:pnpm 版本读 web/package.json packageManager 字段
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
 
       - name: 起后端(Flyway 空库自动建表)
         working-directory: backend
@@ -67,11 +69,11 @@ jobs:
 
       - name: 前端依赖
         working-directory: web
-        run: npm ci
+        run: pnpm ci
 
       - name: 格式检查(Prettier;YPJ-121)
         working-directory: web
-        run: npx prettier --check .
+        run: pnpm exec prettier --check .
 
       - name: 装 Playwright chromium(含系统依赖)
         working-directory: web
@@ -80,7 +82,7 @@ jobs:
         run: |
           printf 'http://archive.ubuntu.com/ubuntu\nhttp://azure.archive.ubuntu.com/ubuntu\n' | sudo tee /etc/apt/apt-mirrors.txt
           echo 'Acquire::Retries "8";' | sudo tee /etc/apt/apt.conf.d/99acquire-retries
-          ok=0; for i in 1 2 3; do if npx playwright install --with-deps chromium; then ok=1; break; fi; echo "attempt $i failed, retrying"; sleep 20; done; [ "$ok" = 1 ]
+          ok=0; for i in 1 2 3; do if pnpm exec playwright install --with-deps chromium; then ok=1; break; fi; echo "attempt $i failed, retrying"; sleep 20; done; [ "$ok" = 1 ]
 
       - name: 跑 E2E
         working-directory: web
@@ -88,7 +90,7 @@ jobs:
           # CI 拓扑:后端 bootRun 在 8080(YPJ-118 后本地默认 8082=test 容器,CI 无容器故显式覆盖)
           E2E_API_URL: http://127.0.0.1:8080
           BACKEND_URL: http://127.0.0.1:8080
-        run: npx playwright test --grep @smoke
+        run: pnpm exec playwright test --grep @smoke
 
       - name: 失败留证据
         if: failure()

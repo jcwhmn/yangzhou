@@ -12,14 +12,10 @@ node_modules/
 backend/.*.log
 backend/.*.json
 backend/.*.txt
-web/pnpm-lock.yaml
-web/pnpm-workspace.yaml
 .next/
 .DS_Store
 bin/
 .kotlin/
-web/pnpm-lock.yaml
-web/pnpm-workspace.yaml
 *.log
 .screenshots/
 test-results/

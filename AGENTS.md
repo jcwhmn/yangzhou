@@ -61,7 +61,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 
 - 票即计划;无 spec 不开工;外科手术式改动,不顺手重构无关代码
 - 最简可行实现,不加投机抽象;非平凡行为变更必须带测试
-- 格式化走工具链(backend `gradle ktlintFormat`、web `npm run format`;CI 有 format check)
+- 格式化走工具链(backend `gradle ktlintFormat`、web `pnpm run format`;CI 有 format check)
 - 声称完成前跑通相关验证(后端 = `gradle build` + `integrationTest` 绿 + bootRun 能启动);**agent 本地验证 ≠ 用户环境验收**——功能+测试代码写完即停,等用户 build/debug,过了再 PR
 - **架构破坏必须显要标注**:凡偏离 ADR/既定架构处,在 spec/PR/报告中专节置顶 + 加粗,不得混在设计细节里带过(2026-10-17 定)
 - 每验证绿点就地 commit(消息带票号);PR squash 进 main,本地分支永久保留不删
