@@ -47,6 +47,8 @@ jobs:
       - uses: actions/checkout@v4
       # YPJ-346(spec 0236):npm → pnpm,pnpm 版本单一真相源 = web/package.json packageManager 字段
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json  # uses 步 cwd=仓库根,不继承 job 级 working-directory,须显式指包文件
       - uses: actions/setup-node@v4
         with:
           node-version: 22

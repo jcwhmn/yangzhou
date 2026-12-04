@@ -37,6 +37,8 @@ jobs:
           java-version: 25
       - uses: gradle/actions/setup-gradle@v4
       - uses: pnpm/action-setup@v4  # YPJ-346:pnpm 版本读 web/package.json packageManager 字段
+        with:
+          package_json_file: web/package.json  # uses 步 cwd=仓库根,须显式指包文件
       - uses: actions/setup-node@v4
         with:
           node-version: 22
