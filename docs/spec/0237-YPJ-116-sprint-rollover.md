@@ -148,3 +148,24 @@ data class GroupActionRequest(
 **前置**:3.1 完成后检查。
 
 **预期**:S10/S11 详情页时间线:成员进出(join/leave,带甲乙名)+ 状态迁移(planned→active / active→completed)史行齐全。
+
+## 4. As-built(2026-12-04)
+
+**落地差异**(相对 §2):
+
+- 成员迁移 reason=`disposition`(DB CHECK 白名单 disposition|manual,不引入新值免 migration);时间线「随组完成处置」即此 reason 的 UI 映射。
+- 波及面按 §2.1「波及面」节落地:reopen(目标 ACTIVE)同样确认制;web 重开恒发 `{closeActive:false}`;`confirmDisposition` 三处中间启动(激活接盘组)显式并行。
+- 实现修一回:`startSprint` 分支初版写反(无并存弹确认、并存走 rollover),e2e V12-S3 抓出,已修正为「无并存直发、并存走 rollover 预览」。
+
+**适配清单**(存量测试对齐新契约):后端 `ItemsAutoSprintApiTest`(并行激活)、`GroupParentApiTest`(父子联动多子并存);e2e `auto-sprint.spec`(B 显式并行)、`group-complete-disposition.spec`(`completeAndOpen` 显式并行)、`sprint.spec` V13-S4(重写为 rollover 弹窗流)。
+
+**附带修复**:web Dockerfile pnpm 化(YPJ-346 遗留:仍引 package-lock.json,本地 docker build 即炸;CI 不走 docker build 故未暴露;corepack 按 packageManager 钉版 + frozen-lockfile)。
+
+**验证**:gradle build + integrationTest 全量 379 绿(含 GroupRolloverApiTest 7 例);web 779 绿 + ratio 12.56 + tsc/format 绿;e2e 修复后受影响 2 spec 23/23 绿、用户全量复跑全绿;api.http rollover 段 curl 全序列复现绿 + 验证处理器解析安全化。
+
+**手工用例执行(dev,用户 2026-12-04)**:
+
+- M-116-1 等价场景于 DEMO1107 实测:**两个旧 active(Sprint 6/9)同轮收尾** + 未完成票(DEMO1107-4/6)迁入 Sprint 13,时间线 join(带来源组)+ planned→active 史行齐全 → 主路径与「>1 旧 active」边界双过。
+- M-116-2/3/4 未逐项执行(前置数据 ROL116/ROL116D 仍备于 dev,可随时补测);M-116-5 留痕随上条已验。
+
+**开放项**:无。
