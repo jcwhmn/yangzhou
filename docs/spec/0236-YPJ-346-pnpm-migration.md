@@ -62,6 +62,12 @@
 
 初稿把「维持现状」读成 CI/package-lock 口径(1.63.0)并据此开工,钉版后 e2e 报缺 chromium 1243,agent 误起 `playwright install`(用户叫停)。实锤:本机可用配对 = 1.65.0 ↔ chromium 1254,「现状」指它。已改钉 1.65.0(零下载恢复,smoke 29 passed)。由此立红线:**本机禁跑 `playwright install`**,e2e 报浏览器缺失 = 包被搬动,退包不装浏览器(AGENTS.md 环境红线 + 台账 A84)。教训:「现状」一词必须指明口径(本机/CI),标了「请复核」的歧义断言应在动包前等复核。
 
+## As-built(2026-12-04,PR #339 squash `ebf3e17d`)
+
+- 实施与 ② 文件清单一致;例外:playwright 钉 **1.65.0**(更正记录);CI 修正两处——action-setup 显式 `package_json_file: web/package.json`(uses 步不继承 job working-directory,A85)、`pnpm-lock.yaml` 入 `web/.prettierignore`。
+- **偏差未决(交用户拍板,待 handoff)**:①依赖集经 `pnpm install` 全量重解析(应为 `pnpm import` 冻结)——next 15.5.23→15.5.29、react 19.2.8→19.3.1、x-charts 9.15.0→9.18.1;冻结与否待拍板。②e2e 揭示**既有**黑名单同秒竞窗(JwtAuthFilter 截秒严格大于,spec 0177 语义;A70 第 3 次根因闭环)——方案 A fail-closed `>=` vs 方案 B 测试对齐文档语义,待拍板。
+- 手工用例 M-346-1..6 全勾(1:pnpm ci+771 例绿;2:tsc/build 绿;3:ratio 12.51;4:smoke 29 零下载;5:CI 四 check 绿;6:残留扫描零命中)。N5 tooltip flake 入桶 A86(1/3)。
+
 ## Out of Scope
 
 - 不动 vitest 配置/覆盖率阈值(365 才动;动前另读 frontend-testing skill 门禁节)
