@@ -18,7 +18,8 @@
 
 - JDK 25(LTS)。后端在 `backend/`:`gradle build`(单元测试,不含集成)/ `gradle integrationTest`(集成,需 Docker)/ `gradle :domain:run`(引擎 Demo,输出与 prototype S1–S7 可比对)。`./gradlew` 同效;首次需下载发行包,国内网络慢属已知,用本地 gradle 即可。
 - CI(GitHub Actions):`backend.yml` 跑 `gradle test`(纯单元,免 Docker;spec 0014);`nightly.yml` 每日全量兜底(含集成,红了必修);`e2e.yml` web/backend 变更起 bootRun + Playwright 整跑 E2E。
-- PM 实例部署形态(已拍板):本机常驻即可;Postgres 备份手工期(`pg_dump`),自动化另票。
+- **PM 实例部署形态(已拍板)**:本机常驻即可;Postgres 备份手工期(`pg_dump`),自动化另票。
+- **GitHub webhook 入口(2026-12-04 修复,A87)**:funnel 域名 `https://jcw-home1-1.tail33d930.ts.net` 必须指 **prod 8080**(`tailscale funnel --bg http://127.0.0.1:8080` 重设;曾误指 8081/dev 致投递全 403,webhook 自上线起未生效,全靠 scheduler 轮询兜底)。secret 两侧一致:`infra/compose/prod.env` 的 `YANGZHOU_GITHUB_WEBHOOK_SECRET`(gitignored)↔ GitHub hook 702871620 config.secret;改 prod.env 后须 `docker compose -f docker-compose.prod.yaml up -d --force-recreate api`(env_file 内容变更不触发重建)。验证:`gh api repos/jcwhmn/yangzhou/hooks/702871620/deliveries` 看 status_code=202,或带签名直探 funnel URL。
 - **容器出网(GitHub)**:2026-12-04 探针实测 test 容器可直连 `api.github.com`(TLS 200)→ 无需代理配置(spec 0233)。若某天再断(表现为 `api.http` §12 建分支 ReadTimeout、容器内 `bash /dev/tcp/api.github.com/443` 不通),按 A 方案注入 JVM 系统属性即可,**不改代码**:重建 test/dev 容器时给 `JAVA_TOOL_OPTIONS=-Dhttps.proxyHost=host.docker.internal -Dhttps.proxyPort=<宿主代理端口> -Dhttp.proxyHost=host.docker.internal -Dhttp.proxyPort=<宿主代理端口>`(`127.0.0.1` 在容器内是容器自己,必须走 `host.docker.internal`)。`GithubAdapter` 已带 connect 5s / request 15s,再断也是 5s 内回 400 而非挂死。
 
 ## 进程管理(本机实操)
