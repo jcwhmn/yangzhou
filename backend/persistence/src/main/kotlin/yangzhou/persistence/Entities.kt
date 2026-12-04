@@ -66,6 +66,18 @@ data class MemberBlacklist(
     var createdAt: Instant = Instant.now(),
 )
 
+/** spec 0240:单点登录 jti 注册表。每 (member_id, client_type) 一行,记录当前有效 jti。 */
+@Table("member_token")
+data class MemberToken(
+    @Id val id: Long? = null,
+    val objectId: UUID = UUID.randomUUID(),
+    val memberId: Long,
+    val clientType: String,
+    val jti: UUID,
+    @CreatedDate
+    var createdAt: Instant = Instant.now(),
+)
+
 /** 角色取值唯一定义点(YPJ-314):wire 值即 value,主代码一律 Role.X.value,禁止字面量。MEMBER=池基础,计算值,CHECK(V75)刻意拒绝落库。 */
 enum class Role(val value: String) {
     ADMIN("admin"),

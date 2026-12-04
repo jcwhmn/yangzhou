@@ -21,10 +21,12 @@ enum class ClientType {
     }
 }
 
-/** 验签结果:subject + 签发时刻(黑名单按 iat 分新旧 token,spec 0177 §4.2/§4.3 语义精化)。 */
+/** 验签结果:subject + 签发时刻 + clientType + jti(spec 0177 §4.2/§4.3 语义精化)。 */
 data class VerifiedToken(
     val subject: String,
     val issuedAt: Instant,
+    val clientType: String? = null,
+    val jti: String? = null,
 )
 
 @Component
@@ -47,10 +49,12 @@ class JwtService(
     fun generate(
         subject: String,
         clientType: ClientType,
+        jti: String = java.util.UUID.randomUUID().toString(),
     ): String = Jwts
         .builder()
         .subject(subject)
         .claim("ct", clientType.name.lowercase())
+        .claim("jti", jti)
         .issuedAt(Date())
         .expiration(Date(System.currentTimeMillis() + ttls.getValue(clientType).toMillis()))
         .signWith(key)
@@ -64,7 +68,14 @@ class JwtService(
             .build()
             .parseSignedClaims(token)
             .payload
-            .let { VerifiedToken(it.subject, it.issuedAt.toInstant()) }
+            .let {
+                VerifiedToken(
+                    subject = it.subject,
+                    issuedAt = it.issuedAt.toInstant(),
+                    clientType = it.get("ct", String::class.java),
+                    jti = it.get("jti", String::class.java),
+                )
+            }
     } catch (_: Exception) {
         null
     }

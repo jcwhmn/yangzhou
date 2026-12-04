@@ -10,6 +10,7 @@ import org.springframework.web.filter.OncePerRequestFilter
 import yangzhou.persistence.MemberStatus
 import yangzhou.persistence.repository.MemberBlacklistRepository
 import yangzhou.persistence.repository.MemberRepository
+import yangzhou.persistence.repository.MemberTokenRepository
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
@@ -24,6 +25,7 @@ class JwtAuthFilter(
     private val jwt: JwtService,
     private val members: MemberRepository,
     private val blacklists: MemberBlacklistRepository,
+    private val memberTokens: MemberTokenRepository,
     private val clock: Clock,
 ) : OncePerRequestFilter() {
     override fun doFilterInternal(
@@ -39,12 +41,30 @@ class JwtAuthFilter(
                 val member =
                     runCatching { UUID.fromString(verified.subject) }.getOrNull()
                         ?.let { members.findByObjectId(it) }
-                if (member != null && member.status == MemberStatus.ACTIVE && !blacklisted(member.id!!, verified.issuedAt)) {
+                if (member != null &&
+                    member.status == MemberStatus.ACTIVE &&
+                    !blacklisted(member.id!!, verified.issuedAt) &&
+                    singleSessionOk(member.id!!, verified)
+                ) {
                     SecurityContextHolder.getContext().authentication =
                         UsernamePasswordAuthenticationToken(member.objectId.toString(), null, emptyList())
                 }
             }
         chain.doFilter(request, response)
+    }
+
+    /**
+     * 单点登录(spec 0240):(member, clientType) 仅最新 jti 有效。无 jti/无注册行的存量 token
+     * 放行至自然过期(部署兼容,spec 0240 §4)。
+     */
+    private fun singleSessionOk(
+        memberId: Long,
+        token: VerifiedToken,
+    ): Boolean {
+        val jti = token.jti ?: return true
+        val clientType = token.clientType ?: return true
+        val row = memberTokens.findByMemberIdAndClientType(memberId, ClientType.from(clientType).name) ?: return true
+        return row.jti.toString().equals(jti, ignoreCase = true)
     }
 
     /**

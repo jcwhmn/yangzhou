@@ -29,6 +29,7 @@ import yangzhou.persistence.ItemType
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberBlacklist
 import yangzhou.persistence.MemberRole
+import yangzhou.persistence.MemberToken
 import yangzhou.persistence.Milestone
 import yangzhou.persistence.MilestoneItem
 import yangzhou.persistence.Notification
@@ -921,6 +922,11 @@ interface MemberBlacklistRepository : CrudRepository<MemberBlacklist, Long> {
     fun findByMemberId(memberId: Long): MemberBlacklist?
 
     fun deleteByMemberId(memberId: Long)
+}
+
+/** spec 0240:单点登录 jti 注册表;每 (member_id, client_type) 至多一行。 */
+interface MemberTokenRepository : CrudRepository<MemberToken, Long> {
+    fun findByMemberIdAndClientType(memberId: Long, clientType: String): MemberToken?
 }
 
 /** spec 0177(S1)§3.1:统一角色叉表;S2 启用 project 级查询。 */
