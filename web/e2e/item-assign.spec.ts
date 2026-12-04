@@ -138,7 +138,7 @@ test("详情页指派——有未足项先确认:取消维持现状,确认后指
   await meRow.getByRole("button", { name: "指派", exact: true }).click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "仍然指派" }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   await expect(page.getByText(/^👤 me/).first()).toBeVisible();
 });
 
@@ -170,7 +170,7 @@ test("Popover 指派缺门候选——淡出警告确认后指派成功", async 
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("小王");
   await dialog.getByRole("button", { name: "仍然指派" }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   await expect(page.getByText(/^👤 小王/).first()).toBeVisible(); // 指派后 Popover 收起,chip 直显
 });
 
@@ -208,7 +208,7 @@ test("看板卡片指派入口——Popover 弹出/Esc 收起/指派成功且不
     .first()
     .getByRole("button", { name: "指派", exact: true })
     .click();
-  await expect(pop).toBeHidden();
+  await expect(pop).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   await expect(card.getByText(/^👤 /)).toBeVisible();
 });
 
@@ -261,7 +261,7 @@ test("取消指派——chip × 与 Popover 内取消指派", async ({ page, pro
     .click();
   await expect(pop).toBeVisible();
   await pop.getByRole("button", { name: "取消指派" }).click();
-  await expect(pop).toBeHidden();
+  await expect(pop).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   await expect(page.getByText(/^👤 me/)).toHaveCount(0);
 });
 

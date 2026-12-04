@@ -91,7 +91,7 @@ test("V12-S3 Sprint 全链路——建/指派/开始/完成/backlog/历史 @smok
   );
   await disp.getByRole("button", { name: "进「Sprint 2」" }).click();
   await moved;
-  await expect(disp).toBeHidden();
+  await expect(disp).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   await expect(page.getByText(/此 Sprint 已完成/)).toBeVisible();
 
   // item 转入新组:看板可见;详情只显示当前 sprint(裁决 2:已完成 Sprint 42 不回填)
@@ -126,7 +126,7 @@ test("V13-S3 拉入对话框——多选勾入/移出 + 详情回链", async ({
     .getByRole("checkbox")
     .check();
   await page.getByRole("button", { name: "完成", exact: true }).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   await expect(page.getByRole("link", { name: "E2E 冒烟 item" })).toBeVisible();
 
   // 详情回链:点 item 名进详情(不再 .first():caption 不再造成多命中)
@@ -142,7 +142,7 @@ test("V13-S3 拉入对话框——多选勾入/移出 + 详情回链", async ({
     .getByRole("checkbox")
     .uncheck();
   await page.getByRole("button", { name: "完成", exact: true }).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   await expect(page.getByText("此 Sprint 还没有 item")).toBeVisible();
 });
 

@@ -132,7 +132,7 @@ test("父时间线禁用 + 加子迁移拦截(默认迁移)", async ({ page, pro
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await dialog.getByTestId("sub-policy-migrate").click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
 
   // 父时间线清空 → 有子 → 四框禁用
   await expect(page.getByRole("group", { name: "开始日期" })).toHaveAttribute(

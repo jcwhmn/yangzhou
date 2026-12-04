@@ -92,7 +92,7 @@ test("level 动线——面板建 timed level-1 类型 → 关面板刷新侧栏
   await expect(createDialog).toBeVisible();
   await createDialog.getByLabel("名称").fill(" iteration-1");
   await createDialog.getByRole("button", { name: "创建" }).click();
-  await expect(createDialog).toBeHidden();
+  await expect(createDialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   await expect(page.getByText("iteration-1")).toBeVisible();
 });
 

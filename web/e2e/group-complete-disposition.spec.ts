@@ -103,7 +103,7 @@ test("完成组→处置弹窗列出非终态成员(Done 不列),默认全转入
   );
   await dialog.getByRole("button", { name: "进「接盘B」" }).click();
   await refreshed;
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   // 目标组看板可见转入的 item;Done 留在冲刺A 历史行
   await page.goto(`/p/${projectKey}`);
   await expect(page.getByText("待办成员")).toBeVisible();
@@ -132,7 +132,7 @@ test("重开组——completed 回 active 可拉入,再完成走现行确认(010
   // 0109:无其它组 → 主按钮=进「新建组名」(内插名),用前缀匹配
   await disp.getByRole("button", { name: /进「/ }).click();
   await refreshed;
-  await expect(disp).toBeHidden();
+  await expect(disp).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   await expect(page.getByText(/此 Sprint 已完成/)).toBeVisible();
 
   // 重开:低显著按钮 → 确认弹窗 → 回 active
@@ -141,7 +141,7 @@ test("重开组——completed 回 active 可拉入,再完成走现行确认(010
   await expect(confirmDlg).toBeVisible();
   await expect(confirmDlg.getByText(/撤销完成态/)).toBeVisible();
   await confirmDlg.getByRole("button", { name: "确认重开" }).click();
-  await expect(confirmDlg).toBeHidden();
+  await expect(confirmDlg).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   // active 形态:完成按钮回归,历史 banner 消失
   await expect(
     page.getByRole("button", { name: "✓ 完成 Sprint" }),
@@ -173,7 +173,7 @@ test("退回计划——active 出边全量渲染,确认后回 planned 只剩开
   await expect(confirmDlg).toBeVisible();
   await expect(confirmDlg.getByText(/回到规划中/)).toBeVisible();
   await confirmDlg.getByRole("button", { name: "确认退回" }).click();
-  await expect(confirmDlg).toBeHidden();
+  await expect(confirmDlg).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   // planned 形态:退回按钮消失,开始按钮回归(成员不动,仍在本组;锚 link 避开组历史日志同文案行)
   await expect(backBtn).toHaveCount(0);
   await expect(
@@ -205,7 +205,7 @@ test("处置覆写回 Backlog→该 item 入池,其余转入目标组", async ({
     dialog.getByText(/将转入「接盘B2」 1 个;回 Backlog 1 个/),
   ).toBeVisible();
   await dialog.getByRole("button", { name: "进「接盘B2」" }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
 
   // 转入项在目标组看板;回池项在 Backlog
   await page.goto(`/p/${projectKey}`);
@@ -226,7 +226,7 @@ test("S3 型目标:完成组时无进行中/计划中→弹窗默认新建名→
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(/将新建组「Sprint 2」并激活/)).toBeVisible();
   await dialog.getByRole("button", { name: "进「Sprint 2」" }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
   await page.goto(`/p/${projectKey}`);
   await expect(page.getByText("遗孤 item")).toBeVisible();
 });
@@ -241,7 +241,7 @@ test("进 Backlog→非终态成员显式回池落库(0109),完成组页仅 Done
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "进 Backlog" }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
 
   await page.goto(`/p/${projectKey}/backlog`);
   await expect(page.getByText("兜底 item")).toBeVisible();

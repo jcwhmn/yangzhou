@@ -23,7 +23,7 @@ test("S2 建item→激活并放入 @smoke", async ({ page, projectKey }) => {
   await expect(dialog.getByText(/项目还没有进行中的组/)).toBeVisible();
   await expect(dialog.getByText(/计划中B/)).toBeVisible();
   await dialog.getByRole("button", { name: "激活并放入" }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
 
   // B 变进行中(提示条消失),item 挂入即看板可见
   await expect(page.getByText(/当前无进行中 sprint/)).toBeHidden();
@@ -66,7 +66,7 @@ test("S2m 多计划中组→列表选择→激活并放入", async ({ page, proj
   await expect(dialog.getByText(/要激活哪个组/)).toBeVisible();
   await dialog.getByRole("button", { name: "计划中B2" }).click();
   await dialog.getByRole("button", { name: "激活并放入" }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
 
   await expect(page.getByText(/当前无进行中 sprint/)).toBeHidden();
   await expect(page.getByText("选择 item")).toBeVisible();
@@ -115,7 +115,7 @@ test("S3 有类型无非完成态实例→默认名可改→创建并激活", as
   await expect(nameInput).toHaveValue("Sprint 2");
   await nameInput.fill("冲刺X");
   await dialog.getByRole("button", { name: "创建并激活" }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
 
   await expect(page.getByText(/当前无进行中 sprint/)).toBeHidden();
   await expect(page.getByText("新建组 item")).toBeVisible();
@@ -134,7 +134,7 @@ test("S3-Z 有类型 0 实例→默认名 序号1", async ({ page, projectKey })
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("组名")).toHaveValue("Sprint 1");
   await dialog.getByRole("button", { name: "创建并激活" }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
 
   await expect(page.getByText(/项目未配置组/)).toBeHidden();
   await expect(page.getByText("首个 item")).toBeVisible();
@@ -179,7 +179,7 @@ test("D10 详情页挂计划中组→弹窗激活→item 随组进看板", async
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(/计划中B3/)).toBeVisible();
   await dialog.getByRole("button", { name: "激活" }).click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
 
   // 端到端语义:item membership 未变,组进行中 → 看板可见
   await page.goto(`/p/${projectKey}`);
