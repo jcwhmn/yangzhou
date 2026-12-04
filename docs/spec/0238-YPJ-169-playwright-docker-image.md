@@ -1,0 +1,52 @@
+# 0238 — YPJ-169 CI e2e 迁移 Playwright 官方 Docker 镜像
+
+> 来源:YPJ-169 票面(2026-11-11 e2e CI 连续 7 红,全部红在 `playwright install --with-deps` 的 apt 系统依赖下载,runner 侧 DNS 间歇故障;三层加固仍没扛过)。预估 2h。
+
+## 一、需求(范围)
+
+e2e job 从 `ubuntu-latest` + `playwright install --with-deps`(运行时 apt 动态装系统依赖)迁到官方预装镜像 `container: mcr.microsoft.com/playwright:v1.65.0`(版本与 `web/package.json` 的 `@playwright/test` 1.65.0 对齐)。目标:**apt 下载类故障面整个消除**(浏览器+系统库镜像内置),装依赖步骤与重试 hack 清零。
+
+验收(沿票面):
+
+- e2e workflow 全绿
+- 冒烟时长不显著劣化(代价:每 job 多拉 ~2GB 镜像,1-2 分钟,可接受)
+- 装依赖相关 hack 清零(apt-mirrors.txt / Acquire::Retries / 3 次循环整步消失)
+
+**非目标**:不动 playwright 版本(钉 1.65.0 不变;升版 = 包+浏览器同批的独立决策票,红线见 AGENTS.md 环境节);不动本地开发环境(本机现役配对 1.65.0 ↔ chromium 1254,浏览器缓存在盘);不动 `unit.yml` / `nightly.yml`;不动 e2e 其余步骤拓扑(起后端/bootstrap 探活分离/断言窗 15s/per-ref cancel,spec 0235 产物原样保留)。
+
+## 二、详细设计
+
+改动单文件 `.github/workflows/e2e.yml`:
+
+| 位置 | 改法 |
+|---|---|
+| job 级 | 加 `container: { image: mcr.microsoft.com/playwright:v1.65.0 }`(裸版本 tag = 上游默认 OS 变体,少一处 OS 耦合) |
+| 删步骤 | 「装 Playwright chromium(含系统依赖)」整步删(双源镜像行、Acquire::Retries、3 次循环重试全在该步内) |
+| 保留 | postgres service(5432)、checkout / setup-java(temurin 25)/ setup-gradle / pnpm-action / setup-node(22,cache pnpm)、起后端、等就绪+bootstrap、`pnpm ci`、prettier check、`pnpm exec playwright test --grep @smoke`、失败留证据 |
+
+关键实勘与依据:
+
+1. **镜像 tag 存在性预检过**(C-169-1):`docker manifest inspect mcr.microsoft.com/playwright:v1.65.0` 0 退出(2026-12-04 实测)。
+2. **service 容器 localhost 可达**:container job 下 GitHub 将 service 容器与 job 容器接入同一网络,官方文档容器 job 示例即用 `localhost:<port>` 访问 service——`application-test.yml` 的 `jdbc:postgresql://localhost:5432/yangzhou_test` 无需改动。
+3. **浏览器解析路径**:镜像内置 `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright` 且浏览器已装,`pnpm exec playwright test` 直接取用;版本对齐 = 镜像 v1.65.0 内置浏览器构建 = @playwright/test 1.65.0 期望(1.65.0 ↔ chromium 1254 配对实锤,台账 A80 / spec 0236 更正记录)。
+4. **checkout / node / gradle 容器内可用**:Playwright 官方 GitHub Actions 文档即推荐 `container` + `actions/checkout@v4` + `actions/setup-node@v4` 组合;node 由 setup-node 显式钉 22,与其它 job 一致。
+
+**否决的备选**:
+
+- 继续加固 install 步(重试轮数/更多镜像源):治标不治本,11-11 当日三层加固仍红,故障面不消除。
+- 自动 rerun 机器人 / self-hosted runner:票面已否决(掩盖问题 / 引入自维护负担)。
+- `-noble` 显式 tag:裸 tag 已是默认变体,显式 OS tag 反而多一处随上游升级要维护的耦合。
+
+**风险与回归面**:job 全体迁入容器是一次拓扑切换。风险点:①容器内 temurin JDK / gradle 下载路径(与宿主 job 等价,setup-java 容器内支持);②postgres localhost 可达性(官方文档口径,见实勘 2);③非 root 容器用户(pwuser)下 checkout/gradle 可用性(官方文档默认组合,PR 实跑实锤)。最终验证 = PR 触发的 e2e workflow 实跑。
+
+## 三、手工测试用例
+
+**免落档**(2026-11-22 例外:无任何 UI/行为变化的 CI 内部调整,PR 描述注明理由)。验证 = CI 实跑证据:
+
+- C-169-1 预检:`docker manifest inspect mcr.microsoft.com/playwright:v1.65.0` 0 退出 —— **已过**(2026-12-04)
+- C-169-2 PR 触发 e2e workflow 全绿;job 日志确认「装 Playwright chromium」步消失、无 apt hack 残留
+- C-169-3 时长对照:迁移后 e2e job 总时长不显著劣化(镜像拉取 ≈ 换来的 install 步删除)
+
+## As-built
+
+(完工后补)
