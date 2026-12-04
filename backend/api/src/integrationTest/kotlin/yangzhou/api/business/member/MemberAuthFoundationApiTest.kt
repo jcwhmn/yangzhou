@@ -82,7 +82,8 @@ class MemberAuthFoundationApiTest : AbstractApiTest() {
     @Test
     fun `自助改密成功踢所有会话,旧密码不能再用`() {
         val authed = bootstrapAndAuth()
-        val oldToken = login("me", "secret123")["token"].asText()
+        // spec 0240:同类型单点登录——oldToken 用 cli 槽,避免二次 web 登录踢掉 authed
+        val oldToken = login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText()
 
         // 踢出前越过秒界:iat 为秒精度,同秒签发的旧 token 不会被 kickSecond 杀(spec 0177 §4.3 精化语义)
         Thread.sleep(1100)
