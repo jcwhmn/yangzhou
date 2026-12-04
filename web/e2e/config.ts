@@ -18,3 +18,4 @@ export const config = {
   username: process.env.E2E_USERNAME ?? "me",
   password: process.env.E2E_PASSWORD ?? "secret123",
 };
+// M-156-4 cancel 验证探针(下一 commit 删)
