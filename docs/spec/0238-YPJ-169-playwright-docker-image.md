@@ -57,4 +57,5 @@ e2e job 从 `ubuntu-latest` + `playwright install --with-deps`(运行时 apt 动
   3. **② 实勘 2 被证伪**:容器 job 里 service 容器**不可达 localhost**(GitHub 文档容器 job 示例用的是 service 别名主机名)→ 后端步加 `SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/yangzhou_test` 覆盖(四跑 `Connection refused`;仅 CI 生效,本地 8082 test 容器不受影响)。
   4. **A86 root-cause(3/3 触发强制)随票修复**:auth N5 在 shell 未定型时 hover——AppNav 是 `next/dynamic ssr:false`(YPJ-52 防抖遗留),CI 慢时在 hover 后 ~100ms 才挂载,整页下推一个导航栏高,行脱离静止光标 → mouseleave 清掉 MUI enterDelay 定时器 → tooltip 永不挂载(trace 三帧实锤:导航栏消失→出现、cell 在光标下→脱离、网络/console 全静默)。修法:N5 hover 前先等 `link「成员」` 可见(= me.admin 门 → 导航栏已挂载 → 布局已定型)。与容器迁移无关(host 拓扑同红),本地快所以从不复现。
 
-- C-169-3 时长对照:(绿后补)
+- C-169-3 时长对照:宿主 4m24s(PR #340 绿 run 47349649813)→ 容器 **5m15s**(run 47366496858),+51s ≈ +19%,含首次 gradle wrapper 发行包拉取(后续走缓存应收窄);票面已预评「可接受」。装依赖 apt 步及其重试 hack 全部消失。
+- C-169-2:e2e workflow 全绿(9 passed 0 failed,含 A86 修复后 N5 过)。
