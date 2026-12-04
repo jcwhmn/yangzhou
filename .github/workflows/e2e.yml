@@ -15,6 +15,10 @@ concurrency:
 jobs:
   e2e:
     runs-on: ubuntu-latest
+    # YPJ-169 / spec 0238:官方镜像内置浏览器+系统库(PLAYWRIGHT_BROWSERS_PATH=/ms-playwright),
+    # apt 装依赖故障面整个消除;版本对齐 web/package.json @playwright/test 1.65.0(升版=独立决策票)
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.0
     services:
       postgres:
         image: postgres:17-alpine
@@ -47,7 +51,12 @@ jobs:
 
       - name: 起后端(Flyway 空库自动建表)
         working-directory: backend
-        run: gradle :api:bootRun --args='--spring.profiles.active=test' --console=plain > ${{ github.workspace }}/api.log 2>&1 &
+        env:
+          # YPJ-169:容器 job 里 service 容器走网络别名(job 容器的 localhost 不是宿主回环,四跑实锤 Connection refused);
+          # SPRING_DATASOURCE_URL 覆盖 application-test.yml 的 localhost,仅 CI 生效,本地 8082 test 容器不受影响
+          SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/yangzhou_test
+        # YPJ-169:容器 job 无预装全局 gradle,用仓库 wrapper(宿主/容器通吃);github.workspace 表达式=宿主路径,必须用 $GITHUB_WORKSPACE(容器内 /__w/...)
+        run: ./gradlew :api:bootRun --args='--spring.profiles.active=test' --console=plain > $GITHUB_WORKSPACE/api.log 2>&1 &
 
       - name: 等就绪并种子用户(bootstrap;已有则 409)
         # YPJ-283:探活与 bootstrap 分离——原把 bootstrap POST 兼探针用,120s 上限,runner
@@ -76,15 +85,6 @@ jobs:
       - name: 格式检查(Prettier;YPJ-121)
         working-directory: web
         run: pnpm exec prettier --check .
-
-      - name: 装 Playwright chromium(含系统依赖)
-        working-directory: web
-        # 2026-11-11 晚 runner 侧 DNS 间歇性故障:azure+archive 双源随机解析失败(其余下载正常)——
-        # 双源镜像行保留 + apt 层 Acquire::Retries + 整步 3 次循环重试(安装幂等,重试只补缺包)
-        run: |
-          printf 'http://archive.ubuntu.com/ubuntu\nhttp://azure.archive.ubuntu.com/ubuntu\n' | sudo tee /etc/apt/apt-mirrors.txt
-          echo 'Acquire::Retries "8";' | sudo tee /etc/apt/apt.conf.d/99acquire-retries
-          ok=0; for i in 1 2 3; do if pnpm exec playwright install --with-deps chromium; then ok=1; break; fi; echo "attempt $i failed, retrying"; sleep 20; done; [ "$ok" = 1 ]
 
       - name: 跑 E2E
         working-directory: web
