@@ -86,6 +86,16 @@ class GithubAdapterTest {
             val open = mapper.readTree("""{"number":11,"head":{"ref":"f"},"state":"open"}""")
             assertEquals("open", GithubAdapter.toRepoPr(open).state)
         }
+
+        @Test
+        fun `should 取 title 与 authorLogin_YPJ-376 topic map`() {
+            val pr =
+                mapper.readTree(
+                    """{"number":12,"head":{"ref":"f"},"state":"open","title":"YPJ-7 + YPJ-8: x","user":{"login":"jcwhmn"}}""",
+                )
+            assertEquals("YPJ-7 + YPJ-8: x", GithubAdapter.toRepoPr(pr).title)
+            assertEquals("jcwhmn", GithubAdapter.toRepoPr(pr).authorLogin)
+        }
     }
 
     @Nested
