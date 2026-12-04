@@ -12,8 +12,10 @@ import org.springframework.security.core.context.SecurityContextHolder
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberBlacklist
 import yangzhou.persistence.MemberStatus
+import yangzhou.persistence.MemberToken
 import yangzhou.persistence.repository.MemberBlacklistRepository
 import yangzhou.persistence.repository.MemberRepository
+import yangzhou.persistence.repository.MemberTokenRepository
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -30,7 +32,8 @@ class JwtAuthFilterUnitTest {
     private val blacklists = mockk<MemberBlacklistRepository>(relaxed = true)
     private val now = Instant.parse("2026-12-02T00:00:00Z")
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
-    private val filter = JwtAuthFilter(jwt, members, blacklists, clock)
+    private val memberTokens = mockk<MemberTokenRepository>(relaxed = true)
+    private val filter = JwtAuthFilter(jwt, members, blacklists, memberTokens, clock)
 
     private val meObjectId = UUID(0, 5)
     private val me =
@@ -47,9 +50,10 @@ class JwtAuthFilterUnitTest {
 
     @BeforeEach
     fun setup() {
-        clearMocks(jwt, members, blacklists)
+        clearMocks(jwt, members, blacklists, memberTokens)
         SecurityContextHolder.clearContext()
         every { members.findByObjectId(meObjectId) } returns me
+        every { memberTokens.findByMemberIdAndClientType(5L, any()) } returns null
         every { jwt.verify("good") } returns VerifiedToken(subject = meObjectId.toString(), issuedAt = issuedAt)
         every { blacklists.findByMemberId(5L) } returns null
     }
@@ -148,5 +152,58 @@ class JwtAuthFilterUnitTest {
         run("Bearer good")
         assertEquals(meObjectId.toString(), principal())
         verify(exactly = 0) { blacklists.delete(any()) }
+    }
+
+    // ---------- spec 0240:单点登录 jti 注册表 ----------
+
+    private val currentJti = UUID(9, 9)
+
+    private fun token(jti: String?, clientType: String = "web"): VerifiedToken = VerifiedToken(subject = meObjectId.toString(), issuedAt = issuedAt, clientType = clientType, jti = jti)
+
+    @Test
+    fun `jti 与注册行一致——放行`() {
+        every { jwt.verify("good") } returns token(currentJti.toString())
+        every { memberTokens.findByMemberIdAndClientType(5L, "WEB") } returns
+            MemberToken(memberId = 5L, clientType = "WEB", jti = currentJti)
+
+        run("Bearer good")
+
+        assertEquals(meObjectId.toString(), principal())
+    }
+
+    @Test
+    fun `jti 与注册行不一致——拒`() {
+        every { jwt.verify("good") } returns token(UUID(7, 7).toString())
+        every { memberTokens.findByMemberIdAndClientType(5L, "WEB") } returns
+            MemberToken(memberId = 5L, clientType = "WEB", jti = currentJti)
+
+        run("Bearer good")
+
+        assertNull(principal())
+    }
+
+    @Test
+    fun `single-session-enabled=false——jti 不匹配也放行(8082 测试实例)`() {
+        val relaxed = JwtAuthFilter(jwt, members, blacklists, memberTokens, clock, singleSessionEnabled = false)
+        every { jwt.verify("good") } returns token(UUID(7, 7).toString())
+        every { memberTokens.findByMemberIdAndClientType(5L, "WEB") } returns
+            MemberToken(memberId = 5L, clientType = "WEB", jti = currentJti)
+
+        val request = MockHttpServletRequest("GET", "/api/projects")
+        request.addHeader("Authorization", "Bearer good")
+        var chained = false
+        relaxed.doFilter(request, MockHttpServletResponse(), jakarta.servlet.FilterChain { _, _ -> chained = true })
+
+        assertTrue(chained)
+        assertEquals(meObjectId.toString(), SecurityContextHolder.getContext().authentication?.principal)
+    }
+
+    @Test
+    fun `无 jti 的存量 token——放行至自然过期`() {
+        every { jwt.verify("good") } returns token(jti = null)
+
+        run("Bearer good")
+
+        assertEquals(meObjectId.toString(), principal())
     }
 }

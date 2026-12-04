@@ -1,9 +1,15 @@
 // API 预置/清理 helpers:数据准备全走 API,用例本体只测 UI 行为
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { config } from "../config";
 
 let cachedToken: string | null = null;
+let loginPromise: Promise<string> | null = null;
+/** spec 0240:globalSetup 写一次、全 worker 只读——各自登录会因单点登录互相踢。 */
+const API_TOKEN_FILE = path.join(os.tmpdir(), "yangzhou-e2e-api-token.json");
 
 /** 带鉴权的 fetch:401(如 me 被踢入黑名单,A64)时清缓存重登再试一次——踢出后重登的新 token 必然放行(JwtAuthFilter 语义);只重试一次防循环;断言语义留在调用方(409 容忍各异) */
 async function authFetch(
@@ -19,17 +25,8 @@ async function authFetch(
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (res.status === 401) {
-    cachedToken = null;
-    res = await fetch(`${config.apiURL}${path}`, {
-      method,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${await apiToken()}`,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  }
+  // spec 0240:8082 关闭单点校验;若 401,直接交回调用方断言,不做自动重登——
+  // 自动重登会旋转共享 token,连带踢掉其它 worker 已注入的会话、引发 401 雪崩。
   return res;
 }
 
@@ -47,28 +44,71 @@ async function assertOk(res: Response, what: string): Promise<void> {
   throw new Error(`${what}: ${res.status} ${detail}`.trimEnd());
 }
 
+function jwtExpired(token: string): boolean {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(token.split(".")[1], "base64url").toString("utf8"),
+    ) as { exp?: number };
+    return (
+      typeof payload.exp === "number" &&
+      payload.exp * 1000 < Date.now() + 60_000
+    );
+  } catch {
+    return true;
+  }
+}
+
+async function login(): Promise<string> {
+  if (loginPromise) return loginPromise;
+  loginPromise = (async () => {
+    const boot = await fetch(`${config.apiURL}/api/auth/bootstrap`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: config.username,
+        password: config.password,
+      }),
+    });
+    if (!boot.ok && boot.status !== 409) await assertOk(boot, "bootstrap");
+    const res = await fetch(`${config.apiURL}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: config.username,
+        password: config.password,
+        // spec 0240:同类型会话踢旧。e2e API 预置走 CLI 型,不与浏览器 UI 的 web 会话互踢。
+        clientType: "cli",
+      }),
+    });
+    if (!res.ok) await assertOk(res, "login");
+    const token = ((await res.json()) as { token: string }).token;
+    cachedToken = token;
+    try {
+      fs.writeFileSync(API_TOKEN_FILE, JSON.stringify({ token }), "utf8");
+    } catch {
+      /* 写失败则回退各 worker 自登录 */
+    }
+    return token;
+  })().finally(() => {
+    loginPromise = null;
+  });
+  return loginPromise;
+}
+
 export async function apiToken(): Promise<string> {
-  if (cachedToken) return cachedToken;
-  const boot = await fetch(`${config.apiURL}/api/auth/bootstrap`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      username: config.username,
-      password: config.password,
-    }),
-  });
-  if (!boot.ok && boot.status !== 409) await assertOk(boot, "bootstrap");
-  const login = await fetch(`${config.apiURL}/api/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      username: config.username,
-      password: config.password,
-    }),
-  });
-  if (!login.ok) await assertOk(login, "login");
-  cachedToken = ((await login.json()) as { token: string }).token;
-  return cachedToken;
+  if (cachedToken && !jwtExpired(cachedToken)) return cachedToken;
+  try {
+    const shared = JSON.parse(fs.readFileSync(API_TOKEN_FILE, "utf8")) as {
+      token: string;
+    };
+    if (shared.token && !jwtExpired(shared.token)) {
+      cachedToken = shared.token;
+      return cachedToken;
+    }
+  } catch {
+    /* globalSetup 未写(如单测直调 helpers):回退自登录 */
+  }
+  return login();
 }
 
 /** 通用 API 调用:预置小操作直接内联,不再逐个包 helper */

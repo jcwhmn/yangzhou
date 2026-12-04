@@ -1,12 +1,11 @@
 // YPJ-257(spec 0168):详情页桶内前后导航——切换、边界 Snackbar 提示
 import { expect, test } from "@playwright/test";
 import { config } from "./config";
+import { apiToken } from "./support/helpers";
 
 test("257 边界 Snackbar", async ({ page, request }) => {
-  const login = await request.post(`${config.apiURL}/api/auth/login`, {
-    data: { username: config.username, password: config.password },
-  });
-  const { token } = await login.json();
+  // spec 0240:复用共享 token,避免并行用例各自登录互踢
+  const token = await apiToken();
   const proj = await request.post(`${config.apiURL}/api/projects`, {
     headers: { Authorization: `Bearer ${token}` },
     data: {
@@ -52,10 +51,8 @@ test("257 边界 Snackbar", async ({ page, request }) => {
 
 // YPJ-277(spec 0204):导航同谓词改集合过滤——多选选集下计数与切换只在选集票间
 test("277 导航同谓词:多选过滤下只在选集内切换", async ({ page, request }) => {
-  const login = await request.post(`${config.apiURL}/api/auth/login`, {
-    data: { username: config.username, password: config.password },
-  });
-  const { token } = await login.json();
+  // spec 0240:复用共享 token,避免并行用例各自登录互踢
+  const token = await apiToken();
   const H = { Authorization: `Bearer ${token}` };
   const meId = (
     await (

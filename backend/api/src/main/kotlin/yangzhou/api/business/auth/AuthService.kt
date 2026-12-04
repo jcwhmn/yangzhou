@@ -12,10 +12,13 @@ import yangzhou.api.security.JwtService
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
 import yangzhou.persistence.MemberStatus
+import yangzhou.persistence.MemberToken
 import yangzhou.persistence.Role
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.MemberRoleRepository
+import yangzhou.persistence.repository.MemberTokenRepository
 import yangzhou.persistence.repository.WorkspaceRepository
+import java.util.UUID
 
 @Service
 class AuthService(
@@ -25,6 +28,7 @@ class AuthService(
     private val encoder: PasswordEncoder,
     private val jwt: JwtService,
     private val memberRoles: MemberRoleRepository,
+    private val memberTokens: MemberTokenRepository,
 ) {
     data class TokenResponse(
         val token: String,
@@ -74,11 +78,19 @@ class AuthService(
     private fun tokenFor(
         member: Member,
         clientType: ClientType,
-    ) = TokenResponse(
-        token = jwt.generate(member.objectId.toString(), clientType),
-        memberId = member.objectId.toString(),
-        username = member.username ?: member.displayName,
-    )
+    ): TokenResponse {
+        val jti = UUID.randomUUID()
+        val existing = memberTokens.findByMemberIdAndClientType(member.id!!, clientType.name)
+        memberTokens.save(
+            existing?.copy(jti = jti)
+                ?: MemberToken(memberId = member.id!!, clientType = clientType.name, jti = jti),
+        )
+        return TokenResponse(
+            token = jwt.generate(member.objectId.toString(), clientType, jti.toString()),
+            memberId = member.objectId.toString(),
+            username = member.username ?: member.displayName,
+        )
+    }
 }
 
 data class BootstrapRequest(

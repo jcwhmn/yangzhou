@@ -118,6 +118,7 @@ abstract class AbstractApiTest {
             "team",
             "member_role",
             "member_blacklist",
+            "member_token",
             "member",
             "workspace",
         ).forEach { jdbc.execute("delete from $it") }

@@ -171,4 +171,39 @@ class AuthApiTest : AbstractApiTest() {
         assertEquals(8 * 3600, webTtl)
         assertEquals(720 * 3600, cliTtl)
     }
+
+    // ---------- spec 0240:单点登录 jti 注册表 ----------
+
+    private fun clientWith(token: String): RestTestClient = rest.mutate().defaultHeaders { it.setBearerAuth(token) }.build()
+
+    @Test
+    fun `同类型二次登录,旧 token 立即 401,新 token 可用`() {
+        bootstrapAndAuth()
+        val first = login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText()
+        val second = login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText()
+
+        clientWith(first).get().uri("/api/projects").exchange().expectStatus().isUnauthorized()
+        clientWith(second).get().uri("/api/projects").exchange().expectStatus().isOk()
+        val rows = jdbc.queryForList("select id from member_token where client_type = 'CLI'").size
+        assertEquals(1, rows)
+    }
+
+    @Test
+    fun `不同 client_type 会话互不影响`() {
+        bootstrapAndAuth()
+        val web = login("me", "secret123", mapOf("clientType" to "web"))["token"].asText()
+        val cli = login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText()
+
+        clientWith(web).get().uri("/api/projects").exchange().expectStatus().isOk()
+        clientWith(cli).get().uri("/api/projects").exchange().expectStatus().isOk()
+    }
+
+    @Test
+    fun `注册表 jti 被顶掉后旧 token 拒`() {
+        bootstrapAndAuth()
+        val old = login("me", "secret123", mapOf("clientType" to "web"))["token"].asText()
+        // 模拟他处新登录(把注册表 jti 改成另一个随机值)
+        jdbc.execute("update member_token set jti = gen_random_uuid() where client_type = 'WEB'")
+        clientWith(old).get().uri("/api/projects").exchange().expectStatus().isUnauthorized()
+    }
 }

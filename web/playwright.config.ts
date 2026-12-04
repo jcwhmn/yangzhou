@@ -1,5 +1,31 @@
 import { defineConfig } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { config } from "./e2e/config";
+
+/** 另一个 e2e 套件在跑时的产物目录。Playwright 在 globalSetup(加锁)之前就清 outputDir;
+ *  若共用 test-results,后起的套件会先清掉前一套正在写的 trace,保险起见让后起套件落独立目录。
+ *  主进程先算好写进 env,worker 进程直接继承,保证同一 run 的 outputDir 一致。 */
+function contendedOutputDir(): string {
+  try {
+    const raw = readFileSync(join(tmpdir(), "yangzhou-e2e-setup.lock"), "utf8");
+    const { pid } = JSON.parse(raw) as { pid?: number };
+    if (!pid || pid === process.pid) return "test-results";
+    try {
+      process.kill(pid, 0);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EPERM") return "test-results";
+    }
+    return `test-results/contended-${pid}`;
+  } catch {
+    return "test-results";
+  }
+}
+
+if (!process.env.YZ_E2E_OUTPUT_DIR) {
+  process.env.YZ_E2E_OUTPUT_DIR = contendedOutputDir();
+}
 
 /**
  * E2E:并行、按用例隔离(project fixture 唯一 key,数据走 API 预置)。
@@ -11,6 +37,7 @@ import { config } from "./e2e/config";
  */
 export default defineConfig({
   testDir: "./e2e",
+  outputDir: process.env.YZ_E2E_OUTPUT_DIR,
   globalSetup: "./e2e/global-setup.mjs",
   globalTeardown: "./e2e/global-teardown.mjs",
   timeout: 30_000,

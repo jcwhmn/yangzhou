@@ -18,6 +18,7 @@ import yangzhou.persistence.Role
 import yangzhou.persistence.Workspace
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.MemberRoleRepository
+import yangzhou.persistence.repository.MemberTokenRepository
 import yangzhou.persistence.repository.WorkspaceRepository
 import java.util.UUID
 import kotlin.test.Test
@@ -32,7 +33,8 @@ class AuthServiceUnitTest {
     private val encoder = mockk<PasswordEncoder>(relaxed = true)
     private val jwt = mockk<JwtService>(relaxed = true)
     private val memberRoles = mockk<MemberRoleRepository>(relaxed = true)
-    private val service = AuthService(members, workspaces, workspaceService, encoder, jwt, memberRoles)
+    private val memberTokens = mockk<MemberTokenRepository>(relaxed = true)
+    private val service = AuthService(members, workspaces, workspaceService, encoder, jwt, memberRoles, memberTokens)
 
     private val me =
         Member(
@@ -46,12 +48,14 @@ class AuthServiceUnitTest {
 
     @BeforeEach
     fun setup() {
-        clearMocks(members, workspaces, workspaceService, encoder, jwt, memberRoles)
+        clearMocks(members, workspaces, workspaceService, encoder, jwt, memberRoles, memberTokens)
         every { workspaceService.ensureDefault() } returns Workspace(id = 9L)
         every { encoder.encode(any()) } returns "hash"
-        every { jwt.generate(any(), any()) } returns "token-xyz"
+        every { jwt.generate(any(), any(), any()) } returns "token-xyz"
         every { members.save(any()) } answers { firstArg<Member>().copy(id = 1L) }
         every { memberRoles.save(any()) } answers { firstArg() }
+        every { memberTokens.findByMemberIdAndClientType(any(), any()) } returns null
+        every { memberTokens.save(any()) } answers { firstArg() }
     }
 
     @Nested
@@ -91,7 +95,7 @@ class AuthServiceUnitTest {
         fun clientTypePassedToToken() {
             every { members.count() } returns 0L
             service.bootstrap("me", "pw", ClientType.CLI)
-            verify { jwt.generate(any(), ClientType.CLI) }
+            verify { jwt.generate(any(), ClientType.CLI, any()) }
         }
     }
 
@@ -135,7 +139,7 @@ class AuthServiceUnitTest {
             every { encoder.matches("pw", "hash") } returns true
             val dto = service.login("me", "pw")
             assertEquals("token-xyz", dto.token)
-            verify { jwt.generate(me.objectId.toString(), ClientType.WEB) }
+            verify { jwt.generate(me.objectId.toString(), ClientType.WEB, any()) }
         }
 
         @Test
@@ -143,7 +147,7 @@ class AuthServiceUnitTest {
             every { members.findByUsername("me") } returns me
             every { encoder.matches("pw", "hash") } returns true
             service.login("me", "pw", ClientType.CLI)
-            verify { jwt.generate(me.objectId.toString(), ClientType.CLI) }
+            verify { jwt.generate(me.objectId.toString(), ClientType.CLI, any()) }
         }
     }
 }

@@ -13,6 +13,8 @@ services:
       YANGZHOU_ATTACHMENT_ENDPOINT: http://host.docker.internal:9000
       TZ: ${TZ:-Asia/Shanghai} # YPJ-175:徽标日界本地历(时钟 bean=systemDefaultZone,容器须显式注入)
       YANGZHOU_GITHUB_WEBHOOK_SECRET: test-webhook-secret # api.http §12 webhook 三条的预计算签名依赖此值(测试专用,非机密)
+      # spec 0240:8082 是共享测试实例(e2e 8 worker + api.http + 手动),单点 jti 校验会互相踢;契约由 integrationTest 守
+      YANGZHOU_AUTH_SINGLE_SESSION_ENABLED: "false"
     ports:
       - "8082:8080"
     extra_hosts:
