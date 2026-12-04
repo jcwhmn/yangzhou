@@ -72,6 +72,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 - e2e/api.http 等自动化**只打 8082**;动 PM 数据前确认 yz session 指 prod(api 8080)
 - **不要猜前端或后端是否已运行**——需要运行环境的,告知所需环境、命令,向用户确认
 - 前端命令必须在 `web/` 目录下执行;停服务按端口找 PID,**严禁 `taskkill /IM node.exe`**
+- **Playwright 版本与浏览器缓存禁动**(2026-12-04 拍板):本机现役配对 = `@playwright/test 1.65.0` ↔ chromium **1254**(`%LOCALAPPDATA%\ms-playwright\`),**本地禁跑 `playwright install`**;e2e 报浏览器缺失 = 包版本被搬动,退包不装浏览器;升 playwright = 包+浏览器同批的独立决策票(A80/A84 两次事故)
 - context-mode 批处理实跑 PowerShell(`&&`、`find`、`/dev/null` 会挂;简单命令直接 Bash)
 
 ## 验收纪律(MUST,七规全文见 `docs/agent/development.md` §诊断交付七规)
