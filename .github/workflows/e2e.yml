@@ -51,8 +51,8 @@ jobs:
 
       - name: 起后端(Flyway 空库自动建表)
         working-directory: backend
-        # YPJ-169:容器 job 里 ${{ github.workspace }} 解析为宿主路径(/home/runner/work/...)不存在,必须用 $GITHUB_WORKSPACE(容器内 /__w/...)
-        run: gradle :api:bootRun --args='--spring.profiles.active=test' --console=plain > $GITHUB_WORKSPACE/api.log 2>&1 &
+        # YPJ-169:容器 job 无预装全局 gradle,用仓库 wrapper(宿主/容器通吃);github.workspace 表达式=宿主路径,必须用 $GITHUB_WORKSPACE(容器内 /__w/...)
+        run: ./gradlew :api:bootRun --args='--spring.profiles.active=test' --console=plain > $GITHUB_WORKSPACE/api.log 2>&1 &
 
       - name: 等就绪并种子用户(bootstrap;已有则 409)
         # YPJ-283:探活与 bootstrap 分离——原把 bootstrap POST 兼探针用,120s 上限,runner
