@@ -43,11 +43,13 @@ class GroupParentApiTest : AbstractApiTest() {
         key: String,
         groupId: String,
         function: String,
+        body: Map<String, Any?>? = null,
     ): Pair<Int, JsonNode> {
         val r =
             authed
                 .post()
                 .uri("/api/projects/$key/groups/$groupId/actions/$function")
+                .let { if (body == null) it else it.body(body) }
                 .exchange()
                 .expectBody(String::class.java)
                 .returnResult()
@@ -97,12 +99,12 @@ class GroupParentApiTest : AbstractApiTest() {
         assertEquals("planned", epicStatus()) // 初始:子全 planned(有子、无 active、未全 final)→ START
         assertEquals(200, action(authed, key, s1Id, "start").first)
         assertEquals("active", epicStatus()) // 任一子 ACTIVE → 父 ACTIVE
-        assertEquals(200, action(authed, key, s2Id, "start").first)
+        assertEquals(200, action(authed, key, s2Id, "start", mapOf("closeActive" to false)).first) // 0237:并存显式化
         assertEquals(200, action(authed, key, s1Id, "complete").first)
         assertEquals("active", epicStatus()) // 还有子 active
         assertEquals(200, action(authed, key, s2Id, "complete").first)
         assertEquals("completed", epicStatus()) // 全子 FINAL → 父 FINAL
-        assertEquals(200, action(authed, key, s1Id, "reopen").first)
+        assertEquals(200, action(authed, key, s1Id, "reopen", mapOf("closeActive" to false)).first) // 0237:重开回 ACTIVE 态,并存显式化
         assertEquals("active", epicStatus()) // 重开回落
     }
 

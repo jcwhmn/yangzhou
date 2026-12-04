@@ -658,6 +658,16 @@ export const t = {
     // spec 0114:按钮文案按组类型动态(「开始 Sprint」→「开始{类型名}」;内置 sprint 类型名=Sprint 行为不变)
     startBtn: "▶ 开始 {name}",
     completeBtn: "✓ 完成 {name}",
+    // 0237(YPJ-116):一键开始并收尾(rollover)——存在进行中同型组时的预览确认弹窗
+    rolloverTitle: "开始「{name}」",
+    rolloverIntro: "检测到进行中的 {type}:「{names}」",
+    rolloverCounts: "未完成 item:{unfinished} 个(已完成 {finished} 个留历史段)",
+    rolloverOldClose: "旧{type}将收尾为「已完成」,未完成 item 去向:",
+    rolloverToNew: "移入新{type}「{name}」",
+    rolloverToBacklog: "回池 Backlog",
+    rolloverKeep: "留在旧{type}(仅收尾,成员不动)",
+    rolloverConfirm: "开始并收尾",
+    rolloverCancel: "取消",
     // 0113:组改父——详情页「所属 Epic」选择器
     // spec 0114:label 按组类型动态(「所属 Epic」→「所属{父类型名}」)
     parentLabel: "所属{name}",

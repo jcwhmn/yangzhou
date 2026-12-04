@@ -806,6 +806,7 @@ Content-Type: application/json
 {
   "status": "active"
 }
+### (0237/YPJ-116 rollover 场景见文件尾自包含段:409 确认制探针 / to-new 收尾迁移 / closeActive=false 并行)
 
 ### 指派 item 到 Sprint(按类型替换归属;YPJ-330 后写一条 membership_changed 活动行)
 PUT {{host}}/api/items/{{itemId}}/group-membership
@@ -5220,4 +5221,162 @@ Authorization: Bearer {{token}}
 
 ### 清场:删项目 PB{{run}}(物理删)
 DELETE {{host}}/api/projects/{{pbKey}}?force=true
+Authorization: Bearer {{token}}
+
+### ============ rollover 开始并收尾(0237/YPJ-116;自包含场景,结尾清场) ============
+
+### 建项目 RO{{run}}(rollover 手测)
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "RO{{run}}",
+  "name": "rollover 场景 {{run}}"
+}
+> {% client.global.set("roKey", response.body.key); %}
+
+### 建 sprint 类型(新项目零种子,先建 timed level-1)
+POST {{host}}/api/projects/{{roKey}}/group-types
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "Sprint",
+  "timed": true
+}
+
+### 建旧组 RO-S1(将被收尾)
+POST {{host}}/api/projects/{{roKey}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "RO-S1"
+}
+> {% client.global.set("roS1", response.body.groupId); %}
+
+### 建 item 甲/乙 直入 S1(带预估,YPJ-216 守卫)
+POST {{host}}/api/projects/{{roKey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "甲——未完成应迁入",
+  "sprintId": "{{roS1}}",
+  "estimateValue": "3",
+  "estimateUnit": "hour"
+}
+> {% client.assert(response.status === 201, "建甲应 201,实际 " + response.status + " " + response.body); %}
+
+POST {{host}}/api/projects/{{roKey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "乙——未完成应迁入",
+  "sprintId": "{{roS1}}",
+  "estimateValue": "3",
+  "estimateUnit": "hour"
+}
+> {% client.assert(response.status === 201, "建乙应 201,实际 " + response.status + " " + response.body); %}
+
+### 激活 S1(项目无其他 active → 无 body 直发)
+POST {{host}}/api/projects/{{roKey}}/groups/{{roS1}}/actions/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+> {% client.assert(response.status === 200, "激活 S1 应 200,实际 " + response.status + " " + response.body); %}
+
+### 建计划组 RO-S2(rollover 目标)
+POST {{host}}/api/projects/{{roKey}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "RO-S2"
+}
+> {% client.global.set("roS2", response.body.groupId); %}
+
+### [负例] 无 body 启动 S2 → 409 确认制(存在进行中 RO-S1)
+POST {{host}}/api/projects/{{roKey}}/groups/{{roS2}}/actions/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+> {% client.assert(response.status === 409, "无 body 应 409 确认制,实际 " + response.status); %}
+
+### [负例] carryOver 非法值 → 400
+POST {{host}}/api/projects/{{roKey}}/groups/{{roS2}}/actions/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "closeActive": true,
+  "carryOver": "移入新组"
+}
+> {% client.assert(response.status === 400, "非法 carryOver 应 400,实际 " + response.status); %}
+
+### to-new:启动 S2 → S1 收尾 completed + 甲乙迁入 S2(单事务)
+POST {{host}}/api/projects/{{roKey}}/groups/{{roS2}}/actions/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "closeActive": true,
+  "carryOver": "to-new"
+}
+> {% client.assert(response.status === 200, "to-new 应 200,实际 " + response.status); %}
+> {% client.global.set("roS2Name", response.body.name); %}
+
+### 验证:S1 已 completed
+GET {{host}}/api/projects/{{roKey}}/groups/{{roS1}}
+Authorization: Bearer {{token}}
+
+> {%
+    const g = typeof response.body === "string" ? JSON.parse(response.body) : response.body;
+    client.assert(g.status === "completed", "S1 应 completed,实际 " + g.status);
+ %}
+
+### 验证:甲乙已迁入 S2
+GET {{host}}/api/projects/{{roKey}}/groups/{{roS2}}/items
+Authorization: Bearer {{token}}
+
+> {%
+    const items = typeof response.body === "string" ? JSON.parse(response.body) : response.body;
+    client.assert(Array.isArray(items) && items.length === 2, "S2 应含甲乙 2 票,实际 " + items.length + ":[ " + items.map(i => i.title).join(" | ") + " ]");
+ %}
+
+### 并行并存显式化:建 RO-S3 → closeActive=false 启动(S2 保持 active,不迁移)
+POST {{host}}/api/projects/{{roKey}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "RO-S3"
+}
+> {% client.global.set("roS3", response.body.groupId); %}
+
+POST {{host}}/api/projects/{{roKey}}/groups/{{roS3}}/actions/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "closeActive": false
+}
+> {% client.assert(response.status === 200, "closeActive=false 应 200,实际 " + response.status); %}
+
+### 验证:S2 并行存活(S3 启动未收尾它)
+GET {{host}}/api/projects/{{roKey}}/groups/{{roS2}}
+Authorization: Bearer {{token}}
+
+> {%
+    const g = typeof response.body === "string" ? JSON.parse(response.body) : response.body;
+    client.assert(g.status === "active", "S2 应保持 active,实际 " + g.status);
+ %}
+
+### 清场:删项目 RO{{run}}(物理删)
+DELETE {{host}}/api/projects/{{roKey}}?force=true
 Authorization: Bearer {{token}}

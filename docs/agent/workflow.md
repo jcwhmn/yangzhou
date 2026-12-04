@@ -21,7 +21,7 @@
 
 ## sprint 收口
 
-sprint 全部票 Done 时,主动提醒用户做 sprint 收口/handoff(由用户执行);handoff 换届将 `.scratch/handoff/CURRENT.md` 挪 `.scratch/handoff/archive/YYYY-MM-DD-YPJ-N.md`,不覆盖。
+sprint 全部票 Done 时,主动提醒用户做 sprint 收口/handoff(由用户执行);handoff 换届将 `.scratch/handoff/CURRENT.md` 挪 `.scratch/handoff/archive/YYYY-MM-DD-YPJ-N.md`,不覆盖。切 sprint(rollover)走 YPJ-116 一键 API(`actions/start` + closeActive/carryOver,web 弹窗预览同款),不再手工完成+逐条迁移。
 
 ## 过程档案(2026-11-01 立,YPJ-131 复盘)
 

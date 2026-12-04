@@ -29,6 +29,11 @@ import { SprintChartSection } from "./components/SprintChartSection";
 import { AddMembersDialog } from "./components/AddMembersDialog";
 import { ConfirmFlowDialog } from "./components/ConfirmFlowDialog";
 import { DispositionDialog } from "./components/DispositionDialog";
+import {
+  RolloverDialog,
+  type CarryOver,
+  type RolloverInfo,
+} from "./components/RolloverDialog";
 import { SprintHeader } from "./components/SprintHeader";
 import { SprintItemsTable } from "./components/SprintItemsTable";
 import { GroupSidebar } from "./components/GroupSidebar";
@@ -77,6 +82,10 @@ export default function SprintPage() {
   } | null>(null);
   // 0106:组完成后的非终态成员处置(rows 默认全转入目标组,逐行可覆写回 Backlog;D2/D3)
   const [disp, setDisp] = useState<Disp | null>(null);
+  // 0237(YPJ-116):开始时存在进行中同型组 → rollover 预览(旧组名 + 未完成数 + 去向 radio)
+  const [rollover, setRollover] = useState<
+    (RolloverInfo & { oldIds: string[] }) | null
+  >(null);
 
   async function changeStatus(status: string, fnOverride?: string) {
     if (!sprint) return;
@@ -108,18 +117,69 @@ export default function SprintPage() {
     }
   }
 
-  // V13-S4:状态单向——开始/完成各一步;开始时若已有进行中 sprint 则提示(不禁止并存)
+  // V13-S4:状态单向——开始/完成各一步;开始时若已有进行中 sprint → rollover 预览确认(0237:确认制+收尾迁移,不再是仅提示并存)
   function startSprint() {
-    if (
-      groups.some(
-        (s) =>
-          s.typeKey === sprint?.typeKey &&
-          s.status === "active" &&
-          s.sprintId !== id,
-      )
+    const others = groups.filter(
+      (s) =>
+        s.typeKey === sprint?.typeKey &&
+        s.status === "active" &&
+        s.sprintId !== id,
+    );
+    if (others.length === 0) {
+      void doStart();
+      return;
+    }
+    const oldIds = others.map((s) => s.sprintId);
+    setRollover({
+      names: others.map((s) => s.name),
+      oldIds,
+      unfinished: null,
+      finished: null,
+    });
+    // 旧组未完成计数(状态终态性按项目 item workflow 判定);失败关弹窗走报错条
+    void Promise.all(
+      oldIds.map((oid) =>
+        api<Item[]>(`/api/projects/${key}/groups/${oid}/items`),
+      ),
     )
-      setConfirmFlow("start");
-    else void doStart();
+      .then((lists) => {
+        const all = lists.flat();
+        const unfin = all.filter(
+          (it) =>
+            statuses.find((st) => st.name === it.status)?.statusType !==
+            "FINAL",
+        ).length;
+        setRollover((cur) =>
+          cur
+            ? { ...cur, unfinished: unfin, finished: all.length - unfin }
+            : cur,
+        );
+      })
+      .catch(() => {
+        setRollover(null);
+        setError(t.board.startFailed);
+      });
+  }
+  /** 0237(YPJ-116):确认 rollover——开始新组 + 收尾旧组 + 成员迁移,单事务;失败保留弹窗可重试。 */
+  async function confirmRollover(carryOver: CarryOver) {
+    if (!rollover || busy || !sprint) return;
+    setBusy(true);
+    try {
+      const fn = pendingFn ?? edgeFn("active");
+      if (!fn) throw new Error("当前状态无开始出边");
+      const s = await sprintAction(key, id, fn, {
+        closeActive: true,
+        carryOver,
+      });
+      sprintVer.current += 1;
+      setSprint(s);
+      setItems(await api<Item[]>(`/api/projects/${key}/groups/${id}/items`));
+      setRollover(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.board.startFailed);
+    }
+    setPendingFn(null);
+    setBusy(false);
   }
   async function doStart() {
     await changeStatus("active", pendingFn ?? undefined);
@@ -189,10 +249,13 @@ export default function SprintPage() {
       if (actives.length > 0) {
         target = pick || actives[0].sprintId;
       } else if (planned.length === 1) {
-        await sprintAction(key, planned[0].sprintId, startFnOf());
+        // 0237:中间启动发生在被完成组仍 active 时 → 显式并行(closeActive=false);随后 complete 同事务收尾
+        await sprintAction(key, planned[0].sprintId, startFnOf(), {
+          closeActive: false,
+        });
         target = planned[0].sprintId;
       } else if (planned.length > 1) {
-        await sprintAction(key, pick, startFnOf());
+        await sprintAction(key, pick, startFnOf(), { closeActive: false });
         target = pick;
       } else {
         const name = disp.newName.trim() || `${disp.typeName} 1`;
@@ -209,7 +272,8 @@ export default function SprintPage() {
             parentGroupId: sprint?.parentGroupId ?? null,
           }))
         ).sprintId;
-        await sprintAction(key, target, startFnOf());
+        // 0237:新建接盘组同上,被完成组此刻仍 active → 显式并行
+        await sprintAction(key, target, startFnOf(), { closeActive: false });
       }
     } catch (err) {
       // 目标组未就绪 → 事务未发生,组未完成;改计划重试
@@ -307,9 +371,9 @@ export default function SprintPage() {
     return setConfirmFlow("generic");
   }
   async function doReopen() {
-    // 0108:重开出边按实际 function(reopen / 自定义工作流的 switch)
+    // 0108:重开出边按实际 function(reopen / 自定义工作流的 switch);目标态 ACTIVE → 0237 确认制下显式并行(closeActive=false,成员不动)
     const fn = edgeFn("planned") ?? "reopen";
-    const s = await sprintAction(key, id, fn);
+    const s = await sprintAction(key, id, fn, { closeActive: false });
     sprintVer.current += 1;
     setSprint(s);
     setConfirmFlow(null);
@@ -547,6 +611,15 @@ export default function SprintPage() {
                 onToggleRow={toggleRowDisp}
                 onBacklogAll={doBacklogAll}
                 onConfirm={confirmDisposition}
+              />
+              {/* 0237(YPJ-116):开始时存在进行中同型组 → rollover 预览确认(收尾+迁移单事务) */}
+              <RolloverDialog
+                info={rollover}
+                typeName={typeName}
+                newSprintName={sprint?.name ?? ""}
+                busy={busy}
+                onClose={() => setRollover(null)}
+                onConfirm={confirmRollover}
               />
             </Box>
             {/* YPJ-269(spec 0174):右栏只读生命周期仪表;final=组状态是否 FINAL(回落与进行中时长判定) */}

@@ -125,9 +125,11 @@ class ItemGroupService(
         val groupType: String? = null,
     )
 
-    /** spec 0110:组动作请求(仅 complete 用 dispositions)。 */
+    /** spec 0110:组动作请求(complete 用 dispositions;0237/YPJ-116 start 用 closeActive+carryOver)。 */
     data class GroupActionRequest(
         val dispositions: List<DispositionLine> = emptyList(),
+        val closeActive: Boolean? = null,
+        val carryOver: String? = null,
     )
 
     data class DispositionLine(
@@ -603,6 +605,32 @@ class ItemGroupService(
         // spec 0114:非叶层组状态由子组逐层联动推导,不开放手动动作
         if ((t.level ?: 0) > 1) throw ConflictException("父层组状态由子组联动,不支持手动动作")
         val target = workflow.applyAction(t, g.status, function)
+        // 0237/YPJ-116:目标 ACTIVE 且存在其他 active 同型组 → 确认制(body 必须显式 rollover 决策;校验先于任何落库)
+        val othersActive =
+            if (workflow.statusType(t, target) == StatusType.ACTIVE) {
+                groups.findByProjectObjectIdOrderByCreatedAt(g.projectObjectId)
+                    .filter {
+                        it.type == g.type &&
+                            it.objectId != g.objectId &&
+                            workflow.statusType(t, it.status) == StatusType.ACTIVE
+                    }
+            } else {
+                emptyList()
+            }
+        var rolloverCarry: String? = null
+        if (othersActive.isNotEmpty()) {
+            val closeActive =
+                request?.closeActive
+                    ?: throw ConflictException("存在进行中的同型组(${othersActive.joinToString("、") { it.name }}),需显式 closeActive/carryOver 决策")
+            val carry = request.carryOver
+            when {
+                !closeActive && carry != null ->
+                    throw BadRequestException("closeActive=false(并行开新)不允许 carryOver")
+                closeActive && (carry == null || carry !in CARRY_OVERS) ->
+                    throw BadRequestException("carryOver 必须为 to-new|to-backlog|keep:${carry ?: "缺失"}")
+            }
+            rolloverCarry = carry
+        }
         val saved = groups.save(g.copy(status = target, updatedAt = Instant.now()))
         recordTransition(t, saved, fromName = g.status, toName = target, source = "action") // YPJ-269:动作史行
         // spec 0110(YPJ-159):完成 + 处置同一事务——迁移已落库后逐行 replaceMembership,失败整体回滚(含状态迁移)
@@ -610,8 +638,44 @@ class ItemGroupService(
         if (workflow.statusType(t, target) == StatusType.FINAL && request != null && request.dispositions.isNotEmpty()) {
             applyDispositions(g, request.dispositions)
         }
+        rolloverCarry?.let { rollover(othersActive, into = saved, carry = it, type = t) }
         propagateParent(g.copy(status = target))
         return saved.toDto()
+    }
+
+    companion object {
+        /** 0237/YPJ-116:rollover 成员去向。 */
+        private val CARRY_OVERS = setOf("to-new", "to-backlog", "keep")
+    }
+
+    /** 0237/YPJ-116:收尾旧 active 同型组并按 carryOver 迁移其非终态成员;留痕走既有 member history(reason=disposition,DB CHECK 白名单,无新值)。已完成成员不动,留旧组历史段。 */
+    private fun rollover(
+        oldActives: List<ItemGroup>,
+        into: ItemGroup,
+        carry: String,
+        type: ItemGroupType,
+    ) {
+        val finalItemIds =
+            statuses.findByProjectObjectIdOrderByPosition(into.projectObjectId)
+                .filter { it.statusType == StatusType.FINAL }.mapNotNull { it.objectId }.toSet()
+        for (old in oldActives) {
+            val closure =
+                workflow.workflow(type).firstOrNull { it.name == old.status }?.transitions
+                    ?.firstOrNull { workflow.statusType(type, it.target) == StatusType.FINAL }
+                    ?: throw ConflictException("旧组 ${old.name} 的工作流出边不含终态,无法收尾")
+            val closed = groups.save(old.copy(status = closure.target, updatedAt = Instant.now()))
+            recordTransition(type, closed, fromName = old.status, toName = closure.target, source = "action")
+            if (carry == "keep") continue
+            for (mid in memberships.findByGroupObjectId(old.objectId!!).map { it.itemObjectId }) {
+                val item = itemRepo.findByObjectId(mid) ?: continue
+                if (item.statusObjectId in finalItemIds) continue
+                when (carry) {
+                    "to-new" -> replaceMembership(mid, MembershipRequest(groupId = into.objectId, groupType = null), reason = "disposition")
+                    "to-backlog" -> replaceMembership(mid, MembershipRequest(groupId = null, groupType = old.type), reason = "disposition")
+                }
+            }
+            propagateParent(closed)
+        }
     }
 
     /** spec 0111:子组动作/删除后联动父组状态(同事务);0113 改父复用。定位父后交 recomputeParentStatus。 */
