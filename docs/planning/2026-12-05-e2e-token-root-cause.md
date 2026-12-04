@@ -68,6 +68,14 @@ cd backend/script
 ```
 
 规则:`###` 是请求分隔符;响应处理块(`> {% ... %}`)之后的任何新请求都必须重新起 `###`,否则会被当成本块的一部分而跳过。
+静态自查(无需 8082;CI 同款,含删 `###` 负例自测):
+
+```bash
+cd backend/script
+node api-http-lint.mjs                # 请求行数 + 每请求前有 ###;违规报行号退出 1
+node api-http-lint.mjs --ijhttp-log /tmp/ijhttp.log   # 再与实跑计数对账,不等即红
+node --test api-http-lint.test.mjs    # 脚本自测(真实文件绿 + 两类负例红)
+```
 
 ## 5. 方案对比
 

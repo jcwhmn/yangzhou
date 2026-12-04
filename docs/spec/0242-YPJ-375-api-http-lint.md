@@ -81,3 +81,11 @@ if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("�
 
 1. api.http 只在 8082 跑;lint 是静态门,不需要环境。
 2. ijhttp 计数解析按 `(\d+) requests? completed` 英文输出;ijhttp 升级若改文案,先按实际输出调正则(脚本报「未找到计数行」而非假绿)。
+
+## 7. As-built(2026-12-05)
+
+- 新增 `backend/script/api-http-lint.mjs`(静态请求分隔符检查 + `--ijhttp-log` 对账)与 `api-http-lint.test.mjs`(3 例:真实文件绿、删 `###` 负例红报行号、计数不等红);CI `unit.yml` web job 增 `node --test backend/script/api-http-lint.test.mjs`。
+- `api.http`:22 处数组消费 handler 首行加 `status===200 && Array.isArray(...)` 守卫(池列表×3、甘特 groups/milestones/releases×3、甘特 rows×2、活动×3、whoami projectRoles×2、项目列表×3、池成员×2、组内 some、former-members/items×5);`.pop()`/「最新」断言已无残留(274 已改 `[0]`,复核 0 处)。
+- 自检命令写进根因文档 §4 与 `docs/agent/testing.md` §api.http 纪律。
+- 验证:lint `556 requests, all separated`;删 `### 复职` 负例报 `:434 请求前缺 ###` 退出 1;全文件 ijhttp `556 requests completed, 0 have failed tests / RUN SUCCESSFUL`,`--ijhttp-log` 对账一致;`node --test api-http-lint.test.mjs` 3/3 绿。
+- 手工测试用例落档豁免(纯测试工具/断言防线,无 UI 与产品行为变化;用例见 §5)。
