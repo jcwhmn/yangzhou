@@ -17,8 +17,13 @@ test("悬浮票占位:空预估显「缺省:5天」、空开始显「缺省:当�
   await page.getByLabel("预估").click();
   await page.getByRole("option", { name: /自定义/ }).click();
   await page.getByLabel("数值", { exact: true }).fill("2");
-  // 用非今天的固定日期:DateInput 聚焦空值会预填今天,若填今天则 fill 无变更、dirty 不置位
-  await fillDate(page, "开始日期", "2026-06-15");
+  // 取「今天+3」而非固定日期:DateInput 聚焦空值会预填今天,
+  // 若填今天则各段值不变、fill 不触发变更、dirty 不置位,失焦会把草稿清空。
+  // 固定日期迟早撞上当天,故用相对日期。
+  const start = new Date();
+  start.setDate(start.getDate() + 3);
+  const iso = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
+  await fillDate(page, "开始日期", iso);
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page.getByText("缺省:5天")).toHaveCount(0);
   await expect(page.getByText("缺省:当前时间")).toHaveCount(0);
