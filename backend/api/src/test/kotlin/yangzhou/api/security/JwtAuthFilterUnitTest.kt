@@ -199,8 +199,28 @@ class JwtAuthFilterUnitTest {
     }
 
     @Test
-    fun `无 jti 的存量 token——放行至自然过期`() {
+    fun `无 jti 的存量 token——放行至自然过期(fail-open,spec 0240 §4)`() {
         every { jwt.verify("good") } returns token(jti = null)
+
+        run("Bearer good")
+
+        assertEquals(meObjectId.toString(), principal())
+    }
+
+    @Test
+    fun `无 clientType 的存量 token——放行(fail-open,spec 0240 §4 · YPJ-371)`() {
+        every { jwt.verify("good") } returns
+            VerifiedToken(subject = meObjectId.toString(), issuedAt = issuedAt, clientType = null, jti = currentJti.toString())
+
+        run("Bearer good")
+
+        assertEquals(meObjectId.toString(), principal())
+    }
+
+    @Test
+    fun `无注册行——放行(fail-open,spec 0240 §4 · YPJ-371)`() {
+        every { jwt.verify("good") } returns token(currentJti.toString())
+        every { memberTokens.findByMemberIdAndClientType(5L, "WEB") } returns null
 
         run("Bearer good")
 

@@ -12,7 +12,6 @@ import yangzhou.api.security.JwtService
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
 import yangzhou.persistence.MemberStatus
-import yangzhou.persistence.MemberToken
 import yangzhou.persistence.Role
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.MemberRoleRepository
@@ -80,10 +79,12 @@ class AuthService(
         clientType: ClientType,
     ): TokenResponse {
         val jti = UUID.randomUUID()
-        val existing = memberTokens.findByMemberIdAndClientType(member.id!!, clientType.name)
-        memberTokens.save(
-            existing?.copy(jti = jti)
-                ?: MemberToken(memberId = member.id!!, clientType = clientType.name, jti = jti),
+        // 单条原子 UPSERT(spec 0240/YPJ-371):并发登录两请求都 200,仅后写 jti 有效;冲突路径行身份保持
+        memberTokens.upsertCurrentJti(
+            objectId = UUID.randomUUID(),
+            memberId = member.id!!,
+            clientType = clientType.name,
+            jti = jti,
         )
         return TokenResponse(
             token = jwt.generate(member.objectId.toString(), clientType, jti.toString()),

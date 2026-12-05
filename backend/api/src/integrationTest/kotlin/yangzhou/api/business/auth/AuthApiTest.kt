@@ -2,6 +2,15 @@ package yangzhou.api.business.auth
 
 import org.springframework.test.web.servlet.client.RestTestClient
 import yangzhou.api.AbstractApiTest
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse.BodyHandlers
+import java.util.Base64
+import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -205,5 +214,88 @@ class AuthApiTest : AbstractApiTest() {
         // 模拟他处新登录(把注册表 jti 改成另一个随机值)
         jdbc.execute("update member_token set jti = gen_random_uuid() where client_type = 'WEB'")
         clientWith(old).get().uri("/api/projects").exchange().expectStatus().isUnauthorized()
+    }
+
+    @Test
+    fun `重复登录行数恒一——created_at 不变 updated_at 推进且 row jti 同步(YPJ-371)`() {
+        bootstrapOnly()
+        val first = login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText()
+
+        assertEquals(claimJti(first), (jdbc.queryForMap("select jti from member_token where client_type = 'CLI'")["jti"] as UUID).toString())
+        assertEquals(
+            true,
+            jdbc.queryForObject("select updated_at = created_at from member_token where client_type = 'CLI'", Boolean::class.java),
+            "首次登录:created_at/updated_at 同事务 now() 等值",
+        )
+
+        val second = login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText()
+
+        assertEquals(
+            1,
+            jdbc.queryForList("select id from member_token where client_type = 'CLI' and member_id = (select id from member where username = 'me')").size,
+            "单点槽:每 (member, client) 恒一行",
+        )
+        assertEquals(
+            claimJti(second),
+            (jdbc.queryForMap("select jti from member_token where client_type = 'CLI'")["jti"] as UUID).toString(),
+            "row jti 与最新 token 一致",
+        )
+        assertEquals(
+            true,
+            jdbc.queryForObject("select updated_at > created_at from member_token where client_type = 'CLI'", Boolean::class.java),
+            "二次登录刷新 updated_at,created_at 保持首次注册语义",
+        )
+    }
+
+    @Test
+    fun `并发登录两请求都 200,仅后写 jti 有效(YPJ-371 原子 UPSERT)`() {
+        bootstrapOnly()
+        val latch = CountDownLatch(1)
+        val client = HttpClient.newHttpClient()
+        val pool = Executors.newFixedThreadPool(2)
+        val call =
+            Callable {
+                latch.await()
+                val resp =
+                    client.send(
+                        HttpRequest.newBuilder()
+                            .uri(URI.create("http://localhost:$port/api/auth/login"))
+                            .header("Content-Type", "application/json")
+                            .POST(HttpRequest.BodyPublishers.ofString("""{"username":"me","password":"secret123","clientType":"cli"}"""))
+                            .build(),
+                        BodyHandlers.ofString(),
+                    )
+                Pair(resp.statusCode(), resp.body())
+            }
+        try {
+            val f1 = pool.submit(call)
+            val f2 = pool.submit(call)
+            latch.countDown()
+            val (status1, body1) = f1.get()
+            val (status2, body2) = f2.get()
+            assertEquals(200, status1)
+            assertEquals(200, status2)
+
+            val token1 = json.readTree(body1)["token"].asText()
+            val token2 = json.readTree(body2)["token"].asText()
+            assertEquals(
+                1,
+                jdbc.queryForList("select id from member_token where client_type = 'CLI' and member_id = (select id from member where username = 'me')").size,
+                "并发 UPSERT 后仍一行",
+            )
+            val rowJti = (jdbc.queryForMap("select jti from member_token where client_type = 'CLI'")["jti"] as UUID).toString()
+            val valid1 = rowJti == claimJti(token1)
+            val valid2 = rowJti == claimJti(token2)
+            assertTrue(valid1 xor valid2, "恰一枚 token 的 jti 等于后写 row jti")
+            clientWith(token1).get().uri("/api/projects").exchange().expectStatus().isEqualTo(if (valid1) 200 else 401)
+            clientWith(token2).get().uri("/api/projects").exchange().expectStatus().isEqualTo(if (valid2) 200 else 401)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    private fun claimJti(token: String): String {
+        val payload = String(Base64.getUrlDecoder().decode(token.split(".")[1]), Charsets.UTF_8)
+        return json.readTree(payload)["jti"].asText()
     }
 }

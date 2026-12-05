@@ -927,6 +927,17 @@ interface MemberBlacklistRepository : CrudRepository<MemberBlacklist, Long> {
 /** spec 0240:单点登录 jti 注册表;每 (member_id, client_type) 至多一行。 */
 interface MemberTokenRepository : CrudRepository<MemberToken, Long> {
     fun findByMemberIdAndClientType(memberId: Long, clientType: String): MemberToken?
+
+    /** YPJ-371(spec 0245):单条原子 UPSERT(ADR-0004 唯一授权扩展点)——替代读-改-写,并发登录竞窗消除:
+     * 两请求都 200,仅后写 jti 有效。冲突路径不覆盖 object_id/created_at(行身份保持),updated_at 刷新为当前时刻;
+     * RETURNING 全行供集成断言。 */
+    @Query(
+        """insert into member_token (object_id, member_id, client_type, jti, created_at, updated_at)
+            values (:objectId, :memberId, :clientType, :jti, now(), now())
+            on conflict (member_id, client_type) do update set jti = excluded.jti, updated_at = now()
+            returning id, object_id, member_id, client_type, jti, created_at, updated_at""",
+    )
+    fun upsertCurrentJti(objectId: UUID, memberId: Long, clientType: String, jti: UUID): MemberToken?
 }
 
 /** spec 0177(S1)§3.1:统一角色叉表;S2 启用 project 级查询。 */
