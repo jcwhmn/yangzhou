@@ -22,6 +22,7 @@
 ## E2E(web/;Playwright,并行按用例隔离)
 
 - 后端跑 **test 容器**(库 yangzhou_test):`script/app-infra.ps1 up test`(api http://localhost:8082);调试改码可换 bootRun test profile,须 `--server.port=8082`;前端由 webServer 拉起 prod server(`next build && next start`,独立构建目录 .next-e2e,不踩日常 dev 的 .next);凭证与地址在 `web/e2e/.env`(模板 `.env.example`),不硬编码不提交。
+- **单点登录必须关**(spec 0240/0243):test 容器/CI 已置 `YANGZHOU_AUTH_SINGLE_SESSION_ENABLED=false`;globalSetup 前置探测(同账号连登两次 + 旧 token 探活),漏配即时红并报「后端单点登录未关闭」,别靠随机跳 /login 猜。共享 token 文件按**实例**命名(`%TMP%/yangzhou-e2e-api-token-<host>-<port>.json`),8082/CI 8080/自定义互不串。
 - 标准全量跑法(web/ 下):`E2E_FRONT_PORT=3002 E2E_BASE_URL=http://localhost:3002 E2E_API_URL=http://127.0.0.1:8082 BACKEND_URL=http://127.0.0.1:8082 pnpm exec playwright test`;globalSetup 自带**清测试库**(残渣 flake 解法;Fast Refresh 类由 prod server 根除,spec 0021 As-built),勿绕过;BACKEND_URL 必须 8082(test 容器;指 8080 会打 prod 容器、污染 PM 库);手动清库 `pnpm run db:reset`
 - **运行期间 3002 独占(A64)**:全量/子集 e2e 运行中不得在 3002 做任何人工操作(尤其「账号→修改密码」——自助改密即踢入黑名单,全部 worker 缓存 token 秒级失效);人工验收一律 3001/8081
 - CI e2e.yml 只跑 **@smoke 冒烟**(`npx playwright test --grep "@smoke"`;grep 不作用于依赖项目,auth 3 例全跑提供登录前提,实跑 ~12 例);完整套件 = merge 前本地全量,跑法不变(spec 0015)
@@ -30,7 +31,7 @@
 
 ## api.http 与测试环境纪律(2026-11-08 拍板,0113 三轮复盘,详见 docs/planning/2026-11-08-apihttp-0113-复盘.md)
 
-api.http 与 e2e 等自动化只在 test(8082)跑;dev 只做手工 UI 测试,含准真实数据,禁自动清、禁自动化指 dev。api.http 新增节必须自含(节内自建前置,变量后缀隔离)或文件头声明整文件按序跑;交付用户前先脚本逐请求复刻全绿。**交付前必跑分隔符 lint**(YPJ-375/spec 0242):`cd backend/script && node api-http-lint.mjs --ijhttp-log <日志>`——请求数静态 vs ijhttp `N requests completed` 不等即红(缺 `###` 的请求会被静默跳过);handler 凡以数组消费响应体,首行守 `status===200 && Array.isArray(...)`。用户报错先确认「哪个入口/环境/有无新产物」再归因;e2e 归因纪律见 `troubleshooting.md`。
+api.http 与 e2e 等自动化只在 test(8082)跑;dev 只做手工 UI 测试,含准真实数据,禁自动清、禁自动化指 dev。 **api.http 与 e2e 共用 `setup-lock`**(spec 0243):CLI 跑 api.http 用 `node backend/script/run-api-http.mjs`(`IJHTTP` 可指二进制,自动持锁);IDEA 里手动跑前确认没有 e2e 全量在跑——e2e 清库与 api.http 登录 CLI 槽会互踩,后到者显式报错。api.http 新增节必须自含(节内自建前置,变量后缀隔离)或文件头声明整文件按序跑;交付用户前先脚本逐请求复刻全绿。**交付前必跑分隔符 lint**(YPJ-375/spec 0242):`cd backend/script && node api-http-lint.mjs --ijhttp-log <日志>`——请求数静态 vs ijhttp `N requests completed` 不等即红(缺 `###` 的请求会被静默跳过);handler 凡以数组消费响应体,首行守 `status===200 && Array.isArray(...)`。用户报错先确认「哪个入口/环境/有无新产物」再归因;e2e 归因纪律见 `troubleshooting.md`。
 
 ## 手工验收
 

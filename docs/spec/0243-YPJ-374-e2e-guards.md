@@ -83,3 +83,15 @@ setup-lock 并发:
 1. 探测每轮 2 次额外登录(CLI 槽);共享 token 由 `primeApiToken` 最后登录写入,不被探测踢掉(单点关时无踢)。
 2. 守卫只覆盖两个 spec;其余 31 个 fixtures 用例未加自动钩子(避免 auth 的预期 `/login` 被误伤),后续可按 spec 逐个引入。
 3. IDEA 手动 api.http 无法自动持锁;这是 UI 工具限制,文档兜底,不另造 IDE 集成。
+
+## 7. As-built(2026-12-05)
+
+- 新增 `web/e2e/token-file.mjs`(实例化 token 文件名)与 `web/e2e/preflight.mjs`(两次登录 + 旧 token 探活);`global-setup.mjs` CI/本地两条路径都先探测再 `primeApiToken`。
+- `reset-db.mjs` / `helpers.ts` 改用实例化文件名(helpers 因 `allowJs=false` 保留同公式 TS 版,注释互指);`setup-lock.mjs` 文案覆盖「e2e 全量 / api.http」,`lock-probe.mjs` 断言同步。
+- 新增 `backend/script/run-api-http.mjs`:持 setup-lock 跑 ijhttp(Windows .bat 走 shell),`finally` 释放,退出码透传;`api.http` 头注 + `docs/agent/testing.md` 写清用法。
+- 守卫:helpers `assertNotKicked(page)`;auth.spec 三处(登录进首页/V11-S1/E1)、item-prev-next 四处(两例 goto 后)接入 + 该文件 `test.afterEach` 兜住异步跳转窗口。
+- 验证:全量 e2e **156 passed(4.5m)**,globalSetup 输出「单点前置探测通过」,token 文件 `…-127.0.0.1-8082.json`;auth+item-prev-next 复跑 **14 passed**。
+- 探测负例:临时给 8082 开单点(compose override `YANGZHOU_AUTH_SINGLE_SESSION_ENABLED=true` 重建) → globalSetup 即红,文案「后端单点登录未关闭,e2e 不可跑…」;恢复后探测通过。
+- 锁负例:持锁进程占用时 `run-api-http.mjs` 退出 1 并报「另一个占用 8082 test 容器的套件…」;释放后 wrapper 实跑 **556/0**,lint 对账一致,锁已释放。
+- 守卫负例:临时把 item-prev-next 注入 token 改为失效值 → 失败信息含「会话被踢:页面已跳 /login…」;已还原。
+- 手工测试用例落档豁免:纯 e2e 基建/失败信号,无 UI 与产品行为变化;探针记录见 §5 与本节。

@@ -1,7 +1,10 @@
-// YPJ-257(spec 0168):详情页桶内前后导航——切换、边界 Snackbar 提示
+﻿// YPJ-257(spec 0168):详情页桶内前后导航——切换、边界 Snackbar 提示
 import { expect, test } from "@playwright/test";
 import { config } from "./config";
-import { apiToken } from "./support/helpers";
+import { apiToken, assertNotKicked } from "./support/helpers";
+
+// spec 0243:被测会话被踢时给出显式信号(afterEach 兜住 goto 后异步跳转的窗口)
+test.afterEach(({ page }) => assertNotKicked(page));
 
 test("257 边界 Snackbar", async ({ page, request }) => {
   // spec 0240:复用共享 token,避免并行用例各自登录互踢
@@ -39,6 +42,7 @@ test("257 边界 Snackbar", async ({ page, request }) => {
     );
   });
   await page.goto(`/p/${key}/i/${a.number}`);
+  assertNotKicked(page); // spec 0243:注入 token 后落 /login = 会话被踢
   await expect(page.getByLabel("标题")).toBeVisible();
   await expect(page.getByText("1 / 2")).toBeVisible({ timeout: 10000 });
   await page.keyboard.press("Control+ArrowLeft");
@@ -109,6 +113,7 @@ test("277 导航同谓词:多选过滤下只在选集内切换", async ({ page, 
   await page.evaluate((t) => localStorage.setItem("yz-token", t), token);
   // 看板上点 chip 多选(不预置 localStorage,走真实交互路径)
   await page.goto(`/p/${key}`);
+  assertNotKicked(page); // spec 0243
   const chips = page.getByTestId("filter-chips");
   await expect(page.getByText("票一")).toBeVisible();
   await chips.getByRole("button", { name: "👤 me", exact: true }).click();
@@ -118,6 +123,7 @@ test("277 导航同谓词:多选过滤下只在选集内切换", async ({ page, 
   await expect(page.getByText("票三")).toHaveCount(0); // 未指派票被滤掉
 
   await page.goto(`/p/${key}/i/${a.number}`);
+  assertNotKicked(page); // spec 0243:注入 token 后落 /login = 会话被踢
   await expect(page.getByLabel("标题")).toBeVisible();
   await expect(page.getByText("1 / 2")).toBeVisible({ timeout: 10000 });
   await page.keyboard.press("Control+ArrowRight");

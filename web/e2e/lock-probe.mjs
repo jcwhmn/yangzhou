@@ -1,4 +1,4 @@
-// 探针(spec 0235):真实 globalSetup 连跑两条,第二条必须显式红(清库互踩防护)。
+﻿// 探针(spec 0235):真实 globalSetup 连跑两条,第二条必须显式红(清库互踩防护)。
 // 前提:test 容器在跑(script/app-infra.ps1 up test);清库只打 yangzhou_test,测试纪律允许。
 // 用法:node web/e2e/lock-probe.mjs(探针自清理锁)
 import { execFileSync } from "node:child_process";
@@ -35,7 +35,7 @@ try {
   process.exitCode = 1;
 } catch (e) {
   const msg = String(e.stderr || "");
-  ok = msg.includes("另一个 e2e 全量套件正在跑");
+  ok = msg.includes("另一个占用 8082 test 容器的套件");
   console.log(
     ok
       ? "探针通过:第二条显式红,文案含锁指引"
