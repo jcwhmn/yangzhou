@@ -254,7 +254,8 @@ class MemberAdminApiTest : AbstractApiTest() {
             .exchange()
             .expectStatus()
             .isOk()
-        loginToken("dev2", "secret123") // 复职后可登(不抛即绿)
+        // 复职后可登(旧 token 已因 disabled 失效;此处二次 web 登录为被测语义,spec 0240/YPJ-373)
+        loginToken("dev2", "secret123")
     }
 
     @Test

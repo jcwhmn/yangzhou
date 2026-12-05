@@ -50,7 +50,8 @@ class ConcurrentPutHammerApiTest : AbstractApiTest() {
         assertTrue(members.isArray && members.size() > 0, "无成员可打:/api/members 响应=$members")
         val memberId = members[0]["memberId"].asText()
 
-        val token = login("me", "secret123")["token"].asText()
+        // authed 占 me 的 WEB 槽;并发请求走 CLI 槽,避免二次 web 登录踢掉 authed(spec 0240/YPJ-373)
+        val token = login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText()
         val client = HttpClient.newHttpClient()
         val pool = Executors.newFixedThreadPool(8)
         val futures = mutableListOf<java.util.concurrent.Future<*>>()
