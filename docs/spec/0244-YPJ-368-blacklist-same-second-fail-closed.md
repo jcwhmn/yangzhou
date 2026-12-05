@@ -46,5 +46,5 @@
 - ① 实现:`5772ba73`,`!kickSecond.isBefore(tokenIssuedAt)` + KDoc 改写;② 单测先红后绿实锤:同秒用例对旧码红(其余 13 例绿)、新码 14/14 绿。
 - ③④⑤ 同秒误拒连带面全量 adaptation:两条集成测试越秒重构、api.http 改密节重排(负例前置 + 旧 token 401 恒确定性断言,556→557)、e2e 两处踢后重登 `waitForTimeout(1100)`。台账 A89(`docs/planning/问题处理记录.md`)。
 - 验证:`gradle build` 绿;全量 integrationTest 382 例绿(首跑红 2 例 = 本票语义连带面,修复后全绿);ktlint/prettier 净;api-http-lint 557 requests all separated。
-- A70 签名(`toHaveURL(/\\/login/)` 实值 `/`)预期绝迹:旧 token 同秒存活窗口已闭合——待用户 e2e 验收确认。
+- A70 签名(`toHaveURL(/\\/login/)` 实值 `/`)**已绝迹(2026-12-05 用户验收:e2e 全量 + api.http 557 实跑 + integrationTest 全过)**:旧 token 同秒存活窗口已闭合。
 - 遗留:同秒重登误拒的 UX(用户重试即恢复)未做提示面,如需可感知语义归 YPJ-369(401 契约变更)一并考虑。
