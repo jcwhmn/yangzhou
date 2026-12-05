@@ -159,7 +159,7 @@ class AuthApiTest : AbstractApiTest() {
 
     @Test
     fun `ct 分型 web 8h cli 720h`() {
-        bootstrapAndAuth()
+        bootstrapOnly()
         val webTtl =
             ttlSeconds(
                 login("me", "secret123", mapOf("clientType" to "web"))["token"].asText(),
@@ -190,7 +190,7 @@ class AuthApiTest : AbstractApiTest() {
 
     @Test
     fun `不同 client_type 会话互不影响`() {
-        bootstrapAndAuth()
+        bootstrapOnly()
         val web = login("me", "secret123", mapOf("clientType" to "web"))["token"].asText()
         val cli = login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText()
 
@@ -200,7 +200,7 @@ class AuthApiTest : AbstractApiTest() {
 
     @Test
     fun `注册表 jti 被顶掉后旧 token 拒`() {
-        bootstrapAndAuth()
+        bootstrapOnly()
         val old = login("me", "secret123", mapOf("clientType" to "web"))["token"].asText()
         // 模拟他处新登录(把注册表 jti 改成另一个随机值)
         jdbc.execute("update member_token set jti = gen_random_uuid() where client_type = 'WEB'")

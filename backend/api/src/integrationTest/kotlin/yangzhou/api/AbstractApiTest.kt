@@ -127,12 +127,17 @@ abstract class AbstractApiTest {
 
     // ---------- 测试助手(domain 语言,不暴露实现) ----------
 
-    protected fun bootstrapAndAuth(): RestTestClient {
+    /** 只 bootstrap(workspace/member 基础数据),不占登录槽(spec 0240/YPJ-373)。 */
+    protected fun bootstrapOnly() {
         rest
             .post()
             .uri("/api/auth/bootstrap")
             .body(mapOf("username" to "me", "password" to "secret123"))
             .exchange()
+    }
+
+    protected fun bootstrapAndAuth(): RestTestClient {
+        bootstrapOnly()
         val token = login("me", "secret123")["token"].asText()
         return rest.mutate().defaultHeaders { it.setBearerAuth(token) }.build()
     }

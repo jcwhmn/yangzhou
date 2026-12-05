@@ -474,7 +474,8 @@ class ProjectAuthzApiTest : AbstractApiTest() {
             .body(mapOf("password" to "newpass456"))
             .exchange().expectStatus().isOk()
         oldLi.get().uri("/api/members/me").exchange().expectStatus().isUnauthorized()
-        clientFor("xiaoli01", "newpass456")
+        // 新密码可登;复用此 token 做后续门断言,避免同一成员二次 web 登录(spec 0240/YPJ-373)
+        val li = clientFor("xiaoli01", "newpass456")
 
         // 弱密码 400;池外真账号 404(开放决策 2 寻址域)
         editor
@@ -502,8 +503,7 @@ class ProjectAuthzApiTest : AbstractApiTest() {
             .body(mapOf("password" to "newpass456"))
             .exchange().expectStatus().isEqualTo(409)
 
-        // 门:纯池成员重置他人 403;admin 兜底全通
-        val li = clientFor("xiaoli01", "newpass456")
+        // 门:纯池成员重置他人 403;admin 兜底全通(复用上面新密码登录的 li)
         li
             .put().uri("/api/projects/PAG/members/$editorId/credentials")
             .body(mapOf("password" to "newpass456"))

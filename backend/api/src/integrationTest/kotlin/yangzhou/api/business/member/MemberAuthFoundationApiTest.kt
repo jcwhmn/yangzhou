@@ -114,8 +114,8 @@ class MemberAuthFoundationApiTest : AbstractApiTest() {
             .expectStatus()
             .isOk()
 
-        // 新密码可登,旧密码不可登
-        assertEquals("me", login("me", "newpass456")["username"].asText())
+        // 新密码可登(走 CLI 槽:freshToken 占 WEB 槽,spec 0240/YPJ-373),旧密码不可登
+        assertEquals("me", login("me", "newpass456", mapOf("clientType" to "cli"))["username"].asText())
         rest
             .post()
             .uri("/api/auth/login")
@@ -145,7 +145,7 @@ class MemberAuthFoundationApiTest : AbstractApiTest() {
             .expectStatus()
             .isBadRequest()
 
-        // 密码未被改动
-        assertNotEquals(null, login("me", "secret123")["token"].asText())
+        // 密码未被改动(走 CLI 槽:authed 占 WEB 槽,spec 0240/YPJ-373)
+        assertNotEquals(null, login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText())
     }
 }
