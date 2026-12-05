@@ -36,7 +36,10 @@ import yangzhou.persistence.repository.RequirementRepository
 import yangzhou.persistence.repository.StatusRepository
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.Test
@@ -102,6 +105,12 @@ class ItemServiceUnitTest {
 
     private val itemTypes = mockk<yangzhou.persistence.repository.ItemTypeRepository>(relaxed = true)
 
+    // YPJ-380:具名 mock——进 FINAL 落档/同态迁移分支要 verify 调用与否
+    private val itemFinalize = mockk<yangzhou.api.business.item.ItemFinalizeService>(relaxed = true)
+
+    // YPJ-380:mock Clock——nextWorkMoment 周末/超窗分支需按用例钉时刻(服务仅用 instant())
+    private val clock = mockk<Clock>()
+
     // spec 0182:守卫为 relaxed mock(requireMember=Unit 直过);isEditor 需显式 stub(非空 Boolean,relaxed 默认 false)
     private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
 
@@ -131,6 +140,8 @@ class ItemServiceUnitTest {
             milestoneItems,
             timeEntries,
             dependencies,
+            itemFinalize,
+            clock,
         )
 
     // YPJ-238:排序行查询需显式 stub,提为字段
@@ -164,12 +175,12 @@ class ItemServiceUnitTest {
             notificationService = notificationService,
             memberHistory = mockk(relaxed = true),
             milestoneItems = milestoneItems,
-            itemFinalize = mockk(relaxed = true),
+            itemFinalize = itemFinalize,
             timeEntries = timeEntries,
             itemGroups = itemGroups,
             projectGuard = projectGuard,
             boardOrders = boardOrders,
-            clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
+            clock = clock,
         )
 
     private val projectObjectId = UUID(0, 1)
@@ -220,6 +231,10 @@ class ItemServiceUnitTest {
     @BeforeEach
     fun reset() {
         allMocks.forEach { clearMocks(it, answers = true, recordedCalls = true, childMocks = true) }
+
+        // 与原 Clock.fixed 同刻:存量用例语义不变;周末/超窗用例自行重钉 instant
+        every { clock.instant() } returns Instant.parse("2026-01-01T00:00:00Z")
+        every { clock.getZone() } returns ZoneOffset.UTC // LocalDateTime.now(clock) 需要(与原 fixed UTC 同语义)
 
         row = newItem()
 
@@ -378,6 +393,44 @@ class ItemServiceUnitTest {
             every { numbering.nextNumber(projectObjectId) } returns 37
             val ok = service.create("CHE", "x", null, "task", null, null, emptyList(), estimateValue = "2", estimateUnit = "day")
             assertEquals("CHE-37", ok.number)
+        }
+
+        // ---------- YPJ-380:L230 timed sprint 创建即拉排期守卫 ----------
+
+        private fun stubSprint(timed: Boolean?): UUID {
+            val sprintOid = UUID(0, 50)
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1, timed = true)
+            every { groups.findByProjectObjectIdAndObjectId(projectObjectId, sprintOid) } returns
+                yangzhou.persistence.ItemGroup(objectId = sprintOid, projectObjectId = projectObjectId, type = "sprint", name = "V35", status = "active")
+            every { groupTypes.findByProjectObjectIdAndTypeKey(projectObjectId, "sprint") } returns
+                timed?.let { yangzhou.persistence.ItemGroupType(projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1, timed = it) }
+            every { memberships.save(any()) } answers { firstArg() } // 泛型 save 坑:relaxed 返回 Object 会 CCE
+            return sprintOid
+        }
+
+        @Test
+        fun `timed sprint 创建即拉排期——写入起止`() {
+            val sprintOid = stubSprint(timed = true)
+            service.create("CHE", "x", null, "task", null, null, emptyList(), sprintId = sprintOid, estimateValue = "2", estimateUnit = "hour")
+            assertNotNull(row.startDate)
+            assertNotNull(row.dueDate)
+        }
+
+        @Test
+        fun `非 timed sprint 创建——不拉排期`() {
+            val sprintOid = stubSprint(timed = false)
+            service.create("CHE", "x", null, "task", null, null, emptyList(), sprintId = sprintOid, estimateValue = "2", estimateUnit = "hour")
+            assertNull(row.startDate)
+            assertNull(row.dueDate)
+        }
+
+        @Test
+        fun `组类型定义缺失——不拉排期`() {
+            val sprintOid = stubSprint(timed = null)
+            service.create("CHE", "x", null, "task", null, null, emptyList(), sprintId = sprintOid, estimateValue = "2", estimateUnit = "hour")
+            assertNull(row.startDate)
+            assertNull(row.dueDate)
         }
     }
 
@@ -1141,6 +1194,171 @@ class ItemServiceUnitTest {
                 )
 
             assertTrue(dto.warnings.isEmpty())
+        }
+
+        // ---------- YPJ-380:开工须有主 / 回退 / FINAL 落档分支补测 ----------
+
+        @Test
+        fun `未指派从进行态迁移——开工门禁不拦(旧状态非起点)`() {
+            row = row.copy(statusObjectId = targetStatus.objectId)
+            stubTransition(startStatus, targetStatus, doneStatus)
+            row = row.copy(assigneeObjectId = null)
+            moveTo(targetStatus) // ACTIVE→ACTIVE:oldStatus 非起点,即使未指派也不拦
+            assertEquals(targetStatus.objectId, row.statusObjectId)
+        }
+
+        @Test
+        fun `未指派留在起点态迁移——不拦(目标仍为起点)`() {
+            stubTransition(startStatus)
+            row = row.copy(assigneeObjectId = null)
+            moveTo(startStatus) // START→START:目标仍起点,不构成开工
+            assertEquals(startStatus.objectId, row.statusObjectId)
+        }
+
+        @Test
+        fun `终态同态迁移不带理由——理由被 done 覆盖,不重复落档`() {
+            row = row.copy(statusObjectId = doneStatus.objectId, closeReason = "superseded")
+            stubTransition(startStatus, doneStatus)
+            row = row.copy(assigneeObjectId = null)
+            moveTo(doneStatus) // FINAL→FINAL 无理由:目标终态 → auto-done 覆盖(库存为 superseded→done);不重复触发落档
+            assertEquals("done", row.closeReason)
+            verify(exactly = 0) { itemFinalize.onFinalized(any()) }
+        }
+
+        @Test
+        fun `旧状态不在状态表进终态——仍触发 FINAL 落档`() {
+            row = row.copy(statusObjectId = UUID(0, 77))
+            stubTransition(startStatus, doneStatus)
+            row = row.copy(assigneeObjectId = null)
+            moveTo(doneStatus)
+            verify(exactly = 1) { itemFinalize.onFinalized(itemOid) }
+        }
+
+        // ---------- YPJ-380:日期互算真值表补测(spec 0150 后写者为准) ----------
+
+        @Test
+        fun `estimate 后写重算与存量 due 一致——不告警不改值`() {
+            row = row.copy(estimateValue = 4.0, estimateUnit = "hour", startDate = LocalDateTime.parse("2026-11-23T09:00"), dueDate = LocalDateTime.parse("2026-11-23T14:00"))
+            val dto = service.update(itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null, estimateValueText = "5", estimateUnitText = "hour")
+            assertTrue(dto.warnings.isEmpty())
+            assertEquals(LocalDateTime.parse("2026-11-23T14:00"), row.dueDate)
+        }
+
+        @Test
+        fun `estimate 清空——不铺算不改 due`() {
+            row = row.copy(estimateValue = 5.0, estimateUnit = "hour", startDate = LocalDateTime.parse("2026-11-23T09:00"), dueDate = LocalDateTime.parse("2026-11-23T14:00"))
+            val dto = service.update(itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null, estimateValueText = "", estimateUnitText = "")
+            assertNull(row.estimateValue)
+            assertEquals(LocalDateTime.parse("2026-11-23T14:00"), row.dueDate)
+            assertTrue(dto.warnings.isEmpty())
+        }
+
+        @Test
+        fun `due 清除且无预估——清空不回填`() {
+            row = row.copy(startDate = LocalDateTime.parse("2026-11-23T09:00"), dueDate = LocalDateTime.parse("2026-11-23T14:00"))
+            service.update(itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null, dueDateText = "")
+            assertNull(row.dueDate)
+        }
+
+        @Test
+        fun `due 清除且无 start——清空保留不回填`() {
+            row = row.copy(estimateValue = 5.0, estimateUnit = "hour")
+            service.update(itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null, dueDateText = "")
+            assertNull(row.dueDate)
+            assertNull(row.startDate)
+        }
+
+        @Test
+        fun `改预估加显式 due 且无 start——不互算,结果态 400`() {
+            row = row.copy(estimateValue = 3.0, estimateUnit = "hour")
+            val e =
+                assertFailsWith<BadRequestException> {
+                    service.update(
+                        itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null,
+                        dueDateText = "2026-11-24T13:00", estimateValueText = "5", estimateUnitText = "hour",
+                    )
+                }
+            assertEquals("须先填开始日期", e.message)
+        }
+
+        @Test
+        fun `清预估加显式 due——due 保留不互算`() {
+            row = row.copy(estimateValue = 5.0, estimateUnit = "hour", startDate = LocalDateTime.parse("2026-11-23T09:00"), dueDate = LocalDateTime.parse("2026-11-23T18:00"))
+            val dto =
+                service.update(
+                    itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null,
+                    dueDateText = "2026-11-24T13:00", estimateValueText = "", estimateUnitText = "",
+                )
+            assertNull(row.estimateValue)
+            assertEquals(LocalDateTime.parse("2026-11-24T13:00"), row.dueDate)
+            assertTrue(dto.warnings.isEmpty())
+        }
+
+        @Test
+        fun `start 显式铺算与存量 due 一致——due 不变(果随因)`() {
+            // YPJ-380:L756 false 口径——重算==存量 due 时不覆写
+            row = row.copy(estimateValue = 5.0, estimateUnit = "hour", startDate = LocalDateTime.parse("2026-11-22T10:00"), dueDate = LocalDateTime.parse("2026-11-23T05:00"))
+            val dto = service.update(itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null, startDateText = "2026-11-23")
+            assertEquals(LocalDateTime.parse("2026-11-23T05:00"), row.dueDate)
+            assertTrue(dto.warnings.isEmpty())
+        }
+
+        @Test
+        fun `清预估不带 due——due 保持原值不互算`() {
+            row = row.copy(estimateValue = 5.0, estimateUnit = "hour", startDate = LocalDateTime.parse("2026-11-23T09:00"), dueDate = LocalDateTime.parse("2026-11-23T18:00"))
+            service.update(itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null, estimateValueText = "", estimateUnitText = "")
+            assertNull(row.estimateValue)
+            assertEquals(LocalDateTime.parse("2026-11-23T18:00"), row.dueDate)
+        }
+    }
+
+    // ---------- YPJ-380:applySprintPullSchedule 的 nextWorkMoment 分支(拉入起点决策) ----------
+
+    @Nested
+    inner class ApplySprintPullSchedule {
+        // 用 systemDefault 构造时刻:工作日/周末按本机时区日历成立,UTC CI 与 +08 本机同语义
+        private fun at(ymd: String, hm: String): Instant = LocalDate.parse(ymd).atTime(LocalTime.parse(hm)).atZone(ZoneId.systemDefault()).toInstant()
+
+        private fun stubProject(ws: String, we: String) {
+            every { projects.findByObjectId(projectObjectId) } returns project.copy(workMode = "work", workdayStart = ws, workdayEnd = we)
+        }
+
+        private val timedItem: Item
+            get() = row.copy(estimateValue = 5.0, estimateUnit = "hour", startDate = null, dueDate = null)
+
+        @Test
+        fun `fullDay 工作制周五晚拉入——不折窗,当日原时刻起算`() {
+            every { clock.instant() } returns at("2026-11-20", "20:00") // 周五 20:00
+            stubProject("00:00", "24:00")
+            val saved = service.applySprintPullSchedule(timedItem)
+            assertEquals(LocalDateTime.parse("2026-11-20T20:00"), saved.startDate)
+        }
+
+        @Test
+        fun `零点起而 18 点止——非全天窗,超窗进位跨周末到周一零点`() {
+            every { clock.instant() } returns at("2026-11-20", "20:00") // 周五 20:00
+            stubProject("00:00", "18:00")
+            val saved = service.applySprintPullSchedule(timedItem)
+            assertEquals(LocalDateTime.parse("2026-11-23T00:00"), saved.startDate)
+            assertEquals(LocalDateTime.parse("2026-11-23T05:00"), saved.dueDate)
+        }
+
+        @Test
+        fun `周五日中在窗内——当日原时刻起算`() {
+            every { clock.instant() } returns at("2026-11-20", "12:00") // 周五 12:00
+            stubProject("09:00", "18:00")
+            val saved = service.applySprintPullSchedule(timedItem)
+            assertEquals(LocalDateTime.parse("2026-11-20T12:00"), saved.startDate)
+            assertEquals(LocalDateTime.parse("2026-11-20T17:00"), saved.dueDate)
+        }
+
+        @Test
+        fun `周五晚超窗——进位到下周一窗起`() {
+            every { clock.instant() } returns at("2026-11-20", "20:00") // 周五 20:00
+            stubProject("09:00", "18:00")
+            val saved = service.applySprintPullSchedule(timedItem)
+            assertEquals(LocalDateTime.parse("2026-11-23T09:00"), saved.startDate)
+            assertEquals(LocalDateTime.parse("2026-11-23T14:00"), saved.dueDate)
         }
     }
 

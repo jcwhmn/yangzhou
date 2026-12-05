@@ -138,6 +138,14 @@ class ReleaseServiceUnitTest {
     }
 
     @Test
+    fun `publish - blank releasedDate defaults to today`() {
+        // YPJ-380:空串 takeIf 不命中 → today()(L208 组合补测)
+        saveReturns()
+        val dto = service.update("CHE", r.objectId, UpdateReleaseRequest(status = "released", releasedDate = ""))
+        assertEquals("2026-11-20", dto.releasedDate)
+    }
+
+    @Test
     fun `publish - bad releasedDate rejected`() {
         assertFailsWith<BadRequestException> {
             service.update("CHE", r.objectId, UpdateReleaseRequest(status = "released", releasedDate = "11-18"))
@@ -244,6 +252,23 @@ class ReleaseServiceUnitTest {
         every { releaseItems.findByItemObjectId(item.objectId!!) } returns emptyList()
         every { releases.findByObjectId(relA.objectId) } returns relA.copy(status = "released", releasedDate = today)
         assertFailsWith<ConflictException> { service.setMembership(item.objectId!!, SetReleaseMembershipRequest(relA.objectId)) }
+    }
+
+    @Test
+    fun `membership - released history row does not block attach`() {
+        // YPJ-380:他 release 的 released 历史行不挡新挂接(仅 planned 挡,L259 组合补测)
+        every { items.findByObjectId(item.objectId!!) } returns item
+        every { releases.findByObjectId(relB.objectId) } returns relB
+        every { releaseItems.findByItemObjectId(item.objectId!!) } returns
+            listOf(ReleaseItem(id = 1, objectId = UUID(0, 31), releaseObjectId = relA.objectId, itemObjectId = item.objectId!!))
+        every { releases.findAllByObjectIdIn(any()) } returns listOf(relA.copy(status = "released", releasedDate = today))
+        every { releaseItems.save(any()) } answers { firstArg<ReleaseItem>() }
+        every { releaseItemHistories.save(any()) } answers { firstArg<ReleaseItemHistory>() }
+
+        val dto = service.setMembership(item.objectId!!, SetReleaseMembershipRequest(relB.objectId))
+
+        assertEquals(relB.objectId, dto.releaseId)
+        assertEquals("B", dto.releaseName)
     }
 
     @Test

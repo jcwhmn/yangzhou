@@ -472,5 +472,30 @@ class MilestoneServiceUnitTest {
             assertEquals("新描述", dto.description)
             assertEquals(owner.objectId, dto.owner)
         }
+
+        // ---------- YPJ-380:L235 接棒级联分支补测 ----------
+
+        @Test
+        fun `completed 复置 completed——不接棒`() {
+            val done = m.copy(objectId = UUID(0, 9), status = "completed")
+            every { milestones.findByProjectObjectIdAndObjectId(UUID(0, 1), done.objectId!!) } returns done
+            every { milestones.save(any()) } answers { firstArg() }
+            every { milestoneItems.findByMilestoneObjectId(any()) } returns emptyList()
+
+            service.update("CHE", done.objectId!!, UpdateMilestoneRequest(status = "completed"))
+
+            verify(exactly = 0) { milestones.findByProjectObjectIdAndStatus(any(), "planned") }
+        }
+
+        @Test
+        fun `in_progress 复置同态——不接棒`() {
+            every { milestones.findByProjectObjectIdAndObjectId(UUID(0, 1), inProgress.objectId!!) } returns inProgress
+            every { milestones.save(any()) } answers { firstArg() }
+            every { milestoneItems.findByMilestoneObjectId(any()) } returns emptyList()
+
+            service.update("CHE", inProgress.objectId!!, UpdateMilestoneRequest(status = "in_progress"))
+
+            verify(exactly = 0) { milestones.findByProjectObjectIdAndStatus(any(), "planned") }
+        }
     }
 }
