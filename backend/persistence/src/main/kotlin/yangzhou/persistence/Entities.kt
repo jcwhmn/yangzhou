@@ -76,6 +76,8 @@ data class MemberToken(
     val jti: UUID,
     @CreatedDate
     var createdAt: Instant = Instant.now(),
+    @LastModifiedDate
+    var updatedAt: Instant = Instant.now(),
 )
 
 /** 角色取值唯一定义点(YPJ-314):wire 值即 value,主代码一律 Role.X.value,禁止字面量。MEMBER=池基础,计算值,CHECK(V75)刻意拒绝落库。 */

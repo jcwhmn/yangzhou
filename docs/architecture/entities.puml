@@ -17,6 +17,11 @@ class Member {
 class MemberBlacklist {
   expiresAt: Instant
 }
+class MemberToken {
+  clientType: String
+  jti: UUID
+  updatedAt: Instant
+}
 class MemberRole {
   role: String
   projectId: Long?
@@ -215,6 +220,7 @@ TeamMember "*" *-- "1" Member
 Member "1" *-- "*" Comment : 发布
 Member "1" *-- "*" Favorite : 收藏
 Member "1" *-- "0..1" MemberBlacklist : 黑名单
+Member "1" *-- "*" MemberToken : 单点登录槽(spec 0240)
 Member "1" *-- "*" MemberRole : 角色叉表
 
 Workspace "1" *-- "*" Project
