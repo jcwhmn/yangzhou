@@ -260,6 +260,17 @@ export const t = {
     askClose: "转终态时询问关闭原因",
     reasonLabel: (reason: string) => `非完成关闭:${reason}`,
   },
+  parentDisposition: {
+    title: (num: string) => `完成 ${num}`,
+    lead: (n: number) => `该 item 下还有 ${n} 项未完成。完成后它们将:`,
+    keepStatus: "升为顶层条目(状态保持不变)",
+    keepSubtree: "各自的子条目随行保留",
+    rowSubtree: (n: number) => `及 ${n} 个子条目随行`,
+    doneStays: (n: number) => `已完成子条目(${n} 项)留在本条目下作为历史。`,
+    confirm: "完成并升为顶层",
+    cancel: "取消",
+    failed: "完成失败",
+  },
   membersPanel: {
     button: "成员池",
     title: "项目成员池",

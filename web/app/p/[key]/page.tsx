@@ -22,9 +22,11 @@ import {
 import useBoardData from "./hooks/useBoardData";
 import PullDialog from "./components/PullDialog";
 import CloseReasonDialog from "@/components/CloseReasonDialog";
+import ParentDispositionDialog from "@/components/ParentDispositionDialog";
 import AssignBeforeMoveDialog from "@/components/AssignBeforeMoveDialog";
 import type { AssignCandidate } from "@/components/AssignPopover";
 import { shouldAsk, type CloseReason } from "@/lib/closeReason";
+import { blockingChildren } from "@/lib/childDisposition";
 import type { Filter, Item, SprintLite, Status } from "./types";
 
 export default function BoardPage() {
@@ -86,8 +88,15 @@ export default function BoardPage() {
     itemId: string;
     itemNumber: string;
     status: Status;
+    promote?: boolean; // spec 0247:已确认升顶层
   } | null>(null);
   const [closeError, setCloseError] = useState("");
+  // spec 0247(YPJ-161):完成父 item 前,先确认未完成子条目树升为顶层
+  const [disposeAsk, setDisposeAsk] = useState<{
+    itemId: string;
+    itemNumber: string;
+    status: Status;
+  } | null>(null);
   // YPJ-280:开工须有主 409 → 弹窗补指派,选人后同目标状态迁移
   const [moveAssign, setMoveAssign] = useState<{
     itemId: string;
@@ -295,12 +304,21 @@ export default function BoardPage() {
     }
   }
 
-  async function moveTo(itemId: string, status: Status) {
+  async function moveTo(itemId: string, status: Status, promote = false) {
     const item = items.find((i) => i.itemId === itemId);
     if (!item || item.status === status.name) return;
+    // spec 0247(YPJ-161):进终态且存在未完成子树 → 先确认升为顶层(后端同规则兜底 409)
+    if (
+      !promote &&
+      status.statusType === "FINAL" &&
+      blockingChildren(items, statuses, itemId).length > 0
+    ) {
+      setDisposeAsk({ itemId, itemNumber: item.number, status });
+      return;
+    }
     if (shouldAsk(statuses, item.status, status)) {
       setCloseError("");
-      setCloseAsk({ itemId, itemNumber: item.number, status });
+      setCloseAsk({ itemId, itemNumber: item.number, status, promote });
       return;
     }
     try {
@@ -313,7 +331,11 @@ export default function BoardPage() {
         `/api/items/${itemId}`,
         {
           method: "PATCH",
-          body: JSON.stringify({ statusItemId: status.statusId }),
+          body: JSON.stringify(
+            promote
+              ? { statusItemId: status.statusId, promoteOpenChildren: true }
+              : { statusItemId: status.statusId },
+          ),
         },
       );
       await load();
@@ -344,6 +366,7 @@ export default function BoardPage() {
           statusItemId: closeAsk.status.statusId,
           closeReason: reason,
           closeNote: reason === "done" ? null : note,
+          ...(closeAsk.promote ? { promoteOpenChildren: true } : {}),
         }),
       });
       setCloseAsk(null);
@@ -351,6 +374,14 @@ export default function BoardPage() {
     } catch (err) {
       setCloseError(err instanceof Error ? err.message : t.board.moveFailed);
     }
+  }
+
+  /** spec 0247(YPJ-161):处置弹窗确认 → 带 promoteOpenChildren 重走迁移(理由弹窗按项目配置接力) */
+  async function confirmDispose() {
+    if (!disposeAsk) return;
+    const { itemId, status } = disposeAsk;
+    setDisposeAsk(null);
+    await moveTo(itemId, status, true);
   }
 
   // YPJ-238:列内排序不再拖拽(用户拍板:箭头排序);按当前列显示序相邻交换后 PUT 全列。用全量 items(过滤隐藏卡不能被当僵尸删行)
@@ -555,6 +586,32 @@ export default function BoardPage() {
         error={closeError}
         onCancel={() => setCloseAsk(null)}
         onConfirm={confirmClose}
+      />
+      <ParentDispositionDialog
+        open={disposeAsk !== null}
+        parentNumber={disposeAsk?.itemNumber ?? ""}
+        rows={
+          disposeAsk
+            ? blockingChildren(items, statuses, disposeAsk.itemId).map((c) => ({
+                number: c.item.number,
+                title: c.item.title,
+                status: c.item.status,
+                subtreeCount: c.subtreeCount,
+              }))
+            : []
+        }
+        doneKept={
+          disposeAsk
+            ? Math.max(
+                0,
+                items.filter((i) => i.parentItemId === disposeAsk.itemId)
+                  .length -
+                  blockingChildren(items, statuses, disposeAsk.itemId).length,
+              )
+            : 0
+        }
+        onCancel={() => setDisposeAsk(null)}
+        onConfirm={() => void confirmDispose()}
       />
       <AssignBeforeMoveDialog
         open={moveAssign !== null}
