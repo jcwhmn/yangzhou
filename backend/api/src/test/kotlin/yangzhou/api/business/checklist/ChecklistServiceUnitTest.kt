@@ -85,6 +85,26 @@ class ChecklistServiceUnitTest {
             service.add(item.objectId, "x")
             io.mockk.verify { checklists.save(withArg { assertEquals(0, it.position) }) }
         }
+
+        // ---------- YPJ-381:多条目取 max 段 ----------
+
+        @Test
+        fun appendsAfterMaxAmongSeveral() {
+            every { checklists.findByItemObjectIdOrderByPositionAscIdAsc(UUID(0, 1)) } returns
+                listOf(entry(1L, "a", position = 0), entry(2L, "b", position = 1))
+            every { checklists.save(any()) } answers { firstArg() }
+            service.add(item.objectId, "c")
+            io.mockk.verify { checklists.save(withArg { assertEquals(2, it.position) }) }
+        }
+
+        @Test
+        fun appendsAfterMaxWhenUnordered() {
+            every { checklists.findByItemObjectIdOrderByPositionAscIdAsc(UUID(0, 1)) } returns
+                listOf(entry(1L, "a", position = 5), entry(2L, "b", position = 2))
+            every { checklists.save(any()) } answers { firstArg() }
+            service.add(item.objectId, "c")
+            io.mockk.verify { checklists.save(withArg { assertEquals(6, it.position) }) }
+        }
     }
 
     @Nested

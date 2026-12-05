@@ -2017,6 +2017,19 @@ class ItemServiceUnitTest {
         }
 
         @Test
+        fun `已排序行降序——max 比较走非增分支后照常交换`() {
+            stubBoard(itemA, itemB)
+            every { boardOrders.findByItemObjectIdIn(any()) } returns listOf(boardRow(itemA, 5), boardRow(itemB, 2))
+            val saved = mutableListOf<BoardItemOrder>()
+            every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg<BoardItemOrder>().also { saved += it } }
+
+            val res = service.moveBoardOrder("CHE", itemA.objectId!!, "up")
+
+            assertEquals(2, res.ordered.size)
+            assertEquals(listOf(itemA.objectId to 2, itemB.objectId to 5), saved.map { it.itemObjectId to it.position })
+        }
+
+        @Test
         fun `可见性——未上板但在 active sprint 中可见,planned 或完成 sprint 不可见`() {
             val offA = itemA.copy(onBoard = false)
             val offB = itemB.copy(id = 104, objectId = UUID(0, 104), number = 4, onBoard = false)
