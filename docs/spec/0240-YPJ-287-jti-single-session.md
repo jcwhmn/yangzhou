@@ -49,3 +49,21 @@ create table member_token (
 - [ ] 黑名单/禁用仍生效。
 - [ ] 单元:JwtAuthFilter 校验 jti;generate 含 jti。
 - [ ] 集成:登录换新后旧 token 失效。
+
+## 6. As-built — YPJ-373 集成测试二次 web 登录审计(2026-12-05)
+
+> 触发:spec 0240 上线后,integrationTest 的 `login()` 默认 `clientType=web`(AuthService 缺省);同一测试内对同一成员二次 web 登录会踢掉前一枚 token。审计 = 全量读 `backend/api/src/integrationTest`(14 处不带 `clientType` 的调用点 + 已带 `clientType` 的显式用例),筛出“同成员二次 web 登录”共 **9 处**;其余为不同成员首登或 helper,不列入。结论如下。
+
+| # | 位置 | 形态 | 结论 | 动作 |
+|---|---|---|---|---|
+| 1 | `AuthApiTest:161/165` | `bootstrapAndAuth()`(me web)后显式 web(测 TTL) | 二次 web;bootstrap token 丢弃,靠顺序不撞 | 前置改 `bootstrapOnly()` |
+| 2 | `AuthApiTest:192/194` | `bootstrapAndAuth()`后 web + cli(测双槽) | 同 #1 | 前置改 `bootstrapOnly()` |
+| 3 | `AuthApiTest:202/204` | `bootstrapAndAuth()`后 web(测 jti 顶替) | 同 #1 | 前置改 `bootstrapOnly()` |
+| 4 | `CapabilityParallelPutApiTest:23` | `bootstrapAndAuth()`(me web)后 me(web)再登 | authed 已用完,靠顺序绿 | 改 cli 槽 |
+| 5 | `ConcurrentPutHammerApiTest:53` | 同 #4 | 同 #4 | 改 cli 槽 |
+| 6 | `MemberAuthFoundationApiTest:118` | me(web) 改密重登后又 web 登一次(断言用户名) | freshToken(web) 已占槽,靠顺序不撞 | 改 cli 槽 |
+| 7 | `MemberAuthFoundationApiTest:149` | `bootstrapAndAuth()`后 me(web)再登(断言 token 非空) | authed(web) 已占槽,靠顺序不撞 | 改 cli 槽 |
+| 8 | `ProjectAuthzApiTest:477/506` | 重置后 xiaoli01(web) 连登两次(477 token 丢弃) | 靠顺序绿 | 合并为一次(477 声明 `li`,506 复用) |
+| 9 | `MemberAdminApiTest:225/257` | 禁用前 dev2 web;复职后 dev2 web 再登 | 旧 token 已因 disabled 失效,二次登录即“复职可登”被测语义 | 保留(加注释) |
+
+保留项(非二次 web):`AbstractApiTest:136` `bootstrapAndAuth`(每测试 me 首登)、`AuthApiTest:52`(唯一登录)、`FavoriteApiTest:112`/`GroupWorkflowApiTest:191`(bee 首登,与 me 不同成员)、`ItemOpsAuthzApiTest:43`/`MemberAdminApiTest:31,38`/`MemberAuthFoundationApiTest:29`/`ProjectAuthzApiTest:43`(helper,每个造出成员每测试首登一次)、`AuthApiTest:180`(前置 `bootstrapAndAuth` 的 web token 未用,无二次 web)。规则落 `docs/agent/testing.md`。

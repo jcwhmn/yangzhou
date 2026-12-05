@@ -6,6 +6,8 @@
 
 **硬规则细则以 skill `.agents/skills/backend-testing/SKILL.md` 为唯一真相源**(本节只列政策,不复制细则):单元 `src/test` 与集成 `src/integrationTest` 物理二分(YPJ-100/spec 0078),目录即边界;唯一 seam = REST API 黑盒,集成必须 extends `AbstractApiTest`;CI 只跑单元,集成 merge 前本人本地 `gradle integrationTest`(nightly 兜底);`gradle build` 不跑集成(已与 check 解耦)。
 
+- **集成测试登录槽**(spec 0240/YPJ-373):integrationTest 的 `login()` 缺省 `clientType=web`,同成员二次 web 登录会踢掉前一 token。`bootstrapAndAuth()` 占 me 的 WEB 槽;同一测试内再登同一成员必须显式 `clientType`——要么额外登录走 `cli` 槽,要么前置 `bootstrapOnly()` 由用例自签发被测 token。不要靠“先登录、后重登、旧 token 已用完”的顺序侥幸(靠顺序碰巧绿 = 潜伏 flake)。
+
 ## 测试策略(YPJ-318/spec 0205,2026-12-02)
 
 - **后端覆盖率门禁**:`domain` 引擎 + `api/business` 业务逻辑类(Service/Calculator/Engine/Parser 等)**LINE ≥95%**,jacoco,CI 红。范围排除 `*Controller`(契约层归集成)、`*Storage`/`*Filter`/`SecurityConfig` 等基础设施;**cli 不入门禁**(进程式冒烟、jacoco agent 进不去,2026-12-02 拍板);`persistence` 无测试源集。分支覆盖率只报告不门禁;「全部分支有测试」= 业务分支必须有测试,非 100% 分支覆盖。
