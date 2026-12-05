@@ -209,6 +209,74 @@ class GithubSyncServiceUnitTest {
 
             verify(exactly = 0) { items.save(any()) }
         }
+
+        // ---------- YPJ-382:FINAL 冻结/position 回退/WIP 判定的空缺口径 ----------
+
+        @Test
+        fun `current 不在状态表——防呆管道照走迁移`() {
+            // safe-call null:旧状态查不到(数据漂移)不封口也不回退,直接进 WIP 判定
+            every { rules.findByProjectObjectIdAndEventType(UUID(0, 100), VcsEvent.PR_MERGED.wire) } returns
+                ProjectWorkflowRule(projectObjectId = UUID(0, 100), eventType = VcsEvent.PR_MERGED.wire, statusObjectId = doingOid)
+            every { items.findByObjectId(UUID(0, 9)) } returns (item.copy(statusObjectId = UUID(0, 77)))
+            every { statuses.findByProjectObjectIdAndObjectId(UUID(0, 100), doingOid) } returns doing
+
+            service.applyEvent(project, UUID(0, 9), VcsEvent.PR_MERGED.wire, "pr #1")
+
+            verify(exactly = 1) { items.save(match { it.statusObjectId == doingOid }) }
+        }
+
+        @Test
+        fun `wipLimit 未设——直接放行`() {
+            every { rules.findByProjectObjectIdAndEventType(UUID(0, 100), VcsEvent.PR_MERGED.wire) } returns
+                ProjectWorkflowRule(projectObjectId = UUID(0, 100), eventType = VcsEvent.PR_MERGED.wire, statusObjectId = doingOid)
+            every { items.findByObjectId(UUID(0, 9)) } returns (item.copy(statusObjectId = todoOid))
+            every { statuses.findByProjectObjectIdAndObjectId(UUID(0, 100), doingOid) } returns doing.copy(wipLimit = null)
+
+            service.applyEvent(project, UUID(0, 9), VcsEvent.PR_MERGED.wire, "pr #1")
+
+            verify(exactly = 1) { items.save(any()) }
+        }
+
+        @Test
+        fun `wipLimit 为 0——不设防`() {
+            every { rules.findByProjectObjectIdAndEventType(UUID(0, 100), VcsEvent.PR_MERGED.wire) } returns
+                ProjectWorkflowRule(projectObjectId = UUID(0, 100), eventType = VcsEvent.PR_MERGED.wire, statusObjectId = doingOid)
+            every { items.findByObjectId(UUID(0, 9)) } returns (item.copy(statusObjectId = todoOid))
+            every { statuses.findByProjectObjectIdAndObjectId(UUID(0, 100), doingOid) } returns doing.copy(wipLimit = 0)
+
+            service.applyEvent(project, UUID(0, 9), VcsEvent.PR_MERGED.wire, "pr #1")
+
+            verify(exactly = 1) { items.save(any()) }
+        }
+
+        @Test
+        fun `WIP 未满——照常迁移`() {
+            // L206 size>=limit 的 F 口径:limit=1 而列内 0 件
+            every { rules.findByProjectObjectIdAndEventType(UUID(0, 100), VcsEvent.PR_MERGED.wire) } returns
+                ProjectWorkflowRule(projectObjectId = UUID(0, 100), eventType = VcsEvent.PR_MERGED.wire, statusObjectId = doingOid)
+            every { items.findByObjectId(UUID(0, 9)) } returns (item.copy(statusObjectId = todoOid))
+            every { statuses.findByProjectObjectIdAndObjectId(UUID(0, 100), doingOid) } returns doing.copy(wipLimit = 1)
+            every { items.findByProjectObjectIdAndStatusObjectId(UUID(0, 100), doingOid) } returns emptyList()
+
+            service.applyEvent(project, UUID(0, 9), VcsEvent.PR_MERGED.wire, "pr #1")
+
+            verify(exactly = 1) { items.save(match { it.statusObjectId == doingOid }) }
+        }
+
+        @Test
+        fun `current 缺失且 WIP 满——留痕不带当前列名`() {
+            // L208 current?.name 的 null 口径:漂移状态 + 满列 → 跳过留痕
+            every { rules.findByProjectObjectIdAndEventType(UUID(0, 100), VcsEvent.PR_MERGED.wire) } returns
+                ProjectWorkflowRule(projectObjectId = UUID(0, 100), eventType = VcsEvent.PR_MERGED.wire, statusObjectId = doingOid)
+            every { items.findByObjectId(UUID(0, 9)) } returns (item.copy(statusObjectId = UUID(0, 77)))
+            every { statuses.findByProjectObjectIdAndObjectId(UUID(0, 100), doingOid) } returns doing.copy(wipLimit = 1)
+            every { items.findByProjectObjectIdAndStatusObjectId(UUID(0, 100), doingOid) } returns listOf(item)
+
+            service.applyEvent(project, UUID(0, 9), VcsEvent.PR_MERGED.wire, "pr #1")
+
+            verify(exactly = 0) { items.save(any()) }
+            verify(exactly = 1) { activityRepo.save(match { it.newValue?.contains("WIP 满跳过") == true }) }
+        }
     }
 
     @Nested
@@ -295,6 +363,28 @@ class GithubSyncServiceUnitTest {
             service.syncAll()
 
             verify(exactly = 0) { gitRefs.save(any()) }
+        }
+
+        // ---------- YPJ-382:resolveItem 键校验 / topic map 匿名作者 ----------
+
+        @Test
+        fun `分支名他项目键(大写命中正则)——判键不符跳过`() {
+            // "other-7"(小写)不命中正则走的是 elvis null;此处大写 OTHER-7 命中正则,走 key 不等 → null
+            stubMount()
+            every { gateway.listBranches("jcwhmn/yangzhou", "tok") } returns listOf("OTHER-7-foo")
+
+            service.syncAll()
+
+            verify(exactly = 0) { gitRefs.save(any()) }
+        }
+
+        @Test
+        fun `匿名作者——标题键忽略`() {
+            val saved = stubPr("YPJ-7 单点登录", authorLogin = null)
+
+            service.syncAll()
+
+            assertEquals(0, saved.size)
         }
 
         // ---------- YPJ-376:PR topic map ----------

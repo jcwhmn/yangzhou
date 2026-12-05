@@ -598,5 +598,34 @@ class TimeEntryServiceUnitTest {
             every { items.findByObjectId(any()) } returns null
             assertFailsWith<NotFoundException> { service.suggest(UUID.randomUUID()) }
         }
+
+        @Test
+        fun `快照 commit 字段缺失或 null——逐字段容错解码`() {
+            // YPJ-382:author/date/url 三字段的缺失键/isNull/有值三态
+            every { githubCommits.commitsForItem(item.objectId!!) } returns emptyList()
+            every { commitSnapshots.findByItemObjectId(item.objectId!!) } returns
+                listOf(
+                    yangzhou.persistence.ItemCommitSnapshot(
+                        itemObjectId = item.objectId!!,
+                        repo = "o/r",
+                        ref = "feat/z",
+                        via = "branch",
+                        commitsJson =
+                        """[
+                                {"sha":"1","message":"m"},
+                                {"sha":"2","message":"m","author":null,"date":null,"url":null},
+                                {"sha":"3","message":"m","author":"a","date":"2026-11-10T09:00:00Z","url":"http://x"}
+                            ]""",
+                        commitCount = 3,
+                        capturedAt = Instant.parse("2026-11-12T00:00:00Z"),
+                        capturedBy = "finalize",
+                    ),
+                )
+
+            val out = service.suggest(item.objectId!!)
+
+            assertEquals(1, out.size)
+            assertEquals("feat/z", out[0].ref)
+        }
     }
 }

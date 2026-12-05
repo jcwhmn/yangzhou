@@ -170,6 +170,15 @@ class NotificationServiceUnitTest {
             assertEquals(KIND_ASSIGNED, slot.captured.kind)
             assertEquals("assignee", slot.captured.newValue)
         }
+
+        @Test
+        fun githubEventAssignWithoutActorStillNotifies() {
+            // YPJ-382:actor null(GitHub 事件)不触发自指派排除,照常通知
+            service.notifyAssigned(item, actorMemberObjectId = null, assigneeMemberObjectId = UUID(0, 5), assigneeName = "assignee")
+            val slot = slot<Notification>()
+            verify { notifications.save(capture(slot)) }
+            assertEquals(UUID(0, 5), slot.captured.recipientMemberObjectId)
+        }
     }
 
     @Nested
@@ -216,6 +225,19 @@ class NotificationServiceUnitTest {
             every { members.findAllByObjectIdIn(any()) } returns emptyList()
             every { projects.findByObjectId(projectObjectId) } returns (project)
             every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(final)
+            assertNull(service.list()[0].action)
+        }
+
+        @Test
+        fun itemStatusMissingFromStatusTableHasNoAction() {
+            // YPJ-382:current 查不到(状态漂移)→ 无下一列
+            every { notifications.findByRecipientMemberObjectId(creatorObjectId) } returns listOf(notif(1L))
+            every { items.findAllByObjectIdIn(any()) } returns listOf(item) // statusObjectId = openStatus
+            every { members.findAllByObjectIdIn(any()) } returns emptyList()
+            every { projects.findByObjectId(projectObjectId) } returns (project)
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(
+                Status(id = 3L, objectId = UUID(0, 3), projectObjectId = projectObjectId, name = "Done", statusType = yangzhou.persistence.StatusType.FINAL, position = 2),
+            )
             assertNull(service.list()[0].action)
         }
     }
