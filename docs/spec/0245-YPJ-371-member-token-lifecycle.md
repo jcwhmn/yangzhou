@@ -45,7 +45,7 @@
 
 **多用户影响评估(2026-12-05,答用户问)**:尾巴只触达 V79 前签发的存量代,按 TTL ≤30d 自灭(最迟 2027-01-04);将来企业化的新用户必然带 jti,三路径永不触达——方案 a 不留任何欠账。方案 b 的价值窗口同段 ≤30d,却留下永久配置项 + 全局失效分支,多用户下误配 = 全员踢登的脚枪。若企业上线时确需立即拒存量代,届时一行 fail-closed(`jti == null → 拒`)即可,且到时存量已为零。
 
-拍板前不实现;若拍 b,开独立小票。
+拍板:**方案 a(不动)**(2026-12-05 用户拍板,多用户影响评估见上);本开放项关闭,不实现 cutoff。
 
 ## As-built(2026-12-05)
 
@@ -55,4 +55,4 @@
 - fail-open 三路径单测钉住(JwtAuthFilterUnitTest:无 jti / 无 clientType / 无注册行,均显式标 spec 0240 §4);集成两新(重复登录行数恒一/created_at 不变/updated_at 推进/row jti 同步;双线程真并发 RANDOM_PORT,两 200、一行、仅后写 jti 有效)。实勘:行数断言须按 (member, client) 作用域——bootstrapOnly 自带 me 的 WEB 槽行。
 - entities.puml 补 MemberToken(clientType/jti/updatedAt + 关系线;V79 漏同步,顺手补上)。
 - 验证:build 绿;全量 integrationTest 384 例绿;ktlint 净。
-- **开放项:cutover(§四)待用户拍板**(方案 a 不动/方案 b cutoff 配置),拍板前不实现。
+- ~~开放项:cutover(§四)待用户拍板~~ → **已拍板方案 a(2026-12-05)**,不实现;验收:e2e 全量 + api.http 实跑 + integrationTest 全过(用户确认)。
