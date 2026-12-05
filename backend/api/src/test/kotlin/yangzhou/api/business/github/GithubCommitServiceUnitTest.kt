@@ -88,6 +88,57 @@ class GithubCommitServiceUnitTest {
     }
 
     @Test
+    fun `finalize 锚不被 read 冲掉——只刷新提交数据`() {
+        // YPJ-382:capturedBy finalize>read 优先级(spec 0125)
+        val existing =
+            ItemCommitSnapshot(
+                itemObjectId = itemObjectId,
+                repo = "octo/r",
+                ref = "YPJ-7-x",
+                via = "branch",
+                commitsJson = """[{"sha":"old","message":"m"}]""",
+                commitCount = 1,
+                capturedAt = Instant.parse("2026-11-13T00:00:00Z"),
+                capturedBy = "finalize",
+            )
+        every { snapshots.findByItemObjectIdAndRepoAndRef(itemObjectId, "octo/r", "YPJ-7-x") } returns existing
+        every { gateway.listCommits(any(), any(), any(), any()) } returns commits
+
+        service.commitsForItem(itemObjectId)
+
+        val saved = slot<ItemCommitSnapshot>()
+        verify(exactly = 1) { snapshots.save(capture(saved)) }
+        assertEquals("finalize", saved.captured.capturedBy)
+        assertEquals(Instant.parse("2026-11-13T00:00:00Z"), saved.captured.capturedAt) // capturedAt 保留
+        assertEquals(2, saved.captured.commitCount) // 提交数据已刷新
+    }
+
+    @Test
+    fun `finalize 锚重拍非 read——走全量覆盖分支`() {
+        // YPJ-382:capturedBy=read F 口径——finalize 后再次快照(manual/finalize)照常覆盖
+        val existing =
+            ItemCommitSnapshot(
+                itemObjectId = itemObjectId,
+                repo = "octo/r",
+                ref = "YPJ-7-x",
+                via = "branch",
+                commitsJson = """[{"sha":"old","message":"m"}]""",
+                commitCount = 1,
+                capturedAt = Instant.parse("2026-11-13T00:00:00Z"),
+                capturedBy = "finalize",
+            )
+        every { snapshots.findByItemObjectIdAndRepoAndRef(itemObjectId, "octo/r", "YPJ-7-x") } returns existing
+        every { gateway.listCommits(any(), any(), any(), any()) } returns commits
+
+        service.snapshotForItem(itemObjectId, capturedBy = "finalize")
+
+        val saved = slot<ItemCommitSnapshot>()
+        verify(exactly = 1) { snapshots.save(capture(saved)) }
+        assertEquals("finalize", saved.captured.capturedBy)
+        assertEquals(Instant.parse("2026-11-14T12:00:00Z"), saved.captured.capturedAt) // else 全量覆盖 → capturedAt 刷新
+    }
+
+    @Test
     fun `分支路失败不写快照——错误照旧可操作报错`() {
         every { gateway.listCommits(any(), any(), any(), any()) } throws VcsApiException(404, "not found")
 

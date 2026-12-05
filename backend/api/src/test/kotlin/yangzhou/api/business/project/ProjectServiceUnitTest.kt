@@ -448,6 +448,23 @@ class ProjectServiceUnitTest {
             assertEquals("day", dto.defaultEstimateUnit)
             assertEquals("work", dto.workMode)
         }
+
+        @Test
+        fun `起点零点而终点普通——非全天窗仍合法`() {
+            // YPJ-382:fullDay 判定的 T/F 组合——起点 00:00 命中但终点非 24:00 → 走 start<end 校验(00:00<09:00 合法)
+            var saved = che
+            every { projects.save(any<Project>()) } answers {
+                saved = firstArg()
+                saved
+            }
+            every { projects.findByKey("CHE") } answers { saved }
+            every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns emptyList()
+
+            val dto = service.updateSettings("CHE", UpdateProjectSettingsRequest(workdayStart = "00:00", workdayEnd = "09:00"))
+
+            assertEquals("00:00", dto.workdayStart)
+            assertEquals("09:00", dto.workdayEnd)
+        }
     }
 
     /** 镜像 ProjectService.defaultStatuses(V7 五列)供 get 组装;种子内容已由 DefaultRuleSeedsUnitTest 守护。 */

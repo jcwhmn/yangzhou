@@ -18,6 +18,7 @@ import yangzhou.api.error.NotFoundException
 import yangzhou.api.guard.AdminGuard
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
+import yangzhou.persistence.MemberStatus
 import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectMember
 import yangzhou.persistence.Role
@@ -514,6 +515,33 @@ class MemberServiceUnitTest {
             every { adminGuard.isAdmin() } returns true
             every { adminGuard.countWorkspaceAdmins() } returns 1
             assertFailsWith<ConflictException> { service.setStatus(me.objectId, "disabled") }
+        }
+
+        // ---------- YPJ-382:最后 admin 守卫的非命中口径 ----------
+
+        @Test
+        fun adminDisablesOtherMemberPasses() {
+            loginAs(member(id = 1L, name = "me", passwordHash = "h"))
+            every { adminGuard.isAdmin() } returns true
+            every { adminGuard.countWorkspaceAdmins() } returns 1
+            every { members.findByObjectId(virtual.objectId) } returns virtual
+            every { members.save(any()) } answers { firstArg() }
+
+            service.setStatus(virtual.objectId, "disabled")
+
+            verify { members.save(match { it.objectId == virtual.objectId && it.status == MemberStatus.DISABLED }) }
+        }
+
+        @Test
+        fun nonAdminSelfDisablePasses() {
+            val me = member(id = 1L, name = "me", passwordHash = "h")
+            loginAs(me)
+            // adminGuard relaxed → isAdmin=false
+            every { members.save(any()) } answers { firstArg() }
+
+            service.setStatus(me.objectId, "disabled")
+
+            verify { members.save(match { it.status == MemberStatus.DISABLED }) }
         }
     }
 

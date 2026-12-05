@@ -224,6 +224,36 @@ class FeasibilityServiceUnitTest {
 
             assertEquals("GREEN", service.recomputeByKey("YPJ"))
         }
+
+        // ---------- YPJ-382:FINAL 冻结跳过 + worst 聚合保持最强 ----------
+
+        @Test
+        fun `终态 item 冻结——跳过重算不写回`() {
+            val done = yangzhou.persistence.Status(id = 1L, objectId = UUID(0, 1), projectObjectId = UUID(0, 100), name = "Done", statusType = yangzhou.persistence.StatusType.FINAL, position = 4)
+            every { statusRepo.findByProjectObjectIdOrderByPosition(UUID(0, 100)) } returns listOf(done)
+            every { projects.findByObjectId(any()) } returns project
+            // 终态项要求缺门(若未冻结必得 RED 并写回);在册项满足
+            val frozen = item(1L, 1, req(UUID(0, 11), 2)).copy(statusObjectId = done.objectId)
+            val active = item(2L, 2, req(UUID(0, 10), 1))
+            stubItems(listOf(frozen, active))
+            val saved = mutableListOf<Item>()
+            every { itemRepo.save(any()) } answers { firstArg<Item>().also { saved.add(it) } }
+
+            assertEquals("GREEN", service.recomputeProjectSignal(UUID(0, 100)))
+
+            assertTrue(saved.none { it.objectId == frozen.objectId }) // 冻结不写回
+        }
+
+        @Test
+        fun `弱信号后到——worst 保持最强不被覆盖`() {
+            every { projects.findByObjectId(any()) } returns project
+            // item1 缺 capability(attr11)→ RED;item2 满足(attr10, cap 3)→ GREEN
+            val red = item(1L, 1, req(UUID(0, 11), 2))
+            val green = item(2L, 2, req(UUID(0, 10), 1))
+            stubItems(listOf(red, green))
+
+            assertEquals("RED", service.recomputeProjectSignal(UUID(0, 100)))
+        }
     }
 
     @Nested
