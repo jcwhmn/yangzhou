@@ -426,6 +426,7 @@ GET {{host}}/api/projects/{{pkey}}/members
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     const row = response.body.find(m => m.memberId === client.global.get("disabledId"));
     client.assert(row && row.disabled === true, "禁用成员池行应 disabled=true");
  %}
@@ -482,6 +483,7 @@ GET {{host}}/api/projects/{{pkey}}/members
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     const row = response.body.find(m => m.memberId === client.global.get("poolAdminId"));
     client.assert(row && row.admin === true, "workspace admin 池行应 admin=true");
     client.assert(row && row.role === "member", "admin 无 lead 行时 role 应仍为 member");
@@ -501,6 +503,7 @@ GET {{host}}/api/projects/{{pkey}}/members
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     const row = response.body.find(m => m.memberId === client.global.get("poolAdminId"));
     client.assert(row && row.admin === false, "收 admin 后池行应 admin=false");
  %}
@@ -1327,6 +1330,7 @@ GET {{host}}/api/projects/{{pkey}}/groups
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     client.global.set("g1", response.body[0].groupId);
     client.global.set("g2", response.body[1].groupId);
  %}
@@ -1340,6 +1344,7 @@ GET {{host}}/api/projects/{{pkey}}/milestones
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     client.global.set("ms", response.body[0].milestoneId);
  %}
 
@@ -1353,6 +1358,7 @@ GET {{host}}/api/projects/{{pkey}}/releases
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     client.global.set("rel", response.body[0].releaseId);
  %}
 
@@ -3185,6 +3191,7 @@ GET {{host}}/api/projects/{{pkey233}}/gantt?scope=all
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body.rows)) throw new Error("期望 200+rows 数组,实际 " + response.status + " " + JSON.stringify(response.body));
     const titles = response.body.rows.map(r => r.title).join(", ");
     client.log("行序: " + titles + " (期望 C, c1, c2, A, B, b1)");
  %}
@@ -3308,6 +3315,7 @@ GET {{host}}/api/projects/{{pkey}}/gantt?scope=all
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body.rows)) throw new Error("期望 200+rows 数组,实际 " + response.status + " " + JSON.stringify(response.body));
     const row = response.body.rows.find(r => r.title.indexOf("150 后继C") === 0);
     client.log("C anchorDate=" + row.anchorDate + " (期望 A.due=2026-11-25T13:00)");
  %}
@@ -3558,6 +3566,7 @@ GET {{host}}/api/items/{{item274a}}/activity
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     const a = response.body.find(x => x.kind === "status_changed");
     if (!a || a.newValue !== "Done") throw new Error("活动应为 Done,实际:" + JSON.stringify(a));
     client.log("done 活动不带括号 ✓");
@@ -3590,6 +3599,7 @@ GET {{host}}/api/items/{{item274a}}/activity
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     const a = response.body.filter(x => x.kind === "status_changed")[0]; // activity 按 createdAt desc
     if (a.newValue !== "Done(被取代:被 274-b 取代)") throw new Error("活动应为 Done(被取代:…),实际:" + a.newValue);
     client.log("活动带理由 ✓");
@@ -3613,6 +3623,7 @@ GET {{host}}/api/items/{{item274a}}/activity
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     const a = response.body.filter(x => x.kind === "close_reason_changed")[0]; // activity 按 createdAt desc
     if (!a || a.oldValue !== "被取代" || a.newValue !== "完成") throw new Error("close_reason_changed 异常:" + JSON.stringify(a));
     client.log("close_reason_changed 留痕 ✓");
@@ -4119,6 +4130,7 @@ GET {{host}}/api/members/me
 Authorization: Bearer {{s3BeeToken}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body.projectRoles)) throw new Error("期望 200+projectRoles 数组,实际 " + response.status + " " + JSON.stringify(response.body));
     const roles = response.body.projectRoles;
     client.assert(roles.length === 2, "创建即管应恰两行,实际 " + roles.length);
     client.assert(roles.every(r => r.role === "lead"), "两行都应为 lead");
@@ -4196,6 +4208,7 @@ GET {{host}}/api/projects
 Authorization: Bearer {{token}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     client.assert(response.body.some(p => p.key === "S3B" + client.global.get("run")), "admin 列表应含 S3B");
  %}
 
@@ -4204,6 +4217,7 @@ GET {{host}}/api/projects
 Authorization: Bearer {{s3CatToken}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     client.assert(!response.body.some(p => p.key === "S3B" + client.global.get("run")), "s3cat 列表不应含 S3B");
     client.assert(response.body.some(p => p.key === "S3A" + client.global.get("run")), "s3cat 列表应含池项目 S3A");
  %}
@@ -4387,6 +4401,7 @@ GET {{host}}/api/members/me
 Authorization: Bearer {{s3cLiToken}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body.projectRoles)) throw new Error("期望 200+projectRoles 数组,实际 " + response.status + " " + JSON.stringify(response.body));
     const roles = response.body.projectRoles;
     client.assert(roles.length === 1 && roles[0].role === "lead", "小李应恰一行 lead,实际 " + JSON.stringify(roles));
  %}
@@ -4420,6 +4435,7 @@ GET {{host}}/api/projects/{{s3cProjectKey}}/members
 Authorization: Bearer {{s3cEditorToken}}
 
 > {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
     const li = response.body.find(m => m.displayName.startsWith("S3c小李"));
     const wang = response.body.find(m => m.displayName.startsWith("S3c小王"));
     client.assert(li && li.role === "lead", "小李应 lead");
@@ -4865,7 +4881,10 @@ Content-Type: application/json
 GET {{host}}/api/projects/{{s4xKey}}/groups/{{s4xSprintId}}/items
 Authorization: Bearer {{token}}
 
-> {% client.assert(response.body.some(function(i){ return i.itemId === client.global.get("s4xViewerItemId"); }), "v 票应直落 S1 组内"); %}
+> {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
+    client.assert(response.body.some(function(i){ return i.itemId === client.global.get("s4xViewerItemId"); }), "v 票应直落 S1 组内");
+ %}
 
 ### [负例] S4Y member 建 item → 409(无 active/planned sprint 可挂,开放决策 1)
 POST {{host}}/api/projects/{{s4yKey}}/items
@@ -5155,7 +5174,10 @@ Content-Type: application/json
 GET {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/former-members
 Authorization: Bearer {{token}}
 
-> {% client.assert(response.status === 200, "未完成组应 200,实际 " + response.status); client.assert(response.body.length === 0, "未完成组应空段,实际 " + response.body.length); %}
+> {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
+    client.assert(response.body.length === 0, "未完成组应空段,实际 " + response.body.length);
+ %}
 
 ### A 开始(planned→active)
 POST {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/actions/start
@@ -5192,7 +5214,10 @@ Content-Type: application/json
 GET {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/former-members
 Authorization: Bearer {{token}}
 
-> {% client.assert(response.status === 200, "completed 组应 200,实际 " + response.status); client.assert(response.body.length === 0, "completed 组应空段,实际 " + response.body.length); %}
+> {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
+    client.assert(response.body.length === 0, "completed 组应空段,实际 " + response.body.length);
+ %}
 
 ### 重开 A(0108:completed→active;成员与历史不变)
 POST {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/actions/reopen
@@ -5207,7 +5232,9 @@ Content-Type: application/json
 GET {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/former-members
 Authorization: Bearer {{token}}
 
-> {% client.assert(response.body.length === 2, "曾属段应 2 行,实际 " + response.body.length); const jia = response.body.find(r => r.title.includes("甲")); const yi = response.body.find(r => r.title.includes("乙")); client.assert(jia && jia.currentGroupName === null, "甲应现属 Backlog(null),实际 " + JSON.stringify(jia)); client.assert(yi && yi.currentGroupName === "PB-B", "乙应现属 PB-B,实际 " + JSON.stringify(yi)); %}
+> {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
+    client.assert(response.body.length === 2, "曾属段应 2 行,实际 " + response.body.length); const jia = response.body.find(r => r.title.includes("甲")); const yi = response.body.find(r => r.title.includes("乙")); client.assert(jia && jia.currentGroupName === null, "甲应现属 Backlog(null),实际 " + JSON.stringify(jia)); client.assert(yi && yi.currentGroupName === "PB-B", "乙应现属 PB-B,实际 " + JSON.stringify(yi)); %}
 
 ### 拉回乙(复用 PUT group-membership;零新写入口)
 PUT {{host}}/api/items/{{pbItem2}}/group-membership
@@ -5225,13 +5252,19 @@ Content-Type: application/json
 GET {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/former-members
 Authorization: Bearer {{token}}
 
-> {% client.assert(response.body.length === 1 && response.body[0].title.includes("甲"), "拉回后应只剩甲,实际 " + JSON.stringify(response.body)); %}
+> {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
+    client.assert(response.body.length === 1 && response.body[0].title.includes("甲"), "拉回后应只剩甲,实际 " + JSON.stringify(response.body));
+ %}
 
 ### A 成员含乙(拉回落地;史行 join 标注走 0201/0202 既有链路)
 GET {{host}}/api/projects/{{pbKey}}/groups/{{pbA}}/items
 Authorization: Bearer {{token}}
 
-> {% client.assert(response.body.some(r => r.title.includes("乙")), "A 成员应含乙"); %}
+> {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status + " " + JSON.stringify(response.body));
+    client.assert(response.body.some(r => r.title.includes("乙")), "A 成员应含乙");
+ %}
 
 ### 清场:删项目 PB{{run}}(物理删)
 DELETE {{host}}/api/projects/{{pbKey}}?force=true
