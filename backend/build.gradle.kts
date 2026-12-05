@@ -27,7 +27,8 @@ subprojects {
     }
 
     // YPJ-336(spec 0210):覆盖率硬门禁 = 业务逻辑类 LINE ≥95%(口径 spec 0205 §②,数字见 spec 0210 ①)。
-    // 调整入口:① 阈值改下面的 minimum;② 范围改 coverageGateClasses。
+    // YPJ-383(spec 0246):追加 BRANCH 两层硬门禁(domain matching ≥95% / api 白名单 ≥85%),推翻 0210 §目标4「分支只报告」;实测 2026-12-05:domain 34/34=100%,api 3083/3588=85.93%(余量 33 分支),先绿后门当日达标。
+    // 调整入口:① LINE 阈值改下面 minimum;② BRANCH 阈值改 branchMinimum;③ 范围改 coverageGateClasses。
     // 实测口径(全量 test 后,filtered jacocoReport):api 4571/4633 = 98.66%(164 个 class 节点);
     // domain 52/52 = 100%。比基线 4557 行多 76 行,因为 Ant 模式额外纳入 `XxxServiceKt` 文件级合成类等,
     // 全为已覆盖行,不影响阈值判定。
@@ -52,6 +53,9 @@ subprojects {
                 ),
         )[name]
     if (coverageGateClasses != null) {
+        // BRANCH 门禁阈值(YPJ-383 spec 0246):两层差异化——引擎(绿黄红聚合领域规则)从严 ≥95%,
+        // api 白名单容量化 ≥85%(②契约/③防御/④噪声恒缺约 15%,盘点 docs/planning/2026-12-05-YPJ-343-分支缺口盘点.md §3/§5)。
+        val branchMinimum = mapOf("domain" to "0.95", "api" to "0.85")[name]
         // afterEvaluate:模块自身的 java/kotlin 插件已落地,sourceSets 与 check 才可用
         afterEvaluate {
             val mainClassesDirs = extensions.getByType<SourceSetContainer>()["main"].output.classesDirs
@@ -66,6 +70,15 @@ subprojects {
                             counter = "LINE"
                             value = "COVEREDRATIO"
                             minimum = "0.95".toBigDecimal()
+                        }
+                    }
+                    // YPJ-383(spec 0246):BRANCH 硬门禁,与 LINE 规则并列(BUNDLE 聚合,理由同上)
+                    rule {
+                        element = "BUNDLE"
+                        limit {
+                            counter = "BRANCH"
+                            value = "COVEREDRATIO"
+                            minimum = branchMinimum!!.toBigDecimal()
                         }
                     }
                 }
