@@ -168,6 +168,35 @@ class ParentDispositionApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `被升为顶层的子条目只通知负责人，未指派不惊动`() {
+        val authed = bootstrapAndAuth()
+        val key = "PD7"
+        createProject(authed, key)
+        val t = createTree(authed, key)
+        authed.post().uri("/api/members").body(mapOf("displayName" to "小李"))
+            .exchange().expectStatus().isCreated()
+        val xiaoLi = jdbc.queryForList("select object_id from member where display_name = '小李'")
+            .first()["object_id"].toString()
+        addPoolMember(authed, key, xiaoLi)
+        authed.put().uri("/api/items/${t.openChild}/assignee")
+            .body(mapOf("assigneeItemId" to xiaoLi))
+            .exchange().expectStatus().isOk()
+
+        patch(authed, t.parent, mapOf("statusItemId" to doneStatus(authed, key), "promoteOpenChildren" to true))
+            .expectStatus().isOk()
+
+        val rows = jdbc.queryForList("select kind, item_object_id from notification where recipient_member_object_id = '$xiaoLi'::uuid")
+        assertEquals(1, rows.count { it["kind"] == "parent_promoted" })
+        assertEquals(
+            0,
+            jdbc.queryForList(
+                "select count(*) as c from notification where kind = 'parent_promoted' and item_object_id = '${t.grandchildOpen}'::uuid",
+            ).first().let { (it["c"] as Number).toInt() },
+            "未指派的孙辈不该收通知",
+        )
+    }
+
+    @Test
     fun `同一事务后续失败则升顶层整体回滚`() {
         val authed = bootstrapAndAuth()
         val key = "PD6"

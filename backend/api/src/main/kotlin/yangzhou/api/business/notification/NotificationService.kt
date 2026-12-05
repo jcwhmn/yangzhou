@@ -19,6 +19,7 @@ import java.util.UUID
 const val KIND_STATUS = "status_changed"
 const val KIND_ASSIGNED = "assigned"
 const val KIND_COMMENTED = "commented"
+const val KIND_PARENT_PROMOTED = "parent_promoted" // spec 0247(YPJ-161):随父完成升为顶层
 
 /**
  * V7-S1:站内通知。触发方(ItemService/CommentService/GithubSyncService)只管喊,
@@ -58,6 +59,18 @@ class NotificationService(
         actorMemberObjectId: UUID,
         excerpt: String,
     ) = notify(item, KIND_COMMENTED, actorMemberObjectId, null, excerpt)
+
+    /** spec 0247 D3(2026-12-06 拍板):被升为顶层的子条目——只通知该条目负责人(creator/评论者不惊动),自己操作自己就跳过。 */
+    fun notifyParentPromoted(
+        item: Item,
+        actorMemberObjectId: UUID?,
+        oldParentNumber: String?,
+        newValue: String?,
+    ) {
+        val assignee = item.assigneeObjectId ?: return
+        if (actorMemberObjectId != null && actorMemberObjectId == assignee) return
+        save(assignee, item, KIND_PARENT_PROMOTED, actorMemberObjectId, oldParentNumber, newValue)
+    }
 
     private fun notify(
         item: Item,

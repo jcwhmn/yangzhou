@@ -70,3 +70,4 @@
 - `backend/script/api.http` 若有该端点断言 → 同步。
 - 集成测试既有断言依赖 kind 串;新增 kind 不改旧行。
 - `item_activity` 在回收站/项目删除时按 FK 级联清理(勿加孤行)。
+- 若事件同时产生站内通知:`notification.kind` 有自己的 CHECK 白名单(迁移扩值)+ 通知页标签 `t.notif.kinds`(web/lib/texts.ts),与本文件的中文标签是**两处**,都要加(如 `parent_promoted`:item 活动「脱离原父(原父已完成)」/ 通知「随父完成升为顶层」)。

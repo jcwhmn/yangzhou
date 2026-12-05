@@ -1097,8 +1097,10 @@ class ItemService(
     ) {
         val numbers = blocked.joinToString("、") { "$projectKey-${it.item.number}" }
         blocked.forEach { child ->
-            itemRepo.save(child.item.copy(parentObjectId = null))
-            logActivity(child.item.objectId!!, "parent_promoted", "$projectKey-${parent.number}", "升为顶层(原父已完成,本条目脱离原父级)", actorId)
+            val saved = itemRepo.save(child.item.copy(parentObjectId = null))
+            logActivity(saved.objectId!!, "parent_promoted", "$projectKey-${parent.number}", "升为顶层(原父已完成,本条目脱离原父级)", actorId)
+            // spec 0247 D3:负责人才收通知(creator/评论者不惊动;自己点自己完成则跳过)
+            notificationService.notifyParentPromoted(saved, actorId, "$projectKey-${parent.number}", "随父完成升为顶层")
         }
         logActivity(parent.objectId!!, "children_promoted", null, "已升为顶层:$numbers", actorId)
     }

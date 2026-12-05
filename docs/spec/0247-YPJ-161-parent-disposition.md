@@ -64,7 +64,7 @@
 | `item_activity` | **写** | 父:`children_promoted`(`new`=被升编号清单);子:`parent_promoted`(`old`=原父编号,`new`=「升为顶层(原父已完成,本条目脱离原父级)」) |
 | `item_group_member` / `item_group_member_history` | **不动** | 组籍与 sprint 归属不是层级;升顶层不改看板/backlog 归属(实测:8、10 仍在 Sprint 10) |
 | `item_status_history` | **不动** | 状态未变 → 不写迁移行(与"子条目被完成"严格区分) |
-| `notification` | **不动** | 见开放决策 D3 |
+| `notification` | **写**(D3,2026-12-06 拍板要做) | 每个被升顶层且**有负责人**的子条目给负责人一条 `parent_promoted`(操作人=自己时跳过);creator/评论者不惊动 |
 | `time_entry` / `item_git_ref` / 依赖 / 清单 / 标签 | **不动** | 无层级语义 |
 
 ## 四、视图影响(升顶层之后,各页面看到什么)
@@ -145,9 +145,15 @@
 |---|---|---|---|
 | D1 | 要不要**组级活动流水**? | 完成父带走的子树只在 item 活动可见,sprint 页无处可查 | (a) 立新票做表+API+UI(影响面大);(b) 只在本流程顺带写一条 membership 风格的历史行(借 `item_group_member_history` reason 白名单,需迁移);(c) 不做 |
 | D2 | 回收站**恢复**子条目到已完成父下怎么办? | 恢复子树不校验父状态 → 可再产失真 | (a) 允许(现状);(b) 拦并提示先 reopen 父;(c) 恢复时自动升顶层 |
-| D3 | 被升子条目的负责人要不要**收到通知**? | 无通知(负责人可能不知道自己的票换了父) | (a) 不做;(b) 通知一句「随父完成升为顶层」 |
+| D3 | 被升子条目的负责人要不要**收到通知**? | **已拍板:要**,已实现(notification.kind=`parent_promoted`,V82 扩白名单) | — |
 | D4 | 状态迁移的 `load()` **覆盖未保存草稿** | 属详情页全局保存语义问题(状态/负责人等即时保存,基础字段走 Save),与本票非同一议题 | 建议单独立票 |
-| D5 | **重新挂父**到已完成父下(`PATCH {parentItemId: X}`,`X` 已 FINAL) | 本票只拦"状态进终态"路径,不含重挂 → 可绕过不变量 1(YPJ-385/386 挂到已 Done 的 YPJ-284/328 下即是实例) | (a) 允许(记入台账缺口,见 `docs/architecture/events-item-activity.md` §四.1);(b) 拦并提示先 reopen 父;(c) 允许但写 `parent_changed` 留痕 |
+| D5 | **重新挂父**到已完成父下(`PATCH {parentItemId: X}`,`X` 已 FINAL) | 本票只拦"状态进终态"路径,不含重挂 → 可绕过不变量 1(实例:YPJ-387/388 一度挂到已 Done 的 YPJ-284/328 下,2026-12-06 已撤) | (a) 允许(记入台账缺口,见 `docs/architecture/events-item-activity.md` §四.1);(b) 拦并提示先 reopen 父;(c) 允许但写 `parent_changed` 留痕 |
+
+## 八·五、D3 实现细化(2026-12-06 拍板后补)
+
+- 数据:`notification`(V82 扩 kind 白名单 `parent_promoted`);每个被升顶层且有 `assignee` 的子条目一条,`old`=原父编号,`new`=「随父完成升为顶层」;`actor`=操作人。
+- 收件人**只有负责人**:creator / 评论者不惊动(与 `notifyStatusChange` 的 baseRecipients 不同,此处显式收窄);操作人=负责人时跳过。
+- UI:通知页标签 `t.notif.kinds.parent_promoted` = 「随父完成升为顶层」;无 action 按钮(不可一步"推进")。
 
 ## 九、实现映射(As-built 状态)
 

@@ -473,6 +473,8 @@ export const t = {
       status_changed: "状态变更",
       assigned: "被指派",
       commented: "评论",
+
+      parent_promoted: "随父完成升为顶层", // spec 0247(YPJ-161)
     } as Record<string, string>,
   },
   time: {
