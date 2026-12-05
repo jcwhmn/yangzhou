@@ -145,3 +145,21 @@ item 转终态(`statusType = FINAL`)只改自身;后代无人看管 → 「父 D
 | M7 | 看板拖 A 到 Done 列 | 同 M5/M6 |
 | M8 | 通知页对 A 的「推进」按钮(若存在此类通知) | 409 文案原样显示,不改数据 |
 | M9 | 甘特图看 A | A 变叶行,恢复显示自有日期(§4.3 语义,非缺陷) |
+## 四、As-built(2026-12-06,编码后)
+
+与设计一致,差异仅两处,无架构偏离:
+
+1. **判定函数所在文件**:设计 §2.1 说 `item/ChildSubtrees.kt`,实现时 ktlint(单类文件须同名)要求文件名 = 主类型,落为 `item/BlockingChild.kt`(`BlockingChild` + 顶层 `blockingChildren`)。
+2. **弹窗失败语义**:设计 §2.2「失败原地报错不关窗」→ 实现为「确认即关窗,失败走页面错误条 + 重拉」;理由弹窗(CloseReasonDialog)维持原有不关窗语义。理由:处置弹窗没有输入项,重试成本低,复用弹窗内错误态反而要新增状态机。
+
+取证:
+
+- `gradle check --rerun-tasks` 绿(ktlint + 单测 + LINE/BRANCH 门禁);`gradle integrationTest` 全量 **390 tests / 0 failures / 0 errors**(82 类),首跑曾红 1 例 `AccessLogFilterTest`(与票无关的日志捕获偶发,已记台账 A93;单类复跑与全量复跑均绿)。
+- web:`npm test` 62 文件 788 例全绿(含 coverage 阈值)、`npx tsc --noEmit` 0 错、`npm run format:check` 绿、`npm run ratio` 13.16 ≥ 8 PASS。
+- 新增用例:后端集成 6(409 零改动/确认升顶层/全终态不误伤/非终态忽略/已终态不再校验/同事务回滚)、后端纯函数 6、前端 lib 5、组件 4。
+
+未覆盖 / 待用户环境验收:
+
+- `api.http` §22 与 web 手工用例(`docs/testing/manual-cases/2026-12-06-YPJ-161.md`)**未在本会话实跑**——无 8082/3001 运行环境确认,遵守「不猜环境」红线,留给用户 build/debug 阶段。
+- **无 e2e**:详情页/看板属页面级,按 frontend-testing 口径归 e2e(可仿 `group-complete-disposition.spec.ts`);本票未加(e2e 需 8082 栈 + 固定浏览器),用户需要时另开或本票补。
+- 存量失真数据(prod 1 例 YPJ-217 下 YPJ-227/228)按非目标不修复。
