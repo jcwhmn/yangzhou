@@ -3732,7 +3732,25 @@ Content-Type: application/json
     client.global.set("pwToken", response.body.token);
  %}
 
-### 自助改密(≥8 位;成功踢该账号所有会话,上面刚拿的 pwToken 即刻失效)
+### 自助改密负例:new < 8 位 → 400(负例前置:踢出后新签 token 存在同秒误拒,不能再用它鉴权——spec 0244)
+PUT {{host}}/api/members/me/password
+Authorization: Bearer {{pwToken}}
+Content-Type: application/json
+
+{
+  "oldPassword": "secret123",
+  "newPassword": "short"
+}
+
+> {% client.assert(response.status === 400, "短密码应 400,实际 " + response.status); %}
+
+### [反证] 负例不改密 → pwToken 仍活(后续没有「改回」)
+GET {{host}}/api/members/me
+Authorization: Bearer {{pwToken}}
+
+> {% client.assert(response.status === 200, "短密码负例后 pwToken 应仍有效,实际 " + response.status); %}
+
+### 自助改密(≥8 位;成功踢该账号所有会话)
 PUT {{host}}/api/members/me/password
 Authorization: Bearer {{pwToken}}
 Content-Type: application/json
@@ -3744,10 +3762,14 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 204 || response.status === 200, "改密应成功,实际 " + response.status); %}
 
-### 旧 token 即刻失效的确定性断言不在本文件:HTTP 客户端无法 sleep,login 与改密同秒时
-### 旧 token(iat 同秒)按「同秒视为新」语义存活 ≤1s(spec 0177 §4.3 精化);该分支由
-### MemberAuthFoundationApiTest(Thread.sleep 越秒界)确定性覆盖。此处直接重登:
-### 新密码重登
+### [踢会话] 旧 token 即刻 401——方案 A fail-closed 下恒确定性:踢发生在签发后,iat ≤ 踢出秒恒成立
+### (spec 0244;旧「同秒视为新」语义已废,原「HTTP 客户端无法 sleep 断不了」注释作废)
+GET {{host}}/api/members/me
+Authorization: Bearer {{pwToken}}
+
+> {% client.assert(response.status === 401, "改密后旧 token 应 401,实际 " + response.status); %}
+
+### 新密码重登(cli 槽;仅断 login 200——新 token 与踢出同秒时鉴权会被误拒,越秒重试即恢复,不对它做鉴权断言)
 POST {{host}}/api/auth/login
 Content-Type: application/json
 
@@ -3757,7 +3779,7 @@ Content-Type: application/json
   "clientType": "cli"
 }
 
-> {% client.global.set("pwToken2", response.body.token); %}
+> {% client.assert(response.status === 200, "新密码应可重登,实际 " + response.status); %}
 
 ### [预期 401] 旧密码不能再登
 POST {{host}}/api/auth/login
@@ -3769,24 +3791,6 @@ Content-Type: application/json
 }
 
 > {% client.assert(response.status === 401, "旧密码应 401,实际 " + response.status); %}
-
-### [负例] new < 8 位 → 400(pwToken2 仍有效;pwToken2 仍有效,后面没有「改回」)
-PUT {{host}}/api/members/me/password
-Authorization: Bearer {{pwToken2}}
-Content-Type: application/json
-
-{
-  "oldPassword": "spec177-pass",
-  "newPassword": "short"
-}
-
-> {% client.assert(response.status === 400, "短密码应 400,实际 " + response.status); %}
-
-### [反证] 负例不改密 → pwToken2 仍活(me 的其它会话全程不受本节影响)
-GET {{host}}/api/members/me
-Authorization: Bearer {{pwToken2}}
-
-> {% client.assert(response.status === 200, "短密码负例后 pwToken2 应仍有效,实际 " + response.status); %}
 
 
 ### ============ 23. spec 0177(S2)账号治理(YPJ-293;节内自含:自建项目/账号,节末清场;跑过「登录」后可单跑本节) ============

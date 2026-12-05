@@ -132,6 +132,9 @@ test("spec 0183 E2 改密成功被踢回登录页(绿提示),旧密失效、新�
       body: JSON.stringify({ username, password: "secret123" }),
     });
     expect(oldLogin.status).toBe(401);
+    // 方案 A fail-closed(spec 0244):与踢出同秒重登的新 token 会被误拒 → 落 / 后即被踢回 /login;
+    // 越秒后再登,新 token 必活(iat > 踢出秒)
+    await page.waitForTimeout(1100);
     // 新密重登
     await uiLoginAs(page, username, "newpass456");
     await expect(page).toHaveURL(/\/$/);
@@ -317,6 +320,8 @@ test("spec 0194 N4 治理三连(行内图标/Switch):UI 重置密码→对方会
     await expect(p2).toHaveURL(/\/login/);
     await uiLoginAs(p2, username, "secret123");
     await expect(p2).toHaveURL(/\/login/);
+    // 方案 A fail-closed(spec 0244):与踢出同秒重登的新 token 会被误拒;越秒后再登新 token 必活
+    await p2.waitForTimeout(1100);
     await uiLoginAs(p2, username, "newpass123");
     await expect(p2).toHaveURL(/\/$/);
 
