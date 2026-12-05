@@ -45,6 +45,12 @@
 
 拍板前不实现;若拍 b,开独立小票。
 
-## As-built
+## As-built(2026-12-05)
 
-(完工后补)
+- V80__member_token_updated_at.sql:加列(默认 now())+ 回填 `update member_token set updated_at = created_at`;无新约束。Entities.kt 仿 Workspace 加 `@LastModifiedDate var updatedAt`(house 范式;UPSERT 路径由 SQL 供值,审计注解只兜普通 save,本仓已无 member_token 的 save() 调用点)。
+- Repositories.kt `upsertCurrentJti`:native `@Query` INSERT..ON CONFLICT(member_id, client_type) DO UPDATE(jti + updated_at=now())RETURNING 全行;实勘修正:Spring Data JDBC 的 @Query 无 `nativeQuery` 参数(JDBC 注解本身就是原生 SQL,与 JPA 不同),首编即红去除。
+- AuthService.tokenFor:读-改-写删,改单条 UPSERT;jti/object_id 仍 Kotlin 生成(object_id 冲突路径不覆盖,行身份保持)。
+- fail-open 三路径单测钉住(JwtAuthFilterUnitTest:无 jti / 无 clientType / 无注册行,均显式标 spec 0240 §4);集成两新(重复登录行数恒一/created_at 不变/updated_at 推进/row jti 同步;双线程真并发 RANDOM_PORT,两 200、一行、仅后写 jti 有效)。实勘:行数断言须按 (member, client) 作用域——bootstrapOnly 自带 me 的 WEB 槽行。
+- entities.puml 补 MemberToken(clientType/jti/updatedAt + 关系线;V79 漏同步,顺手补上)。
+- 验证:build 绿;全量 integrationTest 384 例绿;ktlint 净。
+- **开放项:cutover(§四)待用户拍板**(方案 a 不动/方案 b cutoff 配置),拍板前不实现。

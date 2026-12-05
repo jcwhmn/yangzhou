@@ -75,3 +75,7 @@ filter 链三路径放行(宁可用兼容换可用,不误杀存量会话):
 | 9 | `MemberAdminApiTest:225/257` | 禁用前 dev2 web;复职后 dev2 web 再登 | 旧 token 已因 disabled 失效,二次登录即“复职可登”被测语义 | 保留(加注释) |
 
 保留项(非二次 web):`AbstractApiTest:136` `bootstrapAndAuth`(每测试 me 首登)、`AuthApiTest:52`(唯一登录)、`FavoriteApiTest:112`/`GroupWorkflowApiTest:191`(bee 首登,与 me 不同成员)、`ItemOpsAuthzApiTest:43`/`MemberAdminApiTest:31,38`/`MemberAuthFoundationApiTest:29`/`ProjectAuthzApiTest:43`(helper,每个造出成员每测试首登一次)、`AuthApiTest:180`(前置 `bootstrapAndAuth` 的 web token 未用,无二次 web)。规则落 `docs/agent/testing.md`。
+## 7. As-built — YPJ-371 member_token 生命周期(2026-12-05)
+
+- §3 承诺的 updated_at 兑现(V80;实现时丢失的列补上,登录 UPSERT 刷新,created_at 保持首次注册语义)。表结构以 V79+V80 合并态为准,`tokenFor` 改单条原子 UPSERT(`ON CONFLICT (member_id, client_type) DO UPDATE RETURNING`),读-改-写竞窗消除。
+- §4 fail-open 三路径决策显式化(见 §4 节),单测三条钉住(`JwtAuthFilterUnitTest`,spec 0245 As-built 详录)。
