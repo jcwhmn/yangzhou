@@ -61,7 +61,7 @@
 | 表 | 本次是否写 | 说明 |
 |---|---|---|
 | `item`(`parent_object_id`) | **改** | 每个阻塞直接子 → NULL |
-| `item_activity` | **写** | 父:`children_promoted`(`new`=被升编号清单);子:`parent_promoted`(`old`=原父编号,`new`=「升为顶层(随父完成)」) |
+| `item_activity` | **写** | 父:`children_promoted`(`new`=被升编号清单);子:`parent_promoted`(`old`=原父编号,`new`=「升为顶层(原父已完成,本条目脱离原父级)」) |
 | `item_group_member` / `item_group_member_history` | **不动** | 组籍与 sprint 归属不是层级;升顶层不改看板/backlog 归属(实测:8、10 仍在 Sprint 10) |
 | `item_status_history` | **不动** | 状态未变 → 不写迁移行(与"子条目被完成"严格区分) |
 | `notification` | **不动** | 见开放决策 D3 |
