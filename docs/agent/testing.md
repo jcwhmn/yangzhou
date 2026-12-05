@@ -10,9 +10,11 @@
 
 ## 测试策略(YPJ-318/spec 0205,2026-12-02)
 
-- **后端覆盖率门禁**:`domain` 引擎 + `api/business` 业务逻辑类(Service/Calculator/Engine/Parser 等)**LINE ≥95%**,jacoco,CI 红。范围排除 `*Controller`(契约层归集成)、`*Storage`/`*Filter`/`SecurityConfig` 等基础设施;**cli 不入门禁**(进程式冒烟、jacoco agent 进不去,2026-12-02 拍板);`persistence` 无测试源集。分支覆盖率只报告不门禁;「全部分支有测试」= 业务分支必须有测试,非 100% 分支覆盖。
+- **后端覆盖率门禁**:`domain` 引擎 + `api/business` 业务逻辑类(Service/Calculator/Engine/Parser 等)**LINE ≥95%**,jacoco,CI 红。范围排除 `*Controller`(契约层归集成)、`*Storage`/`*Filter`/`SecurityConfig` 等基础设施;**cli 不入门禁**(进程式冒烟、jacoco agent 进不去,2026-12-02 拍板);`persistence` 无测试源集。「全部分支有测试」= 业务分支必须有测试,非 100% 分支覆盖。
+- **后端 BRANCH 门禁(YPJ-383/spec 0246,2026-12-05;推翻 0210「分支只报告」)**:两层差异化——`domain` matching **BRANCH ≥95%**(引擎=绿黄红聚合领域规则,从严,2 个新漏分支即红)+ `api` 白名单 **BRANCH ≥85%**(②契约③防御④噪声恒缺约 15%)。先绿后门当日达标(实测 domain 34/34=100%、api 3083/3588=85.93%,余量 33 分支)。
   - 落点/跑法(`backend/`):`gradle check`(含 `test` + `ktlintCheck` + `jacocoTestCoverageVerification`;CI 同款);只跑 `--tests` 子集时 exec 数据不全,校验会假红——门禁只对全量有意义。
-  - 调整入口:阈值与范围都在 `backend/build.gradle.kts` §`coverageGateClasses` 段(阈值 = `minimum`,范围 = `coverageGateClasses`);实测口径 api 4571/4633 = 98.66%、domain 52/52;报告工件仍按全模块出(spec 0206/0210)。
+  - 调整入口:LINE 阈值 = `minimum`、BRANCH 阈值 = `branchMinimum`、范围 = `coverageGateClasses`,都在 `backend/build.gradle.kts` 同段;实测口径 api LINE 4673/4700 = 99.43% / BRANCH 85.93%、domain 双 100%(2026-12-05);报告工件仍按全模块出(spec 0206/0210)。
+- **缺口分支判定方法论(YPJ-343 盘点立,spec 0246 摘录)**:缺口分支逐条 file:line 四类判定——①真业务(必补=改变用户可见行为/领域状态且单测未锁;可选=真业务但收益低)→补单测;②契约(`?: throw NotFound/...`)→归集成不补;③防御(不可达兜底/数据破损 error)→不补;④噪声(stdlib inline 展开)→不补。已知死支/工件口径 4 处(不可达实锤,非欠账):ItemService L575/L754、ItemGroupService L638/L674(证据见 379–382 commit 与盘点档)。全仓单测口径天花板 = 两层合计 **86.06%**(3117/3622,2026-12-05 实测;盘点预测 85.15%/88.2% 已过时,修正见盘点档)。
 - **集成测试不扩(准入判据)**:只收三类——(a) HTTP 契约/参数校验/错误映射;(b) repository 自定义 SQL/约束/锁/迁移;(c) 跨模块关键路径主链一条。纯 service 分支/校验/状态迁移一律落单测;不为「全链路安全感」重复写集成。
 - **前端单测**:vitest + jsdom(`@testing-library/react` 随 S7 组件测试引入),`web/` 下 `pnpm test`(= `vitest run --coverage`,报告在 `web/coverage/`),CI `unit` workflow 的 `web` job(spec 0212/0214);业务逻辑(lib/hooks/组件行为)归单测,视觉与端到端归 Playwright。
 - **前端覆盖口径(YPJ-354,spec 0224)**:计量 = 全源码三目录 `lib/**` + `components/**` + `app/**`(排除 `types.ts`/`texts.ts`;测试/配置走 vitest 默认排除),**不维护白名单**(0212–0223 按票手加 include 的做法废止,后续测试票不再补 include)。门禁已落地(YPJ-360,spec 0225,方案甲):vitest per-glob `coverage.thresholds`,`lib/**` 与 app 纯逻辑(hooks/utils/shared/filter/statusTint)行 ≥95 / 分支 ≥90;组件与页面只报告,等组件批次铺开再议。
