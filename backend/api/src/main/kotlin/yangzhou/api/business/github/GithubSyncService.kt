@@ -183,6 +183,23 @@ class GithubSyncService(
         else -> VcsEvent.PR_CLOSED_UNMERGED.wire
     }
 
+    /** spec 0247:自动完成时的阻塞子树提示(空串 = 无);与 ItemService 同一纯函数口径。 */
+    private fun openChildrenHint(
+        projectObjectId: UUID,
+        projectKey: String,
+        itemObjectId: UUID,
+    ): String {
+        val rows = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectObjectId)
+        val finalIds =
+            statuses.findByProjectObjectIdOrderByPosition(projectObjectId)
+                .filter { it.statusType == yangzhou.persistence.StatusType.FINAL }
+                .mapNotNull { it.objectId }
+                .toSet()
+        val blocked = yangzhou.api.business.item.blockingChildren(rows, { it in finalIds }, itemObjectId)
+        if (blocked.isEmpty()) return ""
+        return "〔${blocked.size} 项未完成子条目仍开放:" + blocked.joinToString("、") { "$projectKey-${it.item.number}" } + "〕"
+    }
+
     /** 防呆:未配映射忽略;当前 final 封口;只按 position 前进;WIP 超限跳过并留痕。S3 建分支后也走此管道。 */
     fun applyEvent(
         project: Project,
@@ -210,8 +227,10 @@ class GithubSyncService(
         }
         // YPJ-274(spec 0167):自动化入口转终态不带理由 → done
         val closeReason = if (target.statusType == yangzhou.persistence.StatusType.FINAL) "done" else null
+        // spec 0247(YPJ-161):自动路径无 UI 可确认 → 放行但留痕:完成时仍未完成的子条目列在活动里
+        val openHint = if (closeReason != null) openChildrenHint(projectObjectId, project.key, itemObjectId) else ""
         val saved = items.save(item.copy(statusObjectId = target.objectId, closeReason = closeReason, closeNote = null))
-        logActivity(itemObjectId, current?.name, "${target.name}($event $detail)")
+        logActivity(itemObjectId, current?.name, "${target.name}($event $detail)$openHint")
         historyRepo.save(
             ItemStatusHistory(
                 itemObjectId = itemObjectId,

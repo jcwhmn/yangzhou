@@ -5449,3 +5449,101 @@ Authorization: Bearer {{token}}
 ### 清场:删项目 RO{{run}}(物理删)
 DELETE {{host}}/api/projects/{{roKey}}?force=true
 Authorization: Bearer {{token}}
+
+
+### ============ 22. YPJ-161 父 item 完成处置流(spec 0247;节内自建) ============
+### 建一次性项目 + 取 To Do/Done 状态
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"key": "PD161", "name": "161 手测"}
+
+> {%
+    client.global.set("key161", response.body.key);
+    const s = response.body.statuses;
+    client.global.set("st161todo", s.find(x => x.name === "To Do").statusId);
+    client.global.set("st161done", s.find(x => x.name === "Done").statusId);
+%}
+
+### 建父 + 子(子挂父下)
+POST {{host}}/api/projects/{{key161}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"title": "161-父"}
+
+> {% client.global.set("item161parent", response.body.itemId); %}
+
+### 建子(挂父下)
+POST {{host}}/api/projects/{{key161}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"title": "161-子", "parentItemId": "{{item161parent}}"}
+
+> {%
+    client.global.set("item161child", response.body.itemId);
+    client.assert(response.body.parentItemId === client.global.get("item161parent"), "子应挂父下");
+%}
+
+### [预期 409] 缺省完成父:子未完成 → 拒绝,状态不动
+PATCH {{host}}/api/items/{{item161parent}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "statusItemId": "{{st161done}}" }
+
+> {%
+    client.assert(response.status === 409, "预期 409,实际 " + response.status);
+    client.assert(response.body.code === "CONFLICT", "code 应为 CONFLICT,实际 " + response.body.code);
+%}
+
+### 回读:父仍 To Do、子仍挂父
+GET {{host}}/api/items/{{item161parent}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.body.status !== "Done", "父不应完成,实际 " + response.body.status);
+%}
+
+### [预期 200] 确认升为顶层 → 父 Done、子 parentItemId = null
+PATCH {{host}}/api/items/{{item161parent}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "statusItemId": "{{st161done}}", "promoteOpenChildren": true }
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.status === "Done", "父应 Done");
+%}
+
+### 回读子:已升为顶层
+GET {{host}}/api/items/{{item161child}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.body.parentItemId === null, "子应升为顶层,实际 " + response.body.parentItemId);
+%}
+
+### 留痕:父 children_promoted
+GET {{host}}/api/items/{{item161parent}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const kinds = response.body.map(a => a.kind);
+    client.assert(kinds.indexOf("children_promoted") >= 0, "父缺 children_promoted");
+%}
+
+### 留痕:子 parent_promoted
+GET {{host}}/api/items/{{item161child}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.body.map(a => a.kind).indexOf("parent_promoted") >= 0, "子缺 parent_promoted");
+%}
+
+### 清场
+DELETE {{host}}/api/projects/{{key161}}?force=true
+Authorization: Bearer {{token}}
