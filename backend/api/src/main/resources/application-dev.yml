@@ -1,3 +1,6 @@
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/yangzhou_dev
+    # YPJ-391:本地一次性 scratch 库,非机密;覆盖 application.yml 的无默认凭据
+    username: postgres
+    password: postgres

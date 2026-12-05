@@ -10,6 +10,12 @@
 
 `yangzhou`/`yangzhou_dev`/`yangzhou_test`(外部共享 postgres,已建)。镜像 2 个(api/web),build 先宿主 `bootJar` 再 docker build。rustfs 起停走 `script/dev-infra.ps1`。调试改码走 IDE/gradle bootRun,但 test profile 须 `--server.port=8082` 且 test 容器已停(8080/8081 归容器)。
 
+**数据库凭据(YPJ-391,2026-12-06)**:`application.yml` **不再带任何默认凭据**,按 profile 分层:
+
+- **default / prod**:只认环境变量 `YANGZHOU_DB_USERNAME` / `YANGZHOU_DB_PASSWORD`;缺任一项启动即失败(`Could not resolve placeholder`,fail-fast 不静默)。容器由 `infra/compose/prod.env`(gitignored)经 `env_file` 注入,必需项见 `prod.env.example`;**改 prod.env 后须 `up -d --force-recreate api`**(env_file 变更不触发重建,同 webhook secret 那条)。
+- **dev / test**:`application-dev.yml` / `application-test.yml` 内显式写着本地 scratch 库凭据(本地一次性库,非机密),容器与 CI 零改动。
+- **宿主 IDE/gradle bootRun 用 default profile(= prod 库)时**,先在本机 shell 导出这两个变量(值见 `infra/compose/prod.env`);用 `--spring.profiles.active=test|dev` 则无需。
+
 ## 基础设施两分法(2026-10-24 拍板,废除旧「不建项目本地 compose」约定)
 
 **postgres = 外部共享实例**(提供方 `F:/code/docker-compose/postgresql`,localhost:5432 不变,库 `yangzhou`/`yangzhou_dev`/`yangzhou_test`)——多项目共用,**不在本项目 compose 定义**;**项目独用服务**(rustfs,及后续 redis/prometheus/grafana)定义进 `infra/compose/docker-compose.yaml`,起停用 `script/dev-infra.ps1`(up/down/status,postgres 不归它管)。

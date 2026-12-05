@@ -8,7 +8,7 @@ services:
     image: yangzhou-api:local
     restart: unless-stopped
     env_file:
-      - prod.env   # YANGZHOU_JWT_SECRET(gitignored;护栏拒绝默认密钥)
+      - prod.env   # YANGZHOU_JWT_SECRET / YANGZHOU_DB_* (gitignored;护栏拒绝默认密钥)
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://host.docker.internal:5432/yangzhou
       YANGZHOU_ATTACHMENT_ENDPOINT: http://host.docker.internal:9000
