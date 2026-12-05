@@ -192,6 +192,83 @@ class ItemGroupServiceUnitTest {
             verify { memberships.delete(m) }
             verify { groups.delete(g) }
         }
+
+        // ---------- YPJ-381:改父后旧父回退(spec 0114:L553/555) ----------
+
+        private fun epicType() = ItemGroupType(id = 3L, objectId = UUID(0, 4), projectObjectId = UUID(0, 1), typeKey = "epic", name = "Epic", level = 2)
+
+        private fun stubReparentTargets(epicOld: ItemGroup, epicNew: ItemGroup, childrenOfOld: List<ItemGroup>, startName: String?): ItemGroup {
+            val epic = epicType()
+            every { types.findByProjectObjectIdAndTypeKey(UUID(0, 1), "epic") } returns epic
+            every { types.findByProjectObjectIdOrderByCreatedAt(UUID(0, 1)) } returns listOf(sprintType, phaseType, epic)
+            val g = group("S1", status = "planned").copy(parentObjectId = epicOld.objectId)
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), g.objectId!!) } returns g
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), epicOld.objectId!!) } returns epicOld
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), epicNew.objectId!!) } returns epicNew
+            every { groups.findAllByProjectObjectIdAndParentObjectId(UUID(0, 1), epicOld.objectId!!) } returns childrenOfOld
+            every { workflow.statusNameByType(epic, StatusType.START) } returns startName
+            every { groups.save(any()) } answers { firstArg<ItemGroup>() }
+            return g
+        }
+
+        @Test
+        fun `改父后旧父无子且非起点——回起点并留 cascade 史行`() {
+            val epicOld = group("E1", "epic", status = "active")
+            val epicNew = group("E2", "epic", status = "planned")
+            val g = stubReparentTargets(epicOld, epicNew, childrenOfOld = emptyList(), startName = "planned")
+
+            service.updateGroup("CHE", g.objectId!!, ItemGroupService.UpdateGroupRequest(parentGroupId = epicNew.objectId.toString()))
+
+            verify { groups.save(match { it.objectId == epicOld.objectId && it.status == "planned" }) }
+            verify { groupStatusHistories.save(match { it.source == "cascade" }) } // YPJ-269 回退史行
+        }
+
+        @Test
+        fun `改父后旧父缺失(数据破损)——跳过回退不炸`() {
+            val epicOld = group("E1", "epic", status = "active")
+            val epicNew = group("E2", "epic", status = "planned")
+            val g = stubReparentTargets(epicOld, epicNew, childrenOfOld = emptyList(), startName = "planned")
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), epicOld.objectId!!) } returns null
+
+            val dto = service.updateGroup("CHE", g.objectId!!, ItemGroupService.UpdateGroupRequest(parentGroupId = epicNew.objectId.toString()))
+
+            assertEquals("planned", dto.status)
+        }
+
+        @Test
+        fun `改父后旧父仍有子——走 0111 recompute 联动而非无子特殊支`() {
+            val epicOld = group("E1", "epic", status = "active")
+            val epicNew = group("E2", "epic", status = "planned")
+            val sibling = group("S0", status = "planned").copy(parentObjectId = epicOld.objectId)
+            val g = stubReparentTargets(epicOld, epicNew, childrenOfOld = listOf(sibling), startName = "planned")
+
+            service.updateGroup("CHE", g.objectId!!, ItemGroupService.UpdateGroupRequest(parentGroupId = epicNew.objectId.toString()))
+
+            // 余子 planned → recompute 推 START → 旧父联动到 planned(L553 无子判定为假,不进特殊支)
+            verify { groups.save(match { it.objectId == epicOld.objectId && it.status == "planned" }) }
+        }
+
+        @Test
+        fun `改父后旧父已在起点——不重复落史行`() {
+            val epicOld = group("E1", "epic", status = "planned") // 已在起点
+            val epicNew = group("E2", "epic", status = "planned")
+            val g = stubReparentTargets(epicOld, epicNew, childrenOfOld = emptyList(), startName = "planned")
+
+            service.updateGroup("CHE", g.objectId!!, ItemGroupService.UpdateGroupRequest(parentGroupId = epicNew.objectId.toString()))
+
+            verify(exactly = 0) { groups.save(match { it.objectId == epicOld.objectId }) }
+        }
+
+        @Test
+        fun `改父后旧父类型无起点名——跳过回退`() {
+            val epicOld = group("E1", "epic", status = "active")
+            val epicNew = group("E2", "epic", status = "planned")
+            val g = stubReparentTargets(epicOld, epicNew, childrenOfOld = emptyList(), startName = null)
+
+            service.updateGroup("CHE", g.objectId!!, ItemGroupService.UpdateGroupRequest(parentGroupId = epicNew.objectId.toString()))
+
+            verify(exactly = 0) { groups.save(match { it.objectId == epicOld.objectId }) }
+        }
     }
 
     @Nested
@@ -211,6 +288,112 @@ class ItemGroupServiceUnitTest {
             every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), any()) } returns g
             every { workflow.applyAction(sprintType, "planned", "explode") } throws ConflictException("当前状态无此动作:explode")
             assertFailsWith<ConflictException> { service.action("CHE", g.objectId!!, "explode") }
+        }
+
+        // ---------- YPJ-381:完成处置(L638)+ rollover 三向(L668/673/674) ----------
+
+        private fun stubComplete(g: ItemGroup) {
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), g.objectId!!) } returns g
+            every { workflow.applyAction(sprintType, "active", "complete") } returns "completed"
+            every { workflow.statusType(sprintType, "completed") } returns StatusType.FINAL
+            every { groups.save(any()) } answers { firstArg<ItemGroup>() }
+        }
+
+        @Test
+        fun `完成组带空处置——不迁移成员`() {
+            val g = group("S1", status = "active")
+            stubComplete(g)
+            service.action("CHE", g.objectId!!, "complete", ItemGroupService.GroupActionRequest(dispositions = emptyList()))
+            verify(exactly = 0) { memberships.delete(any()) }
+        }
+
+        @Test
+        fun `完成组带处置——按处置迁移成员回池`() {
+            val g = group("S1", status = "active")
+            stubComplete(g)
+            val item = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 20), projectObjectId = UUID(0, 1), number = 1, title = "x", statusObjectId = UUID(0, 99))
+            every { itemRepo.findByObjectId(item.objectId!!) } returns item
+            every { memberships.findByGroupObjectId(g.objectId!!) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = g.objectId!!, itemObjectId = item.objectId!!))
+            every { memberships.findByItemObjectIdIn(any()) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = g.objectId!!, itemObjectId = item.objectId!!))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(g.copy(status = "completed"))
+
+            service.action("CHE", g.objectId!!, "complete", ItemGroupService.GroupActionRequest(dispositions = listOf(ItemGroupService.DispositionLine(item.objectId!!.toString(), null))))
+
+            verify(exactly = 1) { memberships.delete(any()) }
+            verify { itemService.logMembershipActivity(item.objectId!!, "S1", null, "disposition") }
+        }
+
+        @Test
+        fun `start 撞 active 同型——closeActive+keep 收尾旧组不迁成员`() {
+            val g = group("S2", status = "planned")
+            val old = group("S1", status = "active")
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), g.objectId!!) } returns g
+            every { groups.findByProjectObjectIdOrderByCreatedAt(UUID(0, 1)) } returns listOf(old, g)
+            every { workflow.applyAction(sprintType, "planned", "start") } returns "active"
+            every { workflow.statusType(sprintType, "active") } returns StatusType.ACTIVE
+            every { workflow.workflow(sprintType) } returns listOf(
+                GroupWorkflowService.GroupStatusDto("planned", StatusType.START, emptyList()),
+                GroupWorkflowService.GroupStatusDto("active", StatusType.ACTIVE, listOf(GroupWorkflowService.GroupTransitionDto("complete", "completed"))),
+            )
+            every { workflow.statusType(sprintType, "completed") } returns StatusType.FINAL
+            every { groups.save(any()) } answers { firstArg<ItemGroup>() }
+
+            service.action("CHE", g.objectId!!, "start", ItemGroupService.GroupActionRequest(closeActive = true, carryOver = "keep"))
+
+            verify { groups.save(withArg { it.objectId == old.objectId && it.status == "completed" }) } // 旧组收尾
+            verify(exactly = 0) { itemService.logMembershipActivity(any(), any(), any(), any()) } // keep:成员不动
+        }
+
+        @Test
+        fun `start 撞 active 同型——closeActive+to-new 迁成员入新组`() {
+            val g = group("S2", status = "planned")
+            val old = group("S1", status = "active")
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), g.objectId!!) } returns g
+            every { groups.findByProjectObjectIdOrderByCreatedAt(UUID(0, 1)) } returns listOf(old, g)
+            every { workflow.applyAction(sprintType, "planned", "start") } returns "active"
+            every { workflow.statusType(sprintType, "active") } returns StatusType.ACTIVE
+            every { workflow.workflow(sprintType) } returns listOf(
+                GroupWorkflowService.GroupStatusDto("planned", StatusType.START, emptyList()),
+                GroupWorkflowService.GroupStatusDto("active", StatusType.ACTIVE, listOf(GroupWorkflowService.GroupTransitionDto("complete", "completed"))),
+            )
+            every { workflow.statusType(sprintType, "completed") } returns StatusType.FINAL
+            every { groups.save(any()) } answers { firstArg<ItemGroup>() }
+            val item = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 20), projectObjectId = UUID(0, 1), number = 1, title = "x", statusObjectId = UUID(0, 99))
+            every { itemRepo.findByObjectId(item.objectId!!) } returns item
+            every { memberships.findByGroupObjectId(old.objectId!!) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = old.objectId!!, itemObjectId = item.objectId!!))
+            every { memberships.findByItemObjectIdIn(any()) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = old.objectId!!, itemObjectId = item.objectId!!))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(old.copy(status = "completed")) // 收尾后为 stale 段
+
+            service.action("CHE", g.objectId!!, "start", ItemGroupService.GroupActionRequest(closeActive = true, carryOver = "to-new"))
+
+            verify { memberHistory.recordAdd(g.objectId!!, item.objectId!!, any(), old.objectId!!, "disposition") }
+            verify { itemService.logMembershipActivity(item.objectId!!, "S1", "S2", "disposition") }
+        }
+
+        @Test
+        fun `start 撞 active 同型——closeActive+to-backlog 迁成员回池`() {
+            val g = group("S2", status = "planned")
+            val old = group("S1", status = "active")
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), g.objectId!!) } returns g
+            every { groups.findByProjectObjectIdOrderByCreatedAt(UUID(0, 1)) } returns listOf(old, g)
+            every { workflow.applyAction(sprintType, "planned", "start") } returns "active"
+            every { workflow.statusType(sprintType, "active") } returns StatusType.ACTIVE
+            every { workflow.workflow(sprintType) } returns listOf(
+                GroupWorkflowService.GroupStatusDto("planned", StatusType.START, emptyList()),
+                GroupWorkflowService.GroupStatusDto("active", StatusType.ACTIVE, listOf(GroupWorkflowService.GroupTransitionDto("complete", "completed"))),
+            )
+            every { workflow.statusType(sprintType, "completed") } returns StatusType.FINAL
+            every { groups.save(any()) } answers { firstArg<ItemGroup>() }
+            val item = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 20), projectObjectId = UUID(0, 1), number = 1, title = "x", statusObjectId = UUID(0, 99))
+            every { itemRepo.findByObjectId(item.objectId!!) } returns item
+            every { memberships.findByGroupObjectId(old.objectId!!) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = old.objectId!!, itemObjectId = item.objectId!!))
+            every { memberships.findByItemObjectIdIn(any()) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = old.objectId!!, itemObjectId = item.objectId!!))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(old.copy(status = "completed"))
+
+            service.action("CHE", g.objectId!!, "start", ItemGroupService.GroupActionRequest(closeActive = true, carryOver = "to-backlog"))
+
+            verify { itemService.removeBoardOrder(item.objectId!!) } // 退 level-1 sprint → 删排序行
+            verify { itemService.logMembershipActivity(item.objectId!!, "S1", null, "disposition") }
         }
     }
 
@@ -302,6 +485,50 @@ class ItemGroupServiceUnitTest {
             assertFailsWith<NotFoundException> {
                 service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = null, groupType = "ghost"))
             }
+        }
+
+        // ---------- YPJ-381:timed 拉排期 / 退板删序(L918/929/936) ----------
+
+        @Test
+        fun `幂等重拉非 timed 组——不铺排期`() {
+            val item = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 25), projectObjectId = UUID(0, 1), number = 6, title = "u", statusObjectId = UUID(0, 99))
+            every { itemRepo.findByObjectId(item.objectId!!) } returns item
+            val phase = group("P1", "phase", status = "planned")
+            every { groups.findByProjectObjectIdAndObjectId(item.projectObjectId, phase.objectId!!) } returns phase
+            every { memberships.findByItemObjectIdIn(any()) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = phase.objectId!!, itemObjectId = item.objectId!!))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(phase)
+
+            service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = phase.objectId), reason = "manual")
+
+            verify(exactly = 0) { itemService.applySprintPullSchedule(any()) }
+        }
+
+        @Test
+        fun `移出非 level-1 型组——不删看板序`() {
+            val item = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 26), projectObjectId = UUID(0, 1), number = 7, title = "q", statusObjectId = UUID(0, 99))
+            every { itemRepo.findByObjectId(item.objectId!!) } returns item
+            val phase = group("P1", "phase", status = "planned")
+            every { memberships.findByItemObjectIdIn(any()) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = phase.objectId!!, itemObjectId = item.objectId!!))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(phase)
+
+            service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = null, groupType = "phase"))
+
+            verify(exactly = 0) { itemService.removeBoardOrder(any()) }
+        }
+
+        @Test
+        fun `拉入非 timed 型组——不铺排期`() {
+            val item = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 27), projectObjectId = UUID(0, 1), number = 8, title = "r", statusObjectId = UUID(0, 99))
+            every { itemRepo.findByObjectId(item.objectId!!) } returns item
+            val p1 = group("P1", "phase", status = "planned")
+            val p2 = group("P2", "phase", status = "planned")
+            every { groups.findByProjectObjectIdAndObjectId(item.projectObjectId, p2.objectId!!) } returns p2
+            every { memberships.findByItemObjectIdIn(any()) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = p1.objectId!!, itemObjectId = item.objectId!!))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(p1)
+
+            service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = p2.objectId), reason = "manual")
+
+            verify(exactly = 0) { itemService.applySprintPullSchedule(any()) }
         }
     }
 }

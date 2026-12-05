@@ -52,6 +52,39 @@ class WorkflowServiceUnitTest {
             every { statuses.save(any()) } answers { firstArg<Status>().copy(id = 3L, objectId = UUID(0, 3)) }
             assertEquals(2, service.createStatus("CHE", "QA", null, StatusType.ACTIVE, null, false).position) // max+1
         }
+
+        // ---------- YPJ-381:L64 position 显式路径 + 空项目/多状态段 ----------
+
+        @Test
+        fun explicitPositionWins() {
+            every { statuses.save(any()) } answers { firstArg<Status>().copy(id = 3L, objectId = UUID(0, 3)) }
+            assertEquals(7, service.createStatus("CHE", "QA", null, StatusType.ACTIVE, 7, false).position)
+        }
+
+        @Test
+        fun emptyProjectAutoStartsAtZero() {
+            every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns emptyList()
+            every { statuses.save(any()) } answers { firstArg<Status>().copy(id = 3L, objectId = UUID(0, 3)) }
+            assertEquals(0, service.createStatus("CHE", "QA", null, StatusType.ACTIVE, null, false).position)
+        }
+
+        @Test
+        fun autoPositionTakesMaxOfMany() {
+            val a = todo.copy(id = 5L, name = "To Do", position = 0)
+            val b = todo.copy(id = 6L, name = "Doing", position = 3)
+            every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns listOf(a, b)
+            every { statuses.save(any()) } answers { firstArg<Status>().copy(id = 9L, objectId = UUID(0, 9)) }
+            assertEquals(4, service.createStatus("CHE", "QA", null, StatusType.ACTIVE, null, false).position)
+        }
+
+        @Test
+        fun autoPositionTakesMaxEvenWhenUnordered() {
+            val a = todo.copy(id = 5L, name = "To Do", position = 5)
+            val b = todo.copy(id = 6L, name = "Doing", position = 2)
+            every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns listOf(a, b)
+            every { statuses.save(any()) } answers { firstArg<Status>().copy(id = 9L, objectId = UUID(0, 9)) }
+            assertEquals(6, service.createStatus("CHE", "QA", null, StatusType.ACTIVE, null, false).position)
+        }
     }
 
     @Nested
