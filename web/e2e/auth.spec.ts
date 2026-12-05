@@ -1,4 +1,4 @@
-// 登录/会话/上次项目——本文件走 UI 登录(登录行为本身是被测对象)
+﻿// 登录/会话/上次项目——本文件走 UI 登录(登录行为本身是被测对象)
 import { expect, test } from "@playwright/test";
 import { config } from "./config";
 import {
@@ -7,6 +7,7 @@ import {
   apiCreateProject,
   apiDeleteAccount,
   apiProjectId,
+  assertNotKicked,
   injectToken,
   apiToken,
   uiLoginAs,
@@ -29,6 +30,7 @@ test("登录进首页 @smoke", async ({ page }) => {
   await page.getByRole("button", { name: "登录" }).click();
   // 登录后落在首页或上次项目(V11-S1),两者都算成功
   await expect(page).toHaveURL(/\/$|\/p\/[A-Z0-9]+$/);
+  assertNotKicked(page); // spec 0243:登录成功却落 /login = 会话被踢
 });
 
 test("V11-S1 登录后进入上次项目", async ({ page }) => {
@@ -51,6 +53,7 @@ test("V11-S1 登录后进入上次项目", async ({ page }) => {
   await page.addInitScript(() => localStorage.removeItem("yz-token"));
   await uiLogin(page);
   await expect(page).toHaveURL(new RegExp(`/p/${key}$`));
+  assertNotKicked(page); // spec 0243
 });
 
 test("V13-S2 退出登录 + 悬空 last-project 回首页", async ({ page }) => {
@@ -92,6 +95,7 @@ test("spec 0183 E1 新号无 last-project 登录落 home(所挂项目可见)", a
     await uiLoginAs(page, username, "secret123");
     // whoami lastProjectKey 为空 → 不直达,落 home;C8 所挂项目可见
     await expect(page).toHaveURL(/\/$/);
+    assertNotKicked(page); // spec 0243
     await expect(page.locator(`a[href="/p/${key}"]`)).toBeVisible();
   } finally {
     await apiDeleteAccount(memberId).catch(() => {});

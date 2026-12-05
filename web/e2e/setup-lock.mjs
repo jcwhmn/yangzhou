@@ -1,4 +1,4 @@
-// globalSetup 并发锁(spec 0235):同机双套件起跑,第二条显式报错而非静默互踩清库。
+﻿// globalSetup 并发锁(spec 0235):同机双套件起跑,第二条显式报错而非静默互踩清库。
 // 锁放 os.tmpdir:被抢资源 = 本机 test 容器(docker + yangzhou_test),跨 worktree 全局。
 // CI 不走这条路径(global-setup 先短路;service 库每 run 全新,无互踩)。
 import {
@@ -46,7 +46,7 @@ export function acquire() {
     }
     if (pid && pid !== process.pid && pidAlive(pid)) {
       throw new Error(
-        `另一个 e2e 全量套件正在跑(pid ${pid}),globalSetup 清库会互踩——等它结束再跑。` +
+        `另一个占用 8082 test 容器的套件(e2e 全量 / api.http)正在跑(pid ${pid}),清库与 CLI 登录会互踩——等它结束再跑。` +
           `若确认没有套件在跑,删除锁文件后重试:${file}`,
       );
     }

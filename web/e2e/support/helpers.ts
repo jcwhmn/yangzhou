@@ -1,15 +1,20 @@
-// API 预置/清理 helpers:数据准备全走 API,用例本体只测 UI 行为
+﻿// API 预置/清理 helpers:数据准备全走 API,用例本体只测 UI 行为
 import { randomUUID } from "node:crypto";
-import fs from "node:fs";
-import os from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import fs from "node:fs";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { config } from "../config";
 
+function pathTokenFile(apiURL: string): string {
+  const host = new URL(apiURL).host.replace(/[^a-zA-Z0-9.-]+/g, "-");
+  return path.join(tmpdir(), `yangzhou-e2e-api-token-${host}.json`);
+}
+
 let cachedToken: string | null = null;
 let loginPromise: Promise<string> | null = null;
-/** spec 0240:globalSetup 写一次、全 worker 只读——各自登录会因单点登录互相踢。 */
-const API_TOKEN_FILE = path.join(os.tmpdir(), "yangzhou-e2e-api-token.json");
+/** spec 0240/0243:globalSetup 写一次、全 worker 只读——各自登录会因单点登录互相踢;文件按 API 实例命名(与 e2e/token-file.mjs 公式同步)。 */
+const API_TOKEN_FILE = pathTokenFile(config.apiURL);
 
 /** 带鉴权的 fetch:401(如 me 被踢入黑名单,A64)时清缓存重登再试一次——踢出后重登的新 token 必然放行(JwtAuthFilter 语义);只重试一次防循环;断言语义留在调用方(409 容忍各异) */
 async function authFetch(
@@ -270,6 +275,16 @@ export async function injectToken(page: Page): Promise<void> {
   await page.addInitScript(
     (t) => localStorage.setItem("yz-token", t),
     await apiToken(),
+  );
+}
+
+/** spec 0243:应保持登录的用例意外落 /login → 显式「会话被踢」,替代外层 "element(s) not found"。
+ *  仅在预期登录态的断言点调用;auth.spec 里预期跳 /login 的用例(退出/改密/被踢)不要调。 */
+export function assertNotKicked(page: Page, context = "会话被踢"): void {
+  if (new URL(page.url()).pathname !== "/login") return;
+  throw new Error(
+    `${context}:页面已跳 /login,多为后端单点登录未关闭或共享 token 被轮换(见 spec 0243);` +
+      "先看 globalSetup 前置探测输出确认 8082/CI 已关单点。",
   );
 }
 

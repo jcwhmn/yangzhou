@@ -2,14 +2,12 @@
 // CLI:npm run db:reset;也导出 resetDb() 供 global-setup.mjs 复用;CI 由调用方短路
 import { execSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { apiTokenFile } from "./token-file.mjs";
 
-/** 全 worker 共享的 API token 文件:spec 0240 单点登录下,每 worker 各自登录会互相踢。 */
-export const API_TOKEN_FILE = path.join(
-  os.tmpdir(),
-  "yangzhou-e2e-api-token.json",
+/** 全 worker 共享的 API token 文件(spec 0240/0243:按实例命名,单点登录下每 worker 各自登录会互相踢)。 */
+export const API_TOKEN_FILE = apiTokenFile(
+  process.env.E2E_API_URL ?? "http://127.0.0.1:8082",
 );
 
 export function resetDb() {
