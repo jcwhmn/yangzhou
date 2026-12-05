@@ -48,8 +48,8 @@
 
 | # | 事件 | 现状 | 为什么该记 | 预案 |
 |---|---|---|---|---|
-| 1 | **重新挂父**(`PATCH {parentItemId}`) | ❌ **完全不留痕**(161 勘察实锤) | 层级变化影响依赖/甘特/看板父前缀,却查无此事 | 新 kind `parent_changed`:old=原父编号 → new=新父编号(空=升为顶层) |
-| 2 | 删除 / 回收站恢复 | ❌ | item 从所有视图消失/回来,无迹可查 | `deleted` / `restored`(子树批量 = 一条汇总 + 根编号) |
+| 1 | **重新挂父**(`PATCH {parentItemId}`) | ✅ 已补(V83,spec 0247 D5,2026-12-06) | 层级变化影响依赖/甘特/看板父前缀,却查无此事 | `parent_changed`:old=原父编号(null=原本无父) → new=新父编号;升为顶层走 `parent_promoted` |
+| 2 | 删除 / 回收站恢复 | 🟡 恢复侧部分(FIN 父下自动升顶层记 `parent_promoted`;恢复本身与删除仍无行) | item 从所有视图消失/回来,无迹可查 | `deleted` / `restored`(子树批量 = 一条汇总 + 根编号) |
 | 3 | 类型变更(`type`) | ❌ | 影响匹配/过滤/列表列 | `type_changed`:旧 → 新 |
 | 4 | 优先级变更 | ❌ | 排期权重 | `priority_changed` |
 | 5 | 终态**自动**关闭(GB 路径)的关闭理由 | 🟡 只体现在 status_changed 值里 | 审计要能筛"自动 vs 人工" | 现由 actor 空 + source 推断,够用 |

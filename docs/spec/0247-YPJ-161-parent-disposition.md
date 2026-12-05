@@ -56,12 +56,30 @@
 | CLI / api.http 直调 | 无 | 409 | `promoteOpenChildren` 显式传 |
 | GitHub webhook(PR merged 自动转 Done) | 无 UI | **放行**;活动行尾缀「〔N 项未完成子条目仍开放:…〕」 | 用户 12-06 拍板(webhook 无法反悔) |
 
+### 2.3 重挂父(D5,2026-12-06 拍板:允许 + 必须留痕)
+
+| 动作 | 目标 | 结果 |
+|---|---|---|
+| `PATCH /items/{id} {parentItemId: X}` | 父未完成 | 挂上 + `parent_changed`(old=原父编号/null,new=新父编号) |
+| 同上 | **父已完成** | **允许**(编辑动作,不硬拦)+ 同一行 `parent_changed`;因此可造出「Done 父 + 非终态子」的**存量态**,由台账/审计可见,不做硬约束 |
+| 清父指针(升为顶层) | — | **API 仍无通用能力**(`parentItemId: null` = 不变);只有完成处置路径会自动置空。通用 detach 归 YPJ-389/388 |
+
+### 2.4 回收站恢复(D2,2026-12-06 拍板:自动升为顶层)
+
+| 恢复的条目 | 其父状态 | 结果 |
+|---|---|---|
+| 非终态 | **FINAL** | **自动升为顶层**(parent=NULL)+ `parent_promoted`(new=「升为顶层(恢复时原父已完成)」)+ 通知负责人(同 D3) |
+| 非终态 | 非终态 / 无父 | 原样挂回 |
+| 终态 | 任意 | 原样挂回(历史事实) |
+
+逐层 BFS:父被提升后变"非终态路径",孙辈随父保留,不再单独提升。恢复动作本身**不改状态**。
+
 ## 三、数据面(改哪些行、不改哪些)
 
 | 表 | 本次是否写 | 说明 |
 |---|---|---|
-| `item`(`parent_object_id`) | **改** | 每个阻塞直接子 → NULL |
-| `item_activity` | **写** | 父:`children_promoted`(`new`=被升编号清单);子:`parent_promoted`(`old`=原父编号,`new`=「升为顶层(原父已完成,本条目脱离原父级)」) |
+| `item`(`parent_object_id`) | **改** | 完成处置:每个阻塞直接子 → NULL;D5 重挂:按请求改;D2 恢复:父已完成则 → NULL |
+| `item_activity` | **写** | 父:`children_promoted`(`new`=被升编号清单);子:`parent_promoted`(`old`=原父编号,`new`=「升为顶层(原父已完成,本条目脱离原父级)」/ 恢复路径「升为顶层(恢复时原父已完成)」);D5 重挂:`parent_changed`(`old`=原父编号/null → `new`=新父编号) |
 | `item_group_member` / `item_group_member_history` | **不动** | 组籍与 sprint 归属不是层级;升顶层不改看板/backlog 归属(实测:8、10 仍在 Sprint 10) |
 | `item_status_history` | **不动** | 状态未变 → 不写迁移行(与"子条目被完成"严格区分) |
 | `notification` | **写**(D3,2026-12-06 拍板要做) | 每个被升顶层且**有负责人**的子条目给负责人一条 `parent_promoted`(操作人=自己时跳过);creator/评论者不惊动 |
@@ -144,10 +162,10 @@
 | # | 问题 | 现状/后果 | 备选 |
 |---|---|---|---|
 | D1 | 要不要**组级活动流水**? | 完成父带走的子树只在 item 活动可见,sprint 页无处可查 | (a) 立新票做表+API+UI(影响面大);(b) 只在本流程顺带写一条 membership 风格的历史行(借 `item_group_member_history` reason 白名单,需迁移);(c) 不做 |
-| D2 | 回收站**恢复**子条目到已完成父下怎么办? | 恢复子树不校验父状态 → 可再产失真 | (a) 允许(现状);(b) 拦并提示先 reopen 父;(c) 恢复时自动升顶层 |
+| D2 | 回收站**恢复**子条目到已完成父下怎么办? | **已拍板 (c) 并实现**:恢复时自动升顶层(见 §2.4) | — |
 | D3 | 被升子条目的负责人要不要**收到通知**? | **已拍板:要**,已实现(notification.kind=`parent_promoted`,V82 扩白名单) | — |
 | D4 | 状态迁移的 `load()` **覆盖未保存草稿** | 属详情页全局保存语义问题(状态/负责人等即时保存,基础字段走 Save),与本票非同一议题 | 建议单独立票 |
-| D5 | **重新挂父**到已完成父下(`PATCH {parentItemId: X}`,`X` 已 FINAL) | 本票只拦"状态进终态"路径,不含重挂 → 可绕过不变量 1(实例:YPJ-387/388 一度挂到已 Done 的 YPJ-284/328 下,2026-12-06 已撤) | (a) 允许(记入台账缺口,见 `docs/architecture/events-item-activity.md` §四.1);(b) 拦并提示先 reopen 父;(c) 允许但写 `parent_changed` 留痕 |
+| D5 | **重新挂父**到已完成父下 | **已拍板 (c) 并实现**:允许 + `parent_changed` 留痕(见 §2.3);不硬拦(编辑动作),不变量 1 由"完成路径 + 恢复路径"两道守住 | — |
 
 ## 八·五、D3 实现细化(2026-12-06 拍板后补)
 
@@ -190,6 +208,14 @@
 
 1. 判定函数文件名(ktlint 单类同名)→ `BlockingChild.kt`。
 2. 处置弹窗失败语义:确认即关窗,失败走页面错误条(初版写的是"原地报错不关窗")。
+
+### 后续拍板落地(2026-12-06 当日)
+
+| 决策 | 结论 | 实现 |
+|---|---|---|
+| D2 恢复 | 自动升为顶层 | `promoteRestoredUnderFinalParent`(逐层 BFS) + `parent_promoted` + 通知 |
+| D3 通知 | 要 | `NotificationService.notifyParentPromoted`,notification.kind=V82 `parent_promoted`,只发负责人 |
+| D5 重挂父 | 允许 + 留痕 | `parent_changed`(V83 扩白名单);中文标签「父条目变更」 |
 
 ### 验证实锤
 

@@ -5544,6 +5544,67 @@ Authorization: Bearer {{token}}
     client.assert(response.body.map(a => a.kind).indexOf("parent_promoted") >= 0, "子缺 parent_promoted");
 %}
 
+### D5:把独立条目挂到「已完成」父下 → 允许,但留 parent_changed(2026-12-06 拍板)
+POST {{host}}/api/projects/{{key161}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"title": "161-独立待挂"}
+
+> {% client.global.set("item161loose", response.body.itemId); %}
+
+### 重挂父(父已完成)
+PATCH {{host}}/api/items/{{item161loose}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "parentItemId": "{{item161parent}}" }
+
+> {%
+    client.assert(response.status === 200, "允许挂到已完成父下,实际 " + response.status);
+    client.assert(response.body.parentItemId === client.global.get("item161parent"), "父指针应更新");
+%}
+
+### 留痕:parent_changed(old=null,new=父编号)
+GET {{host}}/api/items/{{item161loose}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body.find(a => a.kind === "parent_changed");
+    client.assert(row !== undefined, "缺 parent_changed 行");
+    client.assert(row.oldValue === null, "原本无父 → old 应为 null");
+%}
+
+### D2:恢复的子条目挂在已完成父下 → 自动升顶层(2026-12-06 拍板)
+POST {{host}}/api/projects/{{key161}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"title": "161-待删后恢复", "parentItemId": "{{item161parent}}"}
+
+> {% client.global.set("item161restore", response.body.itemId); %}
+
+### 删掉它(父完成判定会按 deletedAt 过滤)
+DELETE {{host}}/api/items/{{item161restore}}
+Authorization: Bearer {{token}}
+
+### 恢复
+POST {{host}}/api/recycle-bin/{{item161restore}}/restore
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 204, "恢复应 204,实际 " + response.status);
+%}
+
+### 回读:已成顶层(父已完成),状态不变
+GET {{host}}/api/items/{{item161restore}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.body.parentItemId === null, "应升为顶层,实际 " + response.body.parentItemId);
+    client.assert(response.body.status === "To Do", "恢复不改状态");
+%}
+
 ### 清场
 DELETE {{host}}/api/projects/{{key161}}?force=true
 Authorization: Bearer {{token}}

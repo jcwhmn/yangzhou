@@ -652,7 +652,18 @@ class ItemService(
             val parent = itemRepo.findByObjectId(parentItemId) ?: throw BadRequestException("父 item 不存在")
             if (parent.projectObjectId != project.objectId) throw BadRequestException("父 item 不属于该项目")
             ensureNoCycle(current, parent)
-            current = itemRepo.save(current.copy(parentObjectId = parent.objectId))
+            // spec 0247 D5(2026-12-06 拍板:允许挂到已完成父下,但必须留痕)
+            if (current.parentObjectId != parent.objectId) {
+                val oldParent = current.parentObjectId?.let { itemRepo.findByObjectId(it) }
+                current = itemRepo.save(current.copy(parentObjectId = parent.objectId))
+                logActivity(
+                    current.objectId!!,
+                    "parent_changed",
+                    oldParent?.let { "${project.key}-${it.number}" },
+                    "${project.key}-${parent.number}",
+                    actorId,
+                )
+            }
         }
 
         if (type != null && type != current.type) {
@@ -1064,6 +1075,40 @@ class ItemService(
         projectGuard.requireEditor(item.projectObjectId) // 行 11 延伸(spec 0182 开放决策 3):回收站恢复 editor+
         if (item.deletedAt == null) throw ConflictException("该 item 不在回收站")
         restoreSubtree(item.id!!)
+        promoteRestoredUnderFinalParent(item)
+    }
+
+    /**
+     * spec 0247 D2(2026-12-06 拍板):恢复的子树若仍挂在**已完成**父条目下 → 逐级升为顶层,
+     * 否则恢复即制造「Done 父 + 非终态子」失真。逐层 BFS:父已非终态后孙辈随父,不再单独提升。
+     */
+    private fun promoteRestoredUnderFinalParent(root: Item) {
+        val project = projectOf(root.projectObjectId)
+        val rows = itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(root.projectObjectId)
+        val byObjectId = rows.associateBy { it.objectId }
+        val finalIds =
+            statuses.findByProjectObjectIdOrderByPosition(root.projectObjectId)
+                .filter { it.statusType == StatusType.FINAL }
+                .mapNotNull { it.objectId }
+                .toSet()
+        val childrenByParent = rows.filter { it.parentObjectId != null }.groupBy { it.parentObjectId!! }
+        val queue = ArrayDeque(listOf(root.objectId!!))
+        val actor = actorId()
+        while (queue.isNotEmpty()) {
+            val node = byObjectId[queue.removeFirst()] ?: continue
+            val parent = node.parentObjectId?.let { byObjectId[it] }
+            val current =
+                if (parent != null && parent.statusObjectId in finalIds && node.statusObjectId !in finalIds) {
+                    val saved = itemRepo.save(node.copy(parentObjectId = null))
+                    val parentNumber = "${project.key}-${parent.number}"
+                    logActivity(saved.objectId!!, "parent_promoted", parentNumber, "升为顶层(恢复时原父已完成)", actor)
+                    notificationService.notifyParentPromoted(saved, actor, parentNumber, "恢复时升为顶层")
+                    saved
+                } else {
+                    node
+                }
+            childrenByParent[current.objectId]?.forEach { queue.addLast(it.objectId!!) }
+        }
     }
 
     @Transactional

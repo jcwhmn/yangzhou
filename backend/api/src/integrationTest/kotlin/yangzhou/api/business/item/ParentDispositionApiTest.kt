@@ -197,6 +197,48 @@ class ParentDispositionApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `重新挂父留下 parent_changed 留痕，允许挂到已完成父下`() {
+        val authed = bootstrapAndAuth()
+        val key = "PD8"
+        createProject(authed, key)
+        val doneParent = createItem(authed, key, "已完成的父")["itemId"].asText()
+        patch(authed, doneParent, mapOf("statusItemId" to doneStatus(authed, key))).expectStatus().isOk()
+        val loose = createItem(authed, key, "待挂")["itemId"].asText()
+
+        // D5(2026-12-06 拍板):允许挂到已完成父下,但必须留痕
+        patch(authed, loose, mapOf("parentItemId" to doneParent)).expectStatus().isOk()
+
+        assertEquals(doneParent, parentOf(authed, loose))
+        val row = json.readTree(
+            authed.get().uri("/api/items/$loose/activity").exchange()
+                .expectStatus().isOk()
+                .expectBody(String::class.java).returnResult().responseBody!!,
+        ).first { it["kind"].asText() == "parent_changed" }
+        assertEquals(item(authed, doneParent)["number"].asText(), row["newValue"].asText())
+        assertTrue(row["oldValue"].isNull, "原本无父 → old 应为 null")
+    }
+
+    @Test
+    fun `恢复的子条目挂在已完成父下时自动升为顶层`() {
+        val authed = bootstrapAndAuth()
+        val key = "PD9"
+        createProject(authed, key)
+        val parent = createItem(authed, key, "父")["itemId"].asText()
+        val child = createItem(authed, key, "子-待恢复", parentItemId = parent)["itemId"].asText()
+        // 子条目先删掉 → 父完成时无阻塞(判定按 deletedAt 过滤)
+        authed.delete().uri("/api/items/$child").exchange().expectStatus().isNoContent()
+        patch(authed, parent, mapOf("statusItemId" to doneStatus(authed, key))).expectStatus().isOk()
+        assertEquals("Done", item(authed, parent)["status"].asText())
+
+        // D2(2026-12-06 拍板):恢复时原父已完成 → 升为顶层,不得造出 Done 父 + 非终态子
+        authed.post().uri("/api/recycle-bin/$child/restore").exchange().expectStatus().isNoContent()
+
+        assertNull(parentOf(authed, child), "应升为顶层")
+        assertEquals("To Do", item(authed, child)["status"].asText(), "恢复不改状态")
+        assertTrue(kinds(authed, child).contains("parent_promoted"))
+    }
+
+    @Test
     fun `同一事务后续失败则升顶层整体回滚`() {
         val authed = bootstrapAndAuth()
         val key = "PD6"
