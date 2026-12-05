@@ -85,8 +85,6 @@ class MemberAuthFoundationApiTest : AbstractApiTest() {
         // spec 0240:同类型单点登录——oldToken 用 cli 槽,避免二次 web 登录踢掉 authed
         val oldToken = login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText()
 
-        // 踢出前越过秒界:iat 为秒精度,同秒签发的旧 token 不会被 kickSecond 杀(spec 0177 §4.3 精化语义)
-        Thread.sleep(1100)
         authed
             .put()
             .uri("/api/members/me/password")
@@ -95,7 +93,8 @@ class MemberAuthFoundationApiTest : AbstractApiTest() {
             .expectStatus()
             .isNoContent()
 
-        // 黑名单 upsert(R7「踢」):旧 token 即刻失效
+        // 黑名单 upsert(R7「踢」):旧 token 即刻失效——方案 A fail-closed 下恒确定性(踢发生在签发后,
+        // iat ≤ 踢出秒恒成立,spec 0244;旧「同秒视为新」语义已废,前置越秒 sleep 已删)
         rest
             .get()
             .uri("/api/members")
@@ -104,7 +103,9 @@ class MemberAuthFoundationApiTest : AbstractApiTest() {
             .expectStatus()
             .isUnauthorized()
 
-        // 踢后重登的新 token 必须可用(否则自助改密=自锁 30d;spec 0177 §4.3 iat 精化)
+        // 方案 A 同秒误拒:踢出同秒重登的新 token 同拒(宁误拒不放行,spec 0244;同秒边界由
+        // JwtAuthFilterUnitTest 钉住)。此处越秒后重登,验证恢复路径(否则自助改密=自锁到行过期)
+        Thread.sleep(1100)
         val freshToken = login("me", "newpass456")["token"].asText()
         rest
             .get()

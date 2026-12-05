@@ -463,17 +463,16 @@ class ProjectAuthzApiTest : AbstractApiTest() {
         val oldLi = clientFor("xiaoli01", "secret123")
         val liId = whoami(oldLi)["memberId"].asText()
 
-        // 同秒竞态:黑名单判「踢出秒 > iat 秒」严格大于(§4.3 同秒互视为新,防同秒重登误杀自锁)——
-        // 竞速对是 login↔重置,越秒须落在两者之间(不是重置之后;S1/S2 的「禁用」场景由 status 拒,
-        // sleep 未被真考验;纯黑名单踢出按 AuthApiTest 同款节奏越秒)
-        Thread.sleep(1100)
-
-        // editor 重置池内真人 → 200;旧 token 即刻 401(踢会话,§4.3);新密码可登
+        // editor 重置池内真人 → 200;旧 token 即刻 401(踢会话,§4.3)——方案 A fail-closed 下恒确定性
+        // (踢发生在签发后,iat ≤ 踢出秒恒成立,spec 0244;旧「同秒视为新」语义已废,前置越秒 sleep 已删;
+        // S1/S2 的「禁用」场景由 status 拒,与黑名单无关)
         editor
             .put().uri("/api/projects/PAG/members/$liId/credentials")
             .body(mapOf("password" to "newpass456"))
             .exchange().expectStatus().isOk()
         oldLi.get().uri("/api/members/me").exchange().expectStatus().isUnauthorized()
+        // 方案 A 同秒误拒:重置同秒重登的新 token 同拒(宁误拒不放行,spec 0244),越秒后再登取可用 token
+        Thread.sleep(1100)
         // 新密码可登;复用此 token 做后续门断言,避免同一成员二次 web 登录(spec 0240/YPJ-373)
         val li = clientFor("xiaoli01", "newpass456")
 

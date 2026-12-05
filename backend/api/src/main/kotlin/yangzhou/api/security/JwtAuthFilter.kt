@@ -72,11 +72,11 @@ class JwtAuthFilter(
     }
 
     /**
-     * 黑名单(spec 0177 §4.2/§4.3 语义精化,请人复核):只杀签发早于踢出时刻的 token——
-     * 行未过期且踢出秒 > token iat 秒 → 拒(两侧截秒:iat 本就是秒精度;created_at 微秒精度
-     * 且 @CreatedDate 审计在 insert 会覆写显式值,截秒必须在比较处做)。踢出后重登的新 token
-     * 必须放行,否则禁用/重置/自助改密后重登即自锁到行过期(30d);同秒互视为新(1s 窗口,可接受)。
-     * 过期行无害,读时顺带删(惰性清理,无定时任务)。
+     * 黑名单(spec 0177 §4.3,YPJ-368 方案 A fail-closed):只杀签发早于踢出时刻的 token——
+     * 行未过期且踢出秒 **≥** token 签发秒即拒(两侧截秒:iat 本就是秒精度;created_at 微秒精度
+     * 且 @CreatedDate 审计在 insert 会覆写显式值,截秒必须在比较处做)。同秒即拒:宁可误拒不放行,
+     * 同秒重登的极小概率代价 = 多登一次;踢出后下一秒起重登的新 token 必须放行,否则禁用/重置/
+     * 自助改密后重登即自锁到行过期(30d)。过期行无害,读时顺带删(惰性清理,无定时任务)。
      */
     private fun blacklisted(
         memberId: Long,
@@ -84,7 +84,7 @@ class JwtAuthFilter(
     ): Boolean {
         val row = blacklists.findByMemberId(memberId) ?: return false
         val kickSecond = row.createdAt.truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
-        if (row.expiresAt.isAfter(clock.instant()) && kickSecond.isAfter(tokenIssuedAt)) return true
+        if (row.expiresAt.isAfter(clock.instant()) && !kickSecond.isBefore(tokenIssuedAt)) return true
         if (!row.expiresAt.isAfter(clock.instant())) blacklists.delete(row)
         return false
     }
