@@ -510,6 +510,7 @@ class ItemService(
         estimateUnitText: String? = null,
         closeReason: String? = null,
         closeNote: String? = null,
+        promoteOpenChildren: Boolean = false,
     ): ItemDto {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireMember(item.projectObjectId) // 行 10:编辑/状态迁移项目内成员可作业
@@ -568,12 +569,28 @@ class ItemService(
                 val wipCount = itemRepo.findByProjectObjectIdAndStatusObjectId(projectObjectId, status.objectId).size
                 if (wipCount >= limit) throw ConflictException("该列 WIP 已满:$wipCount/$limit")
             }
+            // spec 0247(YPJ-161):进入终态时,含非终态项的子树必须先如实处置(升为顶层);未确认即拒。
+            // 已是终态再改(理由/换终态)不再校验——上一轮已处置。
+            val blockedChildren =
+                if (status.statusType == StatusType.FINAL && oldStatus?.statusType != StatusType.FINAL) {
+                    blockingChildrenOf(current)
+                } else {
+                    emptyList()
+                }
+            if (blockedChildren.isNotEmpty() && !promoteOpenChildren) {
+                val numbers = blockedChildren.joinToString("、") { "${project.key}-${it.item.number}" }
+                throw ConflictException("父 item 下有未完成子条目:$numbers;确认升为顶层后重试")
+            }
             current = itemRepo.save(current.copy(statusObjectId = status.objectId))
             // YPJ-274(spec 0167):转终态写理由(不带=done);reopen 清空。终态票恒非空
             if (reasonForTransition != null) {
                 current = itemRepo.save(current.copy(closeReason = reasonForTransition, closeNote = closeNote?.takeIf { reasonForTransition != "done" }))
             } else if (oldStatus?.statusType == StatusType.FINAL && status.statusType != StatusType.FINAL) {
                 current = itemRepo.save(current.copy(closeReason = null, closeNote = null))
+            }
+            if (blockedChildren.isNotEmpty()) {
+                // spec 0247:阻塞的子树连根升为顶层(孙辈不动,不劈树);同事务随状态落库
+                promoteChildrenToTopLevel(project.key, current, blockedChildren, actorId)
             }
             val reasonLabel =
                 if (reasonForTransition != null && reasonForTransition != "done") {
@@ -635,7 +652,18 @@ class ItemService(
             val parent = itemRepo.findByObjectId(parentItemId) ?: throw BadRequestException("父 item 不存在")
             if (parent.projectObjectId != project.objectId) throw BadRequestException("父 item 不属于该项目")
             ensureNoCycle(current, parent)
-            current = itemRepo.save(current.copy(parentObjectId = parent.objectId))
+            // spec 0247 D5(2026-12-06 拍板:允许挂到已完成父下,但必须留痕)
+            if (current.parentObjectId != parent.objectId) {
+                val oldParent = current.parentObjectId?.let { itemRepo.findByObjectId(it) }
+                current = itemRepo.save(current.copy(parentObjectId = parent.objectId))
+                logActivity(
+                    current.objectId!!,
+                    "parent_changed",
+                    oldParent?.let { "${project.key}-${it.number}" },
+                    "${project.key}-${parent.number}",
+                    actorId,
+                )
+            }
         }
 
         if (type != null && type != current.type) {
@@ -1047,6 +1075,40 @@ class ItemService(
         projectGuard.requireEditor(item.projectObjectId) // 行 11 延伸(spec 0182 开放决策 3):回收站恢复 editor+
         if (item.deletedAt == null) throw ConflictException("该 item 不在回收站")
         restoreSubtree(item.id!!)
+        promoteRestoredUnderFinalParent(item)
+    }
+
+    /**
+     * spec 0247 D2(2026-12-06 拍板):恢复的子树若仍挂在**已完成**父条目下 → 逐级升为顶层,
+     * 否则恢复即制造「Done 父 + 非终态子」失真。逐层 BFS:父已非终态后孙辈随父,不再单独提升。
+     */
+    private fun promoteRestoredUnderFinalParent(root: Item) {
+        val project = projectOf(root.projectObjectId)
+        val rows = itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(root.projectObjectId)
+        val byObjectId = rows.associateBy { it.objectId }
+        val finalIds =
+            statuses.findByProjectObjectIdOrderByPosition(root.projectObjectId)
+                .filter { it.statusType == StatusType.FINAL }
+                .mapNotNull { it.objectId }
+                .toSet()
+        val childrenByParent = rows.filter { it.parentObjectId != null }.groupBy { it.parentObjectId!! }
+        val queue = ArrayDeque(listOf(root.objectId!!))
+        val actor = actorId()
+        while (queue.isNotEmpty()) {
+            val node = byObjectId[queue.removeFirst()] ?: continue
+            val parent = node.parentObjectId?.let { byObjectId[it] }
+            val current =
+                if (parent != null && parent.statusObjectId in finalIds && node.statusObjectId !in finalIds) {
+                    val saved = itemRepo.save(node.copy(parentObjectId = null))
+                    val parentNumber = "${project.key}-${parent.number}"
+                    logActivity(saved.objectId!!, "parent_promoted", parentNumber, "升为顶层(恢复时原父已完成)", actor)
+                    notificationService.notifyParentPromoted(saved, actor, parentNumber, "恢复时升为顶层")
+                    saved
+                } else {
+                    node
+                }
+            childrenByParent[current.objectId]?.forEach { queue.addLast(it.objectId!!) }
+        }
     }
 
     @Transactional
@@ -1060,6 +1122,33 @@ class ItemService(
     }
 
     private fun actorId(): UUID = memberService.current().objectId!!
+
+    /** spec 0247(YPJ-161):阻塞子树判定——直接子中"自身或任一后代非终态"者(web 预检 / GB 留痕 / update 校验共用口径)。 */
+    fun blockingChildrenOf(item: Item): List<BlockingChild> {
+        val rows = itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(item.projectObjectId)
+        val finalIds =
+            statuses.findByProjectObjectIdOrderByPosition(item.projectObjectId)
+                .filter { it.statusType == StatusType.FINAL }
+                .mapNotNull { it.objectId }
+                .toSet()
+        return blockingChildren(rows, { it in finalIds }, item.objectId!!)
+    }
+
+    private fun promoteChildrenToTopLevel(
+        projectKey: String,
+        parent: Item,
+        blocked: List<BlockingChild>,
+        actorId: UUID,
+    ) {
+        val numbers = blocked.joinToString("、") { "$projectKey-${it.item.number}" }
+        blocked.forEach { child ->
+            val saved = itemRepo.save(child.item.copy(parentObjectId = null))
+            logActivity(saved.objectId!!, "parent_promoted", "$projectKey-${parent.number}", "升为顶层(原父已完成,本条目脱离原父级)", actorId)
+            // spec 0247 D3:负责人才收通知(creator/评论者不惊动;自己点自己完成则跳过)
+            notificationService.notifyParentPromoted(saved, actorId, "$projectKey-${parent.number}", "随父完成升为顶层")
+        }
+        logActivity(parent.objectId!!, "children_promoted", null, "已升为顶层:$numbers", actorId)
+    }
 
     private fun logActivity(
         itemId: UUID,
@@ -1291,6 +1380,7 @@ data class UpdateItemRequest(
     val estimateUnit: String? = null,
     val closeReason: String? = null, // YPJ-274(spec 0167):仅转终态或终态票可带
     val closeNote: String? = null,
+    val promoteOpenChildren: Boolean = false, // spec 0247(YPJ-161):确认把含非终态项的子树升为顶层
 )
 
 /** YPJ-274(spec 0167):关闭理由封闭枚举(与 ck_item_close_reason 一致)及中文文案(活动留痕/CLI 用)。 */

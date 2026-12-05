@@ -17,6 +17,9 @@ export function useSubitems(
 ) {
   const [subitems, setSubitems] = useState<Item[] | null>(null);
 
+  // spec 0247(YPJ-161):详情页完成处置需全量列表算阻塞子树(loadSubitems 本已取全量,零额外请求)
+  const [allItems, setAllItems] = useState<Item[]>([]);
+
   const [newSubTitle, setNewSubTitle] = useState("");
 
   const [subPolicyDialog, setSubPolicyDialog] = useState(false); // YPJ-218 spec 0139:加子时父自有时间线策略
@@ -30,6 +33,8 @@ export function useSubitems(
 
     try {
       const list = await api<Item[]>(`/api/projects/${key}/items`);
+
+      setAllItems(list);
 
       setSubitems(list.filter((i) => i.parentItemId === itemId));
     } catch {
@@ -137,6 +142,7 @@ export function useSubitems(
 
   return {
     subitems,
+    allItems,
     newSubTitle,
     setNewSubTitle,
     subPolicyDialog,

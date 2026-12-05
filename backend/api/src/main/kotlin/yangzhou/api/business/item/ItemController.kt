@@ -145,5 +145,6 @@ class ItemController(
         request.estimateUnit,
         request.closeReason,
         request.closeNote,
+        request.promoteOpenChildren,
     )
 }

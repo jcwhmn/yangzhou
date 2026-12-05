@@ -240,6 +240,12 @@ export const activityLabel: Record<string, string> = {
   label_changed: "标签变更",
 
   membership_changed: "归属变更", // YPJ-330(spec 0202):old=来源组/Backlog,new=去向组/Backlog(处置尾缀理由),ActivityTab 通用 old→new 渲染
+  // spec 0247(YPJ-161):完成父 item 时子树升为顶层
+  children_promoted: "子条目升为顶层", // 父侧:new = 被升编号清单
+
+  parent_promoted: "脱离原父(原父已完成)", // 子条目侧:old = 原父编号
+
+  parent_changed: "父条目变更", // spec 0247 D5:old = 原父编号(null=原本无父),new = 新父编号
 };
 
 // 编号直达(YPJ-63):uuid 直通;编号经现有 /api/search 精确解析,地址栏保持编号
