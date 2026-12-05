@@ -3,8 +3,10 @@ spring:
     name: yangzhou-api
   datasource:
     url: jdbc:postgresql://localhost:5432/yangzhou
-    username: postgres
-    password: postgres
+    # YPJ-391:凭据不入库。default(=prod)profile 缺这两个环境变量即启动失败,fail-fast;
+    # prod 由 compose env_file 注入(infra/compose/prod.env,样例见 prod.env.example)
+    username: ${YANGZHOU_DB_USERNAME}
+    password: ${YANGZHOU_DB_PASSWORD}
   flyway:
     enabled: true
 
