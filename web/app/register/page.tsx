@@ -108,7 +108,8 @@ export default function RegisterPage() {
               required
               disabled={!token}
             />
-            {error && (
+            {/* 提交期错误(body2);无 token 的静态提示走下方 Alert,不双份 */}
+            {error && token && (
               <Typography color="error" variant="body2">
                 {error}
               </Typography>
