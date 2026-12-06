@@ -19,7 +19,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
@@ -227,6 +227,12 @@ function Timeline({ milestones }: { milestones: Milestone[] }) {
  */
 export function MilestonePage() {
   const { key } = useParams<{ key: string }>();
+  // YPJ-326:侧栏 + 直达——URL 带 create=1 时聚焦名称输入框(创建表单常驻)
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("create") === "1")
+      nameRef.current?.focus();
+  }, []);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [pool, setPool] = useState<PoolMember[]>([]);
   const [name, setName] = useState("");
@@ -596,6 +602,7 @@ export function MilestonePage() {
         }}
       >
         <TextField
+          inputRef={nameRef}
           label={t.milestone.createName}
           size="small"
           value={name}

@@ -449,7 +449,7 @@ test("spec 0194 N5 停用候选提示;勾 admin→对方硬刷新 nav 出现「�
   }
 });
 
-test("spec 0189 N6 面板授 lead→对方见⚙且可建 milestone;member(池基础)无设置入口", async ({
+test("spec 0189 N6 面板授 lead→对方见⚙且可建 milestone;member(池基础)入口常驻(YPJ-326 修订1)无管理权由服务端把守", async ({
   page,
   browser,
 }) => {
@@ -511,14 +511,15 @@ test("spec 0189 N6 面板授 lead→对方见⚙且可建 milestone;member(池�
     });
     expect(ms.status).toBe(201);
 
-    // bob(member):⚙ 不渲染
+    // bob(member):⚙ 常驻(YPJ-326 修订1 用户拍板:入口不再按权限隐藏);
+    // 管理权差异由服务端把守,此处只验入口存在
     const pb = await ctxB.newPage();
     await uiLoginAs(pb, bob, "secret123");
     await expect(pb).toHaveURL(/\/$/);
     await pb.goto(`/p/${key}`);
     await expect(
       pb.getByRole("button", { name: "项目设置", exact: true }),
-    ).toHaveCount(0);
+    ).toBeVisible();
   } finally {
     await ctxA.close();
     await ctxB.close();

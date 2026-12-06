@@ -75,6 +75,13 @@ export function ReleasePage() {
     setEditorOpen(true);
   };
 
+  // YPJ-326:侧栏 + 直达——URL 带 create=1 时挂载即开创建弹窗
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("create") === "1")
+      openCreate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const openEdit = (r: Release) => {
     setEditing(r);
     setName(r.name);

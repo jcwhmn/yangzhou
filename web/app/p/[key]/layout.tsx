@@ -41,8 +41,6 @@ import {
 } from "@/lib/sprints";
 import type { Milestone } from "@/components/MilestonePage";
 import { ProjectSettingsDialog } from "@/components/ProjectSettingsDialog";
-import { useMe } from "@/lib/me-store";
-import { Role } from "@/lib/roles";
 import {
   ProjectToolbar,
   ProjectToolbarContext,
@@ -119,18 +117,9 @@ export default function ProjectLayout({
   } | null>(null);
   // YPJ-168(spec 0119):项目名(null=未加载/失败,不渲染名行防闪)
   const [projName, setProjName] = useState<string | null>(null);
-  // YPJ-308 → YPJ-314:设置入口按 admin || 该项目 lead 显隐;me.projectRoles 按 projectId 匹配
+  // YPJ-308 → YPJ-314 的 canManage 门控已随 YPJ-326 撤出:设置入口移侧栏项目名右侧常驻,
+  // 保存权限由服务端把守;projectId 仍供 loadFlags 等接口使用
   const [projectId, setProjectId] = useState<string | null>(null);
-  const me = useMe();
-  const canManage =
-    !!me &&
-    (me.admin ||
-      me.projectRoles.some(
-        (r) =>
-          projectId !== null &&
-          r.projectId === projectId &&
-          r.role === Role.lead,
-      ));
   // YPJ-187:设置单一入口
   const [settingsHubOpen, setSettingsHubOpen] = useState(false);
   // YPJ-309:非成员直访(GET /projects/{key} 403 = 存在但无行)→ 403 页;404 / 离线走现有降级
@@ -436,7 +425,15 @@ export default function ProjectLayout({
           component="nav"
           sx={{ width: 210, flexShrink: 0, bgcolor: "grey.50" }}
         >
-          <Box sx={{ px: 1.5, pt: 1.5, pb: 0.5 }}>
+          <Box
+            sx={{
+              px: 1.5,
+              pt: 1.5,
+              pb: 0.5,
+              display: "flex",
+              alignItems: "center",
+            }}
+          >
             {projName && (
               <Typography
                 variant="subtitle2"
@@ -447,11 +444,23 @@ export default function ProjectLayout({
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
                   mb: 0.5,
+                  flex: 1,
+                  minWidth: 0,
                 }}
               >
                 {projName}
               </Typography>
             )}
+            {/* YPJ-326(用户拍板):设置入口移到侧栏项目名右侧,常驻必在(项目名未加载也渲染;
+                不再随权限/位置消失,保存权限由服务端把守) */}
+            <IconButton
+              size="small"
+              aria-label={t.settings.title}
+              data-testid="sidebar-settings"
+              onClick={() => setSettingsHubOpen(true)}
+            >
+              <SettingsIcon fontSize="small" />
+            </IconButton>
           </Box>
           <List dense disablePadding sx={{ py: 2 }}>
             <ListItemButton
@@ -563,19 +572,34 @@ export default function ProjectLayout({
               <>
                 <Divider sx={{ my: 1 }} />
                 {/* YPJ-201 真值表:段头常驻可点进页;planned 行最多显 3 条,超出折叠「+N」;released 不进侧栏 */}
+                {/* YPJ-326:段头右侧 + 直达创建 */}
                 <ListSubheader
                   disableSticky
-                  component={Link}
-                  href={`/p/${key}/releases`}
                   sx={{
                     bgcolor: "transparent",
                     display: "flex",
                     alignItems: "center",
-                    textDecoration: "none",
-                    color: "inherit",
                   }}
                 >
-                  <span style={{ flex: 1 }}>{t.projectNav.releases}</span>
+                  <Link
+                    href={`/p/${key}/releases`}
+                    style={{
+                      flex: 1,
+                      textDecoration: "none",
+                      color: "inherit",
+                    }}
+                  >
+                    {t.projectNav.releases}
+                  </Link>
+                  <IconButton
+                    size="small"
+                    aria-label="新建 Release"
+                    data-testid="release-nav-create"
+                    component={Link}
+                    href={`/p/${key}/releases?create=1`}
+                  >
+                    <AddIcon fontSize="small" />
+                  </IconButton>
                 </ListSubheader>
                 {(releasesExpanded ? releases : releases.slice(0, 3)).map(
                   (r) => (
@@ -634,19 +658,34 @@ export default function ProjectLayout({
               <>
                 <Divider sx={{ my: 1 }} />
                 {/* 票 1 真值表:段头常驻可点进页;行只显当前(0..1 in_progress);空态提示;双徽标上色 */}
+                {/* YPJ-326:段头右侧 + 直达创建 */}
                 <ListSubheader
                   disableSticky
-                  component={Link}
-                  href={`/p/${key}/milestones`}
                   sx={{
                     bgcolor: "transparent",
                     display: "flex",
                     alignItems: "center",
-                    textDecoration: "none",
-                    color: "inherit",
                   }}
                 >
-                  <span style={{ flex: 1 }}>{t.projectNav.milestones}</span>
+                  <Link
+                    href={`/p/${key}/milestones`}
+                    style={{
+                      flex: 1,
+                      textDecoration: "none",
+                      color: "inherit",
+                    }}
+                  >
+                    {t.projectNav.milestones}
+                  </Link>
+                  <IconButton
+                    size="small"
+                    aria-label="新建 Milestone"
+                    data-testid="milestone-nav-create"
+                    component={Link}
+                    href={`/p/${key}/milestones?create=1`}
+                  >
+                    <AddIcon fontSize="small" />
+                  </IconButton>
                 </ListSubheader>
                 {milestones
                   .filter((m) => m.status === "in_progress")
@@ -729,9 +768,6 @@ export default function ProjectLayout({
               projectKey={String(key)}
               fav={fav}
               onToggleFav={toggleFav}
-              onOpenSettings={
-                canManage ? () => setSettingsHubOpen(true) : undefined
-              }
               crumb={
                 <ProjectBreadcrumbs
                   projectKey={String(key)}
