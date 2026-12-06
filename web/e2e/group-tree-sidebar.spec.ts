@@ -74,7 +74,8 @@ test("侧栏两级树:active 展开/其余折叠/空父层无前缀/开合互不
   await expect(page.getByText("− 树E1")).toBeVisible();
 });
 
-test("新建叶层组默认落当前 epic(最后 active 关闭后仍记忆)", async ({
+// spec 0252:原「默认落 current epic(localStorage 记忆)」语义已废——父由点击行定死
+test("spec 0252:父组行右 + 建下一层子组,落该父下", async ({
   page,
   projectKey,
 }) => {
@@ -103,12 +104,11 @@ test("新建叶层组默认落当前 epic(最后 active 关闭后仍记忆)", as
   await page.goto(`/p/${projectKey}/overview`);
   await expect(page.getByText("+ 默认E1")).toBeVisible();
 
-  // 新建:父层选择器默认 默认E1(localStorage 记忆),创建后 S2 落 E1 下
-  await page.getByRole("button", { name: "新建 Sprint" }).click();
-  // MUI Select 显示文本 = 选中项名称(value 是 groupId)
-  await expect(page.getByRole("combobox", { name: "所属Epic" })).toContainText(
-    "默认E1",
-  );
+  // spec 0252:新建子组走父组行右 +——父已由点击行定死,弹窗不再有「所属Epic」选择器
+  await page
+    .getByRole("button", { name: "在 默认E1 下新建Sprint", exact: true })
+    .click();
+  await expect(page.getByRole("combobox", { name: "所属Epic" })).toHaveCount(0);
   await page.getByLabel("名称").fill("默认S2");
   await page.getByRole("button", { name: "创建", exact: true }).click();
   await expect(page.getByRole("link", { name: "默认S2" }).first()).toHaveCount(

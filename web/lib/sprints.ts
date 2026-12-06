@@ -20,8 +20,15 @@ export type Sprint = {
   lastItemCompletedAt: string | null;
 };
 
-/** spec 0112:树节点(非叶层组带 isParent 标记)。 */
-export type TreeSprint = Sprint & { isParent: boolean };
+/** spec 0112:树节点(非叶层组带 isParent 标记);spec 0252 增 level/childTypeKey。 */
+export type TreeSprint = Sprint & {
+  isParent: boolean;
+  /** 组类型 level(1=叶层;builtin 无 level 恒 null)。 */
+  level: number | null;
+  /** spec 0252:下一层类型 key/名(level−1;level≤1 或未知为 null)——行内 + 建子组用。 */
+  childTypeKey: string | null;
+  childTypeName: string | null;
+};
 
 /** spec 0114:递归树节点(多层缩进渲染)。 */
 export type GroupNode = { sprint: TreeSprint; children: GroupNode[] };
@@ -37,6 +44,11 @@ export type GroupTree = {
   parentTypeName: string | null;
   /** level-1 组全集(叶层;syncCurrentParent 判定用)。 */
   leafSprints: TreeSprint[];
+  /** spec 0252:最高层(顶级)类型 key/名——段头显示与 + 建顶级组用;平面模式即 level-1 类型。 */
+  topTypeKey: string | null;
+  topTypeName: string | null;
+  /** spec 0252:顶级类型 level(平面项目=1;≥2 即多级树)。判定「有无上层类型」用类型而非组,避免空树误判平面。 */
+  topLevel: number | null;
 };
 
 type GroupDto = {
@@ -105,11 +117,26 @@ export async function listGroupTree(key: string): Promise<GroupTree> {
   const types = await api<GroupTypeDto[]>(`/api/projects/${key}/group-types`);
   const l1 = types.find((tp) => tp.level === 1)?.typeKey;
   const l2 = types.find((tp) => tp.level === 2);
+  // spec 0252:level 双向表——行内 + 按当前组 level−1 取下一层类型;最高 level = 顶级
+  const levelOf = new Map(types.map((tp) => [tp.typeKey, tp.level]));
+  const keyOfLevel = new Map(
+    types.flatMap((tp) => (tp.level === null ? [] : [[tp.level, tp.typeKey]])),
+  );
+  const typeByKey = new Map(types.map((tp) => [tp.typeKey, tp]));
   const groups = await api<GroupDto[]>(`/api/projects/${key}/groups`);
-  const toTree = (g: GroupDto): TreeSprint => ({
-    ...toSprint(g),
-    isParent: g.typeKey !== l1,
-  });
+  const toTree = (g: GroupDto): TreeSprint => {
+    const level = levelOf.get(g.typeKey) ?? null;
+    return {
+      ...toSprint(g),
+      isParent: g.typeKey !== l1,
+      level,
+      childTypeKey: level === null ? null : (keyOfLevel.get(level - 1) ?? null),
+      childTypeName:
+        level === null
+          ? null
+          : (typeByKey.get(keyOfLevel.get(level - 1) ?? "")?.name ?? null),
+    };
+  };
   const rank = { active: 0, planned: 1, completed: 2 } as const;
   const byRank = (a: TreeSprint, b: TreeSprint) =>
     (rank[a.status as keyof typeof rank] ?? 9) -
@@ -136,12 +163,18 @@ export async function listGroupTree(key: string): Promise<GroupTree> {
     .filter((g) => g.typeKey === l2?.typeKey)
     .map(toTree)
     .sort(byRank);
+  const top = [...types]
+    .filter((tp) => tp.level !== null)
+    .sort((a, b) => (b.level ?? 0) - (a.level ?? 0))[0];
   return {
     nodes,
     orphans,
     parentCandidates,
     parentTypeName: l2?.name ?? null,
     leafSprints: groups.filter((g) => g.typeKey === l1).map(toTree),
+    topTypeKey: top?.typeKey ?? null,
+    topTypeName: top?.name ?? null,
+    topLevel: top?.level ?? null,
   };
 }
 
@@ -213,7 +246,13 @@ export async function listParentCandidates(
   const groups = await api<GroupDto[]>(`/api/projects/${key}/groups`);
   const options = groups
     .filter((g) => g.typeKey === up.typeKey)
-    .map((g) => ({ ...toSprint(g), isParent: true }));
+    .map((g) => ({
+      ...toSprint(g),
+      isParent: true,
+      level: null,
+      childTypeKey: null,
+      childTypeName: null,
+    }));
   options.sort(byRank);
   return { name: up.name, options };
 }
@@ -230,14 +269,16 @@ export async function createSprint(
     endDate?: string | null;
     /** spec 0112:挂父层组(当前 epic 默认);空 = 无父,向后兼容。 */
     parentGroupId?: string | null;
+    /** spec 0252:建子组时显式给类型(level−1);缺省=level-1 类型(平面模式/既有调用)。 */
+    typeKey?: string;
   },
 ): Promise<Sprint> {
-  const { parentGroupId, ...rest } = body;
+  const { parentGroupId, typeKey, ...rest } = body;
   return toSprint(
     await api<GroupDto>(`/api/projects/${key}/groups`, {
       method: "POST",
       body: JSON.stringify({
-        typeKey: await level1TypeKey(key),
+        typeKey: typeKey ?? (await level1TypeKey(key)),
         ...rest,
         parentGroupId: parentGroupId || null,
       }),
