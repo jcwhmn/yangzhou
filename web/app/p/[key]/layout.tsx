@@ -737,6 +737,13 @@ export default function ProjectLayout({
                   ))}
                 </TextField>
               )}
+              {/* spec 0250(YPJ-392):类型已配但尚无父组——引导先建 epic,不放行注定 400 的请求 */}
+              {tree && tree.parentCandidates.length === 0 && (
+                <Typography variant="body2" color="text.secondary">
+                  先到 Flow 页创建一个 {tree.parentTypeName ?? "Epic"}
+                  (父层组),再新建 Sprint。
+                </Typography>
+              )}
               {error && (
                 <Typography color="error" variant="body2">
                   {error}
@@ -751,7 +758,10 @@ export default function ProjectLayout({
             <Button
               variant="contained"
               onClick={createSprint}
-              disabled={!name.trim()}
+              disabled={
+                !name.trim() ||
+                (tree !== null && tree.parentCandidates.length === 0)
+              }
             >
               {t.projectNav.createOk}
             </Button>
