@@ -760,6 +760,7 @@ export const t = {
       active: "进行中",
       completed: "已完成",
     },
+    allSprints: "全部 sprint",
   },
   connection: {
     down: "后端不可达,数据可能不完整——正在自动重试…",

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "./api";
 import {
+  pickSidebarSprints,
   activeChainIds,
   assignSprint,
   createSprint,
@@ -448,5 +449,70 @@ describe("updateGroupParent", () => {
       method: "PATCH",
       body: JSON.stringify({ parentGroupId: "E" }),
     });
+  });
+});
+
+// spec 0249(YPJ-325):侧栏 sprint 收敛——pickSidebarSprints
+describe("pickSidebarSprints", () => {
+  const mk = (id: string, status: string) =>
+    ({ sprintId: id, status }) as Sprint;
+  const a = (id: string) => mk(id, "active");
+  const p = (id: string) => mk(id, "planned");
+  const c = (id: string) => mk(id, "completed");
+  const ids = (r: { picked: Sprint[] }) => r.picked.map((s) => s.sprintId);
+
+  it("active+planned 按优先级取满 5,其余进 rest", () => {
+    const all = [a("a1"), a("a2"), p("p1"), p("p2"), p("p3"), c("c1"), c("c2")];
+    const r = pickSidebarSprints(all, null);
+    expect(ids(r)).toEqual(["a1", "a2", "p1", "p2", "p3"]);
+    expect(r.restCount).toBe(2);
+  });
+
+  it("active 超限全显 active,不下探", () => {
+    const all = [1, 2, 3, 4, 5, 6].map((i) => a(String(i)));
+    const r = pickSidebarSprints(all, null);
+    expect(r.picked).toHaveLength(6);
+    expect(r.restCount).toBe(0);
+  });
+
+  it("无 active 时 planned/completed 补位", () => {
+    const all = [p("p1"), p("p2"), c("c1"), c("c2"), c("c3")];
+    const r = pickSidebarSprints(all, null);
+    expect(ids(r)).toEqual(["p1", "p2", "c1", "c2", "c3"]);
+    expect(r.restCount).toBe(0);
+  });
+
+  it("总数不超限时全量显示", () => {
+    const all = [a("a1"), p("p1"), c("c1")];
+    const r = pickSidebarSprints(all, null);
+    expect(r.picked).toHaveLength(3);
+    expect(r.restCount).toBe(0);
+  });
+
+  it("路由 sprint 不在默认集时保底追加,rest 不重复计", () => {
+    const all = [a("a1"), p("p1"), c("c1"), c("c2"), p("p2"), c("route")];
+    const r = pickSidebarSprints(all, "route");
+    expect(ids(r)).toEqual(["a1", "p1", "p2", "c1", "c2", "route"]);
+    expect(r.restCount).toBe(0);
+  });
+
+  it("路由 sprint 已在默认集时不重复", () => {
+    const all = [a("route"), p("p1")];
+    const r = pickSidebarSprints(all, "route");
+    expect(ids(r)).toEqual(["route", "p1"]);
+  });
+
+  it("路由 id 不存在时同无路由", () => {
+    const all = [a("a1"), p("p1")];
+    const r = pickSidebarSprints(all, "ghost");
+    expect(ids(r)).toEqual(["a1", "p1"]);
+    expect(r.restCount).toBe(0);
+  });
+
+  it("显式 limit 生效", () => {
+    const all = [a("a1"), p("p1"), p("p2"), c("c1")];
+    const r = pickSidebarSprints(all, null, 3);
+    expect(ids(r)).toEqual(["a1", "p1", "p2"]);
+    expect(r.restCount).toBe(1);
   });
 });

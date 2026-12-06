@@ -266,6 +266,35 @@ export async function sprintAction(
   return s;
 }
 
+/** spec 0249(YPJ-325):侧栏 sprint 段默认展开行数上限;调这里改。 */
+export const SIDEBAR_SPRINT_LIMIT = 5;
+
+/** spec 0249:active→planned→completed 取前 limit;active 超限全显;路由 sprint 保底追加(picked 可超 1)。 */
+export function pickSidebarSprints<
+  T extends { sprintId: string; status: string },
+>(
+  all: T[],
+  routeSprintId: string | null,
+  limit: number = SIDEBAR_SPRINT_LIMIT,
+): { picked: T[]; restCount: number } {
+  const rank = { active: 0, planned: 1, completed: 2 } as const;
+  const sorted = [...all].sort(
+    (a, b) =>
+      (rank[a.status as keyof typeof rank] ?? 9) -
+      (rank[b.status as keyof typeof rank] ?? 9),
+  );
+  const activeCount = sorted.filter((s) => s.status === "active").length;
+  const picked =
+    activeCount > limit
+      ? sorted.filter((s) => s.status === "active")
+      : sorted.slice(0, limit);
+  if (routeSprintId && !picked.some((s) => s.sprintId === routeSprintId)) {
+    const route = sorted.find((s) => s.sprintId === routeSprintId);
+    if (route) picked.push(route);
+  }
+  return { picked, restCount: all.length - picked.length };
+}
+
 /** 指派/移出 sprint(groupId=null = 移出);按类型替换归属,release 正交不受影响。 */
 export async function assignSprint(
   key: string,
