@@ -94,4 +94,10 @@
 
 ## As-built
 
-(实现后补)
+- 例数:lib 单测 +5(listGroupTree 两级补 topType/level/childType、三层年季月下钻、createSprint 显式 typeKey 免查类型表);全量 807 绿,e2e 分母 158,ratio 13.21 PASS;tsc 0 错。
+- **实现中发现的既有缺陷(顺带修正)**:平面/树模式原判定 `parentCandidates.length === 0`(看「有没有 level-2 组」),三级项目刚建年、尚未建季时会误判为平面模式 → 顶级组被当叶组渲染。改为按**类型**判(`topLevel < 2`),GroupTree 增 `topLevel`。
+- 弃用:`syncCurrentParent` 从 layout 移除(看板 quick-create 仍用,未动);`parentPick`/`currentParentId`/「所属{X}」选择器/spec 0250 引导块删除。
+- 行内 + 的 aria-label 取「在 {父组名} 下新建{子类型名}」——e2e 可用角色+名唯一锚定(测试可读性优先)。
+- final 判定:status ∈ {completed, cancelled} 不渲染 +。
+- e2e 改:`group-tree-sidebar.spec.ts` 两处「新建 Sprint + 所属Epic 校验」改为「父行 + 建子组」;其余用「新建 Sprint / 新建 Iteration」的 spec 均为平面项目(顶级名=level-1 类型名),不受影响。
+- **未本地实跑 e2e**(红线只打 8082),等用户环境复验。
