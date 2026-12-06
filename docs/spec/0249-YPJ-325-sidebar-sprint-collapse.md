@@ -118,3 +118,10 @@ e2e 不新增(视觉变化属侧栏,现有 sprint e2e 覆盖可达性回归;新�
 3. 无 active sprint 的项目:侧栏只剩「全部 sprint」行,点开可达历史。
 4. 组树项目:父组开合正常,叶 sprint 适用同一收敛规则,历史叶经「全部」可达。
 5. 新建 sprint(planned):进折叠区,展开可见。
+
+## As-built(2026-12-07)
+
+- 实现:commit `9b35e3df` + `2bb3ffab` + `f77ca385`;单测 8 例(sprints.test.ts pickSidebarSprints);tsc/vitest 801 全绿。
+- As-built 修正:树模式收敛池 = 递归收集树内全部叶层组(任意深度)+ 悬空叶(orphans)——初版误用 `sprints` state(树模式下只是 orphans)致叶全隐藏,e2e group-tree-sidebar 4 例实锤后改 `collectLeaves`。
+- 拍板记录(2026-12-07,用户选 a):picked 叶若父链收起仍不可见属既有行为,本票不动;`activeChainIds` 只自动展开 active 链,非 active 路由叶可能需手动点开父组。
+- 手工用例:`docs/testing/manual-cases/2026-12-07-YPJ-325.md`(7 条,用户手测过;orphans 场景复验待用户)。
