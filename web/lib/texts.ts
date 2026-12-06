@@ -48,6 +48,17 @@ export const t = {
     hint: "全新服务器将以首个账号自动初始化",
     failed: "登录失败",
     passwordChanged: "密码已修改,请使用新密码重新登录",
+    inviteHint: "收到邀请?请通过邀请链接注册",
+  },
+  // YPJ-292(spec 0248):被邀人自助注册(/register 公开页)
+  register: {
+    title: "邀请注册",
+    username: "用户名(3–32 位字母/数字/_/-)",
+    password: "密码(至少 8 位)",
+    displayName: "显示名",
+    submit: "注册并加入项目",
+    noToken: "缺少邀请 token——请通过邀请人发给你的链接打开本页",
+    failed: "注册失败",
   },
   // spec 0183 §2.2 自助改密(YPJ-304)
   changePassword: {
@@ -301,6 +312,18 @@ export const t = {
     acctGrantEditor: "授予 lead",
     acctGrantHint: "不勾 = 仅加入成员池",
     resetPassword: "重置密码",
+    // YPJ-292(spec 0248):邀请入池(lead+;链接一次性,7 天)
+    inviteTitle: "邀请入池",
+    inviteGenerate: "生成邀请链接",
+    inviteCopy: "复制",
+    inviteCopied: "已复制",
+    inviteHint:
+      "7 天有效,单次使用;链接发给被邀人,注册后自动入池(仅 member 基础权限)",
+    inviteEmpty: "暂无未用邀请",
+    inviteRevoke: "撤销",
+    inviteLoadFailed: "邀请加载失败",
+    inviteCreateFailed: "生成失败",
+    inviteRevokeFailed: "撤销失败",
   },
   filter: {
     all: "全部",
