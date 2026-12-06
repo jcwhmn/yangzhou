@@ -133,6 +133,10 @@ export default function ProjectLayout({
       ));
   // YPJ-187:设置单一入口
   const [settingsHubOpen, setSettingsHubOpen] = useState(false);
+  // YPJ-326:显隐直达——侧栏 ⚙ 开设置弹窗并定位到对应显隐开关(null=普通打开)
+  const [settingsTarget, setSettingsTarget] = useState<
+    "release" | "milestone" | null
+  >(null);
   // YPJ-309:非成员直访(GET /projects/{key} 403 = 存在但无行)→ 403 页;404 / 离线走现有降级
   const [forbidden, setForbidden] = useState(false);
   const slotRef = useRef<HTMLDivElement | null>(null);
@@ -563,19 +567,47 @@ export default function ProjectLayout({
               <>
                 <Divider sx={{ my: 1 }} />
                 {/* YPJ-201 真值表:段头常驻可点进页;planned 行最多显 3 条,超出折叠「+N」;released 不进侧栏 */}
+                {/* YPJ-326:段头右侧 + 直达创建、⚙(canManage)直达显隐开关 */}
                 <ListSubheader
                   disableSticky
-                  component={Link}
-                  href={`/p/${key}/releases`}
                   sx={{
                     bgcolor: "transparent",
                     display: "flex",
                     alignItems: "center",
-                    textDecoration: "none",
-                    color: "inherit",
                   }}
                 >
-                  <span style={{ flex: 1 }}>{t.projectNav.releases}</span>
+                  <Link
+                    href={`/p/${key}/releases`}
+                    style={{
+                      flex: 1,
+                      textDecoration: "none",
+                      color: "inherit",
+                    }}
+                  >
+                    {t.projectNav.releases}
+                  </Link>
+                  <IconButton
+                    size="small"
+                    aria-label="新建 Release"
+                    data-testid="release-nav-create"
+                    component={Link}
+                    href={`/p/${key}/releases?create=1`}
+                  >
+                    <AddIcon fontSize="small" />
+                  </IconButton>
+                  {canManage && (
+                    <IconButton
+                      size="small"
+                      aria-label="Release 显隐设置"
+                      data-testid="release-nav-visibility"
+                      onClick={() => {
+                        setSettingsTarget("release");
+                        setSettingsHubOpen(true);
+                      }}
+                    >
+                      <SettingsIcon fontSize="small" />
+                    </IconButton>
+                  )}
                 </ListSubheader>
                 {(releasesExpanded ? releases : releases.slice(0, 3)).map(
                   (r) => (
@@ -634,19 +666,47 @@ export default function ProjectLayout({
               <>
                 <Divider sx={{ my: 1 }} />
                 {/* 票 1 真值表:段头常驻可点进页;行只显当前(0..1 in_progress);空态提示;双徽标上色 */}
+                {/* YPJ-326:段头右侧 + 直达创建、⚙(canManage)直达显隐开关 */}
                 <ListSubheader
                   disableSticky
-                  component={Link}
-                  href={`/p/${key}/milestones`}
                   sx={{
                     bgcolor: "transparent",
                     display: "flex",
                     alignItems: "center",
-                    textDecoration: "none",
-                    color: "inherit",
                   }}
                 >
-                  <span style={{ flex: 1 }}>{t.projectNav.milestones}</span>
+                  <Link
+                    href={`/p/${key}/milestones`}
+                    style={{
+                      flex: 1,
+                      textDecoration: "none",
+                      color: "inherit",
+                    }}
+                  >
+                    {t.projectNav.milestones}
+                  </Link>
+                  <IconButton
+                    size="small"
+                    aria-label="新建 Milestone"
+                    data-testid="milestone-nav-create"
+                    component={Link}
+                    href={`/p/${key}/milestones?create=1`}
+                  >
+                    <AddIcon fontSize="small" />
+                  </IconButton>
+                  {canManage && (
+                    <IconButton
+                      size="small"
+                      aria-label="Milestone 显隐设置"
+                      data-testid="milestone-nav-visibility"
+                      onClick={() => {
+                        setSettingsTarget("milestone");
+                        setSettingsHubOpen(true);
+                      }}
+                    >
+                      <SettingsIcon fontSize="small" />
+                    </IconButton>
+                  )}
                 </ListSubheader>
                 {milestones
                   .filter((m) => m.status === "in_progress")
@@ -820,7 +880,11 @@ export default function ProjectLayout({
         <ProjectSettingsDialog
           projectKey={String(key)}
           open={settingsHubOpen}
-          onClose={() => setSettingsHubOpen(false)}
+          flagTarget={settingsTarget}
+          onClose={() => {
+            setSettingsHubOpen(false);
+            setSettingsTarget(null);
+          }}
           onExport={() => exportXlsx(String(key))}
           onFlagsChanged={loadFlags}
           onProjectChanged={() =>

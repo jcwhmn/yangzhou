@@ -56,7 +56,7 @@ function route(over: Record<string, (init?: RequestInit) => unknown> = {}) {
   });
 }
 
-function setup() {
+function setup(over: { flagTarget?: "release" | "milestone" | null } = {}) {
   const onClose = vi.fn();
   const onChanged = vi.fn();
   render(
@@ -66,6 +66,7 @@ function setup() {
       open
       onClose={onClose}
       onChanged={onChanged}
+      {...over}
     />,
   );
   return { onClose, onChanged };
@@ -401,5 +402,29 @@ describe("ProjectSettingsPanel", () => {
     unmount();
     setup();
     expect(screen.queryByText(t.settings.title)).toBeNull();
+  });
+});
+
+// YPJ-326:侧栏 ⚙ 直达——flagTarget 打开时对应开关滚入视区(一次性;null 不滚)
+describe("ProjectSettingsPanel flagTarget 定位", () => {
+  it("flagTarget=release:加载完成后对应开关滚入视区", async () => {
+    const spy = vi.fn();
+    Element.prototype.scrollIntoView = spy;
+    route({ [PROJECT]: () => PROJECT_DTO() });
+    setup({ flagTarget: "release" });
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("flagTarget=null(缺省):不 scrollIntoView", async () => {
+    const spy = vi.fn();
+    Element.prototype.scrollIntoView = spy;
+    route({ [PROJECT]: () => PROJECT_DTO() });
+    setup();
+    await waitFor(() =>
+      expect(screen.getByLabelText(t.settings.release)).toBeTruthy(),
+    );
+    expect(spy).not.toHaveBeenCalled();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 });

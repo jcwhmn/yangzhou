@@ -34,6 +34,7 @@ type SectionId = (typeof SECTIONS)[number]["id"];
 export function ProjectSettingsDialog({
   projectKey,
   open,
+  flagTarget = null,
   onClose,
   onExport,
   onFlagsChanged,
@@ -42,6 +43,8 @@ export function ProjectSettingsDialog({
 }: {
   projectKey: string;
   open: boolean;
+  // YPJ-326:侧栏 ⚙ 直达——定位高亮到对应显隐开关(null=普通打开不高亮)
+  flagTarget?: "release" | "milestone" | null;
   onClose: () => void;
   onExport: () => void;
   onFlagsChanged: () => void;
@@ -89,6 +92,7 @@ export function ProjectSettingsDialog({
               embedded
               projectKey={projectKey}
               open={open}
+              flagTarget={flagTarget}
               onClose={onClose}
               onChanged={onFlagsChanged}
             />
