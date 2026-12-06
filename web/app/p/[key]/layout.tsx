@@ -34,8 +34,10 @@ import {
   createSprint as createSprintApi,
   syncCurrentParent,
   activeChainIds,
+  pickSidebarSprints,
   type GroupTree,
   type GroupNode,
+  type TreeSprint,
 } from "@/lib/sprints";
 import type { Milestone } from "@/components/MilestonePage";
 import { ProjectSettingsDialog } from "@/components/ProjectSettingsDialog";
@@ -98,6 +100,8 @@ export default function ProjectLayout({
     }[]
   >([]);
   const [releasesExpanded, setReleasesExpanded] = useState(false);
+  // spec 0249:「全部 sprint」展开态(纯展示态,不持久化)
+  const [showAll, setShowAll] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   // spec 0112:两级树——null = 平面模式(无 level-2 类型,现状);expanded = 用户手动开合的父层组集合
   const [tree, setTree] = useState<GroupTree | null>(null);
@@ -309,6 +313,19 @@ export default function ProjectLayout({
       (rank[a.status as keyof typeof rank] ?? 9) -
       (rank[b.status as keyof typeof rank] ?? 9),
   );
+  // spec 0249:侧栏收敛——active→planned→completed 限数,active 超限全显,路由行保底
+  // 树模式叶池 = 树内全部叶层组 + 悬空叶(sprints state 在树模式下只是 orphans,不能直接用)
+  const collectLeaves = (ns: GroupNode[]): TreeSprint[] =>
+    ns.flatMap((n) =>
+      n.sprint.isParent ? collectLeaves(n.children) : [n.sprint],
+    );
+  const allLeaves = tree
+    ? [...collectLeaves(tree.nodes), ...tree.orphans]
+    : (sprints ?? []);
+  const routeSprintId =
+    pathname.match(/^\/p\/[^/]+\/sprint\/([^/]+)/)?.[1] ?? null;
+  const { picked, restCount } = pickSidebarSprints(allLeaves, routeSprintId);
+  const pickedIds = new Set(picked.map((s) => s.sprintId));
 
   const itemSx = { py: 0.5 };
 
@@ -323,6 +340,9 @@ export default function ProjectLayout({
     >
       <ListItemText
         primary={s.name}
+        primaryTypographyProps={
+          s.status === "active" ? { sx: { fontWeight: 700 } } : undefined
+        }
         secondary={
           t.projectNav.sprintStatus[
             s.status as keyof typeof t.projectNav.sprintStatus
@@ -332,10 +352,32 @@ export default function ProjectLayout({
     </ListItemButton>
   );
 
+  // spec 0249:「全部 sprint (N)」折叠行——展开后回到现状全量渲染
+  const showAllRow =
+    restCount > 0 && !showAll ? (
+      <ListItemButton
+        sx={{ py: 0.25 }}
+        data-testid="sprint-nav-all"
+        onClick={() => setShowAll(true)}
+      >
+        <ListItemText
+          primary={`${t.projectNav.allSprints} (${restCount})`}
+          primaryTypographyProps={{
+            variant: "caption",
+            color: "text.secondary",
+          }}
+        />
+      </ListItemButton>
+    ) : null;
+
   // spec 0114:递归树渲染——非叶层行点开合(+/− 前缀),叶层行走 sprintRow;缩进按深度
   const nodeRows = (ns: GroupNode[], depth: number) =>
     ns.map((n) => {
-      if (!n.sprint.isParent) return sprintRow(n.sprint, (depth + 1) * 2);
+      // spec 0249:叶 sprint 收敛——非默认集且未展开全部时跳过
+      if (!n.sprint.isParent)
+        return !showAll && !pickedIds.has(n.sprint.sprintId)
+          ? null
+          : sprintRow(n.sprint, (depth + 1) * 2);
       const open = expanded.has(n.sprint.sprintId);
       const toggle = () =>
         setExpanded((prev) => {
@@ -502,10 +544,18 @@ export default function ProjectLayout({
                 {tree ? (
                   <>
                     {nodeRows(tree.nodes, 0)}
-                    {tree.orphans.map((s) => sprintRow(s))}
+                    {tree.orphans
+                      .filter((s) => showAll || pickedIds.has(s.sprintId))
+                      .map((s) => sprintRow(s))}
+                    {showAllRow}
                   </>
-                ) : (
+                ) : showAll ? (
                   sorted.map((s) => sprintRow(s))
+                ) : (
+                  <>
+                    {picked.map((s) => sprintRow(s))}
+                    {showAllRow}
+                  </>
                 )}
               </>
             )}
