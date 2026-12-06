@@ -111,26 +111,25 @@ test("spec 0252:父组行右 + 建下一层子组,落该父下;final 组无 +", 
   ).toBeVisible();
 
   // final 组(子组全完成 → E1 completed)不再渲染 +;行显示「已完成」
-  // 0111:仍有 planned 子组时 E1 回规划中,故两个子组都要完成;
-  // 状态单向链 planned→start→active→complete(client 上来就 complete 会 409「当前状态无此动作」)
+  // 收口两个子组时要踩两条不变量:
+  // a) 状态单向链 planned→start→active→complete(直接 complete 会 409「当前状态无此动作」)
+  // b) 同类型同时只允许一个 active(并行 start 会 409「存在进行中的同型组」)
+  // ⇒ 顺序必须:complete S1 → start S2 → complete S2;做完后子组全 completed,E1 级联 completed(0111)
   const s2 = (
     await apiCall<{ groupId: string; name: string }[]>(
       "GET",
       `/api/projects/${projectKey}/groups`,
     )
   ).find((g) => g.name === "默认S2")!.groupId;
-  await apiCall(
-    "POST",
-    `/api/projects/${projectKey}/groups/${s2}/actions/start`,
-    {},
-  );
-  for (const id of [s1, s2]) {
-    await apiCall(
+  const act = (id: string, fn: "start" | "complete") =>
+    apiCall(
       "POST",
-      `/api/projects/${projectKey}/groups/${id}/actions/complete`,
+      `/api/projects/${projectKey}/groups/${id}/actions/${fn}`,
       {},
     );
-  }
+  await act(s1, "complete");
+  await act(s2, "start");
+  await act(s2, "complete");
   await page.goto(`/p/${projectKey}/overview`);
   await expect(page.getByText("+ 默认E1")).toBeVisible();
   await expect(page.getByText("已完成", { exact: true })).toBeVisible();
