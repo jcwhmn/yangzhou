@@ -272,6 +272,16 @@ describe("matches(表内搜索,YPJ-126)", () => {
     );
   });
 
+  it("命中描述全文(YPJ-122)", () => {
+    expect(hit({ description: "把搜索范围扩到描述" }, "搜索范围")).toBe(true);
+    expect(hit({ description: "Gantt Chart 草稿" }, "gantt")).toBe(true);
+  });
+
+  it("描述缺失 / null 不抛错", () => {
+    expect(hit({}, "x")).toBe(false);
+    expect(hit({ description: null }, "x")).toBe(false);
+  });
+
   it("大小写不敏感", () => {
     expect(hit({ title: "Gantt Chart" }, "gantt")).toBe(true);
     expect(hit({ title: "gantt chart" }, "GANTT")).toBe(true);

@@ -141,9 +141,9 @@
 ### 需求
 
 - 表格上方(筛选行同排)加搜索框(带搜索图标):不区分大小写子串匹配
-- 匹配范围:`number`、`parentNumber`、`title`、`assignee`、`sprintName`、自定义属性 `attributes[].value`
+- 匹配范围:`number`、`parentNumber`、`title`、`description`、`assignee`、`sprintName`、自定义属性 `attributes[].value`
 - 空查询 = 不过滤;与三个筛选下拉、排序、分页正交叠加
-- **不含 description**(两步走,YPJ-122)
+- **description 为两步走第二步**(YPJ-122,2026-12-06 落地;原 v99 口径不含)
 
 ### 详细设计
 
@@ -309,3 +309,19 @@
 - §1–§4(123–126)As-built 仍欠,另清
 
 - (待各子票完工逐节补)
+
+### §4 YPJ-122 描述纳入表内搜索(2026-12-06)
+
+#### 搜索边界(2026-12-06 用户拍板,置顶;spec 0091 后续改动以此为准)
+
+表内搜索是**「找到那张票」**的文本检索,与筛选下拉(状态/标签/阻塞等)、列排序(看得见的值含派生)分工。范围:
+
+- **收入(文本可见类)**:自身文本列 `number`/`title`/`description`(0122 新增)+ 名称类派生 `parentNumber`/`assignee`(显示名)/`sprintName`/`labels`/`attributes[].value`。
+- **排除(聚合与判定类,搜/判分离)**:`totalMinutes`(工时聚合)、`startedAt`/`completedAt`(实际起止)、`overdue`/`dueSoon`/`blocked`/`feasSignal`(判定)、`boardOrder`、milestone/release 名、PR·Git 关联、评论、活动日志。这些已有筛选或排序列承担。
+- 被移出 sprint / 不在面板的 item **同样在射程内**(客户端全量过滤);仅 `sprintName` 为 null 时搜 sprint 名不中、排序时 null 恒沉底(既有规则)。
+- 载荷体积(全量 604KB、描述占 25%)与后端分页/服务端搜索,**归 YPJ-130**(表格后端分页),本票不碰后端。
+- **票面前提已过期**:票面写「需 items 列表响应加 description 或项目内独立搜索端点(**契约变更**)」,实查 `ItemDto.description` 早已在列表响应里(列表路径走同一 `ctx.toDto`,spec 未回填)→ **零后端改动、零契约变更**,纯前端。
+- 实现:`web/app/p/[key]/types.ts` 的 `Item` 补 `description?: string | null`(载荷本就带,缺类型);`table/shared.ts` 的 `matches()` 加一条 `(it.description ?? "").toLowerCase().includes(s)`。
+- 验证:单测 `shared.test.ts` 补「命中描述全文」「描述缺失/null 不抛错」2 例(该文件 51 passed);e2e `table.spec.ts` 搜索用例扩为四条数据——新建一张**标题不含查询词、仅 description 含** `zulu` 的票,断言搜索 `ZULU` 只命中它(唯一端到端证明列表载荷真带 description;同时把行数断言 3→4 同步)。
+- 未做:描述里的 markdown 噪声(如搜 `#`)不剥离;服务端搜索/独立端点**不引入**(现有客户端过滤已够;载荷/后端分页归 YPJ-130)。
+- 边界由用户拍板(收入/排除清单见上「搜索边界」节);被驱逐出 sprint 的票(如 YPJ-130)仍在搜索射程内,用户确认。

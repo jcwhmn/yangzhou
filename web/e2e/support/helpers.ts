@@ -174,10 +174,11 @@ export async function apiCreateMember(displayName: string): Promise<void> {
 export async function apiCreateItem(
   key: string,
   title: string,
-  opts?: { estimate?: boolean }, // YPJ-216(spec 0164):拉入 sprint 的票传 true(硬校验需预估;其余保持三无语义)
+  opts?: { estimate?: boolean; description?: string }, // YPJ-216(spec 0164):拉入 sprint 的票传 true(硬校验需预估;其余保持三无语义)
 ): Promise<string> {
   const res = await authFetch("POST", `/api/projects/${key}/items`, {
     title,
+    description: opts?.description ?? null,
     estimateValue: opts?.estimate ? "3" : null,
     estimateUnit: opts?.estimate ? "hour" : null,
   });

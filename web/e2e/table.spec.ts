@@ -3,10 +3,14 @@ import { expect, test } from "./support/fixtures";
 import { apiCall, apiCreateItem } from "./support/helpers";
 
 /** 建后端并发死锁(40P01→500,存量缺陷)瞬态失败,重试兜底。shortcut: 治本待后端死锁排查票 */
-async function createItemResilient(projectKey: string, title: string) {
+async function createItemResilient(
+  projectKey: string,
+  title: string,
+  opts?: { description?: string },
+) {
   for (let i = 0; ; i++) {
     try {
-      return await apiCreateItem(projectKey, title);
+      return await apiCreateItem(projectKey, title, opts);
     } catch (e) {
       if (i >= 2 || !String(e).includes("500")) throw e;
       await new Promise((r) => setTimeout(r, 300));
@@ -120,13 +124,17 @@ test("分页页 20 两页,翻页/改页大小生效", async ({ page, projectKey 
   await expect(page.locator("tbody tr")).toHaveCount(21);
 });
 
-test("表内搜索:标题/编号不区分大小写子串,清空恢复全量", async ({
+test("表内搜索:标题/编号/描述不区分大小写子串,清空恢复全量", async ({
   page,
   projectKey,
 }) => {
   await createItemResilient(projectKey, "TB ALPHA");
   await createItemResilient(projectKey, "TB beta");
   await createItemResilient(projectKey, "TB gamma");
+  // YPJ-122:描述命中的票,标题里不含该词(证明列表载荷确实带 description)
+  await createItemResilient(projectKey, "TB delta", {
+    description: "唯一描述词 zulu",
+  });
 
   await page.goto(`/p/${projectKey}/table`);
   await expect(page.getByRole("row").nth(1)).toBeVisible();
@@ -144,9 +152,14 @@ test("表内搜索:标题/编号不区分大小写子串,清空恢复全量", as
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await expect.poll(trailOf).toEqual([1]);
 
-  // 编号:小写 key 前缀命中大写 KEY-<n>(全部 3 行)
+  // 编号:小写 key 前缀命中大写 KEY-<n>(全部 4 行)
   await search.fill(projectKey.toLowerCase());
-  await expect(page.locator("tbody tr")).toHaveCount(3);
+  await expect(page.locator("tbody tr")).toHaveCount(4);
+
+  // 描述:查询词只出现在 description 里(YPJ-122)
+  await search.fill("ZULU");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect.poll(trailOf).toEqual([4]);
 
   // 编号:"-2" 仅命中 KEY-2(key 无连字符,且总数 <20 无 -2x 干扰)
   await search.fill("-2");
@@ -155,5 +168,5 @@ test("表内搜索:标题/编号不区分大小写子串,清空恢复全量", as
 
   // 清空 → 全量恢复
   await search.fill("");
-  await expect(page.locator("tbody tr")).toHaveCount(3);
+  await expect(page.locator("tbody tr")).toHaveCount(4);
 });
