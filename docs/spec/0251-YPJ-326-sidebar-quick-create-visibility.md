@@ -96,3 +96,13 @@
 - 实现修正(测试反提):定位 effect 原只依赖 flagTarget,开关区域 `loaded` 后才渲染,挂载时 ref 为空永不滚 → 依赖补 `loaded`。
 - 测试踩坑记录:waitFor 回调内反复 setup 渲染曾放大成死循环烧 CPU(worker 挂死),已改为 setup 后断言;`vi.spyOn` 对 jsdom 未定义的 `scrollIntoView` 报错,改直接赋值 `Element.prototype.scrollIntoView` 并事后 delete。
 - 高亮样式( sx outline)按仓规不单测(MUI 渲染结果红线),行为层只测 scrollIntoView;e2e/手工验视觉。
+
+## 修订 1(2026-12-07,用户验收后拍板)
+
+**架设变化**:用户验收后指出「段关闭后 ⚙ 随段消失,重开无入口」;随后拍板改为——
+
+- **撤销**:milestone/release 段头两个 ⚙ 直达钮及 flagTarget 全链(layout → Dialog → Panel 的透传/高亮/scrollIntoView,含 2 条单测);
+- **迁移**:原顶栏右上设置齿轮(ProjectToolbar `onOpenSettings`,YPJ-308/314 的 canManage 门控)撤出顶栏,**移至侧栏项目名右侧,常驻必在**(项目名未加载也渲染;不再按权限隐藏,保存权限由服务端把守);
+- 保留:+ 号直达创建(票 1 全部)。
+- 验证:全量 `npm test` 805 绿(807−2 撤销的 flagTarget 用例),tsc 0 错。
+- 恢复路径随之闭合:段被关后,侧栏设置钮常在,进设置 basic 节重开即可。

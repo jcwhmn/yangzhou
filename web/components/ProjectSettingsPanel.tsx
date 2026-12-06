@@ -12,7 +12,6 @@ import {
   Button,
   IconButton,
   MenuItem,
-  Box,
   Stack,
   Switch,
   TextField,
@@ -54,15 +53,12 @@ function rowError(s: EstimateScale, all: EstimateScale[]): string | null {
 
 export function ProjectSettingsPanel({
   embedded = false,
-  flagTarget = null,
   projectKey,
   open,
   onClose,
   onChanged,
 }: {
   embedded?: boolean;
-  // YPJ-326:侧栏 ⚙ 直达——打开时对应显隐开关 outline 高亮并滚入视区(一次性)
-  flagTarget?: "release" | "milestone" | null;
   projectKey: string;
   open: boolean;
   onClose: () => void;
@@ -87,20 +83,6 @@ export function ProjectSettingsPanel({
     null;
   const [defOff, setDefOff] = useState("");
   const [loaded, setLoaded] = useState(false);
-  // YPJ-326:显隐开关定位高亮(一次性;flagTarget 由侧栏 ⚙ 传入,关弹窗置 null)
-  const releaseRef = useRef<HTMLDivElement>(null);
-  const milestoneRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!flagTarget) return;
-    // 开关区域 loaded 后才渲染,依赖带 loaded 避免挂载时 ref 为空永远不滚
-    if (!loaded) return;
-    (flagTarget === "release"
-      ? releaseRef
-      : milestoneRef
-    ).current?.scrollIntoView({
-      block: "center",
-    });
-  }, [flagTarget, loaded]);
   const [error, setError] = useState("");
   // 同轮 open 去重 + 首响落定:负载下 effect 可能重入,后到的重复响应不得冲值
   const lastRound = useRef("");
@@ -193,54 +175,24 @@ export function ProjectSettingsPanel({
           </Typography>
         ) : (
           <Stack spacing={1} sx={{ mt: 1 }}>
-            <Box
-              ref={releaseRef}
-              sx={
-                flagTarget === "release"
-                  ? {
-                      outline: 2,
-                      outlineColor: "primary.main",
-                      borderRadius: 1,
-                      p: 0.5,
-                      m: -0.5,
-                    }
-                  : undefined
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={release}
+                  onChange={(e) => setRelease(e.target.checked)}
+                />
               }
-            >
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={release}
-                    onChange={(e) => setRelease(e.target.checked)}
-                  />
-                }
-                label={t.settings.release}
-              />
-            </Box>
-            <Box
-              ref={milestoneRef}
-              sx={
-                flagTarget === "milestone"
-                  ? {
-                      outline: 2,
-                      outlineColor: "primary.main",
-                      borderRadius: 1,
-                      p: 0.5,
-                      m: -0.5,
-                    }
-                  : undefined
+              label={t.settings.release}
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={milestone}
+                  onChange={(e) => setMilestone(e.target.checked)}
+                />
               }
-            >
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={milestone}
-                    onChange={(e) => setMilestone(e.target.checked)}
-                  />
-                }
-                label={t.settings.milestone}
-              />
-            </Box>
+              label={t.settings.milestone}
+            />
             <Typography variant="subtitle2" sx={{ mt: 1 }}>
               {t.settings.estimateTitle}
             </Typography>
