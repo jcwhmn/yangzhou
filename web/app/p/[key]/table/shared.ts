@@ -6,6 +6,7 @@ export type Item = {
   parentNumber?: string | null;
   number: string;
   title: string;
+  description?: string | null; // YPJ-122:表内搜索纳入;后端列表载荷本就携带
   status: string;
   assignee: string | null;
   /** YPJ-311(spec 0191):负责人为停用成员 */
@@ -120,7 +121,7 @@ export function readPageSize(): number {
 
 export const DEFAULT_SORTS: SortKey[] = [{ field: "number", dir: "asc" }];
 
-/** YPJ-126 表内搜索:不区分大小写子串匹配可见字段(不含 description,YPJ-122)。 */
+/** YPJ-126 表内搜索:不区分大小写子串匹配可见字段;YPJ-122 起纳入 description。 */
 export function matches(it: Item, q: string): boolean {
   if (!q) return true;
   const s = q.toLowerCase();
@@ -128,6 +129,7 @@ export function matches(it: Item, q: string): boolean {
     it.number.toLowerCase().includes(s) ||
     (it.parentNumber ?? "").toLowerCase().includes(s) ||
     it.title.toLowerCase().includes(s) ||
+    (it.description ?? "").toLowerCase().includes(s) ||
     (it.assignee ?? "").toLowerCase().includes(s) ||
     (it.sprintName ?? "").toLowerCase().includes(s) ||
     (it.labels ?? []).some((l) => l.toLowerCase().includes(s)) ||
