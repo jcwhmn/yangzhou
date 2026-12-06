@@ -24,13 +24,15 @@ test("发邀请 → 新会话注册 → 自动登录进项目 → 池可见新�
     {},
   );
   expect(invite.url).toContain("/register?token=");
+  // url 的 origin 按生成请求的 Host 拼(e2e 直打 API → 8082);浏览器侧换前端 baseURL,只取 token
+  const inviteToken = invite.url.split("token=")[1];
 
   // 无 token 直访 register → 公开页内联错误 + 提交禁用
   await page.goto("/register");
   await expect(page.getByText("缺少邀请 token")).toBeVisible();
 
   // 被邀人新会话(无既有登录态)走邀请链接
-  await page.goto(invite.url);
+  await page.goto(`/register?token=${inviteToken}`);
   await page.getByLabel(/用户名/).fill(`inv-${key.toLowerCase()}`);
   await page.getByLabel(/密码/).fill("secret123");
   await page.getByLabel("显示名").fill(`新人${key}`);
@@ -45,7 +47,7 @@ test("发邀请 → 新会话注册 → 自动登录进项目 → 池可见新�
   expect(pool.some((m) => m.displayName === `新人${key}`)).toBe(true);
 
   // 同 token 重复注册 → 409 文案就地
-  await page.goto(invite.url);
+  await page.goto(`/register?token=${inviteToken}`);
   await page.getByLabel(/用户名/).fill(`inv2-${key.toLowerCase()}`);
   await page.getByLabel(/密码/).fill("secret123");
   await page.getByLabel("显示名").fill("第二人");
@@ -68,7 +70,7 @@ test("撤销邀请后链接失效(404 文案)", async ({ page, request }) => {
   );
   await apiCall("DELETE", `/api/projects/${key}/invites/${invite.inviteId}`);
 
-  await page.goto(invite.url);
+  await page.goto(`/register?token=${invite.url.split("token=")[1]}`);
   await page.getByLabel(/用户名/).fill(`rev-${key.toLowerCase()}`);
   await page.getByLabel(/密码/).fill("secret123");
   await page.getByLabel("显示名").fill("撤销者");
