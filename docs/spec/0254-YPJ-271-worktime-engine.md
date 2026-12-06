@@ -12,11 +12,20 @@
 
 | 源 | 定义 | 起点 | 终点 | 区间? |
 |---|---|---|---|---|
-| **S1 分支区间(主)** | 分支存在即视为在干活,**与有无 commit 无关** | `item_git_ref(kind=branch).created_at` | 首次进 FINAL ∪ 首次 `pr_merged` 取**早**;未收口 → now(持续增长) | 是 |
+| **S1 分支区间(主)** | 分支存在即视为在干活,**与有无 commit 无关** | **min**(`item_git_ref(分支).created_at`, 首 commit 时间 − lead(默认 2h,可配)) | 首次进 FINAL ∪ 首次 `pr_merged` 取**早**;未收口 → now(持续增长) | 是 |
 | **S2 手工计时** | 工时 tab 开表 | `time_entry.started_at` | 用户停 / 0129 Done 停表;未停 → now | 是 |
 | **S3 手工补时** | 工时 tab 补录 | 无 | 无 | 否(只进总数) |
 
-S1 起点来源不需要新事件:`GithubBranchService.createBranch` 建 ref 即落 `created_at`(UI 建分支);GitHub 侧建分支在 push/PR 归属解析时落 ref(0253 §归属),起点 = **系统首次见到该分支**(最晚首次 push),建了但从没推过的分支是盲区,接受。
+S1 起点不需要新事件:`GithubBranchService.createBranch` 建 ref 即落 `created_at`(UI 建分支,起点精确);GitHub 侧建分支在 push/PR 归属解析时落 ref,此时 `created_at` = **系统首次见到**(晚于首 commit)。两种情况用同一公式盖住:
+
+```
+start = min(ref.created_at, first_commit.occurred_at - lead)   // lead 默认 2h,yaml 可配;0 = 关
+```
+
+- UI 建分支 → `created_at` 在 commit 之前,取它(不会被 lead 拖到建分支之前,除非首 commit 落在 2h 内,偏差 ≤ lead,可接受);
+- 同步落的分支 → `created_at` 必晚于 push,公式自动回退到 `首 commit − 2h`,覆盖“分支是在推了代码之后才被系统看见”的盲区;
+- 建了分支但从未推送且非 UI 建 → 无 ref、无起点 = 完全盲区(接受);
+- lead 不跨物 item 边界去重合:跨 item 重合罕见,不扣减(用户明示只需大致示意)。
 
 ### 并集口径(用户明确:1 与 2 重合只算并集)
 
@@ -48,6 +57,9 @@ total(item) = Σ S3.minutes + |∪(S1 区间 ∪ S2 区间 ∪ 起止补录区�
 | 场景 | 结果 |
 |---|---|
 | 分支建 3 天、只在第 1 天有 commit、未 Done | 3 天区间(裁剪后)到 now |
+| UI 建分支后 5 小时才有首 commit | 起点 = 建分支时刻(不提前) |
+| GitHub 侧建分支、推了首 commit,系统首次同步才看到 | 起点 = 首 commit − 2h |
+| 同上,但 lead 配为 0 | 起点 = 首 commit |
 | 同上,期间手动计时 2h 且落在区间内 | 总数不变(并集),2h 归本人,S1 残留归负责人 |
 | 同上,手动计时发生在分支区间外(如分支建前) | 两段相加 |
 | 手动计时 + 补时 30m | 并集 + 30m |
@@ -65,6 +77,7 @@ total(item) = Σ S3.minutes + |∪(S1 区间 ∪ S2 区间 ∪ 起止补录区�
 | v2-3 | 是否裁 workday/周末 | **裁**(复用 `WorkdayCalculator`;不裁会把睡眠时段计入) | 不裁(纯原始区间,最粗) |
 | v2-4 | 多人手工重合 | **各计各的**(罕见,不拆) | 只算一次 |
 | v2-5 | commit 2h 分段默认 | **关**(仅孤儿 commit 兜底) | 默认开 |
+| v2-6 | 首 commit 前 lead(拉早) | **2 小时**,yaml 可配,0=关 | 1h / 4h / 不拉早 |
 
 ### v2 对下游的影响
 
