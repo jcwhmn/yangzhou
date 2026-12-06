@@ -3,6 +3,7 @@ package yangzhou.api.business.item
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import yangzhou.api.business.github.GithubCommitService
+import yangzhou.api.business.time.WorkTimeEngine
 import yangzhou.persistence.repository.TimeEntryRepository
 import java.time.Clock
 import java.util.UUID
@@ -16,6 +17,7 @@ import java.util.UUID
 class ItemFinalizeService(
     private val githubCommits: GithubCommitService,
     private val timeEntries: TimeEntryRepository,
+    private val workTime: WorkTimeEngine,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(ItemFinalizeService::class.java)
@@ -29,5 +31,8 @@ class ItemFinalizeService(
             timeEntries.saveAll(running.map { it.copy(endedAt = clock.instant()) })
             log.info("FINAL 停表:item={}, 停 {} 条进行中工时", itemObjectId, running.size)
         }
+        // spec 0254 v2-7(YPJ-271):FINAL 即时重算——收口锚到了,auto 区间立即停在 FINAL;best-effort 不阻塞迁移
+        runCatching { workTime.reconcileItem(itemObjectId) }
+            .onFailure { log.warn("FINAL 工时重算失败(不阻塞状态迁移) item={} cause={}", itemObjectId, it.message) }
     }
 }
