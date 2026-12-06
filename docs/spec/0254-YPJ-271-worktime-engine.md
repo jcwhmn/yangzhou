@@ -1,6 +1,6 @@
 # spec 0254 — YPJ-271(259b)工时段落账引擎:事件 → time-entries 映射、幂等去重、手工修正不覆盖
 
-> 状态:**草案——待用户过目**(过目后编码,2026-12-07 立)。
+> 状态:**已过目(2026-12-07,开放决策全按推荐值拍板)——待对应票开工后编码**。
 > 票:YPJ-271(父 YPJ-259;上承 270/spec 0253 事件出口,下启 272/spec 0255 展示与修正 UI)。
 > 本切片只做「把已采集事件自动写进工时账」,不做界面改造。
 
@@ -126,13 +126,13 @@ create unique index uk_time_entry_source_key on time_entry (source_key) where so
 create table work_time_dismissal (
     id           bigint generated always as identity primary key,
     object_id    uuid        not null,
-    item_id      bigint      not null,
+    item_object_id uuid      not null,
     source_key   varchar(100) not null,
     dismissed_at timestamptz not null,
     created_at   timestamptz not null default now(),
     constraint uk_work_time_dismissal_object_id unique (object_id),
     constraint uk_work_time_dismissal_source_key unique (source_key),
-    constraint fk_work_time_dismissal_item foreign key (item_id) references item (id) on delete cascade
+    constraint fk_work_time_dismissal_item foreign key (item_object_id) references item (object_id) on delete cascade
 );
 ```
 
@@ -238,7 +238,7 @@ where item_id = (select id from item where number = 271)
 order by started_at;
 
 select count(*) from work_time_dismissal
-where item_id = (select id from item where number = 271);
+where item_object_id = (select object_id from item where number = 271);
 ```
 
 ## 四、开放决策(编码前请拍板;不同意请指出项号)

@@ -1,6 +1,6 @@
 # spec 0253 — YPJ-270(259a)可观测活动事件采集:commit / PR → 领域事件出口
 
-> 状态:**草案——待用户过目**(过目后编码,2026-12-07 立)。
+> 状态:**已实现(2026-12-07),见 §五 As-built**;开放决策 §四 用户已按推荐值拍板。
 > 票:YPJ-270(父 YPJ-259;下游切片:271 落账引擎 / 272 展示与修正 UI)。
 > 本文件是 259 家族第一切片,只做「采集」,不落工时账。
 
@@ -9,7 +9,7 @@
 | 面 | 回答 |
 |---|---|
 | 入口 | push webhook(主,实时);GitHub 轮询同步(PR 状态变更);item 详情读 commits(工时建议/日志)与 FINAL 快照(commit 兜底)。**无新 REST 端点、无 CLI、无 UI** |
-| 数据面 | 新表 `work_activity_event`(append-only);读 `item_git_ref` / `item_commit_snapshot` / `item_status_history`;FK `item(id) on delete cascade`;新表空,无存量脏数据、无回填 |
+| 数据面 | 新表 `work_activity_event`(append-only);读 `item_git_ref` / `item_commit_snapshot` / `item_status_history`;FK `item(object_id) on delete cascade`;新表空,无存量脏数据、无回填 |
 | 视图 | 零变化(看板/sprint/甘特/表格/详情/通知/搜索均不读本表) |
 | 可观测面 | 复用 SLF4J warn(采集失败);事件行本身即审计;**不加通知/指标**(271 之前无消费方) |
 | 反向操作 | 删 item 级联清事件;重开/重挂/改指派不动既有事件;重复观测靠幂等键去重;不提供事件编辑/删除端点 |
@@ -70,7 +70,7 @@
 create table work_activity_event (
     id           bigint generated always as identity primary key,
     object_id    uuid         not null,
-    item_id      bigint       not null,
+    item_object_id uuid      not null,
     kind         varchar(20)  not null,   -- commit | pr_opened | pr_merged | pr_closed
     source       varchar(16)  not null,   -- webhook | sync | read | finalize
     occurred_at  timestamptz  not null,   -- 事件发生时刻(commit 时间 / PR 观测时刻)
@@ -80,12 +80,12 @@ create table work_activity_event (
     created_at   timestamptz  not null default now(),
     constraint uk_work_activity_event_object_id unique (object_id),
     constraint uk_work_activity_event_dedupe    unique (dedupe_key),
-    constraint fk_work_activity_event_item      foreign key (item_id) references item (id) on delete cascade,
+    constraint fk_work_activity_event_item      foreign key (item_object_id) references item (object_id) on delete cascade,
     constraint ck_work_activity_event_kind      check (kind in ('commit', 'pr_opened', 'pr_merged', 'pr_closed')),
     constraint ck_work_activity_event_source    check (source in ('webhook', 'sync', 'read', 'finalize'))
 );
 
-create index idx_work_activity_event_item on work_activity_event (item_id, occurred_at);
+create index idx_work_activity_event_item on work_activity_event (item_object_id, occurred_at);
 ```
 
 - 实体 `WorkActivityEvent`(不可变 data class + `@Id/@Table`,沿用 `ItemActivity` 形态:`createdAt` 由服务显式传 Clock 时刻,append-only 无 `updatedAt`/审计人列——系统动作);
@@ -170,7 +170,7 @@ create index idx_work_activity_event_item on work_activity_event (item_id, occur
 
 前置:dev 项目挂 GitHub 仓库 + workspace PAT + webhook secret(与现状同);查库用你的 DB 客户端连 `localhost:5432/yangzhou_dev`(postgres/postgres)。
 
-1. **push 实时采集**:在含 `KEY-N` 的分支上推一个新 commit → 等一次同步(webhook 秒级,兜底 ≤5min)→ 查 `work_activity_event`:一行 `kind=commit`、`item_id` 对应该票、`occurred_at` = commit 时间、`source=webhook`、`actor_login` = GitHub 登录名;
+1. **push 实时采集**:在含 `KEY-N` 的分支上推一个新 commit → 等一次同步(webhook 秒级,兜底 ≤5min)→ 查 `work_activity_event`:一行 `kind=commit`、`item_object_id` 对应该票、`occurred_at` = commit 时间、`source=webhook`、`actor_login` = GitHub 登录名;
 2. **幂等**:对同一分支 force-push 同一 commit(或手动重投 webhook)→ 该 sha 事件行数不变;
 3. **PR 生命周期**:开 PR(分支含 KEY-N)→ 一行 `pr_opened`;等一轮轮询 → 不新增;merge → 一行 `pr_merged`;另开一个 PR 直接关(未 merge)→ 一行 `pr_closed`;
 4. **读时兜底**:`delete from work_activity_event where kind='commit';` → item 详情 → 工时 tab「生成建议」(触发 get commits)→ 事件行回来,`source=read`;
@@ -186,6 +186,40 @@ create index idx_work_activity_event_item on work_activity_event (item_id, occur
 2. **PR 事件 `occurred_at` = 观测时刻**(不是 GitHub 真 opened/merged 时刻;webhook 触发时滞后秒级,轮询最多 5 分钟)— 271 只当近似锚,可接受?
 3. **commit 事件只存原始 `actor_login`**,成员映射(workspace `github_username`)留给 271 — 可接受?
 
-## 五、As-built
+## 五、As-built(2026-12-07,PR 待开)
 
-(编码完成后补)
+### 与 §二设计的偏差(均收敛,无范围膨胀)
+
+| 项 | 设计 | 实落 | 说明 |
+|---|---|---|---|
+| 事件表 item 列 | `item_id bigint` | **`item_object_id uuid`**(FK `item(object_id) on delete cascade`) | 仓内 V41 后新表一律 object_id 列(先例 `item_commit_snapshot`);实体 `itemObjectId` 与派生查询天然对齐,已回填 spec §二.1 SQL |
+| push 解析/记录位置 | 未定文件 | `GithubPushPayload.parse`(github 切片纯函数)+ `WorkActivityEventService`(time 切片)+ `GithubSyncService.recordPushedCommits` 薄转发 | webhook 只负责验签/取 repo/排队;解析可单测,事件归属解析复用 `item_git_ref` |
+| webhook 无 PAT 路径 | 采集 commit | **维持既有 202 早退,不记事件** | 无 PAT 时既无 ref 行也无同步,归属解析无从谈起;读时/FINAL 兜底仍在(有 PAT 时) |
+| 前端/api.http | 不动 | 不动 | 无新端点/无 DTO 变更,契约零变化 |
+
+### 落点清单
+
+- 持久层:`V85__work_activity_event.sql`(kind/source 枚举用 VARCHAR+CHECK);`WorkActivityEvent` 实体(Entities.kt);`WorkActivityEventRepository`(findByDedupeKey / findByItemObjectIdOrderByOccurredAt);`AbstractApiTest.cleanDatabase` 第二段加 `work_activity_event`;`docs/architecture/entities.puml` 同步(实体+关系+note)
+- time 切片:`WorkActivityEventService`(recordCommits / recordPr / recordPushedCommits;`findByDedupeKey` 判存 + runCatching warn;commit 坏时间戳跳过;actor 截 100、message 截 200)
+- github 切片:`GithubPushPayload`(只认 `refs/heads/`,首行消息,缺 id 跳过);`GithubWebhookController`(push 解析,后台先 syncRepo(source=webhook)再记事件);`GithubSyncService`(syncRepo 增 `source` 参;PR 既有行 state 变更与新关联行各记一条;recordPushedCommits);`GithubCommitService`(commitsForItem→source=read、snapshotForItem→source=finalize)
+- 测试基建(非功能面,见台账 A95):`application-test.yml` Hikari `maximum-pool-size: 5`——新增测试上下文使缓存上下文达 10 个,默认 10 连接/上下文顶爆 Postgres 可用 97;**PR 描述需显著标注**
+
+### 测试
+
+- 单元(新增 2 类):`GithubPushPayloadTest`(5 分支)、`WorkActivityEventServiceTest`(4 个 @Nested:recordCommits / recordPushedCommits / recordPr,幂等/坏时间/仓库异常)
+- 集成(新增 `WorkActivityEventApiTest`,6 例):PR 生命周期事件+重复轮询零新增、push webhook 记 commit(时间取载荷)+重放幂等、读 commits source=read+跨源去重、FINAL snapshot source=finalize、状态迁移不复制(只落 history)、删 item 级联
+- 存量调整:`GithubWebhookControllerUnitTest` 的 mock/verify 改 4 参(新增 source);四个 service 构造单测补 `activityEvents` mock
+- api.http:不动(无新端点)
+
+### 验证(全绿)
+
+- `gradle test`:1253 tests / 0 failed
+- 定向集成:`WorkActivityEventApiTest` 6/6;`github.*` + `FinalizeSnapshotApiTest` + `ItemFinalizeStopTimesheetApiTest` + `time.*` 全绿
+- **全量 `gradle integrationTest`:BUILD SUCCESSFUL(8m15s)**(Hikari 修复后;修复前同一跑法在上下文 10 处 53300)
+- `gradle build`:BUILD SUCCESSFUL;`gradle ktlintFormat` 已跑
+- bootRun 启动验证:test profile + 8099,4 次轮询后 `/api/auth/me` 返 401(服务已起),随即停该 PID;8099 已释放
+
+### 遗留
+
+- 手工用例(§三 / `docs/testing/manual-cases/2026-12-07-YPJ-270.md`)待用户 build/debug 验收勾选;验收过后开 PR
+- e2e 全量测试债另票 YPJ-394(2026-12-07 登记,backlog);本票不修 e2e
