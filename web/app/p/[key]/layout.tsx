@@ -37,6 +37,7 @@ import {
   pickSidebarSprints,
   type GroupTree,
   type GroupNode,
+  type TreeSprint,
 } from "@/lib/sprints";
 import type { Milestone } from "@/components/MilestonePage";
 import { ProjectSettingsDialog } from "@/components/ProjectSettingsDialog";
@@ -313,12 +314,17 @@ export default function ProjectLayout({
       (rank[b.status as keyof typeof rank] ?? 9),
   );
   // spec 0249:侧栏收敛——active→planned→completed 限数,active 超限全显,路由行保底
+  // 树模式叶池 = 树内全部叶层组 + 悬空叶(sprints state 在树模式下只是 orphans,不能直接用)
+  const collectLeaves = (ns: GroupNode[]): TreeSprint[] =>
+    ns.flatMap((n) =>
+      n.sprint.isParent ? collectLeaves(n.children) : [n.sprint],
+    );
+  const allLeaves = tree
+    ? [...collectLeaves(tree.nodes), ...tree.orphans]
+    : (sprints ?? []);
   const routeSprintId =
     pathname.match(/^\/p\/[^/]+\/sprint\/([^/]+)/)?.[1] ?? null;
-  const { picked, restCount } = pickSidebarSprints(
-    sprints ?? [],
-    routeSprintId,
-  );
+  const { picked, restCount } = pickSidebarSprints(allLeaves, routeSprintId);
   const pickedIds = new Set(picked.map((s) => s.sprintId));
 
   const itemSx = { py: 0.5 };
