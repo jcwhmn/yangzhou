@@ -5608,3 +5608,83 @@ Authorization: Bearer {{token}}
 ### 清场
 DELETE {{host}}/api/projects/{{key161}}?force=true
 Authorization: Bearer {{token}}
+
+### ==== YPJ-292 邀请自建账号(spec 0248;自建项目自持变量)====
+
+### 建演示项目(lead=admin,创建即管)
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "INV{{run}}",
+  "name": "292 邀请 {{run}}"
+}
+
+> {% client.global.set("ikey", response.body.key); %}
+
+### lead 发邀请(201,一次返回含 token 的 url)
+POST {{host}}/api/projects/{{ikey}}/invites
+Authorization: Bearer {{token}}
+
+> {%
+    client.global.set("inviteUrl", response.body.url);
+    client.global.set("inviteId", response.body.inviteId);
+    client.global.set("inviteToken", response.body.url.split("token=")[1]);
+ %}
+
+### 未用邀请列表(不含 token)
+GET {{host}}/api/projects/{{ikey}}/invites
+Authorization: Bearer {{token}}
+
+### 被邀人自助注册(200,响应同 login,落地即登录态)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{"token": "{{inviteToken}}", "username": "i-newbie{{run}}", "password": "secret123", "displayName": "新人292"}
+
+### 重复用同一 token(应 409 邀请已使用)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{"token": "{{inviteToken}}", "username": "i-second{{run}}", "password": "secret123", "displayName": "第二人"}
+
+> {%
+    client.assert(response.status === 409, "应 409,实际 " + response.status);
+ %}
+
+### 已用邀请不可撤销(应 409)
+DELETE {{host}}/api/projects/{{ikey}}/invites/{{inviteId}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 409, "应 409,实际 " + response.status);
+ %}
+
+### 再发一枚并撤销(204 物理删)
+POST {{host}}/api/projects/{{ikey}}/invites
+Authorization: Bearer {{token}}
+
+> {% client.global.set("inviteId2", response.body.inviteId); client.global.set("inviteToken2", response.body.url.split("token=")[1]); %}
+
+### 撤销未用邀请
+DELETE {{host}}/api/projects/{{ikey}}/invites/{{inviteId2}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 204, "应 204,实际 " + response.status);
+ %}
+
+### 撤销后原 token 注册(应 404 邀请无效)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{"token": "{{inviteToken2}}", "username": "i-third{{run}}", "password": "secret123", "displayName": "第三人"}
+
+> {%
+    client.assert(response.status === 404, "应 404,实际 " + response.status);
+ %}
+
+### 清场
+DELETE {{host}}/api/projects/{{ikey}}?force=true
+Authorization: Bearer {{token}}

@@ -34,7 +34,11 @@ class AuthServiceUnitTest {
     private val jwt = mockk<JwtService>(relaxed = true)
     private val memberRoles = mockk<MemberRoleRepository>(relaxed = true)
     private val memberTokens = mockk<MemberTokenRepository>(relaxed = true)
-    private val service = AuthService(members, workspaces, workspaceService, encoder, jwt, memberRoles, memberTokens)
+    private val invites = mockk<yangzhou.persistence.repository.InviteRepository>(relaxed = true)
+    private val projects = mockk<yangzhou.persistence.repository.ProjectRepository>(relaxed = true)
+    private val projectMembers = mockk<yangzhou.persistence.repository.ProjectMemberRepository>(relaxed = true)
+    private val service =
+        AuthService(members, workspaces, workspaceService, encoder, jwt, memberRoles, memberTokens, invites, projects, projectMembers, java.time.Clock.systemUTC())
 
     private val me =
         Member(
@@ -148,6 +152,88 @@ class AuthServiceUnitTest {
             every { encoder.matches("pw", "hash") } returns true
             service.login("me", "pw", ClientType.CLI)
             verify { jwt.generate(me.objectId.toString(), ClientType.CLI, any()) }
+        }
+    }
+
+    @Nested
+    inner class Register {
+        private val project = yangzhou.persistence.Project(id = 1L, objectId = UUID(0, 2), key = "INV", name = "P", workspaceObjectId = UUID(0, 9))
+
+        private fun invite(usedAt: java.time.Instant? = null, expiresAt: java.time.Instant = java.time.Instant.parse("2027-01-01T00:00:00Z")) = yangzhou.persistence.Invite(
+            id = 9L,
+            objectId = UUID(0, 3),
+            projectObjectId = UUID(0, 2),
+            tokenHash = "h".repeat(64),
+            createdBy = UUID(0, 1),
+            expiresAt = expiresAt,
+            usedAt = usedAt,
+            usedBy = if (usedAt == null) null else UUID(0, 4),
+        )
+
+        private val tokenHash = java.security.MessageDigest.getInstance("SHA-256").digest("tok".toByteArray()).joinToString("") { "%02x".format(it) }
+
+        private fun setup(inv: yangzhou.persistence.Invite) {
+            every { invites.findByTokenHash(tokenHash) } returns inv
+            every { projects.findByObjectId(UUID(0, 2)) } returns project
+            every { members.findByUsername("newbie") } returns null
+            every { members.findByWorkspaceObjectId(UUID(0, 9)) } returns listOf(me)
+            every { members.save(any()) } answers { firstArg<Member>().copy(id = 2L) }
+            every { projectMembers.save(any()) } answers { firstArg() }
+            every { invites.markUsed(tokenHash, any(), any()) } returns 1
+        }
+
+        @Test
+        fun happyPathCreatesMemberPoolRowAndMarksUsed() {
+            setup(invite())
+            val dto = service.register("tok", "newbie", "pw123456", "新人")
+            assertEquals("token-xyz", dto.token)
+            verify {
+                members.save(withArg { assertEquals("newbie", it.username) })
+                projectMembers.save(
+                    withArg {
+                        assertEquals(UUID(0, 2), it.projectObjectId)
+                    },
+                )
+                invites.markUsed(tokenHash, any(), any())
+            }
+        }
+
+        @Test
+        fun unknownTokenRejected404() {
+            every { invites.findByTokenHash(any()) } returns null
+            assertFailsWith<yangzhou.api.error.NotFoundException> { service.register("tok", "newbie", "pw123456", "新人") }
+        }
+
+        @Test
+        fun usedTokenRejected409() {
+            setup(invite(usedAt = java.time.Instant.now()))
+            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "新人") }
+        }
+
+        @Test
+        fun expiredTokenRejected410() {
+            setup(invite(expiresAt = java.time.Instant.parse("2020-01-01T00:00:00Z")))
+            assertFailsWith<yangzhou.api.error.GoneException> { service.register("tok", "newbie", "pw123456", "新人") }
+        }
+
+        @Test
+        fun collidingUsernameRejected409() {
+            setup(invite())
+            every { members.findByUsername("newbie") } returns me
+            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "新人") }
+        }
+
+        @Test
+        fun collidingDisplayNameRejected409() {
+            setup(invite())
+            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "me") }
+        }
+
+        @Test
+        fun concurrentLoserWhenMarkUsedAffectsZeroRows() {
+            setup(invite())
+            every { invites.markUsed(tokenHash, any(), any()) } returns 0
+            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "新人") }
         }
     }
 }

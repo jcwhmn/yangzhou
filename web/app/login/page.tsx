@@ -102,6 +102,14 @@ export default function LoginPage() {
             >
               {t.login.hint}
             </Typography>
+            {/* YPJ-292(spec 0248):纯文案无跳转,链接由邀请人给 */}
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              textAlign="center"
+            >
+              {t.login.inviteHint}
+            </Typography>
           </Stack>
         </CardContent>
       </Card>

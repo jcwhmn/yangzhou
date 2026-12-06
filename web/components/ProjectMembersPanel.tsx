@@ -11,6 +11,7 @@ import {
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import ResetPasswordDialog from "@/app/members/ResetPasswordDialog";
 import { ProjectAccountDialog } from "@/components/ProjectAccountDialog";
 import { useCallback, useEffect, useState } from "react";
@@ -63,6 +64,16 @@ export function ProjectMembersPanel({
   // YPJ-309:项目内建号框 / 池内重置密码框(挂载即开、关闭即卸载)
   const [acctOpen, setAcctOpen] = useState(false);
   const [resetFor, setResetFor] = useState<PoolMember | null>(null);
+  // YPJ-292(spec 0248):邀请入池;链接原文仅生成响应返回一次,持有在 state
+  type InviteRow = {
+    inviteId: string;
+    createdBy: string;
+    createdAt: string;
+    expiresAt: string;
+  };
+  const [invites, setInvites] = useState<InviteRow[] | null>(null);
+  const [inviteUrl, setInviteUrl] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -89,6 +100,12 @@ export function ProjectMembersPanel({
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "加载失败");
+    }
+    // YPJ-292:邀请列表独立拉(lead+ 门;非 lead 静默降级,不干扰主数据错误路径)
+    try {
+      setInvites(await api<InviteRow[]>(`/api/projects/${projectKey}/invites`));
+    } catch {
+      setInvites([]);
     }
   }, [projectKey]);
 
@@ -137,6 +154,55 @@ export function ProjectMembersPanel({
     } catch (e) {
       setError(e instanceof Error ? e.message : t.membersPanel.setRoleFailed);
     }
+  }
+
+  // YPJ-292(spec 0248):生成/撤销邀请;错误就地展示
+  async function createInvite() {
+    setError("");
+    setCopied(false);
+    try {
+      const r = await api<{ url: string }>(
+        `/api/projects/${projectKey}/invites`,
+        {
+          method: "POST",
+          body: JSON.stringify({}),
+        },
+      );
+      setInviteUrl(r.url);
+      await loadInvites();
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : t.membersPanel.inviteCreateFailed,
+      );
+    }
+  }
+
+  async function revokeInvite(inviteId: string) {
+    setError("");
+    try {
+      await api(`/api/projects/${projectKey}/invites/${inviteId}`, {
+        method: "DELETE",
+      });
+      if (inviteUrl) setInviteUrl("");
+      await loadInvites();
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : t.membersPanel.inviteRevokeFailed,
+      );
+    }
+  }
+
+  async function loadInvites() {
+    try {
+      setInvites(await api<InviteRow[]>(`/api/projects/${projectKey}/invites`));
+    } catch {
+      setInvites([]);
+    }
+  }
+
+  async function copyInviteUrl() {
+    await navigator.clipboard.writeText(inviteUrl);
+    setCopied(true);
   }
 
   const inPool = new Set(pool.map((p) => p.memberId));
@@ -270,6 +336,68 @@ export function ProjectMembersPanel({
             <Typography variant="body2" color="text.secondary">
               (全员已在池中)
             </Typography>
+          )}
+
+          {/* YPJ-292(spec 0248):邀请入池;面板仅 lead+/admin 可达(设置中枢入口已门),后端仍守门 */}
+          <Typography variant="subtitle2" sx={{ mt: 2 }}>
+            {t.membersPanel.inviteTitle}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {t.membersPanel.inviteHint}
+          </Typography>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <Button size="small" onClick={createInvite}>
+              {t.membersPanel.inviteGenerate}
+            </Button>
+            {inviteUrl && (
+              <>
+                <Typography
+                  variant="body2"
+                  sx={{ wordBreak: "break-all", flex: 1 }}
+                >
+                  {inviteUrl}
+                </Typography>
+                <Button
+                  size="small"
+                  startIcon={<ContentCopyIcon />}
+                  onClick={copyInviteUrl}
+                >
+                  {copied
+                    ? t.membersPanel.inviteCopied
+                    : t.membersPanel.inviteCopy}
+                </Button>
+              </>
+            )}
+          </Stack>
+          {invites !== null && (
+            <Stack spacing={0.5}>
+              {invites.length === 0 && (
+                <Typography variant="body2" color="text.secondary">
+                  {t.membersPanel.inviteEmpty}
+                </Typography>
+              )}
+              {invites.map((i) => (
+                <Stack
+                  key={i.inviteId}
+                  direction="row"
+                  spacing={1}
+                  alignItems="center"
+                  justifyContent="space-between"
+                >
+                  <Typography variant="body2" color="text.secondary">
+                    {new Date(i.createdAt).toLocaleString()} →
+                    {new Date(i.expiresAt).toLocaleString()}
+                  </Typography>
+                  <Button
+                    size="small"
+                    color="error"
+                    onClick={() => revokeInvite(i.inviteId)}
+                  >
+                    {t.membersPanel.inviteRevoke}
+                  </Button>
+                </Stack>
+              ))}
+            </Stack>
           )}
         </Stack>
       </DialogContent>

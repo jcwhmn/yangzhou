@@ -17,6 +17,7 @@ const POOL = "/api/projects/P1/members";
 const ALL = "/api/members";
 const PROJECT = "/api/projects/P1";
 const ITEMS = "/api/projects/P1/items";
+const INVITES = "/api/projects/P1/invites";
 const callsTo = (url: string, method = "GET") =>
   apiMock.mock.calls.filter(
     ([u, i]) => u === url && (i?.method ?? "GET") === method,
@@ -358,5 +359,71 @@ describe("ProjectMembersPanel", () => {
     expect(screen.queryByText(t.membersPanel.title)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "关闭" }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("I1:生成邀请 → url 一次性展示 + 复制写剪贴板", async () => {
+    route({
+      ...baseHandlers(),
+      [INVITES]: () => [],
+      [`${"POST"} ${INVITES}`]: () => ({
+        inviteId: "i1",
+        url: "http://x/register?token=abc",
+        expiresAt: "2026-12-13T00:00:00Z",
+      }),
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    setup();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: t.membersPanel.inviteGenerate,
+      }),
+    );
+    expect(await screen.findByText("http://x/register?token=abc")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /复制/ }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("http://x/register?token=abc"),
+    );
+    expect(screen.getByText(t.membersPanel.inviteCopied)).toBeTruthy();
+  });
+
+  it("I2:未用邀请列表 + 撤销物理删并刷新", async () => {
+    const rows = [
+      {
+        inviteId: "i1",
+        createdBy: "m1",
+        createdAt: "2026-12-06T00:00:00Z",
+        expiresAt: "2026-12-13T00:00:00Z",
+      },
+    ];
+    route({
+      ...baseHandlers(),
+      [INVITES]: () => rows,
+      [`${"DELETE"} ${INVITES}/i1`]: () => ({}),
+    });
+    setup();
+    expect(await screen.findByText(t.membersPanel.inviteRevoke)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: t.membersPanel.inviteRevoke }),
+    );
+    await waitFor(() =>
+      expect(callsTo(`${INVITES}/i1`, "DELETE")).toHaveLength(1),
+    );
+    // 撤销后刷新列表
+    await waitFor(() =>
+      expect(callsTo(INVITES).length).toBeGreaterThanOrEqual(2),
+    );
+  });
+
+  it("I3:列表空 → 暂无未用邀请;invite 接口 403 静默降级不炸面板", async () => {
+    route({
+      ...baseHandlers(),
+      [INVITES]: () => {
+        throw new Error("403");
+      },
+    });
+    setup();
+    expect(await screen.findByText(t.membersPanel.poolConfigured)).toBeTruthy();
+    expect(await screen.findByText(t.membersPanel.inviteEmpty)).toBeTruthy();
   });
 });

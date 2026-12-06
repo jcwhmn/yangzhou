@@ -80,6 +80,22 @@ data class MemberToken(
     var updatedAt: Instant = Instant.now(),
 )
 
+/** YPJ-292(spec 0248):邀请入池。只存 SHA-256(token) hex,原文仅在创建响应返回一次;撤销=物理删。 */
+@Table("invite")
+data class Invite(
+    @Id val id: Long? = null,
+    val objectId: UUID = UUID.randomUUID(),
+    val projectObjectId: UUID,
+    val tokenHash: String,
+    val roleTarget: String = Role.MEMBER.value,
+    val createdBy: UUID,
+    val expiresAt: Instant,
+    var usedAt: Instant? = null,
+    var usedBy: UUID? = null,
+    @CreatedDate
+    var createdAt: Instant = Instant.now(),
+)
+
 /** 角色取值唯一定义点(YPJ-314):wire 值即 value,主代码一律 Role.X.value,禁止字面量。MEMBER=池基础,计算值,CHECK(V75)刻意拒绝落库。 */
 enum class Role(val value: String) {
     ADMIN("admin"),
