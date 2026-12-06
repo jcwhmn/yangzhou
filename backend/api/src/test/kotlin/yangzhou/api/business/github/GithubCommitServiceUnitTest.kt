@@ -7,6 +7,7 @@ import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
+import yangzhou.api.business.time.WorkActivityEventService
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.BadRequestException
 import yangzhou.persistence.Item
@@ -32,11 +33,12 @@ class GithubCommitServiceUnitTest {
     private val snapshots = mockk<ItemCommitSnapshotRepository>(relaxed = true)
     private val workspaceService = mockk<WorkspaceService>()
     private val gateway = mockk<VcsGateway>()
+    private val activityEvents = mockk<WorkActivityEventService>(relaxed = true)
     private val objectMapper = ObjectMapper()
     private val clock = Clock.fixed(Instant.parse("2026-11-14T12:00:00Z"), ZoneOffset.UTC)
 
     private val service =
-        GithubCommitService(items, projectRepos, gitRefs, snapshots, workspaceService, gateway, objectMapper, clock)
+        GithubCommitService(items, projectRepos, gitRefs, snapshots, workspaceService, gateway, objectMapper, clock, activityEvents)
 
     private val itemObjectId = UUID(0, 7)
     private val item =

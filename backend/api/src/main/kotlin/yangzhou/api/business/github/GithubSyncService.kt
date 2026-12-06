@@ -37,6 +37,7 @@ class GithubSyncService(
     private val projectMembers: yangzhou.api.business.projectmember.ProjectMemberService,
     private val notificationService: yangzhou.api.business.notification.NotificationService,
     private val gateway: VcsGateway,
+    private val activityEvents: yangzhou.api.business.time.WorkActivityEventService,
 ) {
     companion object {
         private val log = LoggerFactory.getLogger(GithubSyncService::class.java)
@@ -77,6 +78,7 @@ class GithubSyncService(
         project: Project,
         repo: String,
         token: String,
+        source: String = "sync",
     ) {
         for (name in gateway.listBranches(repo, token)) {
             val item = headItem(project, name) ?: continue
@@ -92,6 +94,7 @@ class GithubSyncService(
             for (row in existingRows) {
                 if (row.state == pr.state) continue
                 gitRefs.save(row.copy(state = pr.state, updatedAt = Instant.now()))
+                activityEvents.recordPr(row.itemObjectId, repo, pr, source)
                 applyEvent(project, row.itemObjectId, eventForState(pr.state), "pr #${pr.number} ${pr.url.orEmpty()}")
             }
             // YPJ-376 topic map:新目标 = 分支行 ∪ 标题票号 ∪ 分支名内嵌键(后者仅在两处都未入册时回退)。
@@ -119,10 +122,18 @@ class GithubSyncService(
                     ),
                 )
                 autoAssign(project, item, pr)
+                activityEvents.recordPr(item.objectId!!, repo, pr, source)
                 applyEvent(project, item.objectId!!, eventForState(pr.state), "pr #${pr.number} ${pr.url.orEmpty()}")
             }
         }
     }
+
+    /** YPJ-270(spec 0253):push 载荷 commits 归属到该 ref 的 item(webhook 后台任务,失败只 warn)。 */
+    fun recordPushedCommits(
+        repo: String,
+        ref: String,
+        commits: List<RepoCommit>,
+    ) = activityEvents.recordPushedCommits(repo, ref, commits)
 
     /**
      * YPJ-376:PR 标题里的票号(KEY-N,同分支名正则)。标题外界可控,仅当作者映射到本 workspace
