@@ -89,4 +89,10 @@
 
 ## As-built
 
-(实现后补)
+- 例数 6(spec 预估 6,±0):
+  - ReleasePage 2(create=1 开弹窗 / 无参不开);
+  - MilestonePage 2(create=1 名称框聚焦 / 无参不聚焦,断言 `document.activeElement`,仓内无 jest-dom);
+  - ProjectSettingsPanel 2(flagTarget=release 加载完成后 scrollIntoView 一次 / null 不滚)。
+- 实现修正(测试反提):定位 effect 原只依赖 flagTarget,开关区域 `loaded` 后才渲染,挂载时 ref 为空永不滚 → 依赖补 `loaded`。
+- 测试踩坑记录:waitFor 回调内反复 setup 渲染曾放大成死循环烧 CPU(worker 挂死),已改为 setup 后断言;`vi.spyOn` 对 jsdom 未定义的 `scrollIntoView` 报错,改直接赋值 `Element.prototype.scrollIntoView` 并事后 delete。
+- 高亮样式( sx outline)按仓规不单测(MUI 渲染结果红线),行为层只测 scrollIntoView;e2e/手工验视觉。
