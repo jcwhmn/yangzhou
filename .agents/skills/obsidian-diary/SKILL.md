@@ -1,6 +1,6 @@
 ---
 name: obsidian-diary
-description: 处理 Obsidian 日记。扫 D:/obsidian/projects/yangzhou/thoughts/ 最近未 processed 日记条目，逐条分析（查码实锤/建票/关联），按行回写 ==🔴YZ said: …== 前缀，并更新 frontmatter 的 processed/summary 字段。当用户说「处理日记」「读日记」「日记驱动」「obsidian 日记」「扫日记」时使用。
+description: "处理 Obsidian 日记。扫 D:/obsidian/projects/yangzhou/thoughts/ 最近未 processed 日记条目，逐条分析（查码实锤/建票/关联），按行回写 ==🔴YZ said: …== 前缀，并更新 frontmatter 的 processed/summary 字段。当用户说「处理日记」「读日记」「日记驱动」「obsidian 日记」「扫日记」时使用。"
 ---
 
 # Obsidian Diary 处理
