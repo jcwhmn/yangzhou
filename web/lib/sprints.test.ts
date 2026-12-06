@@ -59,7 +59,13 @@ function treeSprint(
   parentGroupId: string | null = null,
   isParent = false,
 ): TreeSprint {
-  return { ...plain(id, status, typeKey, parentGroupId), isParent };
+  return {
+    ...plain(id, status, typeKey, parentGroupId),
+    isParent,
+    level: typeKey === "sprint" ? 1 : 2,
+    childTypeKey: null,
+    childTypeName: null,
+  };
 }
 
 function group(
@@ -99,6 +105,9 @@ function tree(
     orphans,
     parentCandidates: [],
     parentTypeName: null,
+    topTypeKey: null,
+    topTypeName: null,
+    topLevel: 1,
     leafSprints,
   };
 }
@@ -202,6 +211,37 @@ describe("listGroupTree", () => {
       "O1",
       "O2",
     ]);
+    // spec 0252:两级——段头=Epic(顶级),Epic 行下一层=sprint,叶层无下一层
+    expect(result.topTypeName).toBe("Epic");
+    expect(result.topLevel).toBe(2);
+    expect(result.topTypeKey).toBe("epic");
+    expect(result.nodes[0].sprint.level).toBe(2);
+    expect(result.nodes[0].sprint.childTypeKey).toBe("sprint");
+    expect(result.nodes[0].sprint.childTypeName).toBe("Sprint");
+    expect(result.nodes[0].children[0].sprint.level).toBe(1);
+    expect(result.nodes[0].children[0].sprint.childTypeKey).toBeNull();
+  });
+
+  it("spec 0252 三层(年季月):段头=最高层,逐层 childTypeKey 下钻", async () => {
+    apiMock.mockResolvedValueOnce([
+      { typeKey: "year", name: "年", level: 3 },
+      { typeKey: "quarter", name: "季", level: 2 },
+      { typeKey: "month", name: "月", level: 1 },
+    ]);
+    apiMock.mockResolvedValueOnce([
+      group("Y26", "year", "active"),
+      group("Q1", "quarter", "active", "Y26"),
+      group("M12", "month", "planned", "Q1"),
+    ]);
+    const result = await listGroupTree("P");
+    expect(result.topTypeName).toBe("年");
+    expect(result.topLevel).toBe(3);
+    expect(result.nodes[0].sprint.childTypeKey).toBe("quarter");
+    expect(result.nodes[0].children[0].sprint.childTypeKey).toBe("month");
+    expect(result.nodes[0].children[0].sprint.childTypeName).toBe("月");
+    expect(
+      result.nodes[0].children[0].children[0].sprint.childTypeKey,
+    ).toBeNull();
   });
 
   it("无 level-2 → 平面模式(全 orphan)", async () => {
@@ -375,6 +415,23 @@ describe("createSprint", () => {
       startDate: "2026-12-02",
       endDate: null,
       parentGroupId: null,
+    });
+  });
+
+  it("spec 0252:显式 typeKey(建子组)优先于 level-1 推断,不再查类型表", async () => {
+    apiMock.mockResolvedValueOnce(group("Q1", "quarter", "planned", "Y26"));
+    await createSprint("P", {
+      name: "2026-1季",
+      typeKey: "quarter",
+      parentGroupId: "Y26",
+    });
+    // 只有组 POST 一次调用(未发 group-types 查询)
+    expect(apiMock).toHaveBeenCalledTimes(1);
+    const [, init] = apiMock.mock.calls[0];
+    expect(JSON.parse(init?.body as string)).toEqual({
+      typeKey: "quarter",
+      name: "2026-1季",
+      parentGroupId: "Y26",
     });
   });
 

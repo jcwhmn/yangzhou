@@ -13,7 +13,6 @@ import {
   ListItemButton,
   ListItemText,
   ListSubheader,
-  MenuItem,
   Stack,
   TextField,
   Typography,
@@ -32,7 +31,6 @@ import { t } from "@/lib/texts";
 import {
   listGroupTree,
   createSprint as createSprintApi,
-  syncCurrentParent,
   activeChainIds,
   pickSidebarSprints,
   type GroupTree,
@@ -100,12 +98,17 @@ export default function ProjectLayout({
   const [releasesExpanded, setReleasesExpanded] = useState(false);
   // spec 0249:「全部 sprint」展开态(纯展示态,不持久化)
   const [showAll, setShowAll] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
   // spec 0112:两级树——null = 平面模式(无 level-2 类型,现状);expanded = 用户手动开合的父层组集合
   const [tree, setTree] = useState<GroupTree | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [currentParentId, setCurrentParentId] = useState<string | null>(null);
-  const [parentPick, setParentPick] = useState<string>("");
+  // spec 0252:段头/弹窗标题用的顶级组类型名(三层=年/两层=Epic/平面=叶类型)
+  const topName = tree?.topTypeName ?? l1?.name ?? "";
+  // spec 0252:创建语境——段头 + = 顶层组(typeKey=顶级,无父);父组行 + = 下一层子组
+  const [createTarget, setCreateTarget] = useState<{
+    typeKey: string | null;
+    typeName: string;
+    parentGroupId: string | null;
+  } | null>(null);
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -131,20 +134,16 @@ export default function ProjectLayout({
   const loadSprints = () => {
     // CI 冷 JVM 偶发连接重置(status -1):失败隔 1s 重试一次
     const apply = (t: GroupTree) => {
-      if (t.parentCandidates.length === 0) {
-        // 平面模式(无 level-2 类型):全部叶层组现状渲染(spec 0114)
+      if ((t.topLevel ?? 1) < 2) {
+        // 平面模式(无上层类型):全部叶层组现状渲染(spec 0114);spec 0252 改按类型判,
+        // 避免「已配两级类型但尚无父组」被误判平面(否则顶级组建了就显示成叶组)
         setTree(null);
         setSprints(t.leafSprints);
         return;
       }
       setTree(t);
       setSprints(t.orphans);
-      // 当前 epic:active 叶层组的父优先 → localStorage 记忆;兜底第一个 level-2 组(spec 0112→0114)
-      setCurrentParentId(
-        syncCurrentParent(key, t.leafSprints) ??
-          t.parentCandidates[0]?.sprintId ??
-          null,
-      );
+      // spec 0252:创建语境已按点击行定父,不再需要「当前 epic」记忆(原 0112 currentParentId)
       // 展开态:active 叶层父链默认展开(仅加入不移除,保留用户手动开合)
       const chain = activeChainIds(t);
       if (chain.length > 0) setExpanded((prev) => new Set([...prev, ...chain]));
@@ -283,9 +282,10 @@ export default function ProjectLayout({
         name,
         startDate: startDate || null,
         endDate: endDate || null,
-        parentGroupId: parentPick || null, // spec 0112:默认当前 epic,可改
+        typeKey: createTarget?.typeKey ?? undefined,
+        parentGroupId: createTarget?.parentGroupId ?? null,
       });
-      setCreateOpen(false);
+      setCreateTarget(null);
       setName("");
       setStartDate("");
       setEndDate("");
@@ -375,24 +375,48 @@ export default function ProjectLayout({
           else next.add(n.sprint.sprintId);
           return next;
         });
+      // spec 0252:non-final 父组行右侧 +,建下一层子组(类型=childTypeKey,父=本组)
+      const finalGroup =
+        n.sprint.status === "completed" || n.sprint.status === "cancelled";
+      const childCreate =
+        !finalGroup && n.sprint.childTypeKey ? (
+          <IconButton
+            size="small"
+            aria-label={`在 ${n.sprint.name} 下新建 ${n.sprint.childTypeName ?? "子组"}`}
+            data-testid="group-row-create"
+            onClick={() =>
+              setCreateTarget({
+                typeKey: n.sprint.childTypeKey,
+                typeName: n.sprint.childTypeName ?? "",
+                parentGroupId: n.sprint.sprintId,
+              })
+            }
+          >
+            <AddIcon fontSize="small" />
+          </IconButton>
+        ) : undefined;
       return (
         <Box key={n.sprint.sprintId}>
-          <ListItemButton
-            onClick={n.children.length > 0 ? toggle : undefined}
-            sx={{ ...itemSx, pl: (depth + 1) * 2 }}
-          >
-            <ListItemText
-              primary={
-                (n.children.length === 0 ? "" : open ? "− " : "+ ") +
-                n.sprint.name
-              }
-              secondary={
-                t.projectNav.sprintStatus[
-                  n.sprint.status as keyof typeof t.projectNav.sprintStatus
-                ] ?? n.sprint.status
-              }
-            />
-          </ListItemButton>
+          <Box sx={{ display: "flex", alignItems: "center" }}>
+            <ListItemButton
+              onClick={n.children.length > 0 ? toggle : undefined}
+              sx={{ ...itemSx, pl: (depth + 1) * 2, flex: 1, minWidth: 0 }}
+            >
+              <ListItemText
+                primary={
+                  (n.children.length === 0 ? "" : open ? "− " : "+ ") +
+                  n.sprint.name
+                }
+                secondary={
+                  t.projectNav.sprintStatus[
+                    n.sprint.status as keyof typeof t.projectNav.sprintStatus
+                  ] ?? n.sprint.status
+                }
+              />
+            </ListItemButton>
+            {/* spec 0252:non-final 父组行右侧 +,建下一层子组 */}
+            {childCreate}
+          </Box>
           {open && nodeRows(n.children, depth + 1)}
         </Box>
       );
@@ -522,18 +546,18 @@ export default function ProjectLayout({
                     alignItems: "center",
                   }}
                 >
-                  <span style={{ flex: 1 }}>{l1.name}</span>
+                  {/* spec 0252:段头=顶级组类型名(三层=年/两层=Epic/平面=叶类型),+ 建顶级组 */}
+                  <span style={{ flex: 1 }}>{topName}</span>
                   <IconButton
                     size="small"
-                    aria-label={`新建 ${l1.name}`}
+                    aria-label={`新建 ${topName}`}
+                    data-testid="group-header-create"
                     onClick={() => {
-                      // spec 0112:默认「当前 epic」;不变量下兜底第一个父层组
-                      setParentPick(
-                        currentParentId ??
-                          tree?.parentCandidates[0]?.sprintId ??
-                          "",
-                      );
-                      setCreateOpen(true);
+                      setCreateTarget({
+                        typeKey: tree?.topTypeKey ?? null,
+                        typeName: topName,
+                        parentGroupId: null,
+                      });
                     }}
                   >
                     <AddIcon fontSize="small" />
@@ -542,7 +566,7 @@ export default function ProjectLayout({
                 {(sprints ?? []).length === 0 && sprints !== null && (
                   <ListItemButton disabled sx={{ py: 0.25 }}>
                     <ListItemText
-                      primary={`暂无${l1.name}`}
+                      primary={`暂无${topName}`}
                       primaryTypographyProps={{
                         variant: "caption",
                         color: "text.secondary",
@@ -779,13 +803,14 @@ export default function ProjectLayout({
           )}
           <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
         </Box>
+        {/* spec 0252:弹窗由创建语境驱动——段头 + 建顶级组,父组行 + 建下一层子组;无父选择器 */}
         <Dialog
-          open={createOpen}
-          onClose={() => setCreateOpen(false)}
+          open={createTarget !== null}
+          onClose={() => setCreateTarget(null)}
           maxWidth="xs"
           fullWidth
         >
-          <DialogTitle>{`新建${l1?.name ?? ""}`}</DialogTitle>
+          <DialogTitle>{`新建${createTarget?.typeName || topName}`}</DialogTitle>
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
               <TextField
@@ -807,29 +832,6 @@ export default function ProjectLayout({
                 value={endDate}
                 onChange={setEndDate}
               />
-              {(tree?.parentCandidates.length ?? 0) > 0 && (
-                <TextField
-                  select
-                  size="small"
-                  label={`所属${tree?.parentTypeName ?? ""}`}
-                  value={parentPick}
-                  onChange={(e) => setParentPick(e.target.value)}
-                >
-                  {/* spec 0112/0114 不变量:新建必挂父(level-2),无「无」选项 */}
-                  {tree!.parentCandidates.map((p) => (
-                    <MenuItem key={p.sprintId} value={p.sprintId}>
-                      {p.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              )}
-              {/* spec 0250(YPJ-392):类型已配但尚无父组——引导先建 epic,不放行注定 400 的请求 */}
-              {tree && tree.parentCandidates.length === 0 && (
-                <Typography variant="body2" color="text.secondary">
-                  先到 Flow 页创建一个 {tree.parentTypeName ?? "Epic"}
-                  (父层组),再新建 Sprint。
-                </Typography>
-              )}
               {error && (
                 <Typography color="error" variant="body2">
                   {error}
@@ -838,16 +840,13 @@ export default function ProjectLayout({
             </Stack>
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setCreateOpen(false)}>
+            <Button onClick={() => setCreateTarget(null)}>
               {t.projectNav.cancel}
             </Button>
             <Button
               variant="contained"
               onClick={createSprint}
-              disabled={
-                !name.trim() ||
-                (tree !== null && tree.parentCandidates.length === 0)
-              }
+              disabled={!name.trim()}
             >
               {t.projectNav.createOk}
             </Button>
