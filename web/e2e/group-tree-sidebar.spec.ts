@@ -111,11 +111,20 @@ test("spec 0252:父组行右 + 建下一层子组,落该父下;final 组无 +", 
   ).toBeVisible();
 
   // final 组(子组全完成 → E1 completed)不再渲染 +;行显示「已完成」
-  await apiCall(
-    "POST",
-    `/api/projects/${projectKey}/groups/${s1}/actions/complete`,
-    {},
-  );
+  // 0111:仍有 planned 子组时 E1 回规划中,故两个子组都要完成
+  const s2 = (
+    await apiCall<{ groupId: string; name: string }[]>(
+      "GET",
+      `/api/projects/${projectKey}/groups`,
+    )
+  ).find((g) => g.name === "默认S2")!.groupId;
+  for (const id of [s1, s2]) {
+    await apiCall(
+      "POST",
+      `/api/projects/${projectKey}/groups/${id}/actions/complete`,
+      {},
+    );
+  }
   await page.goto(`/p/${projectKey}/overview`);
   await expect(page.getByText("+ 默认E1")).toBeVisible();
   await expect(page.getByText("已完成", { exact: true })).toBeVisible();
