@@ -75,7 +75,7 @@ test("侧栏两级树:active 展开/其余折叠/空父层无前缀/开合互不
 });
 
 // spec 0252:原「默认落 current epic(localStorage 记忆)」语义已废——父由点击行定死
-test("spec 0252:父组行右 + 建下一层子组,落该父下", async ({
+test("spec 0252:父组行右 + 建下一层子组,落该父下;final 组无 +", async ({
   page,
   projectKey,
 }) => {
@@ -88,7 +88,7 @@ test("spec 0252:父组行右 + 建下一层子组,落该父下", async ({
     )
   ).groupId;
   const s1 = await createLeaf(projectKey, "默认S1", e1);
-  // 先让 E1 当过 active(写 localStorage),再关闭唯一 active 子组 → E1 回 planned
+  // S1 start → E1 active(0111):non-final 行有 +,且 active 链默认展开
   await apiCall(
     "POST",
     `/api/projects/${projectKey}/groups/${s1}/actions/start`,
@@ -96,6 +96,21 @@ test("spec 0252:父组行右 + 建下一层子组,落该父下", async ({
   );
   await page.goto(`/p/${projectKey}/overview`);
   await expect(page.getByText("− 默认E1")).toBeVisible();
+
+  // spec 0252:新建子组走父组行右 +——父已由点击行定死,弹窗不再有「所属Epic」选择器
+  await page
+    .getByRole("button", { name: "在 默认E1 下新建 Sprint", exact: true })
+    .click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "所属Epic" })).toHaveCount(0);
+  await page.getByLabel("名称").fill("默认S2");
+  await page.getByRole("button", { name: "创建", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "默认S2" }).first(),
+  ).toBeVisible();
+
+  // final 组(子组全完成 → E1 completed)不再渲染 +;行显示「已完成」
   await apiCall(
     "POST",
     `/api/projects/${projectKey}/groups/${s1}/actions/complete`,
@@ -103,21 +118,10 @@ test("spec 0252:父组行右 + 建下一层子组,落该父下", async ({
   );
   await page.goto(`/p/${projectKey}/overview`);
   await expect(page.getByText("+ 默认E1")).toBeVisible();
-
-  // spec 0252:新建子组走父组行右 +——父已由点击行定死,弹窗不再有「所属Epic」选择器
-  await page
-    .getByRole("button", { name: "在 默认E1 下新建Sprint", exact: true })
-    .click();
-  await expect(page.getByRole("combobox", { name: "所属Epic" })).toHaveCount(0);
-  await page.getByLabel("名称").fill("默认S2");
-  await page.getByRole("button", { name: "创建", exact: true }).click();
-  await expect(page.getByRole("link", { name: "默认S2" }).first()).toHaveCount(
-    0,
-  ); // E1 已收起,行隐藏
-  await page.getByText("+ 默认E1").click();
+  await expect(page.getByText("已完成", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "默认S2" }).first(),
-  ).toBeVisible();
+    page.getByRole("button", { name: "在 默认E1 下新建 Sprint", exact: true }),
+  ).toHaveCount(0);
 });
 
 // ---------- spec 0113(YPJ-160):组改父 ----------

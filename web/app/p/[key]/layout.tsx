@@ -382,7 +382,7 @@ export default function ProjectLayout({
         !finalGroup && n.sprint.childTypeKey ? (
           <IconButton
             size="small"
-            aria-label={`在 ${n.sprint.name} 下新建${n.sprint.childTypeName ?? "子组"}`}
+            aria-label={`在 ${n.sprint.name} 下新建 ${n.sprint.childTypeName ?? "子组"}`}
             data-testid="group-row-create"
             onClick={() =>
               setCreateTarget({
@@ -550,7 +550,7 @@ export default function ProjectLayout({
                   <span style={{ flex: 1 }}>{topName}</span>
                   <IconButton
                     size="small"
-                    aria-label={`新建${topName}`}
+                    aria-label={`新建 ${topName}`}
                     data-testid="group-header-create"
                     onClick={() => {
                       setCreateTarget({
