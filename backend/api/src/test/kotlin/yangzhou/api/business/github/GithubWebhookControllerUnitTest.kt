@@ -105,13 +105,13 @@ class GithubWebhookControllerUnitTest {
         val res = controller.receive(sig(), "push", body)
         assertEquals(202, res.statusCode.value())
         assertEquals("accepted", res.body!!["status"])
-        verify(exactly = 0) { sync.syncRepo(any(), any(), any()) }
+        verify(exactly = 0) { sync.syncRepo(any(), any(), any(), any()) }
     }
 
     @Test
     fun `命中挂载——202 并后台同步一次`() {
         val latch = CountDownLatch(1)
-        every { sync.syncRepo(any(), any(), any()) } answers {
+        every { sync.syncRepo(any(), any(), any(), any()) } answers {
             latch.countDown()
         }
 
@@ -119,13 +119,13 @@ class GithubWebhookControllerUnitTest {
 
         assertEquals(202, res.statusCode.value())
         assertTrue(latch.await(5, TimeUnit.SECONDS), "后台同步未在 5s 内触发")
-        verify { sync.syncRepo(project, "jcwhmn/yangzhou", "pat") }
+        verify { sync.syncRepo(project, "jcwhmn/yangzhou", "pat", "webhook") }
     }
 
     @Test
     fun `同步抛异常——后台吞掉,仍 202`() {
         val latch = CountDownLatch(1)
-        every { sync.syncRepo(any(), any(), any()) } answers {
+        every { sync.syncRepo(any(), any(), any(), any()) } answers {
             latch.countDown()
             throw IllegalStateException("boom")
         }

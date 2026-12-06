@@ -32,6 +32,7 @@ class GithubCommitService(
     private val gateway: VcsGateway,
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
+    private val activityEvents: yangzhou.api.business.time.WorkActivityEventService,
 ) {
     private val log = LoggerFactory.getLogger(GithubCommitService::class.java)
     data class CommitDto(
@@ -64,6 +65,7 @@ class GithubCommitService(
             // 读时缓存(YPJ-184):成功读到非空 commits(branch 路或 PR 路皆可)即 upsert 快照;失败/空不写
             if (fetch.commits.isNotEmpty()) {
                 upsertSnapshot(item.objectId!!, ref.repo, ref.ref, fetch.via, fetch.commits, capturedBy = "read")
+                activityEvents.recordCommits(item.objectId!!, ref.repo, ref.ref, fetch.commits, source = "read")
             }
             RefCommitsDto(
                 repo = ref.repo,
@@ -93,6 +95,7 @@ class GithubCommitService(
                 val fetch = fetchRefCommits(ref, token)
                 if (fetch.commits.isNotEmpty()) {
                     upsertSnapshot(item.objectId!!, ref.repo, ref.ref, fetch.via, fetch.commits, capturedBy)
+                    activityEvents.recordCommits(item.objectId!!, ref.repo, ref.ref, fetch.commits, source = capturedBy)
                     ok++
                 }
             } catch (e: Exception) {

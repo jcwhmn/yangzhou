@@ -57,12 +57,21 @@ class GithubWebhookController(
             mounts.mapNotNull { m ->
                 projects.findByObjectId(m.projectObjectId)?.let { m.repo to it }
             }
+        // YPJ-270(spec 0253):push 载荷自带 commits(≤20),先同步建 ref 再记事件,不额外调 GitHub API
+        val pushed = if (event == "push") GithubPushPayload.parse(rawBody, mapper) else null
         executor.submit {
             for ((r, project) in targets) {
                 try {
-                    syncService.syncRepo(project, r, token)
+                    syncService.syncRepo(project, r, token, source = "webhook")
                 } catch (e: Exception) {
                     log.warn("webhook 同步失败,等下轮兜底:{}:{}", r, e.message)
+                }
+            }
+            if (pushed != null && targets.isNotEmpty()) {
+                try {
+                    syncService.recordPushedCommits(repo, pushed.ref, pushed.commits)
+                } catch (e: Exception) {
+                    log.warn("push commit 事件记录失败(忽略):{}:{}", repo, e.message)
                 }
             }
         }

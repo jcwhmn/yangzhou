@@ -47,6 +47,7 @@ import yangzhou.persistence.Status
 import yangzhou.persistence.Team
 import yangzhou.persistence.TeamMember
 import yangzhou.persistence.TimeEntry
+import yangzhou.persistence.WorkActivityEvent
 import yangzhou.persistence.Workspace
 import java.time.Instant
 import java.time.LocalDate
@@ -331,6 +332,13 @@ interface ItemCommitSnapshotRepository : CrudRepository<ItemCommitSnapshot, Long
         repo: String,
         ref: String,
     ): ItemCommitSnapshot?
+}
+
+/** YPJ-270(spec 0253):活动事件出口;幂等键判存 + 事件流读取。 */
+interface WorkActivityEventRepository : CrudRepository<WorkActivityEvent, Long> {
+    fun findByDedupeKey(dedupeKey: String): WorkActivityEvent?
+
+    fun findByItemObjectIdOrderByOccurredAt(itemObjectId: UUID): List<WorkActivityEvent>
 }
 
 /** YPJ-50:附件元数据;objectKey 唯一,行随 item 硬删级联。 */

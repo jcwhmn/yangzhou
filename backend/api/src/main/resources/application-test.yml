@@ -4,6 +4,10 @@ spring:
     # YPJ-391:本地/CI 一次性 scratch 库,非机密;覆盖 application.yml 的无默认凭据
     username: postgres
     password: postgres
+    hikari:
+      # YPJ-270(A86):Spring 测试上下文缓存数 × Hikari 默认 10 = 顶爆 Postgres 可用 97 连接;
+      # 集成测试串行,5 足够;新增上下文不再连锁炸全量 integrationTest。
+      maximum-pool-size: 5
 
 logging:
   level:

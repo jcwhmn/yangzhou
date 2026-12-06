@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import yangzhou.api.business.notification.NotificationService
 import yangzhou.api.business.projectmember.ProjectMemberService
+import yangzhou.api.business.time.WorkActivityEventService
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.ItemGitRef
@@ -51,6 +52,7 @@ class GithubSyncServiceUnitTest {
     private val projectMembers = mockk<ProjectMemberService>(relaxed = true)
     private val notificationService = mockk<NotificationService>(relaxed = true)
     private val gateway = mockk<VcsGateway>(relaxed = true)
+    private val activityEvents = mockk<WorkActivityEventService>(relaxed = true)
 
     private val service =
         GithubSyncService(
@@ -67,6 +69,7 @@ class GithubSyncServiceUnitTest {
             projectMembers,
             notificationService,
             gateway,
+            activityEvents,
         )
 
     private val project = Project(id = 100L, objectId = UUID(0, 100), workspaceObjectId = UUID(0, 1), key = "YPJ", name = "yangzhou")
@@ -97,6 +100,7 @@ class GithubSyncServiceUnitTest {
             projectMembers,
             notificationService,
             gateway,
+            activityEvents,
         )
         every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 100)) } returns listOf(todo, doing, done)
         every { items.findByObjectId(UUID(0, 9)) } returns (item)

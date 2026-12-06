@@ -6,6 +6,7 @@ import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import yangzhou.api.business.notification.NotificationService
 import yangzhou.api.business.projectmember.ProjectMemberService
+import yangzhou.api.business.time.WorkActivityEventService
 import yangzhou.api.error.BadRequestException
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
@@ -49,6 +50,7 @@ class GithubSyncPrLoopUnitTest {
     private val projectMembers = mockk<ProjectMemberService>(relaxed = true)
     private val notificationService = mockk<NotificationService>(relaxed = true)
     private val gateway = mockk<VcsGateway>(relaxed = true)
+    private val activityEvents = mockk<WorkActivityEventService>(relaxed = true)
 
     private val service =
         GithubSyncService(
@@ -65,6 +67,7 @@ class GithubSyncPrLoopUnitTest {
             projectMembers,
             notificationService,
             gateway,
+            activityEvents,
         )
 
     private val projectObjectId = UUID(0, 100)
