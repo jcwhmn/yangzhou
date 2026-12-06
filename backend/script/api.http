@@ -5608,3 +5608,25 @@ Authorization: Bearer {{token}}
 ### 清场
 DELETE {{host}}/api/projects/{{key161}}?force=true
 Authorization: Bearer {{token}}
+
+### ==== YPJ-292 邀请自建账号(spec 0248) ====
+
+### lead 发邀请(201,一次返回含 token 的 url)
+POST {{host}}/api/projects/{{key}}/invites
+Authorization: Bearer {{token}}
+
+> {% client.global.set("inviteUrl", response.body.url); client.global.set("inviteId", response.body.inviteId); %}
+
+### 未用邀请列表(不含 token)
+GET {{host}}/api/projects/{{key}}/invites
+Authorization: Bearer {{token}}
+
+### 撤销邀请(204 物理删;已用 409)
+DELETE {{host}}/api/projects/{{key}}/invites/{{inviteId}}
+Authorization: Bearer {{token}}
+
+### 被邀人自助注册(200,响应同 login;token 取自 inviteUrl 的 query)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{"token": "把 inviteUrl 里 token= 后面的值贴进来", "username": "newbie", "password": "secret123", "displayName": "新人"}

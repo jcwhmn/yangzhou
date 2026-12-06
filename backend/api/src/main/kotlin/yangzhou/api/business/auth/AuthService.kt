@@ -7,16 +7,20 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.ConflictException
+import yangzhou.api.error.GoneException
+import yangzhou.api.error.NotFoundException
 import yangzhou.api.security.ClientType
 import yangzhou.api.security.JwtService
 import yangzhou.persistence.Member
 import yangzhou.persistence.MemberRole
 import yangzhou.persistence.MemberStatus
+import yangzhou.persistence.ProjectMember
 import yangzhou.persistence.Role
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.MemberRoleRepository
 import yangzhou.persistence.repository.MemberTokenRepository
 import yangzhou.persistence.repository.WorkspaceRepository
+import java.security.MessageDigest
 import java.util.UUID
 
 @Service
@@ -28,6 +32,10 @@ class AuthService(
     private val jwt: JwtService,
     private val memberRoles: MemberRoleRepository,
     private val memberTokens: MemberTokenRepository,
+    private val invites: yangzhou.persistence.repository.InviteRepository,
+    private val projects: yangzhou.persistence.repository.ProjectRepository,
+    private val projectMembers: yangzhou.persistence.repository.ProjectMemberRepository,
+    private val clock: java.time.Clock,
 ) {
     data class TokenResponse(
         val token: String,
@@ -71,6 +79,42 @@ class AuthService(
                 ?: throw BadCredentialsException("用户名或密码错误")
         // 密码对了才暴露状态语义:disabled 账号登录 → 401「账号已禁用」(spec §2.3 A 表,不与凭据错误混文案)
         if (member.status == MemberStatus.DISABLED) throw BadCredentialsException("账号已禁用")
+        return tokenFor(member, clientType)
+    }
+
+    /** YPJ-292(spec 0248):邀请注册。先验 token 再校字段;used_at 原子置位防并发双注册。 */
+    @Transactional
+    fun register(
+        inviteToken: String,
+        username: String,
+        password: String,
+        displayName: String,
+        clientType: ClientType = ClientType.WEB,
+    ): TokenResponse {
+        val tokenHash =
+            MessageDigest.getInstance("SHA-256").digest(inviteToken.toByteArray()).joinToString("") { "%02x".format(it) }
+        val invite = invites.findByTokenHash(tokenHash) ?: throw NotFoundException("邀请无效")
+        if (invite.usedAt != null) throw ConflictException("邀请已使用")
+        if (invite.expiresAt.isBefore(clock.instant())) throw yangzhou.api.error.GoneException("邀请已过期")
+        if (members.findByUsername(username) != null) throw ConflictException("用户名已被占用,请联系 lead/admin")
+        val project = projects.findByObjectId(invite.projectObjectId) ?: throw NotFoundException("邀请无效")
+        // displayName 工作区内唯一(同 MemberService.create 口径,含虚拟成员名)
+        members.findByWorkspaceObjectId(project.workspaceObjectId)
+            .firstOrNull { it.displayName == displayName }
+            ?.let { throw ConflictException("成员已存在:$displayName") }
+        val member =
+            members.save(
+                Member(
+                    workspaceObjectId = project.workspaceObjectId,
+                    username = username,
+                    passwordHash = encoder.encode(password),
+                    displayName = displayName,
+                ),
+            )
+        projectMembers.save(ProjectMember(projectObjectId = invite.projectObjectId, memberObjectId = member.objectId))
+        if (invites.markUsed(tokenHash, clock.instant(), member.objectId) == 0) {
+            throw ConflictException("邀请已使用")
+        }
         return tokenFor(member, clientType)
     }
 

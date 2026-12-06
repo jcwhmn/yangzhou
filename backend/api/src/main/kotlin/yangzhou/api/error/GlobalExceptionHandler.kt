@@ -41,6 +41,12 @@ class GlobalExceptionHandler {
         req: HttpServletRequest,
     ) = error(HttpStatus.FORBIDDEN, "FORBIDDEN", e.message ?: "无权操作", req)
 
+    @ExceptionHandler(GoneException::class)
+    fun gone(
+        e: GoneException,
+        req: HttpServletRequest,
+    ) = error(HttpStatus.GONE, "GONE", e.message ?: "已失效", req)
+
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException::class)
     fun notReadable(
         e: org.springframework.http.converter.HttpMessageNotReadableException,

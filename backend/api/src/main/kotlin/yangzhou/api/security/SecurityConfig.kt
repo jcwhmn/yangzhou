@@ -26,6 +26,7 @@ class SecurityConfig(
                 .requestMatchers(
                     "/api/auth/bootstrap",
                     "/api/auth/login",
+                    "/api/auth/register",
                     "/api/github/webhook",
                     "/api/version",
                     "/error",

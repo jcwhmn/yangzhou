@@ -110,6 +110,7 @@ abstract class AbstractApiTest {
             "requirement",
             "item",
             "status",
+            "invite",
             "project_member",
             "project",
             "capability",

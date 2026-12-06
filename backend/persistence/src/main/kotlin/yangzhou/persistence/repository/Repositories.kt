@@ -13,6 +13,7 @@ import yangzhou.persistence.Comment
 import yangzhou.persistence.Favorite
 import yangzhou.persistence.GroupStatus
 import yangzhou.persistence.GroupStatusHistory
+import yangzhou.persistence.Invite
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.ItemAttribute
@@ -959,4 +960,21 @@ interface MemberRoleRepository : CrudRepository<MemberRole, Long> {
 
     /** S3(YPJ-299):成员在某项目的全部角色行(池角色读/授收 upsert 用)。 */
     fun findByMemberIdAndProjectId(memberId: Long, projectId: Long): List<MemberRole>
+}
+
+/** YPJ-292(spec 0248):邀请;token 只落 hash,markUsed 原子置位防并发双注册。 */
+interface InviteRepository : CrudRepository<Invite, Long> {
+    fun findByTokenHash(tokenHash: String): Invite?
+
+    fun findByObjectId(objectId: UUID): Invite?
+
+    fun findByProjectObjectIdAndUsedAtIsNull(projectObjectId: UUID): List<Invite>
+
+    @Modifying
+    @Query("update invite set used_at = :now, used_by = :usedBy where token_hash = :tokenHash and used_at is null")
+    fun markUsed(
+        tokenHash: String,
+        now: java.time.Instant,
+        usedBy: UUID,
+    ): Int
 }

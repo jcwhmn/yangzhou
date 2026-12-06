@@ -16,3 +16,7 @@ class BadRequestException(
 class ForbiddenException(
     message: String,
 ) : RuntimeException(message)
+
+class GoneException(
+    message: String,
+) : RuntimeException(message)
