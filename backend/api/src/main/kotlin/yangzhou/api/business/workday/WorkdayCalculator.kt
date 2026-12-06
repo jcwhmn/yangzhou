@@ -14,10 +14,10 @@ import java.time.LocalTime
  * (workdayEnd 24:00 解析为 MIDNIGHT),此时 dueFrom=钟表加法、hoursBetween=钟表差。
  */
 class WorkdayCalculator(
-    private val workdayStart: LocalTime,
-    private val workdayEnd: LocalTime,
+    val workdayStart: LocalTime,
+    val workdayEnd: LocalTime,
     /** YPJ-226(spec 0163):工作制(work mode)= 跳周末(窗口正交:全天窗+跳周末 = 只折周末);墙钟制(wall)= 周六日照算(原行为)。 */
-    private val skipWeekends: Boolean = false,
+    val skipWeekends: Boolean = false,
 ) {
     /** 全天窗判定:两端均为 00:00(“24:00”存值解析为 MIDNIGHT)。 */
     val isFullDay: Boolean = workdayStart == LocalTime.MIDNIGHT && workdayEnd == LocalTime.MIDNIGHT
