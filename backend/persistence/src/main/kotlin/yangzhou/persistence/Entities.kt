@@ -798,3 +798,21 @@ data class ItemCommitSnapshot(
     @LastModifiedDate
     var updatedAt: Instant? = null,
 )
+
+/**
+ * YPJ-270(spec 0253,259a):可观测活动事件(append-only)——commit / PR 状态采集出口。
+ * 状态迁移不复制,读 item_status_history;幂等键全局唯一,重复观测零新增。
+ */
+@Table("work_activity_event")
+data class WorkActivityEvent(
+    @Id val id: Long? = null,
+    val objectId: UUID = UUID.randomUUID(),
+    val itemObjectId: UUID,
+    val kind: String,
+    val source: String,
+    val occurredAt: Instant,
+    val actorLogin: String? = null,
+    val dedupeKey: String,
+    val payload: String? = null,
+    val createdAt: Instant = Instant.now(),
+)
