@@ -544,7 +544,9 @@ export default function ProjectLayout({
                 {tree ? (
                   <>
                     {nodeRows(tree.nodes, 0)}
-                    {tree.orphans.map((s) => sprintRow(s))}
+                    {tree.orphans
+                      .filter((s) => showAll || pickedIds.has(s.sprintId))
+                      .map((s) => sprintRow(s))}
                     {showAllRow}
                   </>
                 ) : showAll ? (
