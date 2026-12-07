@@ -564,6 +564,30 @@ class ItemsApiTest : AbstractApiTest() {
                 .responseBody!!,
         ).size()
 
+    /** 建 item 并置为 FINAL:先指派 me,再 PATCH 到 Done */
+    private fun finalize56(
+        authed: RestTestClient,
+        key: String,
+        itemId: String,
+    ) {
+        authed
+            .put()
+            .uri("/api/items/$itemId/assignee")
+            .body(mapOf("assigneeItemId" to meMemberId(authed)))
+            .exchange()
+            .expectStatus()
+            .isOk
+        val project = json.readTree(authed.get().uri("/api/projects/$key").exchange().expectStatus().isOk.expectBody(String::class.java).returnResult().responseBody!!)
+        val done = project["statuses"].first { it["name"].asText() == "Done" }["statusId"].asText()
+        authed
+            .patch()
+            .uri("/api/items/$itemId")
+            .body(mapOf("statusItemId" to done))
+            .exchange()
+            .expectStatus()
+            .isOk
+    }
+
     private fun createWithSprint56(
         authed: RestTestClient,
         key: String,
@@ -746,22 +770,32 @@ class ItemsApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `sprint 完成后详情仍显示归属，且 item 回 backlog（YPJ-62）`() {
+    fun `sprint 完成后 Done 成员详情仍显示归属_非终态成员由处置回 backlog（YPJ-62 + 0261）`() {
         val authed = bootstrapAndAuth()
         createProject(authed, "HIS")
-        val itemId = createItem(authed, "HIS", "ypj62")["itemId"].asText()
+        val doneId = createItem(authed, "HIS", "ypj62-done")["itemId"].asText()
+        val openId = createItem(authed, "HIS", "ypj62-open")["itemId"].asText()
         val gid = createSprint56(authed, "HIS", "S1")["groupId"].asText()
-        assignSprint(authed, itemId, gid)
+        assignSprint(authed, doneId, gid)
+        assignSprint(authed, openId, gid)
         setSprintStatus56(authed, "HIS", gid, "active")
-        setSprintStatus56(authed, "HIS", gid, "completed")
+        finalize56(authed, "HIS", doneId)
+        // spec 0261:完成组只容终态行——非终态成员由处置迁出
+        authed
+            .post()
+            .uri("/api/projects/HIS/groups/$gid/actions/complete")
+            .body(mapOf("dispositions" to listOf(mapOf("itemId" to openId, "targetGroupId" to null))))
+            .exchange()
+            .expectStatus()
+            .isOk()
 
-        // 成员行已 completed:详情不丢 sprint(spec 0118 真值表第二行)
-        val d = detail(authed, itemId)
+        // 成员行已 completed:详情不丢 sprint(spec 0118 真值表第二行,Done 成员留组)
+        val d = detail(authed, doneId)
         assertEquals(gid, d["sprintId"].asText())
         assertEquals("S1", d["sprintName"].asText())
+        assertTrue(detail(authed, openId)["sprintId"].isNull)
 
-        // backlog 谓词零改动:完成后 item 回 backlog
-        assertEquals(1, countItems56(authed, "HIS"))
+        // backlog 谓词零改动:被处置的非终态 item 回 backlog
         assertEquals(
             1,
             json.readTree(
