@@ -379,6 +379,35 @@ export default function ItemDetailPage() {
     logSuggestion,
   } = useItemTime(itemId, setError, load);
 
+  // YPJ-396:计时只允许 In Progress 票——非 ACTIVE 确认后迁 ACTIVE(position 最小)再开计时
+  const itemStatusType = item
+    ? statuses.find((s) => s.name === item.status)?.statusType
+    : undefined;
+
+  async function activateAndStartTimer() {
+    const target = statuses
+      .filter((s) => s.statusType === "ACTIVE")
+      .sort((a, b) => a.position - b.position)[0];
+
+    if (!target) {
+      setError(t.time.needActiveNone);
+      return;
+    }
+
+    try {
+      await api(`/api/items/${itemId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ statusItemId: target.statusId }),
+      });
+
+      await load();
+
+      await startTimer();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.time.failed);
+    }
+  }
+
   const {
     deps,
     depBlocked,
@@ -838,6 +867,8 @@ export default function ItemDetailPage() {
               onAddManual={addManual}
               onLoadSuggestions={loadSuggestions}
               onLogSuggestion={logSuggestion}
+              statusType={itemStatusType}
+              onActivateAndStart={activateAndStartTimer}
             />
           )}
 

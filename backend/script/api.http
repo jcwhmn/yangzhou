@@ -1714,7 +1714,7 @@ Authorization: Bearer {{token}}
 
 ### ============ 13. 工时(V8-S3;V16-3 起止补录 + 工时建议) ============
 
-### 开计时(minutes 空 = 计时;全局唯一,开新自动停旧)
+### 开计时(minutes 空 = 计时;全局唯一,开新自动停旧;YPJ-396:仅 In Progress 票可开——To Do/Done 返回 409,补录/起止补录不受限)
 POST {{host}}/api/items/{{itemId}}/time-entries
 Authorization: Bearer {{token}}
 Content-Type: application/json

@@ -6,6 +6,41 @@ import kotlin.test.assertEquals
 
 /** YPJ-182(spec 0130):items 列表带时间合计——补录计入+进行中折算到 now;无工时=0。 */
 class ItemTimesheetColumnApiTest : AbstractApiTest() {
+    /** YPJ-396:开计时须在 In Progress 票上;取项目 ACTIVE(position 最小)迁移。 */
+    private fun activate(
+        authed: org.springframework.test.web.servlet.client.RestTestClient,
+        itemId: String,
+    ) {
+        val statuses =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/projects/CHE")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )["statuses"]
+        val target = statuses.filter { it["statusType"].asText() == "ACTIVE" }.minByOrNull { it["position"].asInt() }!!
+        // 离 To Do 须有 assignee(开工须有主)
+        authed
+            .put()
+            .uri("/api/items/$itemId/assignee")
+            .body(mapOf("assigneeItemId" to meMemberId(authed)))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        authed
+            .patch()
+            .uri("/api/items/$itemId")
+            .body(mapOf("statusItemId" to target["statusId"].asText()))
+            .exchange()
+            .expectStatus()
+            .isOk()
+    }
+
     @Test
     fun `列表 totalMinutes——补录计入——进行中折算——无工时为零`() {
         val authed = bootstrapAndAuth()
@@ -21,7 +56,8 @@ class ItemTimesheetColumnApiTest : AbstractApiTest() {
             .exchange()
             .expectStatus()
             .isCreated()
-        // 开一条进行中计时(折算到 now,>=0)
+        // 开一条进行中计时(折算到 now,>=0;先迁 In Progress,YPJ-396)
+        activate(authed, withLog)
         authed
             .post()
             .uri("/api/items/$withLog/time-entries")

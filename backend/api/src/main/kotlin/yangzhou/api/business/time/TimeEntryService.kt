@@ -10,6 +10,7 @@ import yangzhou.api.business.projectmember.ProjectMemberService
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
+import yangzhou.persistence.StatusType
 import yangzhou.persistence.TimeEntry
 import yangzhou.persistence.repository.ItemCommitSnapshotRepository
 import yangzhou.persistence.repository.ItemGroupMemberRepository
@@ -18,6 +19,7 @@ import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.ItemTypeRepository
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.ProjectRepository
+import yangzhou.persistence.repository.StatusRepository
 import yangzhou.persistence.repository.TimeEntryRepository
 import java.time.Duration
 import java.time.Instant
@@ -45,6 +47,7 @@ class TimeEntryService(
     private val groups: ItemGroupRepository,
     private val groupMembers: ItemGroupMemberRepository,
     private val itemTypes: ItemTypeRepository,
+    private val statuses: StatusRepository,
 ) {
     data class TimeEntryDto(
         val timeEntryId: UUID,
@@ -100,7 +103,11 @@ class TimeEntryService(
                     if (!end.isAfter(start)) throw BadRequestException("endedAt 必须晚于 startedAt")
                     TimeEntry(itemObjectId = item.objectId!!, memberObjectId = me.objectId!!, startedAt = start, endedAt = end, note = note)
                 }
-                minutes == null -> { // 计时:停掉我所有进行中的,再开新的
+                minutes == null -> { // 计时:停掉我所有进行中的,再开新的;YPJ-396:计时只允许 In Progress 票
+                    val cur = statuses.findByObjectId(item.statusObjectId)
+                    if (cur != null && cur.statusType != StatusType.ACTIVE) {
+                        throw ConflictException("计时需在 In Progress 票上;当前票状态:${cur.name},请先推进/回退")
+                    }
                     timeEntries
                         .findByMemberObjectIdAndEndedAtIsNull(me.objectId!!)
                         .forEach { timeEntries.save(it.copy(endedAt = Instant.now())) }

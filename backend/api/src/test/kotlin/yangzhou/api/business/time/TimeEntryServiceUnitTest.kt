@@ -50,6 +50,7 @@ class TimeEntryServiceUnitTest {
     private val groups = mockk<ItemGroupRepository>(relaxed = true)
     private val groupMembers = mockk<ItemGroupMemberRepository>(relaxed = true)
     private val itemTypes = mockk<ItemTypeRepository>(relaxed = true)
+    private val statuses = mockk<yangzhou.persistence.repository.StatusRepository>(relaxed = true)
 
     private val service =
         TimeEntryService(
@@ -66,10 +67,16 @@ class TimeEntryServiceUnitTest {
             groups,
             groupMembers,
             itemTypes,
+            statuses,
         )
 
     private val item =
-        Item(id = 9L, objectId = UUID(0, 9), projectObjectId = UUID(0, 100), number = 7, title = "任务", statusObjectId = UUID.randomUUID())
+        Item(id = 9L, objectId = UUID(0, 9), projectObjectId = UUID(0, 100), number = 7, title = "任务", statusObjectId = UUID(0, 40))
+    private val activeStatus =
+        mockk<yangzhou.persistence.Status> {
+            every { statusType } returns yangzhou.persistence.StatusType.ACTIVE
+            every { name } returns "In Progress"
+        }
     private val me =
         Member(id = 5L, objectId = UUID(0, 5), workspaceObjectId = UUID(0, 1), username = "me", passwordHash = "x", displayName = "我")
 
@@ -79,6 +86,7 @@ class TimeEntryServiceUnitTest {
         every { items.findByObjectId(item.objectId) } returns item
         every { memberService.current() } returns me
         every { projectMembers.assertAssignable(any(), any()) } returns Unit
+        every { statuses.findByObjectId(item.statusObjectId) } returns activeStatus
         every { timeEntries.save(any()) } answers {
             val arg: TimeEntry = firstArg()
             arg.copy(id = 1L, objectId = UUID(0, 1))
@@ -187,6 +195,51 @@ class TimeEntryServiceUnitTest {
             assertEquals(45L, dto.minutes)
             assertEquals("做完了", dto.note)
             assertTrue(dto.endedAt != null)
+        }
+    }
+
+    @Nested
+    inner class TimerStatusGuard {
+        private fun status(type: yangzhou.persistence.StatusType, name: String) = mockk<yangzhou.persistence.Status> {
+            every { statusType } returns type
+            every { this@mockk.name } returns name
+        }
+
+        @Test
+        fun `To Do 票开计时 409`() {
+            every { statuses.findByObjectId(item.statusObjectId) } returns
+                status(yangzhou.persistence.StatusType.START, "To Do")
+            assertFailsWith<ConflictException> { service.create(item.objectId, null, null, null, null) }
+        }
+
+        @Test
+        fun `Done 票开计时 409`() {
+            every { statuses.findByObjectId(item.statusObjectId) } returns
+                status(yangzhou.persistence.StatusType.FINAL, "Done")
+            assertFailsWith<ConflictException> { service.create(item.objectId, null, null, null, null) }
+        }
+
+        @Test
+        fun `Done 票补录不受限`() {
+            every { statuses.findByObjectId(item.statusObjectId) } returns
+                status(yangzhou.persistence.StatusType.FINAL, "Done")
+            val dto = service.create(item.objectId, 30, null, null, null)
+            assertEquals(30L, dto.minutes)
+        }
+
+        @Test
+        fun `Done 票起止补录不受限`() {
+            every { statuses.findByObjectId(item.statusObjectId) } returns
+                status(yangzhou.persistence.StatusType.FINAL, "Done")
+            val dto = service.create(item.objectId, null, "2026-10-07T14:00:00Z", "2026-10-07T15:00:00Z", null)
+            assertEquals(60L, dto.minutes)
+        }
+
+        @Test
+        fun `状态查不到时放行防御`() {
+            every { statuses.findByObjectId(item.statusObjectId) } returns null
+            val dto = service.create(item.objectId, null, null, null, null)
+            assertNull(dto.endedAt)
         }
     }
 

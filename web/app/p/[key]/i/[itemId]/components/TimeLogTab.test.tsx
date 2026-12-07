@@ -41,6 +41,8 @@ function setup(over: Partial<Props> = {}) {
     onAddManual: vi.fn(),
     onLoadSuggestions: vi.fn(),
     onLogSuggestion: vi.fn(),
+    statusType: "ACTIVE",
+    onActivateAndStart: vi.fn(),
     ...over,
   };
   const r = render(<TimeLogTab {...props} />);
@@ -147,5 +149,43 @@ describe("TimeLogTab", () => {
     expect(screen.getByText(/feature\/x · 3 commits ·/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: t.time.logSuggestion }));
     expect(props.onLogSuggestion).toHaveBeenCalledWith(suggestion());
+  });
+
+  // YPJ-396:计时只允许 In Progress 票——非 ACTIVE 先弹确认
+  it("TL7:ACTIVE 票点开始计时——直接回调不弹窗", () => {
+    const { props } = setup({ statusType: "ACTIVE" });
+    fireEvent.click(screen.getByRole("button", { name: t.time.start }));
+    expect(props.onStartTimer).toHaveBeenCalledTimes(1);
+    expect(props.onActivateAndStart).not.toHaveBeenCalled();
+    expect(screen.queryByText(t.time.needActiveStart)).toBeNull();
+  });
+
+  it("TL8:To Do 票点开始计时——弹窗;取消零回调", () => {
+    const { props } = setup({ statusType: "START" });
+    fireEvent.click(screen.getByRole("button", { name: t.time.start }));
+    expect(screen.getByText(t.time.needActiveStart)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: t.time.needActiveCancel }),
+    );
+    expect(props.onStartTimer).not.toHaveBeenCalled();
+    expect(props.onActivateAndStart).not.toHaveBeenCalled();
+  });
+
+  it("TL9:Done 票——弹窗文案为回退;确认走 onActivateAndStart 而非直接计时", () => {
+    const { props } = setup({ statusType: "FINAL" });
+    fireEvent.click(screen.getByRole("button", { name: t.time.start }));
+    expect(screen.getByText(t.time.needActiveDone)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: t.time.needActiveConfirm }),
+    );
+    expect(props.onActivateAndStart).toHaveBeenCalledTimes(1);
+    expect(props.onStartTimer).not.toHaveBeenCalled();
+  });
+
+  it("TL10:statusType 未知(undefined)——放行直接计时(防御)", () => {
+    const { props } = setup({ statusType: undefined });
+    fireEvent.click(screen.getByRole("button", { name: t.time.start }));
+    expect(props.onStartTimer).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(t.time.needActiveStart)).toBeNull();
   });
 });
