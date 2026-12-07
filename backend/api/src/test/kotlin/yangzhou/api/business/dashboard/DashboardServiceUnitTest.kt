@@ -76,4 +76,23 @@ class DashboardServiceUnitTest {
         every { milestoneService.list(any()) } returns emptyList()
         assertTrue(service.dashboard().live.isEmpty())
     }
+
+    @Test
+    fun `并发删项目——重查 404 的行丢弃,不拖垮整端点(YPJ-402)`() {
+        every { groups.listLevel1Groups("CHE") } throws yangzhou.api.error.NotFoundException("项目不存在:CHE")
+        every { groups.listLevel1Groups("OLD") } returns emptyList()
+        every { milestoneService.list(any()) } returns emptyList()
+        assertTrue(service.dashboard().live.isEmpty())
+    }
+
+    @Test
+    fun `一行 404 只丢该行,其余项目照常入图(YPJ-402)`() {
+        val another = Project(id = 3L, objectId = UUID(0, 3), workspaceObjectId = UUID(0, 9), key = "NEW", name = "NEW")
+        every { projects.findAll() } returns listOf(live, another)
+        every { groups.listLevel1Groups("CHE") } throws yangzhou.api.error.NotFoundException("项目不存在:CHE")
+        every { groups.listLevel1Groups("NEW") } returns
+            listOf(ItemGroupService.GroupDto(UUID.randomUUID(), "sprint", "V9", "active", null, null))
+        every { milestoneService.list(any()) } returns emptyList()
+        assertEquals(listOf("NEW"), service.dashboard().live.map { it.projectKey })
+    }
 }

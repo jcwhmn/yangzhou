@@ -99,6 +99,7 @@ export const t = {
     viewAll: "全部",
   },
   board: {
+    dashboardFailed: "驾驶舱数据加载失败,刷新重试",
     addItem: "新建 item",
     dropHere: "拖到这里",
     moveFailed: "迁移失败",
