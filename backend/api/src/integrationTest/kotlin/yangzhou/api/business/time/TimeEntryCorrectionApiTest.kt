@@ -56,6 +56,29 @@ class TimeEntryCorrectionApiTest : AbstractApiTest() {
             .exchange()
             .expectStatus()
             .isOk()
+        // YPJ-396:计时只允许 In Progress 票——先迁 ACTIVE(spec 0255 As-built 补,merge 后首跑暴露)
+        val inProgress =
+            json
+                .readTree(
+                    authed
+                        .get()
+                        .uri("/api/projects/CHE")
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String::class.java)
+                        .returnResult()
+                        .responseBody!!,
+                )["statuses"]
+                .first { it["name"].asText() == "In Progress" }["statusId"]
+                .asText()
+        authed
+            .patch()
+            .uri("/api/items/$itemId")
+            .body(mapOf("statusItemId" to inProgress))
+            .exchange()
+            .expectStatus()
+            .isOk()
         return authed
     }
 

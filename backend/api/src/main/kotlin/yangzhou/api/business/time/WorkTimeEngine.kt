@@ -39,6 +39,8 @@ class WorkTimeEngine(
     private val clock: Clock,
     @Value("\${yangzhou.worktime.branch-lead-minutes:120}") private val leadMinutes: Long,
     @Value("\${yangzhou.worktime.idle-tail-minutes:120}") private val idleMinutes: Long,
+    // spec 0257(YPJ-398):逐 commit 切段每段封顶分钟;0 = 关,回落单段粗算
+    @Value("\${yangzhou.worktime.commit-segment-cap-minutes:120}") private val segmentCapMinutes: Long,
 ) {
     private val log = LoggerFactory.getLogger(WorkTimeEngine::class.java)
 
@@ -102,18 +104,35 @@ class WorkTimeEngine(
                 now,
                 Duration.ofMinutes(idleMinutes),
             )
-        val branch = WorkInterval(start, maxOf(start, minOf(now, end)))
+        // spec 0257(YPJ-398):边界 = [起点, c1..cn, 收口];相邻边界一段,每段封顶 segmentCapMinutes(0=关,回落单段)
+        val boundaries = buildList {
+            add(start)
+            commits.forEach { add(it.occurredAt) }
+            add(end)
+        }
+        val cap = Duration.ofMinutes(segmentCapMinutes)
+        val branchPieces =
+            if (segmentCapMinutes <= 0L) {
+                listOf(WorkInterval(start, maxOf(start, minOf(now, end))))
+            } else {
+                boundaries.zipWithNext().mapNotNull { (s, e) ->
+                    val capped = minOf(e, s.plus(cap), now)
+                    if (capped > s) WorkInterval(s, capped) else null
+                }
+            }
 
         val project = projects.findByObjectId(item.projectObjectId) ?: return
         val dismissed = dismissals.findByItemObjectId(itemObjectId)
         val (ws, we) = workdayBounds(project)
         val calendar = WorkdayCalculator(ws, we, skipWeekends = project.workMode == "work")
         val pieces =
-            subtractIntervals(listOf(branch), manual)
+            branchPieces
+                // spec 0257:逐段减法(subtractIntervals 内部会 merge 相邻段,整表一次会把切段并回去)
+                .flatMap { subtractIntervals(listOf(it), manual) }
                 .flatMap { trimToWorkday(it, calendar) }
                 .filter { it.minutes > 0 }
-                // spec 0255(YPJ-272):墓碑区间从重建中挖掉——已删 auto 段不再重建(未收口尾段端点会漂,按重叠减除)
-                .let { subtractIntervals(it, dismissed.map { d -> WorkInterval(d.startedAt, d.endedAt) }) }
+                // spec 0255(YPJ-272)+0257:墓碑区间逐段挖除(整表减法会把相邻切段并回)
+                .flatMap { subtractIntervals(listOf(it), dismissed.map { d -> WorkInterval(d.startedAt, d.endedAt) }) }
                 .filter { it.minutes > 0 }
 
         timeEntries.deleteAutoByItemObjectId(itemObjectId)
