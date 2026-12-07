@@ -7,6 +7,41 @@ import kotlin.test.assertTrue
 
 /** JCW-122:V8-S3 工时黑盒(计时器唯一自动停旧/补录/互斥 400/合计聚合/越权 404)。 */
 class TimeEntryApiTest : AbstractApiTest() {
+    /** YPJ-396:开计时须在 In Progress 票上;取项目 ACTIVE(position 最小)迁移。 */
+    private fun activate(
+        authed: org.springframework.test.web.servlet.client.RestTestClient,
+        itemId: String,
+    ) {
+        val statuses =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/projects/CHE")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )["statuses"]
+        val target = statuses.filter { it["statusType"].asText() == "ACTIVE" }.minByOrNull { it["position"].asInt() }!!
+        // 离 To Do 须有 assignee(开工须有主)
+        authed
+            .put()
+            .uri("/api/items/$itemId/assignee")
+            .body(mapOf("assigneeItemId" to meMemberId(authed)))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        authed
+            .patch()
+            .uri("/api/items/$itemId")
+            .body(mapOf("statusItemId" to target["statusId"].asText()))
+            .exchange()
+            .expectStatus()
+            .isOk()
+    }
+
     private fun setup(): Triple<org.springframework.test.web.servlet.client.RestTestClient, String, String> {
         val authed = bootstrapAndAuth()
         createProject(authed, "CHE")
@@ -34,7 +69,8 @@ class TimeEntryApiTest : AbstractApiTest() {
     fun `计时——开新自动停旧——明细折算分钟——stop 幂等保护`() {
         val (authed, i1, i2) = setup()
 
-        // 开计时(item1)
+        // 开计时(item1;先迁 In Progress,YPJ-396)
+        activate(authed, i1)
         authed
             .post()
             .uri("/api/items/$i1/time-entries")
@@ -43,6 +79,7 @@ class TimeEntryApiTest : AbstractApiTest() {
             .expectStatus()
             .isCreated()
         // 直接再开(item2)→ item1 自动停旧
+        activate(authed, i2)
         authed
             .post()
             .uri("/api/items/$i2/time-entries")
@@ -70,6 +107,75 @@ class TimeEntryApiTest : AbstractApiTest() {
             .exchange()
             .expectStatus()
             .isEqualTo(409)
+    }
+
+    @Test
+    fun `计时只在 In Progress 票——To Do 与 Done 开计时 409——补录不受限——迁回后可计 YPJ-396`() {
+        val (authed, i1, _) = setup()
+
+        // To Do(新建默认)开计时 → 409
+        authed
+            .post()
+            .uri("/api/items/$i1/time-entries")
+            .body(mapOf<String, Any?>("minutes" to null))
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+
+        // To Do 补录不受限
+        authed
+            .post()
+            .uri("/api/items/$i1/time-entries")
+            .body(mapOf("minutes" to 30))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+
+        // 迁 Done → 开计时仍 409,补录仍可
+        val statuses =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/projects/CHE")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )["statuses"]
+        val doneId = statuses.first { it["statusType"].asText() == "FINAL" }["statusId"].asText()
+        authed
+            .patch()
+            .uri("/api/items/$i1")
+            .body(mapOf("statusItemId" to doneId))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        authed
+            .post()
+            .uri("/api/items/$i1/time-entries")
+            .body(mapOf<String, Any?>("minutes" to null))
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+        authed
+            .post()
+            .uri("/api/items/$i1/time-entries")
+            .body(mapOf("minutes" to 15))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+
+        // 迁回 In Progress → 开计时恢复
+        activate(authed, i1)
+        authed
+            .post()
+            .uri("/api/items/$i1/time-entries")
+            .body(mapOf<String, Any?>("minutes" to null))
+            .exchange()
+            .expectStatus()
+            .isCreated()
     }
 
     @Test

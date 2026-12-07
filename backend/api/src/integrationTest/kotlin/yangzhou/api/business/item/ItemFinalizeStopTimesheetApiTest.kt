@@ -89,7 +89,8 @@ class ItemFinalizeStopTimesheetApiTest : AbstractApiTest() {
                 .isOk()
         }
 
-        // A:我开计时;B:小李开计时(jdbc 直插,模拟他人计时,同 TimeEntryApiTest 先例)
+        // A:我开计时(YPJ-396:计时须在 In Progress 票上,先迁);B:小李开计时(jdbc 直插,模拟他人计时,同 TimeEntryApiTest 先例)
+        patchStatus(authed, a, inProgress)
         startTimer(authed, a)
         authed
             .post()
