@@ -3089,6 +3089,47 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
 
+### item 排期计入午休(spec 0259):工作窗 08:00-18:00 + 午休 12:00-14:00 → 日净 8h
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "259 午休排期 item {{pkey}}"
+}
+
+> {%
+    client.global.set("item259", response.body.itemId);
+%}
+
+### 铺算跳过午休:09:00 起 7h → 3h(09-12) + 4h(14-18) = 当日铺满 18:00(无午休会铺到 16:00)
+PATCH {{host}}/api/items/{{item259}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "startDate": "2026-11-23T09:00",
+  "estimateValue": "7",
+  "estimateUnit": "hour"
+}
+
+> {%
+    client.assert(response.body.dueDate === "2026-11-23T18:00", "预期 2026-11-23T18:00,实际 " + response.body.dueDate);
+%}
+
+### 反推扣午休:显式改 due 到 15:00 → 09:00-12:00 3h + 14:00-15:00 1h = 4h
+PATCH {{host}}/api/items/{{item259}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dueDate": "2026-11-23T15:00"
+}
+
+> {%
+    client.assert(Math.abs(response.body.estimateValue - 4) < 0.01, "预期 4,实际 " + response.body.estimateValue);
+%}
+
 ### ============ 负例区(YPJ-180 工作量刻度) ============
 
 ### [预期 400] 刻度 key 重复

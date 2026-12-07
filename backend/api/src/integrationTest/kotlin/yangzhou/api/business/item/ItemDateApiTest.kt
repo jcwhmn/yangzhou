@@ -371,4 +371,47 @@ class ItemDateApiTest : AbstractApiTest() {
         assertEquals("2026-11-20T09:00", d["startDate"].asText())
         assertEquals("2026-11-23T10:00", d["dueDate"].asText())
     }
+
+    @Test
+    fun `项目午休进排期换算——铺算跳过午休,反推扣午休(spec 0259)`() {
+        val (authed, itemId) = setup()
+        // 9h 连续窗 + 午休 12:00-13:00(同日净 8h);墙钟制(不跳周末)
+        authed
+            .patch()
+            .uri("/api/projects/CHE/settings")
+            .body(
+                mapOf(
+                    "workdayStart" to "09:00",
+                    "workdayEnd" to "18:00",
+                    "workdayBreakStart" to "12:00",
+                    "workdayBreakEnd" to "13:00",
+                ),
+            ).exchange()
+            .expectStatus()
+            .isOk()
+
+        // 1) 铺算:09:00 起 4h = 上午 3h + 下午 1h → 14:00(无午休应为 13:00)
+        authed
+            .patch()
+            .uri("/api/items/$itemId")
+            .body(mapOf("startDate" to "2026-09-01T09:00", "estimateValue" to "4", "estimateUnit" to "hour"))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        assertEquals("2026-09-01T14:00", detail(authed, itemId)["dueDate"].asText())
+
+        // 2) 反推:显式改 due 到 13:30(横跨午休)→ 3h + 0.5h = 3.5h
+        val win =
+            authed
+                .patch()
+                .uri("/api/items/$itemId")
+                .body(mapOf("dueDate" to "2026-09-01T13:30"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!
+        assertEquals(3.5, json.readTree(win)["estimateValue"].asDouble(), 0.01)
+    }
 }
