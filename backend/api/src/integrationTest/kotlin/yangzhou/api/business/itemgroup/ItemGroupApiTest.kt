@@ -35,12 +35,16 @@ class ItemGroupApiTest : AbstractApiTest() {
         key: String,
         groupId: String,
         function: String,
+        body: Map<String, Any?>? = null,
     ) = authed
         .post()
         .uri("/api/projects/$key/groups/$groupId/actions/$function")
-        .exchange()
-        .expectBody(String::class.java)
-        .returnResult()
+        .let { spec ->
+            (if (body != null) spec.body(body) else spec)
+                .exchange()
+                .expectBody(String::class.java)
+                .returnResult()
+        }
 
     private fun assign(
         authed: RestTestClient,
@@ -200,11 +204,22 @@ class ItemGroupApiTest : AbstractApiTest() {
         assign(authed, inSprint, gid, "sprint")
         assertEquals(1, get(authed, "/api/projects/GRP/backlog").size()) // done-item 非 final 且无 sprint → 在册;in-sprint 已被排除
 
-        // 完成 sprint:成员行保留(历史),item 移回 backlog(非终态 ∧ 不在任何 planned/active sprint)
+        // 完成 sprint:非终态成员先由处置迁出(0261 门禁),member 历史留痕仍在
         action(authed, "GRP", gid, "start")
-        action(authed, "GRP", gid, "complete")
-        assertEquals(1, get(authed, "/api/projects/GRP/groups/$gid/items").size()) // 历史仍在
+        val r =
+            action(
+                authed,
+                "GRP",
+                gid,
+                "complete",
+                mapOf("dispositions" to listOf(mapOf("itemId" to inSprint, "targetGroupId" to null))),
+            )
+        assertEquals(200, r.status.value(), r.responseBody)
+        assertEquals(0, get(authed, "/api/projects/GRP/groups/$gid/items").size()) // 完成组只容终态行
         assertEquals(2, get(authed, "/api/projects/GRP/backlog").size()) // in-sprint + done-item(均非终态、无 active sprint)
+        val timeline = get(authed, "/api/projects/GRP/groups/$gid/timeline")
+        val leaves = (0 until timeline.size()).count { timeline[it]["kind"].asText() == "member" && timeline[it]["action"].asText() == "leave" }
+        assertEquals(1, leaves) // 历史仍在
     }
 
     @Test

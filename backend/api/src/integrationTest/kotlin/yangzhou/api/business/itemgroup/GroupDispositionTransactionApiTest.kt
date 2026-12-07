@@ -197,6 +197,8 @@ class GroupDispositionTransactionApiTest : AbstractApiTest() {
                     .responseBody!!,
             )
         assertEquals("直挂成员", direct["title"].asText())
+        // spec 0261:直挂成员置终态后留在组内(完成组只容终态行,无需处置)
+        finalize(authed, "PRV", direct["itemId"].asText())
         assign(authed, moved["itemId"].asText(), aid)
         assign(authed, pooled["itemId"].asText(), aid)
         assertEquals(200, start(authed, "PRV", aid))
@@ -427,5 +429,72 @@ class GroupDispositionTransactionApiTest : AbstractApiTest() {
         assertEquals("completed", json.readTree(r.responseBody!!)["status"].asText())
         assertEquals(emptySet(), memberTitles(authed, "DTW", gid))
         assertEquals(setOf("switch成员"), memberTitles(authed, "DTW", tid))
+    }
+
+    // ---------- spec 0261(YPJ-403):先驱离后 close + 门禁 ----------
+    @Test
+    fun `完成组不带处置且有非终态成员——409 组仍 active 成员未动`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CLM")
+        val open = createItem(authed, "CLM", "未完成成员")
+        val gid = createGroup(authed, "CLM", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        assign(authed, open["itemId"].asText(), gid)
+        assertEquals(200, start(authed, "CLM", gid))
+
+        val r = actionFn(authed, "CLM", gid, "complete")
+
+        assertEquals(409, r.status.value(), r.responseBody)
+        assertTrue(r.responseBody!!.contains("CLM-"), "门禁报错应列编号:${r.responseBody}")
+        assertEquals("active", get(authed, "/api/projects/CLM/groups/$gid")["status"].asText())
+        assertEquals(setOf("未完成成员"), memberTitles(authed, "CLM", gid))
+    }
+
+    @Test
+    fun `部分覆盖处置——409 且已处置行随事务回滚`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CLP")
+        val first = createItem(authed, "CLP", "处置甲")
+        val second = createItem(authed, "CLP", "未处置乙")
+        val gid = createGroup(authed, "CLP", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        listOf(first, second).forEach { assign(authed, it["itemId"].asText(), gid) }
+        assertEquals(200, start(authed, "CLP", gid))
+
+        val r = completeWith(authed, "CLP", gid, listOf(mapOf("itemId" to first["itemId"].asText(), "targetGroupId" to null)))
+
+        assertEquals(409, r.status.value(), r.responseBody)
+        assertEquals("active", get(authed, "/api/projects/CLP/groups/$gid")["status"].asText())
+        assertEquals(setOf("处置甲", "未处置乙"), memberTitles(authed, "CLP", gid))
+        val backlog = get(authed, "/api/projects/CLP/backlog").map { it["title"].asText() }.toSet()
+        assertTrue("处置甲" !in backlog, "已处置行应随事务回滚,不得回池:$backlog")
+    }
+
+    @Test
+    fun `处置目标指向被完成组自身——400 组仍 active`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CLS")
+        val member = createItem(authed, "CLS", "自目标成员")
+        val gid = createGroup(authed, "CLS", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        assign(authed, member["itemId"].asText(), gid)
+        assertEquals(200, start(authed, "CLS", gid))
+
+        val r = completeWith(authed, "CLS", gid, listOf(mapOf("itemId" to member["itemId"].asText(), "targetGroupId" to gid)))
+
+        assertEquals(400, r.status.value(), r.responseBody)
+        assertEquals("active", get(authed, "/api/projects/CLS/groups/$gid")["status"].asText())
+        assertEquals(setOf("自目标成员"), memberTitles(authed, "CLS", gid))
+    }
+
+    @Test
+    fun `非终态出边携处置——400 组仍 planned`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CLN")
+        val member = createItem(authed, "CLN", "非终态出边成员")
+        val gid = createGroup(authed, "CLN", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        assign(authed, member["itemId"].asText(), gid)
+
+        val r = actionFn(authed, "CLN", gid, "start", listOf(mapOf("itemId" to member["itemId"].asText(), "targetGroupId" to null)))
+
+        assertEquals(400, r.status.value(), r.responseBody)
+        assertEquals("planned", get(authed, "/api/projects/CLN/groups/$gid")["status"].asText())
     }
 }

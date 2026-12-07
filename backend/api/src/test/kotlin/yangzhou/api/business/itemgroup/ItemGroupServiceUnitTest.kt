@@ -324,24 +324,80 @@ class ItemGroupServiceUnitTest {
         }
 
         @Test
-        fun `start 撞 active 同型——closeActive+keep 收尾旧组不迁成员`() {
+        fun `完成组未处置且组内有非终态——409 且不落库`() {
+            val g = group("S1", status = "active")
+            stubComplete(g)
+            val open = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 20), projectObjectId = UUID(0, 1), number = 7, title = "未完成", statusObjectId = UUID(0, 99))
+            every { memberships.findByGroupObjectId(g.objectId!!) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = g.objectId!!, itemObjectId = open.objectId!!))
+            every { itemRepo.findAllByObjectIdIn(any()) } returns listOf(open)
+            every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns
+                listOf(yangzhou.persistence.Status(id = 1L, objectId = UUID(0, 98), projectObjectId = UUID(0, 1), name = "Done", statusType = StatusType.FINAL, position = 4))
+            every { projects.findByObjectId(UUID(0, 1)) } returns project
+
+            val e = assertFailsWith<ConflictException> { service.action("CHE", g.objectId!!, "complete") }
+
+            assertEquals(true, e.message?.contains("CHE-7"))
+            verify(exactly = 0) { groups.save(any()) }
+        }
+
+        @Test
+        fun `完成组全终态不改动成员——放行`() {
+            val g = group("S1", status = "active")
+            stubComplete(g)
+            val done = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 20), projectObjectId = UUID(0, 1), number = 7, title = "完成", statusObjectId = UUID(0, 98))
+            every { memberships.findByGroupObjectId(g.objectId!!) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = g.objectId!!, itemObjectId = done.objectId!!))
+            every { itemRepo.findAllByObjectIdIn(any()) } returns listOf(done)
+            every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns
+                listOf(yangzhou.persistence.Status(id = 1L, objectId = UUID(0, 98), projectObjectId = UUID(0, 1), name = "Done", statusType = StatusType.FINAL, position = 4))
+
+            assertEquals("completed", service.action("CHE", g.objectId!!, "complete").status)
+            verify(exactly = 0) { memberships.delete(any()) }
+        }
+
+        @Test
+        fun `处置目标指向被完成组自身——400`() {
+            val g = group("S1", status = "active")
+            stubComplete(g)
+            val item = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 20), projectObjectId = UUID(0, 1), number = 1, title = "x", statusObjectId = UUID(0, 99))
+            every { memberships.findByGroupObjectId(g.objectId!!) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = g.objectId!!, itemObjectId = item.objectId!!))
+
+            assertFailsWith<BadRequestException> {
+                service.action(
+                    "CHE",
+                    g.objectId!!,
+                    "complete",
+                    ItemGroupService.GroupActionRequest(dispositions = listOf(ItemGroupService.DispositionLine(item.objectId!!.toString(), g.objectId!!.toString()))),
+                )
+            }
+            verify(exactly = 0) { groups.save(any()) }
+        }
+
+        @Test
+        fun `非终态出边携处置——400`() {
+            val g = group("S1", status = "active")
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), g.objectId!!) } returns g
+            every { workflow.applyAction(sprintType, "active", "reopen") } returns "planned"
+            every { workflow.statusType(sprintType, "planned") } returns StatusType.START
+
+            assertFailsWith<BadRequestException> {
+                service.action("CHE", g.objectId!!, "reopen", ItemGroupService.GroupActionRequest(dispositions = listOf(ItemGroupService.DispositionLine(UUID(0, 20).toString(), null))))
+            }
+            verify(exactly = 0) { groups.save(any()) }
+        }
+
+        @Test
+        fun `start 撞 active 同型——carryOver=keep 已作废——400`() {
             val g = group("S2", status = "planned")
             val old = group("S1", status = "active")
             every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), g.objectId!!) } returns g
             every { groups.findByProjectObjectIdOrderByCreatedAt(UUID(0, 1)) } returns listOf(old, g)
             every { workflow.applyAction(sprintType, "planned", "start") } returns "active"
             every { workflow.statusType(sprintType, "active") } returns StatusType.ACTIVE
-            every { workflow.workflow(sprintType) } returns listOf(
-                GroupWorkflowService.GroupStatusDto("planned", StatusType.START, emptyList()),
-                GroupWorkflowService.GroupStatusDto("active", StatusType.ACTIVE, listOf(GroupWorkflowService.GroupTransitionDto("complete", "completed"))),
-            )
-            every { workflow.statusType(sprintType, "completed") } returns StatusType.FINAL
-            every { groups.save(any()) } answers { firstArg<ItemGroup>() }
 
-            service.action("CHE", g.objectId!!, "start", ItemGroupService.GroupActionRequest(closeActive = true, carryOver = "keep"))
-
-            verify { groups.save(withArg { it.objectId == old.objectId && it.status == "completed" }) } // 旧组收尾
-            verify(exactly = 0) { itemService.logMembershipActivity(any(), any(), any(), any()) } // keep:成员不动
+            assertFailsWith<BadRequestException> {
+                service.action("CHE", g.objectId!!, "start", ItemGroupService.GroupActionRequest(closeActive = true, carryOver = "keep"))
+            }
+            verify(exactly = 0) { groups.save(any()) }
         }
 
         @Test

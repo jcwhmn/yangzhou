@@ -38,6 +38,32 @@ class GroupReopenApiTest : AbstractApiTest() {
         .expectBody(String::class.java)
         .returnResult()
 
+    /** 建 item 并置为 FINAL:先指派 me(开工须有主守卫),再 PATCH 到 Done */
+    private fun finalize(
+        authed: RestTestClient,
+        key: String,
+        itemId: String,
+    ) {
+        authed
+            .put()
+            .uri("/api/items/$itemId/assignee")
+            .body(mapOf("assigneeItemId" to meMemberId(authed)))
+            .exchange()
+            .expectStatus()
+            .isOk
+        val proj = get(authed, "/api/projects/$key")
+        val finalId = proj["statuses"].first { it["name"].asText() == "Done" }["statusId"].asText()
+        authed
+            .patch()
+            .uri("/api/items/$itemId")
+            .body(mapOf("statusItemId" to finalId))
+            .exchange()
+            .expectStatus()
+            .is2xxSuccessful
+            .expectBody(String::class.java)
+            .returnResult()
+    }
+
     private fun assign(
         authed: RestTestClient,
         itemId: String,
@@ -72,6 +98,8 @@ class GroupReopenApiTest : AbstractApiTest() {
         val s = createGroup(authed, "RPN", mapOf("typeKey" to "sprint", "name" to "A"))
         val gid = s["groupId"].asText()
         assign(authed, item["itemId"].asText(), gid)
+        // spec 0261:完成组只容终态行——先置 Done,再完成/重开(成员行不动可验)
+        finalize(authed, "RPN", item["itemId"].asText())
         assertEquals(200, action(authed, "RPN", gid, "start").status.value())
         assertEquals(200, action(authed, "RPN", gid, "complete").status.value())
 
