@@ -425,6 +425,8 @@ data class TimeEntry(
     val endedAt: Instant? = null,
     val minutes: Int? = null,
     val note: String? = null,
+    /** spec 0254 v2(V86):manual = 手写(计时/补录/建议落账);auto = 引擎派生(重算只删重建 auto 行)。 */
+    val source: String = "manual",
     @CreatedDate
     var createdAt: Instant = Instant.now(),
     @LastModifiedDate
@@ -463,6 +465,8 @@ data class ItemGitRef(
     val ref: String,
     val url: String? = null,
     val state: String? = null,
+    /** spec 0254 v2-6(V86):分支区间起点,首见时算一次并冻结;null = 尚未计算。 */
+    val workStartedAt: Instant? = null,
     @CreatedDate
     var createdAt: Instant = Instant.now(),
     @LastModifiedDate

@@ -349,6 +349,33 @@ where item_object_id = (select object_id from item where number = 271);
 | 9 | 新鲜度 | **定时 5 分钟 + FINAL 即时** | 事件记录后即时(需改 0253 记录器) |
 | 10 | 自动条目 minutes | **留空(读时按裁剪后起止折算)** | 落库显式分钟 |
 
-## 五、As-built
+## 五、As-built(2026-12-07,分支 feat/YPJ-271-worktime-engine)
 
-(编码完成后补)
+### 落点(与 §〇 影响面逐条对照)
+
+| 计划 | 实际 | 偏差 |
+|---|---|---|
+| 入口 = 定时 + FINAL | `WorkTimeScheduler`(yangzhou.worktime.reconcile-enabled / reconcile-interval-ms,缺省 5min)+ `ItemFinalizeService.onFinalized` 尾追 `reconcileItem`(best-effort) | 一致;**无 webhook 即时**(v2-8 用户定) |
+| `time_entry` 加 source/source_key | **只有 `source`**(V86,manual/auto,回填 manual);**未落 `work_time_dismissal` 墓碑、未落 `source_key`** | **有意偏差**:v2 改「未冻结 auto 行全删重建」为幂等机制,`source_key` 无消费方;墓碑归 272(删除抑制时再造) |
+| DTO 增 `source` | `TimeEntryDto.source`(manual/auto),`api.http` 注释同步 | 契约加列 |
+| 归属 | 分支残留归 `item.assigneeObjectId`;无 assignee → 该 item 不落 auto 行(**当前实现是"清空+跳过"而非 v1 的"actor 兜底"**——v2 区间无 actor 概念,commit actor 未参与) | 简化,待 272 若要按人拆再引入 |
+| 裁剪 | `trimToWorkday` 按 **UTC** 判星期与工作窗(复用 `workdayBounds`+`WorkdayCalculator`) | **待用户拍板**:+08 时区下周末判定偏移半天 |
+
+### 模块图
+
+- `business/time/WorkIntervalMath.kt` —— 纯函数(merge/subtract/leadStart/idleEnd/trimToWorkday/unionMinutes),27 单测
+- `business/time/WorkTimeEngine.kt` —— reconcileItem(冻结起点→区间→并集扣减→裁剪→全删重建 auto 行),10 单测
+- `business/time/WorkTimeScheduler.kt` —— @Scheduled 入口
+- V86 迁移;`Repositories.kt` 加 `deleteAutoByItemObjectId`(人写 @Modifying)与 `findItemObjectIdsWithBranch`
+
+### 验证
+
+- `gradle build` 绿;全量 `integrationTest` 绿(用户本机,2026-12-07);`api.http` 手测过(含 time-entries 响应 source 列)
+- 单测:WorkIntervalMathTest 27 + WorkTimeEngineUnitTest 10;`jacocoTestCoverageVerification` branch 门禁绿
+- e2e 全量 1 红单独重跑绿(projects.spec.ts,环境性);CI merge 后由 webhook 推票状态
+
+### 已知限
+
+- 起点/终点锚:`pr_merged` 取**最早一次**;重开再 Done 的新 FINAL 不会刷新锚(item 二次生命周期另票)
+- 孤儿 commit(无 branch ref)当前**不落账**(v1 的 15 分钟兜底未实现;S1 口径下盲区等同"分支不存在",接受)
+- 跨成员手工区间重叠各计各(v2-4)

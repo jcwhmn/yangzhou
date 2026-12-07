@@ -23,6 +23,7 @@ class TimeDtoTest {
             endedAt = "s",
             minutes = 7L,
             note = "s",
+            source = "manual",
         )
         assertEquals(sampleId, x.timeEntryId)
         assertEquals(sampleId, x.itemId)
@@ -31,6 +32,7 @@ class TimeDtoTest {
         assertEquals("s", x.endedAt)
         assertEquals(7L, x.minutes)
         assertEquals("s", x.note)
+        assertEquals("manual", x.source)
     }
 
     @Test

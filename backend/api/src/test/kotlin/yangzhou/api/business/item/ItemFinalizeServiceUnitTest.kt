@@ -5,6 +5,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Test
 import yangzhou.api.business.github.GithubCommitService
+import yangzhou.api.business.time.WorkTimeEngine
 import yangzhou.persistence.repository.TimeEntryRepository
 import java.time.Clock
 import java.time.Instant
@@ -16,7 +17,8 @@ class ItemFinalizeServiceUnitTest {
     private val githubCommits = mockk<GithubCommitService>()
     private val timeEntries = mockk<TimeEntryRepository>(relaxed = true)
     private val clock = Clock.fixed(Instant.parse("2026-11-15T00:00:00Z"), ZoneId.of("UTC"))
-    private val service = ItemFinalizeService(githubCommits, timeEntries, clock)
+    private val workTime = mockk<WorkTimeEngine>(relaxed = true)
+    private val service = ItemFinalizeService(githubCommits, timeEntries, workTime, clock)
 
     private val itemObjectId = UUID(0, 7)
 

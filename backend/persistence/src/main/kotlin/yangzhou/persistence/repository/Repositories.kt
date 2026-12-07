@@ -308,6 +308,10 @@ interface ProjectRepoRepository : CrudRepository<ProjectRepo, Long> {
 interface ItemGitRefRepository : CrudRepository<ItemGitRef, Long> {
     fun findByItemObjectId(itemObjectId: UUID): List<ItemGitRef>
 
+    /** spec 0254 v2(YPJ-271):定时重算候选——有分支 ref 的 item。 */
+    @Query("select distinct item_object_id from item_git_ref where kind = 'branch'")
+    fun findItemObjectIdsWithBranch(): List<UUID>
+
     fun findByRepoAndKindAndRef(
         repo: String,
         kind: String,
@@ -374,6 +378,11 @@ interface NotificationRepository : CrudRepository<Notification, Long> {
 
 interface TimeEntryRepository : CrudRepository<TimeEntry, Long> {
     fun findByItemObjectIdOrderByStartedAtDesc(itemObjectId: UUID): List<TimeEntry>
+
+    /** spec 0254 v2(YPJ-271):重算只删 auto 行(手工/冻结行永不触碰);冻结/墓碑语义归 272。 */
+    @Modifying
+    @Query("delete from time_entry where item_object_id = :itemObjectId and source = 'auto'")
+    fun deleteAutoByItemObjectId(itemObjectId: UUID): Int
 
     fun findByItemObjectIdAndEndedAtIsNull(itemObjectId: UUID): List<TimeEntry>
 

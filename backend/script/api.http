@@ -1751,7 +1751,7 @@ Content-Type: application/json
   "note": "分支 cwjiang/YPJ-8-x 提交段"
 }
 
-### item 工时明细 + 合计
+### item 工时明细 + 合计(response 含 source:manual|auto;auto = 分支区间派生,spec 0254 v2)
 GET {{host}}/api/items/{{itemId}}/time-entries
 Authorization: Bearer {{token}}
 
