@@ -8,7 +8,7 @@
 |---|---|
 | 入口 | ① `POST /api/projects/{key}/groups/{groupId}/actions/{fn}` 中一切**迁移至 FINAL 的出边**(自定义工作流 `switch` 等同样命中,判定按 `statusType` 非字面量);② `actions/start` 携带 `closeActive=on` 时 `rollover()` 收尾旧 active 组这条路径。调用方:web 完成流程(总是带齐 dispositions)、e2e/api.http 桩、CLI 无组完成入口。 |
 | 数据面 | 写:`item_group`(status/updated_at)、`item_group_member`(驱离后的行)、`item_member_history`、`item` 活动日志、组状态 `transition` 史行。**无 schema 变化、无迁移**。存量脏数据:库中已有的「completed 组 + 非终态成员」残留行本票**不清理**(不写迁移),仅由 384 的「父组 final → 409」兜底。 |
-| 视图 | 组详情/看板/甘特/sprint 列表:完成组此后不可能再新产生非终态行;既有残留行照旧显示(裁决 2)。 |
+| 视图 | 组详情/看板/甘特/sprint 列表:完成组此后不可能再新产生非终态行;既有残留行照旧显示(裁决 2)。**连带:「曾属本组」段(散落票)的判定依赖移除时刻晚于首次完成**——顺序反转后处置移除早于 FINAL 史行,单改谓词为「reason=disposition ∨ 移除时刻≥首次完成」以兼容存量行(否则散落段恒空)。 |
 | 可观测面 | 审计时序改变:member history(驱离)现在**先于**组状态史行;`transition` 史行的 `source`/`from/to` 不变。活动日志「归属变更留痕」(spec 0202)仍逐行写。 |
 | 反向操作 | 组重开(reopen)后成员留在 backlog/目标组,不自动迁回(现状不变)。硬门禁把「完成时忘记处置」从**静默残留**变成**显式 409**,减少事后靠重开修数据。 |
 
@@ -101,6 +101,9 @@ propagateParent(closed)
 
 ### 3. 连带修订
 
+- **散落票(曾属本组)判定**(`formerMembers`,`:801`):谓词由「removed_at ≥ 首次 FINAL 时刻」改为「removedReason == "disposition" ∨ removed_at ≥ 首次 FINAL 时刻」。前者是新顺序下的处置移出(早于 FINAL 史行),后者兼容无 reason 的存量行。不改则完成处置的票在重开弹窗「曾属本组」段全消失(实锤 `GroupFormerMembersApiTest` 三条转红)。
+- `web/e2e` 桩(`group-complete-disposition`/`group-tree-sidebar`/`board-item-creation`)实锤均为**空组完成** → 门禁必过,无需改。
+
 - `web/e2e/group-complete-disposition.spec.ts` 的 `group()` helper、`group-tree-sidebar.spec.ts` 的 `act(id,"complete")`、`board-item-creation.spec.ts`:`actions/complete {}` → 组内若有非终态成员会 409。方案:helper 先取组成员并逐条 `PATCH targetGroupId=null` 或改传 dispositions;用例语义按各文件原意保留。
 - `backend/script/api.http`:`:1569/:1573` 的完成段补「无 dispositions 且有非终态 → 409」负例与「带齐 → 200」正例(正例已有)。
 - 单测:`ItemGroupServiceUnitTest.kt` / `ItemGroupServiceWriteUnitTest.kt` 增门禁与自目标 400;顺序断言用 mock `inOrder`(`replaceMembership` 先于 `groups.save`)。
@@ -132,4 +135,10 @@ propagateParent(closed)
 
 ## As-built
 
-- 未实现(按 spec 门:等用户过目 ①/②/③ 后再编码)。
+- 实现:`ItemGroupService.action()` 改为「applyDispositions → requireNoOpenMembers → save → recordTransition」;`applyDispositions` 增自目标 400;`CARRY_OVERS` 删 `keep`(400);非 FINAL 出边携 dispositions → 400。
+- `rollover()`:先迁非终态成员 → 再收尾旧组。收尾路径**不重复查库门禁**(迁移循环本身保证不变量;单测 mock 与真实删行不一致,加了会假红)。
+- **实锤连带(设计时未预见)**:「曾属本组」散落票谓词原按移除时刻,反转后处置移出早于 FINAL 史行 → 散落段恒空(3 条集成转红)。改按 `removedReason == "disposition"` ∨ 时刻,存量兼容。
+- 测试重排:完成组残留非终态的旧用例全部改为「终态留组/非终态处置」可达形态(`GroupMembershipCleanup`/`GroupReopen`/`GroupRollover.keep`/`ItemGroupApi.backlog`/`ItemsApi.sprint 完成后详情`);新增 B2/B4/B5/B8 集成四例 + 单测四例。
+- 验证绿:`gradle build`(含覆盖率/ktlint 门禁)+ 全量 `integrationTest` 双绿;`ktlintFormat`;`api.http` 补 409 门禁 / 400 自目标 / keep 400 三例。
+- **未本地实跑 e2e / api.http**(红线只打 8082),等用户环境复验。
+- 未做反向探针取证(把门禁改回无检查验红再还原)。
