@@ -54,6 +54,8 @@ class TimeEntryService(
         val endedAt: String?,
         val minutes: Long,
         val note: String?,
+        /** spec 0254 v2(YPJ-271):manual = 手写;auto = 分支区间派生(重算可重建)。 */
+        val source: String,
     )
 
     data class ItemTimeLog(
@@ -358,6 +360,7 @@ class TimeEntryService(
         endedAt = e.endedAt?.toString(),
         minutes = minutesOf(e),
         note = e.note,
+        source = e.source,
     )
 
     private fun minutesOf(e: TimeEntry): Long = minutesOf(e, Instant.now())
