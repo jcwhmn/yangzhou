@@ -48,30 +48,37 @@ class DashboardService(
             projects
                 .findAll()
                 .filter { it.archivedAt == null }
-                .map { p ->
-                    LiveGroupDto(
-                        projectKey = p.key,
-                        sprints =
-                        groups
-                            .listLevel1Groups(p.key)
-                            .filter { it.status == "active" }
-                            .map { LiveSprintDto(it.groupId, it.name, it.endDate) },
-                        milestones =
-                        milestoneService
-                            .list(p.key)
-                            .filter { it.status == "in_progress" }
-                            .map {
-                                LiveMilestoneDto(
-                                    it.milestoneId,
-                                    it.name,
-                                    it.targetDate,
-                                    it.daysToTarget,
-                                    it.gateDone,
-                                    it.gateTotal,
-                                )
-                            },
-                    )
+                // YPJ-402:并发删项目时「枚举→按键重查」会 404(e2e 8 workers 实锤);该行丢弃,不拖垮整端点
+                .mapNotNull { p ->
+                    try {
+                        liveRow(p)
+                    } catch (e: yangzhou.api.error.NotFoundException) {
+                        null
+                    }
                 }.filter { it.sprints.isNotEmpty() || it.milestones.isNotEmpty() }
         return DashboardDto(standup = standupService.standup(null), live = live)
     }
+
+    private fun liveRow(p: yangzhou.persistence.Project): LiveGroupDto = LiveGroupDto(
+        projectKey = p.key,
+        sprints =
+        groups
+            .listLevel1Groups(p.key)
+            .filter { it.status == "active" }
+            .map { LiveSprintDto(it.groupId, it.name, it.endDate) },
+        milestones =
+        milestoneService
+            .list(p.key)
+            .filter { it.status == "in_progress" }
+            .map {
+                LiveMilestoneDto(
+                    it.milestoneId,
+                    it.name,
+                    it.targetDate,
+                    it.daysToTarget,
+                    it.gateDone,
+                    it.gateTotal,
+                )
+            },
+    )
 }

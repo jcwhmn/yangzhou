@@ -122,7 +122,8 @@ export default function ProjectsPage() {
 
   useEffect(() => {
     load().catch(() => undefined);
-    loadDashboard().catch(() => undefined);
+    // YPJ-402:驾驶舱聚合失败不许静默吞(吞了就是整块区块不渲染、只留「项目」列表);固定文案,不叠「后端不可达」横幅
+    loadDashboard().catch(() => setError(t.board.dashboardFailed));
   }, []);
 
   async function create(e: React.FormEvent) {
