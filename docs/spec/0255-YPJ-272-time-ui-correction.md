@@ -241,4 +241,11 @@ export function disputedIds(entries: TimeEntry[]): Set<string> {
 
 ## 五、As-built
 
-(编码完成后补)
+(2026-12-07 编码完成后补;与 §二 差异如实记)
+
+- **墓碑挖除口径**:实现为**区间重叠减除**(subtractIntervals),非 §一原文字面 source_key 精确匹配——未收口尾段端点每轮重算会漂,key 精确匹配会复活已删段;依据 handoff 口径「墓碑区间从重建中挖掉」。已向用户报告,无异议。spec 0254(v2 幂等节)同步语义。
+- 争议判定/来源徽标/确认/行内修正/删除弹窗按 §二.2 落地;修正范围=分钟+备注,取消回展示态。
+- e2e 只盖手动主路径(time.spec.ts):自动段/争议无 GitHub fixture 不造,由 timeRows.test.ts + TimeLogTab.test.tsx 覆盖(§三 如实记)。
+- 手工用例档实际在 **prod 3000** 走查(非 §三 所写 dev 3001);已过:合并视图、计时/退回/停止回归、停止后明细即时刷新、并集无双计(auto 219m + manual 74m 首尾相接拼满区间);争议/删除墓碑条目待补验。
+- 用例档 front matter(item/spec/date/tags)后补——manual-cases.mjs 解析需要。
+- e2e 定位器债:A97(auth N7 弹窗偶发不开,flake 桶 2/3)、A98(time.spec 首版四连败,已修并记预防条款),均见问题处理记录。
