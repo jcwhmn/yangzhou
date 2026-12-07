@@ -16,6 +16,7 @@ import yangzhou.persistence.repository.ProjectRepository
 import yangzhou.persistence.repository.StatusRepository
 import yangzhou.persistence.repository.TimeEntryRepository
 import yangzhou.persistence.repository.WorkActivityEventRepository
+import yangzhou.persistence.repository.WorkTimeDismissalRepository
 import java.time.Clock
 import java.time.Duration
 import java.util.UUID
@@ -31,6 +32,7 @@ class WorkTimeEngine(
     private val gitRefs: ItemGitRefRepository,
     private val timeEntries: TimeEntryRepository,
     private val activityEvents: WorkActivityEventRepository,
+    private val dismissals: WorkTimeDismissalRepository,
     private val histories: ItemStatusHistoryRepository,
     private val statuses: StatusRepository,
     private val members: MemberRepository,
@@ -103,11 +105,15 @@ class WorkTimeEngine(
         val branch = WorkInterval(start, maxOf(start, minOf(now, end)))
 
         val project = projects.findByObjectId(item.projectObjectId) ?: return
+        val dismissed = dismissals.findByItemObjectId(itemObjectId)
         val (ws, we) = workdayBounds(project)
         val calendar = WorkdayCalculator(ws, we, skipWeekends = project.workMode == "work")
         val pieces =
             subtractIntervals(listOf(branch), manual)
                 .flatMap { trimToWorkday(it, calendar) }
+                .filter { it.minutes > 0 }
+                // spec 0255(YPJ-272):墓碑区间从重建中挖掉——已删 auto 段不再重建(未收口尾段端点会漂,按重叠减除)
+                .let { subtractIntervals(it, dismissed.map { d -> WorkInterval(d.startedAt, d.endedAt) }) }
                 .filter { it.minutes > 0 }
 
         timeEntries.deleteAutoByItemObjectId(itemObjectId)
@@ -122,9 +128,13 @@ class WorkTimeEngine(
                     endedAt = it.end,
                     note = "分支 ${ref.ref}",
                     source = "auto",
+                    sourceKey = sourceKeyOf(it),
                 )
             },
         )
         log.info("工时落账:item={} ref={} 段={} 归属={}", itemObjectId, ref.ref, pieces.size, name)
     }
 }
+
+/** spec 0255(YPJ-272):派生段稳定锚 = 区间端点毫秒(同输入同 key;墓碑据此落库、冻结时保留)。 */
+fun sourceKeyOf(i: WorkInterval): String = "${i.start.toEpochMilli()}-${i.end.toEpochMilli()}"

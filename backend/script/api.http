@@ -1759,6 +1759,29 @@ Authorization: Bearer {{token}}
 POST {{host}}/api/time-entries/{{timeEntryId}}/stop
 Authorization: Bearer {{token}}
 
+### 修正工时(YPJ-272/spec 0255:分钟+备注;confirm=true 一键冻结 auto→manual;区间不可改)
+PATCH {{host}}/api/time-entries/{{timeEntryId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "minutes": 45,
+  "note": "修正后的备注"
+}
+
+### 确认 auto 段(不改数值,冻结为 manual,引擎不再覆盖)
+PATCH {{host}}/api/time-entries/{{timeEntryId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "confirm": true
+}
+
+### 删除工时(YPJ-272:硬删;auto 段写墓碑,引擎不再重建;不可恢复)
+DELETE {{host}}/api/time-entries/{{timeEntryId}}
+Authorization: Bearer {{token}}
+
 ### 项目按人聚合
 GET {{host}}/api/projects/{{pkey}}/time-summary
 Authorization: Bearer {{token}}

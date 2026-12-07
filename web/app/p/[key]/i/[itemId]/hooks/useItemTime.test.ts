@@ -17,6 +17,7 @@ const entry = (id: string): TimeEntry => ({
   endedAt: null,
   minutes: 0,
   note: null,
+  source: "manual",
 });
 
 const suggestion = (ref: string): SuggestedEntry => ({
@@ -157,6 +158,76 @@ describe("useItemTime", () => {
     });
     expect(setError).toHaveBeenCalledWith("存不了");
     expect(result.current.manualMinutes).toBe("15");
+  });
+
+  it("计时起停与补录后重拉工时明细(reloadTimeLog)", async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.timeLog).not.toBeNull());
+
+    apiMock.mockClear();
+    apiMock.mockResolvedValue({ entries: [entry("E1")], totalMinutes: 30 });
+
+    await result.current.stopTimer("E1");
+    await result.current.startTimer();
+    result.current.setManualMinutes("10");
+    await waitFor(() => expect(result.current.manualMinutes).toBe("10"));
+    await result.current.addManual();
+
+    // 每个动作完成后各有一次 GET 明细(停/开/补录 3 次)
+    const reloads = apiMock.mock.calls.filter(
+      ([u, init]) => u === "/api/items/I1/time-entries" && !init?.method,
+    );
+    expect(reloads.length).toBe(3);
+  });
+
+  it("updateEntry:PATCH 正确 body 并 reloadItem+reloadTimeLog;失败 setError", async () => {
+    const { result, setError, reloadItem } = setup();
+    await waitFor(() => expect(result.current.timeLog).not.toBeNull());
+
+    await result.current.updateEntry("E1", {
+      minutes: 45,
+      note: null,
+    });
+    expect(apiMock).toHaveBeenCalledWith("/api/time-entries/E1", {
+      method: "PATCH",
+      body: JSON.stringify({ minutes: 45, note: null }),
+    });
+    expect(reloadItem).toHaveBeenCalledTimes(1);
+    expect(
+      apiMock.mock.calls.some(
+        ([u, init]) => u === "/api/items/I1/time-entries" && !init?.method,
+      ),
+    ).toBe(true);
+
+    await result.current.updateEntry("E1", { confirm: true });
+    expect(apiMock).toHaveBeenCalledWith("/api/time-entries/E1", {
+      method: "PATCH",
+      body: JSON.stringify({ confirm: true }),
+    });
+
+    apiMock.mockRejectedValueOnce(new Error("改不了"));
+    await result.current.updateEntry("E1", { minutes: 45 });
+    expect(setError).toHaveBeenCalledWith("改不了");
+  });
+
+  it("deleteEntry:DELETE 并 reloadItem+reloadTimeLog;失败 setError", async () => {
+    const { result, setError, reloadItem } = setup();
+    await waitFor(() => expect(result.current.timeLog).not.toBeNull());
+
+    await result.current.deleteEntry("E1");
+    expect(apiMock).toHaveBeenCalledWith("/api/time-entries/E1", {
+      method: "DELETE",
+    });
+    expect(reloadItem).toHaveBeenCalledTimes(1);
+    expect(
+      apiMock.mock.calls.some(
+        ([u, init]) => u === "/api/items/I1/time-entries" && !init?.method,
+      ),
+    ).toBe(true);
+
+    apiMock.mockRejectedValueOnce(new Error("删不了"));
+    await result.current.deleteEntry("E1");
+    expect(setError).toHaveBeenCalledWith("删不了");
   });
 
   it("loadSuggestions:busy 翻转、失败 setError", async () => {

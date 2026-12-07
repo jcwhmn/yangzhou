@@ -25,6 +25,15 @@ export function useItemTime(
 
   const [suggestionsBusy, setSuggestionsBusy] = useState(false);
 
+  const reloadTimeLog = useCallback(async () => {
+    if (!itemId) return;
+    await api<{ entries: TimeEntry[]; totalMinutes: number }>(
+      `/api/items/${itemId}/time-entries`,
+    )
+      .then(setTimeLog)
+      .catch(() => {});
+  }, [itemId]);
+
   useEffect(() => {
     if (!itemId) return;
     api<{ entries: TimeEntry[]; totalMinutes: number }>(
@@ -43,7 +52,7 @@ export function useItemTime(
         body: JSON.stringify({ minutes: null }),
       });
 
-      await reloadItem();
+      await Promise.all([reloadItem(), reloadTimeLog()]);
     } catch (e) {
       setError(e instanceof Error ? e.message : t.time.failed);
     }
@@ -87,7 +96,7 @@ export function useItemTime(
 
         setSuggestions((prev) => (prev ?? []).filter((x) => x.ref !== s.ref));
 
-        await reloadItem();
+        await Promise.all([reloadItem(), reloadTimeLog()]);
       } catch (e) {
         setError(e instanceof Error ? e.message : t.time.failed);
       } finally {
@@ -104,7 +113,7 @@ export function useItemTime(
       try {
         await api(`/api/time-entries/${entryId}/stop`, { method: "POST" });
 
-        await reloadItem();
+        await Promise.all([reloadItem(), reloadTimeLog()]);
       } catch (e) {
         setError(e instanceof Error ? e.message : t.time.failed);
       }
@@ -130,14 +139,52 @@ export function useItemTime(
 
       setManualNote("");
 
-      await reloadItem();
+      await Promise.all([reloadItem(), reloadTimeLog()]);
     } catch (e) {
       setError(e instanceof Error ? e.message : t.time.failed);
     }
   }, [itemId, manualMinutes, manualNote, reloadItem, setError]);
 
+  const updateEntry = useCallback(
+    async (
+      entryId: string,
+      patch: { minutes?: number; note?: string | null; confirm?: boolean },
+    ) => {
+      setError("");
+
+      try {
+        await api(`/api/time-entries/${entryId}`, {
+          method: "PATCH",
+
+          body: JSON.stringify(patch),
+        });
+
+        await Promise.all([reloadItem(), reloadTimeLog()]);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : t.time.failed);
+      }
+    },
+    [reloadItem, reloadTimeLog, setError],
+  );
+
+  const deleteEntry = useCallback(
+    async (entryId: string) => {
+      setError("");
+
+      try {
+        await api(`/api/time-entries/${entryId}`, { method: "DELETE" });
+
+        await Promise.all([reloadItem(), reloadTimeLog()]);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : t.time.failed);
+      }
+    },
+    [reloadItem, reloadTimeLog, setError],
+  );
+
   return {
     timeLog,
+    reloadTimeLog,
     manualMinutes,
     setManualMinutes,
     manualNote,
@@ -147,6 +194,8 @@ export function useItemTime(
     startTimer,
     stopTimer,
     addManual,
+    updateEntry,
+    deleteEntry,
     loadSuggestions,
     logSuggestion,
   };

@@ -427,6 +427,8 @@ data class TimeEntry(
     val note: String? = null,
     /** spec 0254 v2(V86):manual = 手写(计时/补录/建议落账);auto = 引擎派生(重算只删重建 auto 行)。 */
     val source: String = "manual",
+    /** spec 0255(V87,YPJ-272):auto 行的区间派生锚;冻结为 manual 时保留,删除时进墓碑。 */
+    val sourceKey: String? = null,
     @CreatedDate
     var createdAt: Instant = Instant.now(),
     @LastModifiedDate
@@ -435,6 +437,18 @@ data class TimeEntry(
     var createdByObjectId: UUID? = null,
     @LastModifiedBy
     var updatedByObjectId: UUID? = null,
+)
+
+/** spec 0255(V87,YPJ-272):删除抑制墓碑——重算按区间重叠从重建中挖掉,已删 auto 段不再复活。 */
+@Table("work_time_dismissal")
+data class WorkTimeDismissal(
+    @Id val id: Long? = null,
+    val objectId: UUID = UUID.randomUUID(),
+    val itemObjectId: UUID,
+    val sourceKey: String,
+    val startedAt: Instant,
+    val endedAt: Instant,
+    val dismissedAt: Instant = Instant.now(),
 )
 
 /** V6:项目挂载的 GitHub 仓库(monorepo 1 个,前后端分离/微服务多个);无 default 标记。 */

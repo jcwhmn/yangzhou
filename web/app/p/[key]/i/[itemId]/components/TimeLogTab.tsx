@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 
 import { t } from "@/lib/texts";
+import { disputedIds } from "./timeRows";
 import { type SuggestedEntry, type TimeEntry } from "../types";
 
 /** TimeLogTab(YPJ-251 自 page.tsx 搬出;timeLog/suggestions 群态留 page(首屏加载/跨页签存活),动作回调上行,runningEntry 派生内置) */
@@ -38,6 +39,10 @@ export function TimeLogTab({
   onStopTimer,
 
   onAddManual,
+
+  onUpdateEntry,
+
+  onDeleteEntry,
 
   onLoadSuggestions,
 
@@ -67,6 +72,15 @@ export function TimeLogTab({
 
   onAddManual: () => void;
 
+  /** YPJ-272:修正/确认(manual = 显式冻结为手动);失败由 page setError */
+  onUpdateEntry: (
+    entryId: string,
+    patch: { minutes?: number; note?: string | null; confirm?: boolean },
+  ) => void;
+
+  /** YPJ-272:删除(弹窗确认后);自动段后端写墓碑抑制重建 */
+  onDeleteEntry: (entryId: string) => void;
+
   onLoadSuggestions: () => void;
 
   onLogSuggestion: (s: SuggestedEntry) => void;
@@ -80,6 +94,43 @@ export function TimeLogTab({
   const runningEntry = timeLog?.entries.find((e) => e.endedAt === null) ?? null;
 
   const [needActiveOpen, setNeedActiveOpen] = useState(false);
+
+  // YPJ-272:行内编辑态(替换该行展示区)与删除确认弹窗
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const [editMinutes, setEditMinutes] = useState("");
+
+  const [editNote, setEditNote] = useState("");
+
+  const [editError, setEditError] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] = useState<TimeEntry | null>(null);
+
+  const disputed = disputedIds(timeLog?.entries ?? []);
+
+  const openEdit = (e: TimeEntry) => {
+    setEditingId(e.timeEntryId);
+    setEditMinutes(String(e.minutes));
+    setEditNote(e.note ?? "");
+    setEditError(false);
+  };
+
+  const saveEdit = () => {
+    const m = Number(editMinutes);
+    if (!Number.isInteger(m) || m <= 0) {
+      setEditError(true);
+      return;
+    }
+    onUpdateEntry(editingId!, {
+      minutes: m,
+      note: editNote.trim() || null,
+    });
+    setEditingId(null);
+  };
+
+  const handleConfirm = (e: TimeEntry) => {
+    onUpdateEntry(e.timeEntryId, { confirm: true });
+  };
 
   const handleStart = () => {
     if (statusType !== undefined && statusType !== "ACTIVE") {
@@ -153,41 +204,144 @@ export function TimeLogTab({
 
       {timeLog && timeLog.entries.length > 0 && (
         <Stack spacing={0.5} sx={{ mb: 1 }}>
-          {timeLog.entries.map((e) => (
-            <Stack
-              key={e.timeEntryId}
-              direction="row"
-              spacing={1}
-              alignItems="center"
-            >
-              <Typography variant="caption" color="text.secondary">
-                {e.member} · {new Date(e.startedAt).toLocaleString("zh-CN")}
-                {e.endedAt
-                  ? ` → ${new Date(e.endedAt).toLocaleTimeString("zh-CN")}`
-                  : ` → ${t.time.running}`}
-              </Typography>
-
-              <Typography variant="caption">{t.time.fmt(e.minutes)}</Typography>
-
-              {e.note && (
-                <Typography variant="caption" color="text.secondary">
-                  {e.note}
-                </Typography>
-              )}
-
-              {e.endedAt === null && (
-                <Button
+          {timeLog.entries.map((e) => {
+            const running = e.endedAt === null;
+            return editingId === e.timeEntryId ? (
+              <Stack
+                key={e.timeEntryId}
+                direction="row"
+                spacing={1}
+                alignItems="center"
+              >
+                <Chip size="small" label={t.time.sourceManual} />
+                <TextField
                   size="small"
-                  color="error"
-                  onClick={() => onStopTimer(e.timeEntryId)}
-                >
-                  {t.time.stop}
+                  label={t.time.minutesLabel}
+                  type="number"
+                  error={editError}
+                  helperText={editError ? t.time.minsInvalid : undefined}
+                  value={editMinutes}
+                  onChange={(ev) => setEditMinutes(ev.target.value)}
+                  sx={{ width: 100 }}
+                />
+                <TextField
+                  size="small"
+                  label={t.time.noteLabel}
+                  value={editNote}
+                  onChange={(ev) => setEditNote(ev.target.value)}
+                  sx={{ width: 220 }}
+                />
+                <Button size="small" variant="contained" onClick={saveEdit}>
+                  {t.time.save}
                 </Button>
-              )}
-            </Stack>
-          ))}
+                <Button size="small" onClick={() => setEditingId(null)}>
+                  {t.time.cancel}
+                </Button>
+              </Stack>
+            ) : (
+              <Stack key={e.timeEntryId} sx={{ mb: 0.5 }}>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <Chip
+                    size="small"
+                    label={
+                      e.source === "auto"
+                        ? t.time.sourceAuto
+                        : t.time.sourceManual
+                    }
+                  />
+                  <Typography variant="caption" color="text.secondary">
+                    {e.member} · {new Date(e.startedAt).toLocaleString("zh-CN")}
+                    {e.endedAt
+                      ? ` → ${new Date(e.endedAt).toLocaleTimeString("zh-CN")}`
+                      : ` → ${t.time.running}`}
+                  </Typography>
+
+                  <Typography variant="caption">
+                    {t.time.fmt(e.minutes)}
+                  </Typography>
+
+                  {e.note && (
+                    <Typography variant="caption" color="text.secondary">
+                      {e.note}
+                    </Typography>
+                  )}
+
+                  {disputed.has(e.timeEntryId) && (
+                    <Chip
+                      size="small"
+                      color="warning"
+                      label={t.time.disputed}
+                    />
+                  )}
+
+                  {running ? (
+                    <Button
+                      size="small"
+                      color="error"
+                      onClick={() => onStopTimer(e.timeEntryId)}
+                    >
+                      {t.time.stop}
+                    </Button>
+                  ) : (
+                    <>
+                      {e.source === "auto" && (
+                        <Button size="small" onClick={() => handleConfirm(e)}>
+                          {t.time.confirm}
+                        </Button>
+                      )}
+                      <Button size="small" onClick={() => openEdit(e)}>
+                        {t.time.edit}
+                      </Button>
+                      <Button
+                        size="small"
+                        color="error"
+                        onClick={() => setDeleteTarget(e)}
+                      >
+                        {t.time.delete}
+                      </Button>
+                    </>
+                  )}
+                </Stack>
+                {disputed.has(e.timeEntryId) && (
+                  <Typography variant="caption" color="warning.dark">
+                    ⓘ {t.time.disputedTip}
+                  </Typography>
+                )}
+              </Stack>
+            );
+          })}
         </Stack>
       )}
+
+      {/* YPJ-272:删除确认弹窗——工时是数据资产,防误删 */}
+      <Dialog
+        open={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+      >
+        <DialogTitle>{t.time.deleteTitle}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            {deleteTarget?.member} ·{" "}
+            {deleteTarget &&
+              `${new Date(deleteTarget.startedAt).toLocaleString("zh-CN")} → ${new Date(deleteTarget.endedAt!).toLocaleTimeString("zh-CN")}`}{" "}
+            {deleteTarget && t.time.fmt(deleteTarget.minutes)}
+          </Typography>
+          <Typography>{t.time.deleteBody}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteTarget(null)}>{t.time.cancel}</Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={() => {
+              onDeleteEntry(deleteTarget!.timeEntryId);
+              setDeleteTarget(null);
+            }}
+          >
+            {t.time.delete}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
         <TextField
