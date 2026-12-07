@@ -145,6 +145,43 @@ export function useItemTime(
     }
   }, [itemId, manualMinutes, manualNote, reloadItem, setError]);
 
+  const updateEntry = useCallback(
+    async (
+      entryId: string,
+      patch: { minutes?: number; note?: string | null; confirm?: boolean },
+    ) => {
+      setError("");
+
+      try {
+        await api(`/api/time-entries/${entryId}`, {
+          method: "PATCH",
+
+          body: JSON.stringify(patch),
+        });
+
+        await Promise.all([reloadItem(), reloadTimeLog()]);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : t.time.failed);
+      }
+    },
+    [reloadItem, reloadTimeLog, setError],
+  );
+
+  const deleteEntry = useCallback(
+    async (entryId: string) => {
+      setError("");
+
+      try {
+        await api(`/api/time-entries/${entryId}`, { method: "DELETE" });
+
+        await Promise.all([reloadItem(), reloadTimeLog()]);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : t.time.failed);
+      }
+    },
+    [reloadItem, reloadTimeLog, setError],
+  );
+
   return {
     timeLog,
     reloadTimeLog,
@@ -157,6 +194,8 @@ export function useItemTime(
     startTimer,
     stopTimer,
     addManual,
+    updateEntry,
+    deleteEntry,
     loadSuggestions,
     logSuggestion,
   };

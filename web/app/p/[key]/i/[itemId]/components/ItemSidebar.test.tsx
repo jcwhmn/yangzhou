@@ -46,6 +46,7 @@ const entry = (over: Partial<TimeEntry> = {}): TimeEntry => ({
   endedAt: "2026-11-20T10:30:00",
   minutes: 30,
   note: null,
+  source: "manual",
   ...over,
 });
 

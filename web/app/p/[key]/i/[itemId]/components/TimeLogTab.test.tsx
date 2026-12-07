@@ -1,4 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { t } from "@/lib/texts";
 import { TimeLogTab } from "./TimeLogTab";
@@ -12,6 +18,7 @@ const entry = (over: Partial<TimeEntry> = {}): TimeEntry => ({
   endedAt: "2026-11-20T10:30:00",
   minutes: 30,
   note: null,
+  source: "manual",
   ...over,
 });
 
@@ -41,6 +48,8 @@ function setup(over: Partial<Props> = {}) {
     onAddManual: vi.fn(),
     onLoadSuggestions: vi.fn(),
     onLogSuggestion: vi.fn(),
+    onUpdateEntry: vi.fn(),
+    onDeleteEntry: vi.fn(),
     statusType: "ACTIVE",
     onActivateAndStart: vi.fn(),
     ...over,
@@ -187,5 +196,105 @@ describe("TimeLogTab", () => {
     fireEvent.click(screen.getByRole("button", { name: t.time.start }));
     expect(props.onStartTimer).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(t.time.needActiveStart)).toBeNull();
+  });
+
+  // YPJ-272:来源徽标/确认/修正/删除/争议(spec 0255 §2)
+  it("TL11:来源徽标——auto 显示自动、manual 显示手动", () => {
+    setup({
+      timeLog: {
+        entries: [entry({ source: "auto" }), entry({ timeEntryId: "te2" })],
+        totalMinutes: 60,
+      },
+    });
+    expect(screen.getByText(t.time.sourceAuto)).toBeTruthy();
+    expect(screen.getByText(t.time.sourceManual)).toBeTruthy();
+  });
+
+  it("TL12:确认只在 auto 行;点击回调 confirm:true", () => {
+    const { props } = setup({
+      timeLog: {
+        entries: [entry({ source: "auto" }), entry({ timeEntryId: "te2" })],
+        totalMinutes: 60,
+      },
+    });
+    const confirms = screen.getAllByRole("button", { name: t.time.confirm });
+    expect(confirms).toHaveLength(1);
+    fireEvent.click(confirms[0]);
+    expect(props.onUpdateEntry).toHaveBeenCalledWith("te1", {
+      confirm: true,
+    });
+  });
+
+  it("TL13:修正——预填分钟/备注,保存回调参数正确", () => {
+    const { props } = setup({
+      timeLog: {
+        entries: [entry({ note: "评审" })],
+        totalMinutes: 30,
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: t.time.edit }));
+    // 页面有两个"分钟"输入(行内编辑在前,补录在后),取行内那个
+    const minutes = screen.getAllByLabelText(t.time.minutesLabel)[0];
+    expect((minutes as HTMLInputElement).value).toBe("30");
+    fireEvent.change(minutes, { target: { value: "45" } });
+    fireEvent.click(screen.getByRole("button", { name: t.time.save }));
+    expect(props.onUpdateEntry).toHaveBeenCalledWith("te1", {
+      minutes: 45,
+      note: "评审",
+    });
+  });
+
+  it("TL14:修正非法分钟(0)——就地报错不回调", () => {
+    const { props } = setup({
+      timeLog: { entries: [entry()], totalMinutes: 30 },
+    });
+    fireEvent.click(screen.getByRole("button", { name: t.time.edit }));
+    fireEvent.change(screen.getAllByLabelText(t.time.minutesLabel)[0], {
+      target: { value: "0" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: t.time.save }));
+    expect(screen.getByText(t.time.minsInvalid)).toBeTruthy();
+    expect(props.onUpdateEntry).not.toHaveBeenCalled();
+  });
+
+  it("TL15:删除——弹窗取消零回调,确认回调 onDeleteEntry", async () => {
+    const { props } = setup({
+      timeLog: { entries: [entry()], totalMinutes: 30 },
+    });
+    const dialogBtn = (name: string) =>
+      within(screen.getByRole("dialog")).getByRole("button", { name });
+    fireEvent.click(screen.getByRole("button", { name: t.time.delete }));
+    expect(screen.getByText(t.time.deleteTitle)).toBeTruthy();
+    fireEvent.click(dialogBtn(t.time.cancel));
+    expect(props.onDeleteEntry).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByText(t.time.deleteTitle)).toBeNull(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: t.time.delete }));
+    fireEvent.click(dialogBtn(t.time.delete));
+    expect(props.onDeleteEntry).toHaveBeenCalledWith("te1");
+  });
+
+  it("TL16:争议——重叠 auto 行徽标与说明文字", () => {
+    const entries = [
+      entry({ source: "auto" }),
+      entry({
+        timeEntryId: "te2",
+        startedAt: "2026-11-20T10:15:00",
+        endedAt: "2026-11-20T11:15:00",
+      }),
+    ];
+    setup({ timeLog: { entries, totalMinutes: 90 } });
+    expect(screen.getByText(t.time.disputed)).toBeTruthy();
+    expect(screen.getByText(`ⓘ ${t.time.disputedTip}`)).toBeTruthy();
+  });
+
+  it("TL17:running 行——只有停止,无确认/修正/删除", () => {
+    setup({
+      timeLog: { entries: [entry({ endedAt: null })], totalMinutes: 12 },
+    });
+    expect(screen.queryByRole("button", { name: t.time.confirm })).toBeNull();
+    expect(screen.queryByRole("button", { name: t.time.edit })).toBeNull();
+    expect(screen.queryByRole("button", { name: t.time.delete })).toBeNull();
   });
 });

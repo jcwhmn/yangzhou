@@ -375,6 +375,8 @@ export default function ItemDetailPage() {
     startTimer,
     stopTimer,
     addManual,
+    updateEntry,
+    deleteEntry,
     loadSuggestions,
     logSuggestion,
   } = useItemTime(itemId, setError, load);
@@ -865,6 +867,8 @@ export default function ItemDetailPage() {
               onStartTimer={startTimer}
               onStopTimer={stopTimer}
               onAddManual={addManual}
+              onUpdateEntry={updateEntry}
+              onDeleteEntry={deleteEntry}
               onLoadSuggestions={loadSuggestions}
               onLogSuggestion={logSuggestion}
               statusType={itemStatusType}

@@ -198,6 +198,9 @@ export type TimeEntry = {
   minutes: number;
 
   note: string | null;
+
+  /** YPJ-272:manual = 手写/已冻结;auto = 分支区间派生(重算可重建) */
+  source: "manual" | "auto";
 };
 
 export type SuggestedEntry = {
