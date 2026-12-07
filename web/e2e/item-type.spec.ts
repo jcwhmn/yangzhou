@@ -7,9 +7,22 @@ async function openPanel(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: "项目设置" }).click();
   const hub = page.getByRole("dialog");
   await expect(hub).toBeVisible();
-  await hub.getByRole("button", { name: "Item 类型" }).click();
-  const panel = hub;
-  return panel;
+  // YPJ-394:节按钮在 hydration 前首击可能落空(弹窗已开但内容区仍是 basic 节,无类型行);
+  // 节切换幂等(onClick 只 setSection),以「类型行出现」为生效硬信号补点
+  const tab = hub.getByRole("button", { name: "Item 类型" });
+  const rows = hub.getByTestId("item-type-row");
+  for (let i = 0; i < 8; i++) {
+    await tab.click();
+    const ready = await rows
+      .first()
+      .waitFor({ state: "visible", timeout: 1500 })
+      .then(
+        () => true,
+        () => false,
+      );
+    if (ready) break;
+  }
+  return hub;
 }
 
 test("种子四种占位 + 面板增/改名(修订:无 builtin 概念,皆可删改)", async ({
