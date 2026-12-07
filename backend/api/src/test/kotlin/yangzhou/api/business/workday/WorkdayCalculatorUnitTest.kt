@@ -205,12 +205,148 @@ class WorkdayCalculatorUnitTest {
         }
     }
 
+    // ---------- spec 0259(YPJ-400):项目午休(休息窗)计入排期换算(工作窗 09:00-18:00,午休 12:00-13:00 → 日净 8h)----------
+
+    private val breakCalc =
+        WorkdayCalculator(
+            LocalTime.of(9, 0),
+            LocalTime.of(18, 0),
+            breakStart = LocalTime.of(12, 0),
+            breakEnd = LocalTime.of(13, 0),
+        )
+
+    private fun dt(
+        day: Int,
+        hour: Int,
+        minute: Int,
+    ) = LocalDateTime.of(2026, 11, day, hour, minute)
+
+    @Nested
+    inner class 午休铺算 {
+        @Test
+        fun `T1 铺满上午段 —— 09点00 起 3h 到 12点00`() {
+            assertEquals(dt(17, 12, 0), breakCalc.dueFrom(dt(17, 9, 0), 3.0))
+        }
+
+        @Test
+        fun `T2 跨午休不铺入 —— 09点00 起 5h 到 15点00`() {
+            assertEquals(dt(17, 15, 0), breakCalc.dueFrom(dt(17, 9, 0), 5.0))
+        }
+
+        @Test
+        fun `T3 一天净 8h —— 09点00 起 8h 到 18点00`() {
+            assertEquals(dt(17, 18, 0), breakCalc.dueFrom(dt(17, 9, 0), 8.0))
+        }
+
+        @Test
+        fun `T4 溢出顺延次日 —— 09点00 起 9h 到次日 10点00`() {
+            assertEquals(dt(18, 10, 0), breakCalc.dueFrom(dt(17, 9, 0), 9.0))
+        }
+
+        @Test
+        fun `T5 上午尾段 —— 11点30 起 半小时 到 12点00`() {
+            assertEquals(dt(17, 12, 0), breakCalc.dueFrom(dt(17, 11, 30), 0.5))
+        }
+
+        @Test
+        fun `T6 跨午休接续 —— 11点30 起 2h 到 14点30`() {
+            assertEquals(dt(17, 14, 30), breakCalc.dueFrom(dt(17, 11, 30), 2.0))
+        }
+
+        @Test
+        fun `T7 起点落在午休内 —— 12点30 起 1h 到 14点00`() {
+            assertEquals(dt(17, 14, 0), breakCalc.dueFrom(dt(17, 12, 30), 1.0))
+        }
+
+        @Test
+        fun `T8 收工后顺延 —— 18点00 起 1h 到次日 10点00`() {
+            assertEquals(dt(18, 10, 0), breakCalc.dueFrom(dt(17, 18, 0), 1.0))
+        }
+
+        @Test
+        fun `T9 反向扣午休 —— 11点00~14点00 得 2h`() {
+            assertEquals(2.0, breakCalc.hoursBetween(dt(17, 11, 0), dt(17, 14, 0)))
+        }
+
+        @Test
+        fun `T10 起点在午休内反向 —— 12点30~14点00 得 1h`() {
+            assertEquals(1.0, breakCalc.hoursBetween(dt(17, 12, 30), dt(17, 14, 0)))
+        }
+
+        @Test
+        fun `T11 尾段裁到收工 —— 09点00~19点00 得 8h`() {
+            assertEquals(8.0, breakCalc.hoursBetween(dt(17, 9, 0), dt(17, 19, 0)))
+        }
+
+        @Test
+        fun `T12 往返自洽 —— 铺 8h 再量回 8h`() {
+            val start = dt(17, 9, 0)
+            assertEquals(8.0, breakCalc.hoursBetween(start, breakCalc.dueFrom(start, 8.0)))
+        }
+
+        @Test
+        fun `T13 工作制跨周末 —— 周五 17点00 起 2h 到周一 10点00`() {
+            val calc =
+                WorkdayCalculator(
+                    LocalTime.of(9, 0),
+                    LocalTime.of(18, 0),
+                    skipWeekends = true,
+                    breakStart = LocalTime.of(12, 0),
+                    breakEnd = LocalTime.of(13, 0),
+                )
+            assertEquals(dt(23, 10, 0), calc.dueFrom(dt(20, 17, 0), 2.0))
+        }
+    }
+
     @Nested
     inner class Init {
         @Test
         fun `非法日历拒绝——收工早于开工`() {
             assertFailsWith<IllegalArgumentException> {
                 WorkdayCalculator(LocalTime.of(18, 0), LocalTime.of(9, 0))
+            }
+        }
+
+        @Test
+        fun `午休必须成对`() {
+            assertFailsWith<IllegalArgumentException> {
+                WorkdayCalculator(LocalTime.of(9, 0), LocalTime.of(18, 0), breakStart = LocalTime.of(12, 0))
+            }
+        }
+
+        @Test
+        fun `午休起止倒挂拒绝`() {
+            assertFailsWith<IllegalArgumentException> {
+                WorkdayCalculator(
+                    LocalTime.of(9, 0),
+                    LocalTime.of(18, 0),
+                    breakStart = LocalTime.of(13, 0),
+                    breakEnd = LocalTime.of(12, 0),
+                )
+            }
+        }
+
+        @Test
+        fun `午休超出工作窗拒绝`() {
+            assertFailsWith<IllegalArgumentException> {
+                WorkdayCalculator(
+                    LocalTime.of(9, 0),
+                    LocalTime.of(18, 0),
+                    breakStart = LocalTime.of(8, 0),
+                    breakEnd = LocalTime.of(12, 0),
+                )
+            }
+        }
+
+        @Test
+        fun `全天窗禁配午休 —— spec 0259 T16`() {
+            assertFailsWith<IllegalArgumentException> {
+                WorkdayCalculator(
+                    LocalTime.MIDNIGHT,
+                    LocalTime.MIDNIGHT,
+                    breakStart = LocalTime.of(12, 0),
+                    breakEnd = LocalTime.of(13, 0),
+                )
             }
         }
     }

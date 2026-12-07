@@ -732,7 +732,7 @@ class ItemService(
             }
             val start = newStart ?: current.startDate
             val estHours = estimateHours(current.estimateValue, current.estimateUnit, ws, we)
-            val calc = WorkdayCalculator(ws, we, skipWeekends = project.workMode == "work")
+            val calc = workdayCalculator(project, ws, we, project.workMode == "work")
             // YPJ-243(spec 0150)双向互算·后写者为准(真值表见 spec §2.1;推翻 0146 两处,用户 2026-11-20 拍板)
             when {
                 // estimate 后写(显式改预估且变化;due 未显式携带)→ due 按预估重算;无 start 只警告
@@ -940,7 +940,7 @@ class ItemService(
         }
         val (ws, we) = workdayBounds(project)
         val workMode = project.workMode == "work"
-        val calc = WorkdayCalculator(ws, we, skipWeekends = workMode)
+        val calc = workdayCalculator(project, ws, we, workMode)
         val estHours = estimateHours(item.estimateValue, item.estimateUnit, ws, we) ?: return item
         val start: LocalDateTime =
             explicitStart
@@ -1401,6 +1401,23 @@ internal fun workdayBounds(project: yangzhou.persistence.Project): Pair<LocalTim
         runCatching { LocalTime.parse(project.workdayEnd) }.getOrElse { DEFAULT_WORKDAY_END }
     }
     return ws to we
+}
+
+/** spec 0259(YPJ-400):排期换算的日历实例——带上项目午休(休息窗),缺省/非法票=无休息窗。 */
+internal fun workdayCalculator(
+    project: yangzhou.persistence.Project,
+    ws: LocalTime,
+    we: LocalTime,
+    skipWeekends: Boolean,
+): WorkdayCalculator {
+    fun time(s: String?): LocalTime? = s?.let { runCatching { LocalTime.parse(it.trim()) }.getOrNull() }
+    return WorkdayCalculator(
+        ws,
+        we,
+        skipWeekends = skipWeekends,
+        breakStart = time(project.workdayBreakStart),
+        breakEnd = time(project.workdayBreakEnd),
+    )
 }
 
 /** date-only 输入的默认工作日界(日历缺失/非法时兜底;SRS v4:00:00/24:00 全天窗)。 */
