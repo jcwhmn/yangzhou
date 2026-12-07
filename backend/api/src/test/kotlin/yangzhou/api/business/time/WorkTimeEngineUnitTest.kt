@@ -47,7 +47,10 @@ class WorkTimeEngineUnitTest {
     private val assignee = UUID(0, 3)
 
     private val engine =
-        WorkTimeEngine(projects, items, gitRefs, timeEntries, activityEvents, dismissals, histories, statuses, members, clock, 120, 120)
+        WorkTimeEngine(projects, items, gitRefs, timeEntries, activityEvents, dismissals, histories, statuses, members, clock, 120, 120, 120)
+
+    private val engineNoCap =
+        WorkTimeEngine(projects, items, gitRefs, timeEntries, activityEvents, dismissals, histories, statuses, members, clock, 120, 120, 0)
 
     private fun item(assignee: UUID? = this.assignee): Item = mockk {
         every { objectId } returns itemId
@@ -71,6 +74,7 @@ class WorkTimeEngineUnitTest {
     ) {
         every { items.findByObjectId(itemId) } returns it
         every { gitRefs.findByItemObjectId(itemId) } returns listOf(r)
+        every { dismissals.findByItemObjectId(itemId) } returns emptyList()
         every { gitRefs.save(any()) } answers { firstArg<ItemGitRef>() }
         every { activityEvents.findByItemObjectIdOrderByOccurredAt(itemId) } returns commits
         every { statuses.findByProjectObjectIdOrderByPosition(projectId) } returns
@@ -244,6 +248,104 @@ class WorkTimeEngineUnitTest {
             verify(exactly = 1) { timeEntries.saveAll(capture(slot)) }
             val pieces = slot.captured.toList()
             kotlin.test.assertEquals(listOf(now.minus(Duration.ofHours(4)) to now.minus(Duration.ofHours(2))), pieces.map { it.startedAt to it.endedAt })
+        }
+
+        // spec 0257(YPJ-398):逐 commit 切段 + 每段 2h 封顶
+        private fun capturePieces(): List<TimeEntry> {
+            val slot = io.mockk.slot<Iterable<TimeEntry>>()
+            verify(exactly = 1) { timeEntries.saveAll(capture(slot)) }
+            return slot.captured.sortedBy { it.startedAt }
+        }
+
+        @Test
+        fun `should split at each commit`() {
+            // 起点冻结 09:00,commits 10:00/11:30,未收口 idle(末 commit+2h=13:30 → now 12:00 截)
+            stubCommon(
+                item(),
+                ref(workStartedAt = Instant.parse("2026-12-07T09:00:00Z")),
+                commits = listOf(
+                    commit("2026-12-07T10:00:00Z"),
+                    commit("2026-12-07T11:30:00Z"),
+                ),
+            )
+
+            engine.reconcileItem(itemId)
+
+            val pieces = capturePieces()
+            kotlin.test.assertEquals(3, pieces.size)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T09:00:00Z"), pieces[0].startedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T10:00:00Z"), pieces[0].endedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T10:00:00Z"), pieces[1].startedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T11:30:00Z"), pieces[1].endedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T11:30:00Z"), pieces[2].startedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T12:00:00Z"), pieces[2].endedAt)
+        }
+
+        @Test
+        fun `should cap long gap between commits at 2h and drop the rest`() {
+            // commits 08:30 与 11:50(gap 3h20m),Done 锚 12:00;gap 段封顶在前一 commit 起 2h,余量丢弃
+            stubCommon(
+                item(),
+                ref(workStartedAt = Instant.parse("2026-12-07T08:00:00Z")),
+                commits = listOf(commit("2026-12-07T08:30:00Z"), commit("2026-12-07T11:50:00Z")),
+                finalIds = setOf(UUID(0, 9)),
+                doneAt = Instant.parse("2026-12-07T12:00:00Z"),
+            )
+
+            engine.reconcileItem(itemId)
+
+            val pieces = capturePieces()
+            kotlin.test.assertEquals(3, pieces.size)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T08:00:00Z"), pieces[0].startedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T08:30:00Z"), pieces[0].endedAt)
+            // gap 段 08:30 起 2h 封顶 → 10:30;11:50 的边界不延长它
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T08:30:00Z"), pieces[1].startedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T10:30:00Z"), pieces[1].endedAt)
+            // 末段 11:50 → Done 12:00(实际 10 分钟)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T11:50:00Z"), pieces[2].startedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T12:00:00Z"), pieces[2].endedAt)
+        }
+
+        @Test
+        fun `should fall back to single branch interval when cap disabled`() {
+            stubCommon(item(), ref(workStartedAt = Instant.parse("2026-12-07T09:00:00Z")), commits = listOf(commit("2026-12-07T10:00:00Z")))
+
+            engineNoCap.reconcileItem(itemId)
+
+            val pieces = capturePieces()
+            kotlin.test.assertEquals(1, pieces.size)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T09:00:00Z"), pieces[0].startedAt)
+        }
+
+        @Test
+        fun `should drop zero-length segments from duplicate commit times`() {
+            stubCommon(
+                item(),
+                ref(workStartedAt = Instant.parse("2026-12-07T09:00:00Z")),
+                commits = listOf(commit("2026-12-07T10:00:00Z"), commit("2026-12-07T10:00:00Z")),
+            )
+
+            engine.reconcileItem(itemId)
+
+            // 同刻 commit 段为零长被丢弃;末段从第二 commit 起到 idle(12:00)
+            val pieces = capturePieces()
+            kotlin.test.assertEquals(2, pieces.size)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T09:00:00Z"), pieces[0].startedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T10:00:00Z"), pieces[0].endedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T10:00:00Z"), pieces[1].startedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T12:00:00Z"), pieces[1].endedAt)
+        }
+
+        @Test
+        fun `should keep branch-only item as one capped segment`() {
+            // 无 commit:idleEnd = 建分支(ref.createdAt 09:00)+2h = 11:00
+            stubCommon(item(), ref(workStartedAt = Instant.parse("2026-12-07T09:00:00Z")))
+
+            engine.reconcileItem(itemId)
+
+            val pieces = capturePieces()
+            kotlin.test.assertEquals(1, pieces.size)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T11:00:00Z"), pieces[0].endedAt)
         }
     }
 
