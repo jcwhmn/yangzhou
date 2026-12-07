@@ -11,6 +11,7 @@ import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.TimeEntry
+import yangzhou.persistence.WorkTimeDismissal
 import yangzhou.persistence.repository.ItemCommitSnapshotRepository
 import yangzhou.persistence.repository.ItemGroupMemberRepository
 import yangzhou.persistence.repository.ItemGroupRepository
@@ -19,6 +20,7 @@ import yangzhou.persistence.repository.ItemTypeRepository
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.ProjectRepository
 import yangzhou.persistence.repository.TimeEntryRepository
+import yangzhou.persistence.repository.WorkTimeDismissalRepository
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -45,6 +47,7 @@ class TimeEntryService(
     private val groups: ItemGroupRepository,
     private val groupMembers: ItemGroupMemberRepository,
     private val itemTypes: ItemTypeRepository,
+    private val dismissals: WorkTimeDismissalRepository,
 ) {
     data class TimeEntryDto(
         val timeEntryId: UUID,
@@ -123,15 +126,69 @@ class TimeEntryService(
     /** 停止自己的计时;非本人/不存在 404,已结束 409。 */
     @Transactional
     fun stop(entryId: UUID): TimeEntryDto {
-        val meId = memberService.current().objectId!!
-        val entry = timeEntries.findByObjectId(entryId) ?: throw NotFoundException("工时记录不存在")
-        val stopItem = items.findByObjectId(entry.itemObjectId) ?: throw NotFoundException("item 不存在")
-        projectGuard.requireMember(stopItem.projectObjectId) // 行 12:工时项目内成员可作业
-        if (entry.memberObjectId != meId) throw NotFoundException("工时记录不存在")
+        val (entry, name) = ownEntry(entryId)
         if (entry.endedAt != null) throw ConflictException("计时已结束")
         val saved = timeEntries.save(entry.copy(endedAt = Instant.now()))
-        val name = members.findByObjectId(entry.memberObjectId)?.displayName ?: "?"
         return toDto(saved, name)
+    }
+
+    /**
+     * spec 0255(YPJ-272):修正分钟/备注(区间不可改);confirm 或任一变化 → 冻结为 manual(保 source_key)。
+     * 非本人/不存在 404,计时中 409。
+     */
+    @Transactional
+    fun update(
+        entryId: UUID,
+        minutes: Int?,
+        note: String?,
+        confirm: Boolean,
+    ): TimeEntryDto {
+        if (minutes == null && note == null && !confirm) throw BadRequestException("至少提供 minutes / note / confirm 之一")
+        if (minutes != null && minutes <= 0) throw BadRequestException("minutes 必须为正数")
+        val (entry, name) = ownEntry(entryId)
+        if (entry.endedAt == null) throw ConflictException("计时中请先停止")
+        val effectiveNote = if (note == null) entry.note else note.takeIf { it.isNotBlank() }
+        val changed = (minutes != null && minutes != entry.minutes) || effectiveNote != entry.note
+        val saved =
+            timeEntries.save(
+                entry.copy(
+                    minutes = minutes ?: entry.minutes,
+                    note = effectiveNote,
+                    source = if (confirm || changed) "manual" else entry.source,
+                ),
+            )
+        return toDto(saved, name)
+    }
+
+    /** spec 0255(YPJ-272):硬删;auto 段(source_key 非空)同写墓碑,引擎重算不再重建。 */
+    @Transactional
+    fun delete(entryId: UUID) {
+        val (entry, _) = ownEntry(entryId)
+        val endedAt = entry.endedAt ?: throw ConflictException("计时中请先停止")
+        entry.sourceKey?.let { key ->
+            if (dismissals.findByItemObjectIdAndSourceKey(entry.itemObjectId, key) == null) {
+                dismissals.save(
+                    WorkTimeDismissal(
+                        itemObjectId = entry.itemObjectId,
+                        sourceKey = key,
+                        startedAt = entry.startedAt,
+                        endedAt = endedAt,
+                    ),
+                )
+            }
+        }
+        timeEntries.delete(entry)
+    }
+
+    /** stop/update/delete 共用的归属门:非本人/不存在 404,项目外成员 404(requireMember)。 */
+    private fun ownEntry(entryId: UUID): Pair<TimeEntry, String> {
+        val meId = memberService.current().objectId!!
+        val entry = timeEntries.findByObjectId(entryId) ?: throw NotFoundException("工时记录不存在")
+        val item = items.findByObjectId(entry.itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 12:工时项目内成员可作业
+        if (entry.memberObjectId != meId) throw NotFoundException("工时记录不存在")
+        val name = members.findByObjectId(entry.memberObjectId)?.displayName ?: "?"
+        return entry to name
     }
 
     fun listForItem(itemId: UUID): ItemTimeLog {
@@ -371,6 +428,12 @@ data class CreateTimeEntryRequest(
     val startedAt: String?,
     val endedAt: String?,
     val note: String?,
+)
+
+data class UpdateTimeEntryRequest(
+    val minutes: Int?,
+    val note: String?,
+    val confirm: Boolean = false,
 )
 
 data class TypeMinutesDto(

@@ -3,6 +3,7 @@ package yangzhou.api.business.time
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import tools.jackson.databind.ObjectMapper
@@ -50,6 +51,7 @@ class TimeEntryServiceUnitTest {
     private val groups = mockk<ItemGroupRepository>(relaxed = true)
     private val groupMembers = mockk<ItemGroupMemberRepository>(relaxed = true)
     private val itemTypes = mockk<ItemTypeRepository>(relaxed = true)
+    private val dismissals = mockk<yangzhou.persistence.repository.WorkTimeDismissalRepository>(relaxed = true)
 
     private val service =
         TimeEntryService(
@@ -66,6 +68,7 @@ class TimeEntryServiceUnitTest {
             groups,
             groupMembers,
             itemTypes,
+            dismissals,
         )
 
     private val item =
@@ -238,6 +241,176 @@ class TimeEntryServiceUnitTest {
             val dto = service.stop(UUID.randomUUID())
 
             assertTrue(dto.endedAt != null)
+        }
+    }
+
+    @Nested
+    inner class Update {
+        private fun endedEntry(source: String = "manual", minutes: Int? = 30, note: String? = null) = TimeEntry(
+            id = 1L,
+            objectId = UUID(0, 1),
+            itemObjectId = UUID(0, 9),
+            memberObjectId = UUID(0, 5),
+            startedAt = Instant.parse("2026-12-07T10:00:00Z"),
+            endedAt = Instant.parse("2026-12-07T10:30:00Z"),
+            minutes = minutes,
+            note = note,
+            source = source,
+            sourceKey = if (source == "auto") "1000-2000" else null,
+        )
+
+        @Test
+        fun `空 body 400`() {
+            assertFailsWith<BadRequestException> { service.update(UUID.randomUUID(), null, null, false) }
+        }
+
+        @Test
+        fun `minutes 非正 400`() {
+            assertFailsWith<BadRequestException> { service.update(UUID.randomUUID(), 0, null, false) }
+            assertFailsWith<BadRequestException> { service.update(UUID.randomUUID(), -5, null, false) }
+        }
+
+        @Test
+        fun `不存在或非本人 404`() {
+            every { timeEntries.findByObjectId(any()) } returns null
+            assertFailsWith<NotFoundException> { service.update(UUID.randomUUID(), 45, null, false) }
+
+            every { memberService.current() } returns me.copy(id = 6L, objectId = UUID(0, 6))
+            every { timeEntries.findByObjectId(any()) } returns endedEntry()
+            assertFailsWith<NotFoundException> { service.update(UUID.randomUUID(), 45, null, false) }
+        }
+
+        @Test
+        fun `计时中 409`() {
+            every { timeEntries.findByObjectId(any()) } returns endedEntry().copy(endedAt = null)
+            assertFailsWith<ConflictException> { service.update(UUID.randomUUID(), 45, null, false) }
+        }
+
+        @Test
+        fun `修正 auto 行——冻结为 manual 且 source_key 保留`() {
+            val entry = endedEntry(source = "auto")
+            every { timeEntries.findByObjectId(any()) } returns entry
+            every { members.findByObjectId(UUID(0, 5)) } returns me
+            every { timeEntries.save(any()) } answers { firstArg<TimeEntry>() }
+
+            val dto = service.update(UUID.randomUUID(), 45, "改过", false)
+
+            assertEquals(45L, dto.minutes)
+            assertEquals("manual", dto.source)
+            assertEquals("改过", dto.note)
+            assertEquals("1000-2000", entry.sourceKey)
+        }
+
+        @Test
+        fun `confirm 无变化——也冻结 manual,数值不动`() {
+            val entry = endedEntry(source = "auto", minutes = 30)
+            every { timeEntries.findByObjectId(any()) } returns entry
+            every { members.findByObjectId(UUID(0, 5)) } returns me
+            every { timeEntries.save(any()) } answers { firstArg<TimeEntry>() }
+
+            val dto = service.update(UUID.randomUUID(), null, null, true)
+
+            assertEquals(30L, dto.minutes)
+            assertEquals("manual", dto.source)
+        }
+
+        @Test
+        fun `无变化无 confirm——保持 auto`() {
+            val entry = endedEntry(source = "auto", minutes = 30, note = "n")
+            every { timeEntries.findByObjectId(any()) } returns entry
+            every { members.findByObjectId(UUID(0, 5)) } returns me
+            every { timeEntries.save(any()) } answers { firstArg<TimeEntry>() }
+
+            val dto = service.update(UUID.randomUUID(), 30, "n", false)
+
+            assertEquals("auto", dto.source)
+        }
+
+        @Test
+        fun `note 空串视同 null`() {
+            val entry = endedEntry(note = "n")
+            every { timeEntries.findByObjectId(any()) } returns entry
+            every { members.findByObjectId(UUID(0, 5)) } returns me
+            every { timeEntries.save(any()) } answers { firstArg<TimeEntry>() }
+
+            val dto = service.update(UUID.randomUUID(), null, "  ", false)
+
+            assertNull(dto.note)
+        }
+    }
+
+    @Nested
+    inner class Delete {
+        @Test
+        fun `不存在或非本人 404`() {
+            every { timeEntries.findByObjectId(any()) } returns null
+            assertFailsWith<NotFoundException> { service.delete(UUID.randomUUID()) }
+
+            every { memberService.current() } returns me.copy(id = 6L, objectId = UUID(0, 6))
+            every { timeEntries.findByObjectId(any()) } returns
+                TimeEntry(
+                    id = 1L, objectId = UUID(0, 1), itemObjectId = UUID(0, 9), memberObjectId = UUID(0, 5),
+                    startedAt = Instant.now(), endedAt = Instant.now(),
+                )
+            assertFailsWith<NotFoundException> { service.delete(UUID.randomUUID()) }
+        }
+
+        @Test
+        fun `计时中 409`() {
+            every { timeEntries.findByObjectId(any()) } returns
+                TimeEntry(
+                    id = 1L, objectId = UUID(0, 1), itemObjectId = UUID(0, 9), memberObjectId = UUID(0, 5),
+                    startedAt = Instant.now(),
+                )
+            assertFailsWith<ConflictException> { service.delete(UUID.randomUUID()) }
+        }
+
+        @Test
+        fun `auto 行删除写墓碑,manual 行不写`() {
+            val auto =
+                TimeEntry(
+                    id = 1L, objectId = UUID(0, 1), itemObjectId = UUID(0, 9), memberObjectId = UUID(0, 5),
+                    startedAt = Instant.parse("2026-12-07T10:00:00Z"), endedAt = Instant.parse("2026-12-07T10:30:00Z"),
+                    source = "auto", sourceKey = "1000-2000",
+                )
+            every { timeEntries.findByObjectId(auto.objectId) } returns auto
+            every { dismissals.findByItemObjectIdAndSourceKey(any(), any()) } returns null
+            val savedDismissals = mutableListOf<yangzhou.persistence.WorkTimeDismissal>()
+            every { dismissals.save(any()) } answers {
+                savedDismissals += firstArg<yangzhou.persistence.WorkTimeDismissal>()
+                firstArg()
+            }
+
+            service.delete(auto.objectId)
+
+            assertEquals(1, savedDismissals.size)
+            assertEquals("1000-2000", savedDismissals.single().sourceKey)
+            verify { timeEntries.delete(auto) }
+
+            // manual 行(source_key 空)不写墓碑
+            val manual = auto.copy(objectId = UUID(0, 2), source = "manual", sourceKey = null)
+            every { timeEntries.findByObjectId(manual.objectId) } returns manual
+            service.delete(manual.objectId)
+            assertEquals(1, savedDismissals.size)
+        }
+
+        @Test
+        fun `同一 source_key 二次删除不重复写墓碑`() {
+            val auto =
+                TimeEntry(
+                    id = 1L, objectId = UUID(0, 1), itemObjectId = UUID(0, 9), memberObjectId = UUID(0, 5),
+                    startedAt = Instant.now(), endedAt = Instant.now(), source = "auto", sourceKey = "k",
+                )
+            every { timeEntries.findByObjectId(any()) } returns auto
+            every { dismissals.findByItemObjectIdAndSourceKey(any(), any()) } returns
+                yangzhou.persistence.WorkTimeDismissal(
+                    itemObjectId = UUID(0, 9), sourceKey = "k",
+                    startedAt = Instant.now(), endedAt = Instant.now(),
+                )
+
+            service.delete(UUID.randomUUID())
+
+            verify(exactly = 0) { dismissals.save(any()) }
         }
     }
 

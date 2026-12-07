@@ -48,6 +48,7 @@ import yangzhou.persistence.Team
 import yangzhou.persistence.TeamMember
 import yangzhou.persistence.TimeEntry
 import yangzhou.persistence.WorkActivityEvent
+import yangzhou.persistence.WorkTimeDismissal
 import yangzhou.persistence.Workspace
 import java.time.Instant
 import java.time.LocalDate
@@ -994,4 +995,13 @@ interface InviteRepository : CrudRepository<Invite, Long> {
         now: java.time.Instant,
         usedBy: UUID,
     ): Int
+}
+
+interface WorkTimeDismissalRepository : CrudRepository<WorkTimeDismissal, Long> {
+    fun findByItemObjectId(itemObjectId: UUID): List<WorkTimeDismissal>
+
+    fun findByItemObjectIdAndSourceKey(
+        itemObjectId: UUID,
+        sourceKey: String,
+    ): WorkTimeDismissal?
 }

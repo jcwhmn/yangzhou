@@ -1,7 +1,9 @@
 package yangzhou.api.business.time
 
 import org.springframework.http.HttpStatus
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -28,6 +30,20 @@ class TimeEntryController(
     fun stop(
         @PathVariable entryId: UUID,
     ): TimeEntryService.TimeEntryDto = service.stop(entryId)
+
+    /** spec 0255(YPJ-272):修正分钟/备注或确认冻结;区间不可改。 */
+    @PatchMapping("/time-entries/{entryId}")
+    fun update(
+        @PathVariable entryId: UUID,
+        @RequestBody request: UpdateTimeEntryRequest,
+    ): TimeEntryService.TimeEntryDto = service.update(entryId, request.minutes, request.note, request.confirm)
+
+    /** spec 0255(YPJ-272):删除;auto 段写墓碑,引擎不再重建。 */
+    @DeleteMapping("/time-entries/{entryId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun delete(
+        @PathVariable entryId: UUID,
+    ) = service.delete(entryId)
 
     @GetMapping("/items/{itemId}/time-entries")
     fun listForItem(

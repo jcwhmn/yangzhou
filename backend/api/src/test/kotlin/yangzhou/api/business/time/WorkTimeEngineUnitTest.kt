@@ -35,6 +35,7 @@ class WorkTimeEngineUnitTest {
         every { findByItemObjectIdOrderByStartedAtDesc(any()) } returns emptyList()
     }
     private val activityEvents = mockk<WorkActivityEventRepository>()
+    private val dismissals = mockk<yangzhou.persistence.repository.WorkTimeDismissalRepository> { every { findByItemObjectId(any()) } returns emptyList() }
     private val histories = mockk<ItemStatusHistoryRepository>()
     private val statuses = mockk<StatusRepository>()
     private val members = mockk<MemberRepository>()
@@ -46,7 +47,7 @@ class WorkTimeEngineUnitTest {
     private val assignee = UUID(0, 3)
 
     private val engine =
-        WorkTimeEngine(projects, items, gitRefs, timeEntries, activityEvents, histories, statuses, members, clock, 120, 120)
+        WorkTimeEngine(projects, items, gitRefs, timeEntries, activityEvents, dismissals, histories, statuses, members, clock, 120, 120)
 
     private fun item(assignee: UUID? = this.assignee): Item = mockk {
         every { objectId } returns itemId
@@ -208,6 +209,41 @@ class WorkTimeEngineUnitTest {
             engine.reconcileItem(itemId)
 
             verify(exactly = 0) { timeEntries.saveAll(any<Iterable<TimeEntry>>()) }
+        }
+
+        @Test
+        fun `should stamp source key on saved pieces`() {
+            stubCommon(item(), ref(workStartedAt = Instant.parse("2026-12-06T00:00:00Z")))
+            val slot = io.mockk.slot<Iterable<TimeEntry>>()
+
+            engine.reconcileItem(itemId)
+
+            verify(exactly = 1) { timeEntries.saveAll(capture(slot)) }
+            val pieces = slot.captured.toList()
+            kotlin.test.assertTrue(pieces.isNotEmpty())
+            kotlin.test.assertTrue(pieces.all { it.source == "auto" && it.sourceKey == "${it.startedAt.toEpochMilli()}-${it.endedAt!!.toEpochMilli()}" })
+        }
+
+        @Test
+        fun `should carve out dismissed intervals from rebuilt pieces`() {
+            stubCommon(item(), ref(workStartedAt = now.minus(Duration.ofHours(4))))
+            // 墓碑覆盖分支区间后半段:重建只剩前半
+            every { dismissals.findByItemObjectId(itemId) } returns
+                listOf(
+                    yangzhou.persistence.WorkTimeDismissal(
+                        itemObjectId = itemId,
+                        sourceKey = "x",
+                        startedAt = now.minus(Duration.ofHours(2)),
+                        endedAt = now,
+                    ),
+                )
+            val slot = io.mockk.slot<Iterable<TimeEntry>>()
+
+            engine.reconcileItem(itemId)
+
+            verify(exactly = 1) { timeEntries.saveAll(capture(slot)) }
+            val pieces = slot.captured.toList()
+            kotlin.test.assertEquals(listOf(now.minus(Duration.ofHours(4)) to now.minus(Duration.ofHours(2))), pieces.map { it.startedAt to it.endedAt })
         }
     }
 
