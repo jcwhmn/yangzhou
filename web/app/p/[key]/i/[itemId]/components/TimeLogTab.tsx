@@ -1,6 +1,19 @@
 "use client";
 
-import { Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useState } from "react";
+
 import { t } from "@/lib/texts";
 import { type SuggestedEntry, type TimeEntry } from "../types";
 
@@ -29,6 +42,10 @@ export function TimeLogTab({
   onLoadSuggestions,
 
   onLogSuggestion,
+
+  statusType,
+
+  onActivateAndStart,
 }: {
   timeLog: { entries: TimeEntry[]; totalMinutes: number } | null;
 
@@ -53,8 +70,24 @@ export function TimeLogTab({
   onLoadSuggestions: () => void;
 
   onLogSuggestion: (s: SuggestedEntry) => void;
+
+  /** YPJ-396:当前票状态类型;undefined(未知)放行直接计时 */
+  statusType?: string;
+
+  /** 非 ACTIVE 票确认后:迁 ACTIVE 并开计时(page 实现) */
+  onActivateAndStart: () => void;
 }) {
   const runningEntry = timeLog?.entries.find((e) => e.endedAt === null) ?? null;
+
+  const [needActiveOpen, setNeedActiveOpen] = useState(false);
+
+  const handleStart = () => {
+    if (statusType !== undefined && statusType !== "ACTIVE") {
+      setNeedActiveOpen(true);
+      return;
+    }
+    onStartTimer();
+  };
 
   return (
     <Box>
@@ -74,11 +107,37 @@ export function TimeLogTab({
             label={`${t.time.running} ${t.time.fmt(timeLog!.entries.find((e) => e.endedAt === null)!.minutes)}`}
           />
         ) : (
-          <Button size="small" variant="outlined" onClick={onStartTimer}>
+          <Button size="small" variant="outlined" onClick={handleStart}>
             {t.time.start}
           </Button>
         )}
       </Stack>
+
+      {/* YPJ-396:非 ACTIVE 票开计时先确认迁状态 */}
+      <Dialog open={needActiveOpen} onClose={() => setNeedActiveOpen(false)}>
+        <DialogTitle>{t.time.start}</DialogTitle>
+        <DialogContent>
+          <Typography>
+            {statusType === "FINAL"
+              ? t.time.needActiveDone
+              : t.time.needActiveStart}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setNeedActiveOpen(false)}>
+            {t.time.needActiveCancel}
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              setNeedActiveOpen(false);
+              onActivateAndStart();
+            }}
+          >
+            {t.time.needActiveConfirm}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {runningEntry && (
         <Button
