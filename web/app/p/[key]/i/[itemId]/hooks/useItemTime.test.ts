@@ -159,6 +159,26 @@ describe("useItemTime", () => {
     expect(result.current.manualMinutes).toBe("15");
   });
 
+  it("计时起停与补录后重拉工时明细(reloadTimeLog)", async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.timeLog).not.toBeNull());
+
+    apiMock.mockClear();
+    apiMock.mockResolvedValue({ entries: [entry("E1")], totalMinutes: 30 });
+
+    await result.current.stopTimer("E1");
+    await result.current.startTimer();
+    result.current.setManualMinutes("10");
+    await waitFor(() => expect(result.current.manualMinutes).toBe("10"));
+    await result.current.addManual();
+
+    // 每个动作完成后各有一次 GET 明细(停/开/补录 3 次)
+    const reloads = apiMock.mock.calls.filter(
+      ([u, init]) => u === "/api/items/I1/time-entries" && !init?.method,
+    );
+    expect(reloads.length).toBe(3);
+  });
+
   it("loadSuggestions:busy 翻转、失败 setError", async () => {
     const { result, setError } = setup();
     await waitFor(() => expect(result.current.timeLog).not.toBeNull());
