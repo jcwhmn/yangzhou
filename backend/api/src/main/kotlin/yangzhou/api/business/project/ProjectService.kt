@@ -125,6 +125,9 @@ class ProjectService(
         /** YPJ-208(spec 0138 切片 b):工作日历(HH:mm)。 */
         val workdayStart: String,
         val workdayEnd: String,
+        /** YPJ-399(spec 0258):午休窗(HH:mm,可空=无午休)。 */
+        val workdayBreakStart: String?,
+        val workdayBreakEnd: String?,
         /** YPJ-226(spec 0163):work=工作制(跳周末) / wall=墙钟制。 */
         val workMode: String,
         /** YPJ-216(spec 0164):组拉入缺省(null=未设置,渲染回退中档/0)。 */
@@ -206,6 +209,8 @@ class ProjectService(
             project.estimateScales == null,
             project.workdayStart,
             project.workdayEnd,
+            project.workdayBreakStart,
+            project.workdayBreakEnd,
             project.workMode,
             project.defaultEstimateValue,
             project.defaultEstimateUnit,
@@ -234,6 +239,23 @@ class ProjectService(
         if (!fullDay && java.time.LocalTime.parse(newWs).toSecondOfDay() / 60L >= endMinutes(newWe)) {
             throw BadRequestException("workdayStart 必须早于 workdayEnd($newWs >= $newWe)")
         }
+        // YPJ-399(spec 0258):午休校验(成对 + breakStart<breakEnd + 落在工作窗内;全天窗禁配)
+        val newBs = request.workdayBreakStart ?: project.workdayBreakStart
+        val newBe = request.workdayBreakEnd ?: project.workdayBreakEnd
+        if ((request.workdayBreakStart != null) != (request.workdayBreakEnd != null)) {
+            throw BadRequestException("workdayBreakStart/workdayBreakEnd 必须成对配置")
+        }
+        if (newBs != null || newBe != null) {
+            val bs = runCatching { java.time.LocalTime.parse(newBs) }.getOrElse { throw BadRequestException("workdayBreakStart 格式应为 HH:mm:$newBs") }
+            val be = runCatching { java.time.LocalTime.parse(newBe) }.getOrElse { throw BadRequestException("workdayBreakEnd 格式应为 HH:mm:$newBe") }
+            if (bs >= be) throw BadRequestException("workdayBreakStart 必须早于 workdayBreakEnd($newBs >= $newBe)")
+            if (fullDay) throw BadRequestException("全天窗(00:00-24:00)不可配置午休")
+            val wsM = java.time.LocalTime.parse(newWs).toSecondOfDay() / 60L
+            val beM = be.toSecondOfDay() / 60L
+            if (bs.toSecondOfDay() / 60L < wsM || beM > endMinutes(newWe)) {
+                throw BadRequestException("午休须落在工作窗($newWs-$newWe)内")
+            }
+        }
         // YPJ-226(spec 0163):制式校验(work/wall);窗口与制式正交——工作制+全天窗 = 只跳周末,合法
         val newMode = request.workMode ?: project.workMode
         if (newMode !in listOf("work", "wall")) throw BadRequestException("workMode 应为 work 或 wall:$newMode")
@@ -258,6 +280,8 @@ class ProjectService(
                     estimateRequired = request.estimateRequired ?: project.estimateRequired,
                     workdayStart = request.workdayStart ?: project.workdayStart,
                     workdayEnd = request.workdayEnd ?: project.workdayEnd,
+                    workdayBreakStart = request.workdayBreakStart ?: project.workdayBreakStart,
+                    workdayBreakEnd = request.workdayBreakEnd ?: project.workdayBreakEnd,
                     workMode = newMode,
                     defaultEstimateValue = request.defaultEstimateValue ?: project.defaultEstimateValue,
                     defaultEstimateUnit = request.defaultEstimateUnit ?: project.defaultEstimateUnit,
@@ -552,6 +576,9 @@ data class UpdateProjectSettingsRequest(
     /** YPJ-208(spec 0138 切片 b):工作日历(HH:mm;null=不改)。 */
     val workdayStart: String? = null,
     val workdayEnd: String? = null,
+    /** YPJ-399(spec 0258):午休窗(HH:mm;null=不改;须成对)。 */
+    val workdayBreakStart: String? = null,
+    val workdayBreakEnd: String? = null,
     /** YPJ-226(spec 0163):轴制式(work/wall;null=不改)。 */
     val workMode: String? = null,
     /** YPJ-216(spec 0164):组拉入缺省(null=不改)。 */

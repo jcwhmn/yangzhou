@@ -70,6 +70,8 @@ class WorkTimeEngineUnitTest {
             every { workdayStart } returns "00:00"
             every { workdayEnd } returns "24:00"
             every { workMode } returns "wall"
+            every { workdayBreakStart } returns null
+            every { workdayBreakEnd } returns null
         },
     ) {
         every { items.findByObjectId(itemId) } returns it
@@ -334,6 +336,37 @@ class WorkTimeEngineUnitTest {
             kotlin.test.assertEquals(Instant.parse("2026-12-07T10:00:00Z"), pieces[0].endedAt)
             kotlin.test.assertEquals(Instant.parse("2026-12-07T10:00:00Z"), pieces[1].startedAt)
             kotlin.test.assertEquals(Instant.parse("2026-12-07T12:00:00Z"), pieces[1].endedAt)
+        }
+
+        @Test
+        fun `should subtract fully contained lunch break when project configures one`() {
+            stubCommon(
+                item(),
+                ref(workStartedAt = Instant.parse("2026-12-07T09:00:00Z")),
+                commits = listOf(commit("2026-12-07T11:00:00Z")),
+                finalIds = setOf(UUID(0, 9)),
+                doneAt = Instant.parse("2026-12-07T14:10:00Z"),
+                project =
+                mockk {
+                    every { workdayStart } returns "08:00"
+                    every { workdayEnd } returns "18:00"
+                    every { workMode } returns "work"
+                    every { workdayBreakStart } returns "12:00"
+                    every { workdayBreakEnd } returns "14:00"
+                },
+            )
+
+            engine.reconcileItem(itemId)
+
+            // 段 09-11(首段不触休息),11:00→14:10 全包午休 12-14 → 11-12 + 14:00-14:10
+            val pieces = capturePieces()
+            kotlin.test.assertEquals(3, pieces.size)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T09:00:00Z"), pieces[0].startedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T11:00:00Z"), pieces[0].endedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T11:00:00Z"), pieces[1].startedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T12:00:00Z"), pieces[1].endedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T14:00:00Z"), pieces[2].startedAt)
+            kotlin.test.assertEquals(Instant.parse("2026-12-07T14:10:00Z"), pieces[2].endedAt)
         }
 
         @Test

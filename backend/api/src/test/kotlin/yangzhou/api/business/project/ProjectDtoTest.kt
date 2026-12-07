@@ -84,6 +84,8 @@ class ProjectDtoTest {
             estimateScalesIsDefault = true,
             workdayStart = "s",
             workdayEnd = "s",
+            workdayBreakStart = null,
+            workdayBreakEnd = null,
             workMode = "s",
             defaultEstimateValue = "s",
             defaultEstimateUnit = "s",

@@ -1,9 +1,7 @@
 package yangzhou.api.business.time
 
-import yangzhou.api.business.workday.WorkdayCalculator
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneOffset
 
 /**
@@ -86,36 +84,31 @@ fun idleEnd(
     idle: Duration,
 ): Instant = maxOf(start, minOf(now, maxOf(start, lastActivityAt ?: start).plus(idle)))
 
-/** 裁到工作窗(spec 0254 v2-3):逐日切片,workMode=work 跳周末;成片无整分钟则丢。 */
-fun trimToWorkday(
-    interval: WorkInterval,
-    calendar: WorkdayCalculator,
+/**
+ * spec 0258(YPJ-399,取代 trimToWorkday v2-3):只减「全包」休息窗——完全含于段内才扣减
+ * (全包=默认没加班);部分重叠=加班工作,照原时长算。产出不可能倒挂(窗端点被段端点夹住)。
+ */
+fun subtractFullyContainedRest(
+    segment: WorkInterval,
+    restWindows: List<WorkInterval>,
+): List<WorkInterval> = subtractIntervals(
+    listOf(segment),
+    restWindows.filter { !it.start.isBefore(segment.start) && !it.end.isAfter(segment.end) },
+)
+
+/** spec 0258:休息减法后按总时长封顶,依序截断(cap 零/负 = 不封顶,返回原片段)。 */
+fun capPieces(
+    pieces: List<WorkInterval>,
+    cap: Duration,
 ): List<WorkInterval> {
-    if (interval.empty) return emptyList()
+    if (cap.isZero || cap.isNegative) return pieces
     val out = ArrayList<WorkInterval>()
-    var day = interval.start.atZone(UTC).toLocalDate()
-    val lastDay = interval.end.minusNanos(1).atZone(UTC).toLocalDate()
-    while (!day.isAfter(lastDay)) {
-        windowOf(day, calendar)?.let { (from, to) ->
-            val piece = WorkInterval(maxOf(interval.start, from), minOf(interval.end, to))
-            if (!piece.empty && piece.minutes > 0) out += piece
-        }
-        day = day.plusDays(1)
+    var remaining = cap
+    for (p in pieces) {
+        if (remaining.isZero) break
+        val take = if (p.minutes <= remaining.toMinutes()) p else WorkInterval(p.start, p.start.plus(remaining))
+        out += take
+        remaining = remaining.minusMinutes(take.minutes)
     }
     return out
-}
-
-private fun windowOf(
-    day: LocalDate,
-    calendar: WorkdayCalculator,
-): Pair<Instant, Instant>? {
-    if (calendar.skipWeekends && day.dayOfWeek.value >= 6) return null
-    val from = day.atTime(calendar.workdayStart).toInstant(UTC)
-    val to =
-        if (calendar.isFullDay) {
-            day.plusDays(1).atStartOfDay().toInstant(UTC)
-        } else {
-            day.atTime(calendar.workdayEnd).toInstant(UTC)
-        }
-    return from to to
 }

@@ -1,7 +1,6 @@
 package yangzhou.api.business.time
 
 import org.junit.jupiter.api.Nested
-import yangzhou.api.business.workday.WorkdayCalculator
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
@@ -157,51 +156,151 @@ class WorkIntervalMathTest {
     }
 
     @Nested
-    inner class trimToWorkday {
+    inner class subtractFullyContainedRest {
+
+        // spec 0258 真值表:工作窗 08-12 / 14-18,午休 12-14(用户拍板三例)
+        private val ws = LocalTime.parse("08:00")
+        private val we = LocalTime.parse("18:00")
+
+        private fun restOf(
+            startIso: String,
+            endIso: String,
+            breakStart: LocalTime? = LocalTime.parse("12:00"),
+            breakEnd: LocalTime? = LocalTime.parse("14:00"),
+        ): List<WorkInterval> = restWindowsFor(WorkInterval(at(startIso), at(endIso)), ws, we, skipWeekends = false, breakStart, breakEnd)
+
         @Test
-        fun `should keep one piece for full day window`() {
-            val pieces = trimToWorkday(iv("09:00", "15:00"), dayWindow())
+        fun `should subtract fully contained lunch break from segment`() {
+            // 用户例 1:11:00→14:10 全包午休 12-14 → 1h10
+            val out = subtractFullyContainedRest(
+                WorkInterval(at("2026-12-07T11:00:00Z"), at("2026-12-07T14:10:00Z")),
+                restOf("2026-12-07T11:00:00Z", "2026-12-07T14:10:00Z"),
+            )
 
-            assertEquals(listOf(iv("09:00", "15:00")), pieces)
-        }
-
-        @Test
-        fun `should split across days for a 9 to 18 window`() {
-            val pieces = trimToWorkday(WorkInterval(at("2026-12-07T17:00:00Z"), at("2026-12-08T19:00:00Z")), dayWindow("09:00", "18:00"))
-
+            // 总时长 1h10(封顶前)= 两片;capPieces 按总时长封顶
             assertEquals(
                 listOf(
-                    WorkInterval(at("2026-12-07T17:00:00Z"), at("2026-12-07T18:00:00Z")),
-                    WorkInterval(at("2026-12-08T09:00:00Z"), at("2026-12-08T18:00:00Z")),
+                    WorkInterval(at("2026-12-07T11:00:00Z"), at("2026-12-07T12:00:00Z")),
+                    WorkInterval(at("2026-12-07T14:00:00Z"), at("2026-12-07T14:10:00Z")),
                 ),
-                pieces,
+                out,
             )
         }
 
         @Test
-        fun `should skip weekend days in work mode`() {
-            // 2026-12-05 周六,06 周日
-            val pieces = trimToWorkday(iv("2026-12-05T09:00:00Z", "2026-12-06T12:00:00Z"), dayWindow(skipWeekends = true))
+        fun `should not subtract partially overlapped rest`() {
+            // 用户例 3:11:00→12:30 只擦到午休开始 → 原样 1h30(部分重叠=加班照算)
+            val out = subtractFullyContainedRest(
+                WorkInterval(at("2026-12-07T11:00:00Z"), at("2026-12-07T12:30:00Z")),
+                restOf("2026-12-07T11:00:00Z", "2026-12-07T12:30:00Z"),
+            )
 
-            assertTrue(pieces.isEmpty())
+            assertEquals(listOf(WorkInterval(at("2026-12-07T11:00:00Z"), at("2026-12-07T12:30:00Z"))), out)
         }
 
         @Test
-        fun `should drop pieces shorter than one minute`() {
-            val pieces =
-                trimToWorkday(
-                    WorkInterval(at("2026-12-07T18:00:00Z"), at("2026-12-07T18:00:30Z")),
-                    dayWindow("09:00", "18:00"),
-                )
+        fun `should subtract full night rest across midnight`() {
+            // 17:00→次日 08:30 全包夜间 18-08 → 17-18 + 08-08:30
+            val out = subtractFullyContainedRest(
+                WorkInterval(at("2026-12-07T17:00:00Z"), at("2026-12-08T08:30:00Z")),
+                restOf("2026-12-07T17:00:00Z", "2026-12-08T08:30:00Z", breakStart = null, breakEnd = null),
+            )
 
-            assertTrue(pieces.isEmpty())
+            assertEquals(
+                listOf(
+                    WorkInterval(at("2026-12-07T17:00:00Z"), at("2026-12-07T18:00:00Z")),
+                    WorkInterval(at("2026-12-08T08:00:00Z"), at("2026-12-08T08:30:00Z")),
+                ),
+                out,
+            )
         }
 
         @Test
-        fun `should return empty for empty interval`() {
-            val pieces = trimToWorkday(iv("10:00", "10:00"), dayWindow())
+        fun `should keep segment intact when no rest window fits inside`() {
+            // 23:00→次日 01:00:无全包窗(旧 trimToWorkday 倒挂点)→ 原样
+            val seg = WorkInterval(at("2026-12-07T23:00:00Z"), at("2026-12-08T01:00:00Z"))
 
-            assertTrue(pieces.isEmpty())
+            val out = subtractFullyContainedRest(seg, restOf("2026-12-07T23:00:00Z", "2026-12-08T01:00:00Z", breakStart = null, breakEnd = null))
+
+            assertEquals(listOf(seg), out)
+        }
+
+        @Test
+        fun `rest windows should cover night lunch and weekend candidates`() {
+            // 周五 2026-12-04→周一 2026-12-07(work 跳周末):候选含两夜+周六日全日+工作日午休
+            val out = restWindowsFor(
+                WorkInterval(at("2026-12-04T17:00:00Z"), at("2026-12-07T09:30:00Z")),
+                ws,
+                we,
+                skipWeekends = true,
+                LocalTime.parse("12:00"),
+                LocalTime.parse("13:00"),
+            )
+
+            assertTrue(out.contains(WorkInterval(at("2026-12-05T00:00:00Z"), at("2026-12-06T00:00:00Z"))))
+            assertTrue(out.contains(WorkInterval(at("2026-12-06T00:00:00Z"), at("2026-12-07T00:00:00Z"))))
+            assertTrue(out.contains(WorkInterval(at("2026-12-04T18:00:00Z"), at("2026-12-05T00:00:00Z"))))
+            assertTrue(out.contains(WorkInterval(at("2026-12-04T12:00:00Z"), at("2026-12-04T13:00:00Z"))))
+        }
+
+        @Test
+        fun `should list no night windows for full day and keep lunch when configured`() {
+            // 全天窗(00:00-24:00):无夜间窗,只列午休
+            val out = restWindowsFor(
+                WorkInterval(at("2026-12-07T11:00:00Z"), at("2026-12-07T15:00:00Z")),
+                LocalTime.MIDNIGHT,
+                LocalTime.MIDNIGHT,
+                skipWeekends = false,
+                LocalTime.parse("12:00"),
+                LocalTime.parse("13:00"),
+            )
+
+            assertEquals(listOf(WorkInterval(at("2026-12-07T12:00:00Z"), at("2026-12-07T13:00:00Z"))), out)
+        }
+
+        @Test
+        fun `should list only night windows when lunch is not configured`() {
+            val out = restWindowsFor(
+                WorkInterval(at("2026-12-07T17:00:00Z"), at("2026-12-07T20:00:00Z")),
+                ws,
+                we,
+                skipWeekends = false,
+                breakStart = null,
+                breakEnd = null,
+            )
+
+            assertEquals(
+                listOf(
+                    WorkInterval(at("2026-12-07T00:00:00Z"), at("2026-12-07T08:00:00Z")),
+                    WorkInterval(at("2026-12-07T18:00:00Z"), at("2026-12-08T00:00:00Z")),
+                ),
+                out,
+            )
+        }
+    }
+
+    @Nested
+    inner class capPieces {
+        @Test
+        fun `should cap total across ordered pieces`() {
+            val out = capPieces(listOf(iv("09:00", "10:30"), iv("11:00", "12:30")), Duration.ofHours(2))
+
+            assertEquals(listOf(iv("09:00", "10:30"), iv("11:00", "11:30")), out)
+        }
+
+        @Test
+        fun `should keep pieces when total under cap`() {
+            val out = capPieces(listOf(iv("11:00", "12:00")), Duration.ofHours(2))
+
+            assertEquals(listOf(iv("11:00", "12:00")), out)
+        }
+
+        @Test
+        fun `should not cap when disabled`() {
+            val pieces = listOf(iv("09:00", "15:00"))
+
+            assertEquals(pieces, capPieces(pieces, Duration.ZERO))
+            assertEquals(pieces, capPieces(pieces, Duration.ofHours(-1)))
         }
     }
 
@@ -248,9 +347,3 @@ private fun iv(
 ): WorkInterval = WorkInterval(instantOf(start), instantOf(end))
 
 private fun instantOf(text: String): Instant = if (text.contains("-")) at(text) else at("2026-12-07T$text:00Z")
-
-private fun dayWindow(
-    start: String? = null,
-    end: String? = null,
-    skipWeekends: Boolean = false,
-): WorkdayCalculator = WorkdayCalculator(start?.let { LocalTime.parse(it) } ?: LocalTime.MIDNIGHT, end?.let { LocalTime.parse(it) } ?: LocalTime.MIDNIGHT, skipWeekends)

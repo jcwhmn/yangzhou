@@ -189,4 +189,50 @@ class ProjectsApiTest : AbstractApiTest() {
         assertEquals("work", final["workMode"].asText())
         assertEquals("09:00", final["workdayStart"].asText())
     }
+
+    // YPJ-399(spec 0258):项目午休字段——成功 + 校验(成对/倒挂/越窗/全天窗禁配)
+    @Test
+    fun `项目午休配置与校验`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "BRK")
+
+        authed
+            .patch()
+            .uri("/api/projects/BRK/settings")
+            .body(
+                mapOf(
+                    "workdayStart" to "08:00",
+                    "workdayEnd" to "18:00",
+                    "workdayBreakStart" to "12:00",
+                    "workdayBreakEnd" to "14:00",
+                ),
+            )
+            .exchange()
+            .expectStatus()
+            .isOk()
+        val got =
+            json.readTree(
+                authed.get().uri("/api/projects/BRK").exchange().expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!,
+            )
+        assertEquals("12:00", got["workdayBreakStart"].asText())
+        assertEquals("14:00", got["workdayBreakEnd"].asText())
+
+        mapOf(
+            "不成对" to mapOf("workdayBreakStart" to "12:00"),
+            "倒挂" to mapOf("workdayBreakStart" to "14:00", "workdayBreakEnd" to "12:00"),
+            "越窗" to mapOf("workdayBreakStart" to "08:00", "workdayBreakEnd" to "19:00"),
+        ).forEach { (label, body) ->
+            authed.patch().uri("/api/projects/BRK/settings").body(body).exchange().expectStatus().isBadRequest()
+        }
+
+        // 全天窗禁配午休
+        createProject(authed, "BRK2")
+        authed
+            .patch()
+            .uri("/api/projects/BRK2/settings")
+            .body(mapOf("workdayBreakStart" to "12:00", "workdayBreakEnd" to "13:00"))
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+    }
 }

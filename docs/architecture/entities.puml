@@ -40,6 +40,7 @@ class Project {
   estimateScales: TEXT? = JSON [{key,label,value,unit}] (null=内置默认)
   estimateRequired: Boolean = false
   workday: HH:mm 窗(缺省 00:00–24:00 全天)
+  workdayBreak: HH:mm 窗?(null=无午休,须落在工作窗内)(YPJ-399)
   workMode ∈ {work, wall} = wall(YPJ-226)
   defaultEstimate: value+unit? / startOffsetMinutes?(YPJ-216 组拉入缺省,null=回退中档/组开始)
 }

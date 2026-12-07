@@ -429,6 +429,44 @@ class ProjectServiceUnitTest {
         }
 
         @Test
+        fun `设置校验——午休 YPJ-399 不成对 倒挂 越窗 全天窗禁配均 400 合法落库`() {
+            // 缺省全天窗(00:00-24:00)禁配午休
+            assertFailsWith<BadRequestException> {
+                service.updateSettings("CHE", UpdateProjectSettingsRequest(workdayBreakStart = "12:00", workdayBreakEnd = "13:00"))
+            }
+            // 非全天窗基准
+            val win = che.copy(workdayStart = "08:00", workdayEnd = "18:00")
+            every { projects.findByKey("CHE") } returns win
+            assertFailsWith<BadRequestException> {
+                service.updateSettings("CHE", UpdateProjectSettingsRequest(workdayBreakStart = "12:00"))
+            }
+            assertFailsWith<BadRequestException> {
+                service.updateSettings("CHE", UpdateProjectSettingsRequest(workdayBreakStart = "14:00", workdayBreakEnd = "12:00"))
+            }
+            assertFailsWith<BadRequestException> {
+                service.updateSettings("CHE", UpdateProjectSettingsRequest(workdayBreakStart = "07:00", workdayBreakEnd = "09:00"))
+            }
+            // 格式非法(两条 getOrElse 分支)
+            assertFailsWith<BadRequestException> {
+                service.updateSettings("CHE", UpdateProjectSettingsRequest(workdayBreakStart = "12点", workdayBreakEnd = "14:00"))
+            }
+            assertFailsWith<BadRequestException> {
+                service.updateSettings("CHE", UpdateProjectSettingsRequest(workdayBreakStart = "12:00", workdayBreakEnd = "14点"))
+            }
+            // 合法:落库 + 回读
+            var saved = win
+            every { projects.save(any<Project>()) } answers {
+                saved = firstArg()
+                saved
+            }
+            every { projects.findByKey("CHE") } answers { saved }
+            every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns emptyList()
+            val dto = service.updateSettings("CHE", UpdateProjectSettingsRequest(workdayBreakStart = "12:00", workdayBreakEnd = "14:00"))
+            assertEquals("12:00", dto.workdayBreakStart)
+            assertEquals("14:00", dto.workdayBreakEnd)
+        }
+
+        @Test
         fun `设置成功——24=00 全天窗与拉入缺省落库`() {
             var saved = che
             every { projects.save(any<Project>()) } answers {

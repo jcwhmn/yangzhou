@@ -3040,6 +3040,55 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
 
+### api.http:项目午休(YPJ-399/spec 0258)
+PATCH {{host}}/api/projects/{{pkey}}/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workdayStart": "08:00",
+  "workdayEnd": "18:00",
+  "workdayBreakStart": "12:00",
+  "workdayBreakEnd": "14:00"
+}
+
+> {% client.assert(response.status === 200, "预期 200,实际 " + response.status); %}
+
+### [预期 400] 午休不成对
+PATCH {{host}}/api/projects/{{pkey}}/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workdayBreakStart": "12:00"
+}
+
+> {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
+
+### [预期 400] 午休倒挂
+PATCH {{host}}/api/projects/{{pkey}}/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workdayBreakStart": "14:00",
+  "workdayBreakEnd": "12:00"
+}
+
+> {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
+
+### [预期 400] 午休越出工作窗
+PATCH {{host}}/api/projects/{{pkey}}/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "workdayBreakStart": "08:00",
+  "workdayBreakEnd": "19:00"
+}
+
+> {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
+
 ### ============ 负例区(YPJ-180 工作量刻度) ============
 
 ### [预期 400] 刻度 key 重复

@@ -5,7 +5,6 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.business.item.workdayBounds
-import yangzhou.api.business.workday.WorkdayCalculator
 import yangzhou.persistence.StatusType
 import yangzhou.persistence.TimeEntry
 import yangzhou.persistence.repository.ItemGitRefRepository
@@ -19,7 +18,11 @@ import yangzhou.persistence.repository.WorkActivityEventRepository
 import yangzhou.persistence.repository.WorkTimeDismissalRepository
 import java.time.Clock
 import java.time.Duration
+import java.time.LocalTime
+import java.time.ZoneOffset
 import java.util.UUID
+
+private val UTC: ZoneOffset = ZoneOffset.UTC
 
 /**
  * spec 0254 v2(YPJ-271):工时段落账引擎——分支区间为主,与手工计时并集,补时只进总数。
@@ -111,27 +114,36 @@ class WorkTimeEngine(
             add(end)
         }
         val cap = Duration.ofMinutes(segmentCapMinutes)
+        // spec 0257:边界 = [起点, c1..cn, 收口];相邻边界一段
+        // spec 0258:构造不再预封顶(预截会把「全包午休」的段尾截掉);封顶移到休息减法后按段内总时长算
         val branchPieces =
             if (segmentCapMinutes <= 0L) {
                 listOf(WorkInterval(start, maxOf(start, minOf(now, end))))
             } else {
                 boundaries.zipWithNext().mapNotNull { (s, e) ->
-                    val capped = minOf(e, s.plus(cap), now)
-                    if (capped > s) WorkInterval(s, capped) else null
+                    if (e > s) WorkInterval(s, e) else null
                 }
             }
 
         val project = projects.findByObjectId(item.projectObjectId) ?: return
         val dismissed = dismissals.findByItemObjectId(itemObjectId)
         val (ws, we) = workdayBounds(project)
-        val calendar = WorkdayCalculator(ws, we, skipWeekends = project.workMode == "work")
+        val skipWeekends = project.workMode == "work"
+        // YPJ-399(spec 0258):午休(可空);须落在工作窗内(写入侧校验),读取侧非法存值兑退 null
+        val bs = project.workdayBreakStart?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() }
+        val be = project.workdayBreakEnd?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() }?.takeIf { bs != null && it.isAfter(bs) }
         val pieces =
             branchPieces
-                // spec 0257:逐段减法(subtractIntervals 内部会 merge 相邻段,整表一次会把切段并回去)
-                .flatMap { subtractIntervals(listOf(it), manual) }
-                .flatMap { trimToWorkday(it, calendar) }
-                .filter { it.minutes > 0 }
-                // spec 0255(YPJ-272)+0257:墓碑区间逐段挖除(整表减法会把相邻切段并回)
+                .flatMap { seg ->
+                    // spec 0257:手工减除(subtractIntervals 内部会 merge 相邻段,整表一次会把切段并回去)
+                    val afterManual = subtractIntervals(listOf(seg), manual)
+                    // spec 0258(取代 0254 v2-3 裁剪):只减「全包」休息窗(以段为基准);部分重叠=加班照算
+                    val rest = restWindowsFor(seg, ws, we, skipWeekends, bs, be)
+                    val afterRest = afterManual.flatMap { subtractFullyContainedRest(it, rest) }
+                    // spec 0258:封顶在休息减法后,按段内总时长依序截断(用户例:11:00→14:10 减午休=1h10 不触 cap;11:00→13:30 不减=2h30→2h)
+                    capPieces(afterRest.filter { it.minutes > 0 }, cap).filter { it.minutes > 0 }
+                }
+                // spec 0255(YPJ-272):墓碑区间逐段挖除(整表减法会把相邻切段并回)
                 .flatMap { subtractIntervals(listOf(it), dismissed.map { d -> WorkInterval(d.startedAt, d.endedAt) }) }
                 .filter { it.minutes > 0 }
 
@@ -157,3 +169,38 @@ class WorkTimeEngine(
 
 /** spec 0255(YPJ-272):派生段稳定锚 = 区间端点毫秒(同输入同 key;墓碑据此落库、冻结时保留)。 */
 fun sourceKeyOf(i: WorkInterval): String = "${i.start.toEpochMilli()}-${i.end.toEpochMilli()}"
+
+/**
+ * spec 0258(YPJ-399):段覆盖日期范围内的休息窗——逐日夜间(非全天窗)+ 午休(若配)+ 周末全日(work 制)。
+ * UTC 口径与报表明细一致;只列候选,「全包」过滤在 subtractFullyContainedRest。
+ */
+fun restWindowsFor(
+    segment: WorkInterval,
+    workdayStart: LocalTime,
+    workdayEnd: LocalTime,
+    skipWeekends: Boolean,
+    breakStart: LocalTime?,
+    breakEnd: LocalTime?,
+): List<WorkInterval> {
+    val fullDay = workdayStart == LocalTime.MIDNIGHT && workdayEnd == LocalTime.MIDNIGHT
+    val out = ArrayList<WorkInterval>()
+    var day = segment.start.atZone(UTC).toLocalDate()
+    val lastDay = segment.end.atZone(UTC).toLocalDate()
+    while (!day.isAfter(lastDay)) {
+        val dayStart = day.atStartOfDay().toInstant(UTC)
+        val dayEnd = day.plusDays(1).atStartOfDay().toInstant(UTC)
+        if (skipWeekends && day.dayOfWeek.value >= 6) {
+            out += WorkInterval(dayStart, dayEnd)
+        } else {
+            if (!fullDay) {
+                out += WorkInterval(dayStart, day.atTime(workdayStart).toInstant(UTC))
+                out += WorkInterval(day.atTime(workdayEnd).toInstant(UTC), dayEnd)
+            }
+            if (breakStart != null && breakEnd != null) {
+                out += WorkInterval(day.atTime(breakStart).toInstant(UTC), day.atTime(breakEnd).toInstant(UTC))
+            }
+        }
+        day = day.plusDays(1)
+    }
+    return out
+}
