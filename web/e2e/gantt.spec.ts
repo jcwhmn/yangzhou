@@ -1549,9 +1549,9 @@ test("编号未命中——点击拒绝不新建;标题新建落父 sprint(YPJ-3
   projectKey,
 }) => {
   const sprintId = await apiCreateSprint(projectKey, "E2E 编号父组");
-  const parent = await apiCreateItem(projectKey, "E2E 编号新建父", {
-    estimate: true,
-  });
+  // 父不给预估:有预估拉入 sprint 会按 216 铺算出日期 → 点添加弹 218 处置弹窗,而「忽略原时间线」
+  // 清双日期被 0150 H2 回填规则拦成 400(既有冲突,另票);本用例只需父为普通成员
+  const parent = await apiCreateItem(projectKey, "E2E 编号新建父");
   await apiCall("PUT", `/api/items/${parent}/group-membership`, {
     groupId: sprintId,
     groupType: "sprint",

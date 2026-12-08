@@ -5778,7 +5778,7 @@ Authorization: Bearer {{token}}
 POST {{host}}/api/auth/register
 Content-Type: application/json
 
-{"token": "{{inviteToken}}", "username": "i-newbie{{run}}", "password": "secret123", "displayName": "新人292"}
+{"token": "{{inviteToken}}", "username": "i-newbie{{run}}", "password": "secret123", "displayName": "新人292{{run}}"}
 
 ### 重复用同一 token(应 409 邀请已使用)
 POST {{host}}/api/auth/register
@@ -5835,6 +5835,13 @@ Content-Type: application/json
 { "key": "I384{{run}}", "name": "YPJ-384 组籍派生" }
 
 > {% client.global.set("ikey384", response.body.key); %}
+
+### 前置:建 sprint 组类型(spec 0100 切片B:新项目不种子 timed level-1,不建则建组失败)
+POST {{host}}/api/projects/{{ikey384}}/group-types
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "typeKey": "sprint", "name": "Sprint", "timed": true }
 
 ### 前置:取 FINAL 状态 id(负例推 Done 用)
 GET {{host}}/api/projects/{{ikey384}}
@@ -5935,11 +5942,13 @@ Content-Type: application/json
 
 ### 负例前置:组 start
 POST {{host}}/api/projects/{{ikey384}}/groups/{{sprintIdS3}}/actions/start
+Authorization: Bearer {{token}}
 
 > {% client.assert(response.status === 200, "组 start 应 200,实际 " + response.status); %}
 
 ### 负例前置:组 complete(组内唯一成员已终态,门禁通过)
 POST {{host}}/api/projects/{{ikey384}}/groups/{{sprintIdS3}}/actions/complete
+Authorization: Bearer {{token}}
 
 > {% client.assert(response.status === 200, "组 complete 应 200,实际 " + response.status); %}
 
