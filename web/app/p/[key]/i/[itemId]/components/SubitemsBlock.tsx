@@ -1,5 +1,6 @@
 "use client";
 
+import ClearIcon from "@mui/icons-material/Clear";
 import {
   Box,
   Button,
@@ -8,6 +9,8 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
+  InputAdornment,
   Stack,
   TextField,
   Typography,
@@ -91,6 +94,8 @@ export function SubitemsBlock({
     subParentGroupFinal: string;
     subNumberInvalid: string;
     subNumberPriority: string;
+    subClearNumber: string;
+    subClearTitle: string;
   };
 
   numberPrefix: string;
@@ -181,6 +186,21 @@ export function SubitemsBlock({
             }
             sx={{ width: 140 }}
             data-testid="sub-number"
+            slotProps={{
+              input: {
+                endAdornment: newSubNumber ? (
+                  <InputAdornment position="end">
+                    <IconButton
+                      size="small"
+                      aria-label={texts.subClearNumber}
+                      onClick={onClearNumber}
+                    >
+                      <ClearIcon fontSize="small" />
+                    </IconButton>
+                  </InputAdornment>
+                ) : undefined,
+              },
+            }}
           />
 
           <TextField
@@ -193,6 +213,18 @@ export function SubitemsBlock({
               input: {
                 // 拍板 C(spec 0260 A2注/A10注):编号非空即锁标题,规则可见
                 readOnly: numberInput.state !== "empty",
+                endAdornment:
+                  numberInput.state === "empty" && newSubTitle ? (
+                    <InputAdornment position="end">
+                      <IconButton
+                        size="small"
+                        aria-label={texts.subClearTitle}
+                        onClick={() => onSubTitleChange("")}
+                      >
+                        <ClearIcon fontSize="small" />
+                      </IconButton>
+                    </InputAdornment>
+                  ) : undefined,
               },
             }}
           />
@@ -214,6 +246,11 @@ export function SubitemsBlock({
             sx={{ display: "block" }}
           >
             {texts.subParentGroupFinal}
+          </Typography>
+        ) : numberHint ? (
+          // 点击后的红字错误(未找到/已是子)优先于常驻 caption——否则被「编号优先」吞掉(A104:错误信息必须显出来)
+          <Typography variant="caption" color="error" sx={{ display: "block" }}>
+            {numberHint}
           </Typography>
         ) : numberHitTitle !== null ? (
           <Typography

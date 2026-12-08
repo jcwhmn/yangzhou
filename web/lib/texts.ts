@@ -135,6 +135,8 @@ export const t = {
     subMove: "移动",
     subParentGroupFinal: "父条目所在的组已完成,不能加子条目",
     subNumberPriority: "编号优先:命中即关联;清空编号后按标题新建",
+    subClearNumber: "清空编号",
+    subClearTitle: "清空标题",
     prevTip: "上一条(Ctrl+←)",
     nextTip: "下一条(Ctrl+→)",
     navFirst: "已经是第一条",

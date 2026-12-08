@@ -16,6 +16,8 @@ const textsStub = {
   subParentGroupFinal: "父条目所在的组已完成,不能加子条目",
   subNumberInvalid: "格式:项目KEY-编号",
   subNumberPriority: "编号优先:命中即关联;清空编号后按标题新建",
+  subClearNumber: "清空编号",
+  subClearTitle: "清空标题",
 };
 
 function setup(over: Partial<Props> = {}) {
@@ -205,6 +207,34 @@ describe("SubitemsBlock", () => {
     expect(
       screen.getByRole("button", { name: "添加" }).hasAttribute("disabled"),
     ).toBe(true);
+  });
+
+  it("SU13:编号/标题清除叉按钮——非空才出现,回调清栏", () => {
+    const { props, rerender } = setup({
+      newSubNumber: "7",
+      numberInput: parseNumberInput("7", "YPJ"),
+      newSubTitle: "草稿",
+    });
+    // 编号非空 → 编号叉可点;标题被编号锁住 → 无标题叉
+    fireEvent.click(screen.getByRole("button", { name: "清空编号" }));
+    expect(props.onClearNumber).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "清空标题" })).toBeNull();
+
+    // 清空编号后标题解锁 → 标题叉出现并回调
+    rerender({ newSubNumber: "", numberInput: { state: "empty" } });
+    expect(screen.queryByRole("button", { name: "清空编号" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "清空标题" }));
+    expect(props.onSubTitleChange).toHaveBeenCalledWith("");
+  });
+
+  it("SU14:点击未命中的红字错误不被「编号优先」caption 吞掉", () => {
+    setup({
+      newSubNumber: "9",
+      numberInput: parseNumberInput("9", "YPJ"),
+      numberHint: "未找到该编号的 item:YPJ-9",
+    });
+    expect(screen.getByText("未找到该编号的 item:YPJ-9")).toBeTruthy();
+    expect(screen.queryByText(/编号优先/)).toBeNull();
   });
 
   it("SU11:换父确认弹窗——打开/取消/移动", () => {
