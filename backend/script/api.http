@@ -1574,12 +1574,14 @@ Content-Type: application/json
 POST {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}/actions/complete
 Authorization: Bearer {{token}}
 Content-Type: application/json
+
 {"dispositions":[{"itemId":"{{itemId}}","targetGroupId":"{{sprintId}}"}]}
 > {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
 ### [预期 409] 完成门禁——组内仍有非终态成员且未全数处置(spec 0261)
 POST {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}/actions/complete
 Authorization: Bearer {{token}}
 Content-Type: application/json
+
 {"dispositions":[]}
 > {% client.assert(response.status === 409, "预期 409,实际 " + response.status); %}
 ### 完成 Sprint + 处置同事务(spec 0110:dispositions 随 complete 一次落库;targetGroupId=null 回池)
@@ -5508,6 +5510,7 @@ Content-Type: application/json
 POST {{host}}/api/projects/{{roKey}}/groups/{{roS2}}/actions/start
 Authorization: Bearer {{token}}
 Content-Type: application/json
+
 {
   "closeActive": true,
   "carryOver": "keep"
