@@ -135,6 +135,9 @@ interface ItemStatusHistoryRepository : CrudRepository<ItemStatusHistory, Long> 
 /** YPJ-269(spec 0174):组状态史——每次组状态变更一行(from null=初始进入);生命周期派生数据源。 */
 interface GroupStatusHistoryRepository : CrudRepository<GroupStatusHistory, Long> {
     fun findByGroupObjectIdOrderByCreatedAtAscIdAsc(groupObjectId: UUID): List<GroupStatusHistory>
+
+    /** spec 0263:列表端点批量派生 completedAt(一次取一批组的史行,不逐组查)。 */
+    fun findByGroupObjectIdInOrderByCreatedAtAscIdAsc(groupObjectIds: Collection<UUID>): List<GroupStatusHistory>
 }
 
 interface AttributeDefinitionRepository : CrudRepository<AttributeDefinition, Long> {

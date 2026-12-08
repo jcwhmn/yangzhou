@@ -314,7 +314,34 @@ class ItemGroupService(
             }
         // spec 0111:按父组过滤(固定两层树;树形组装由前端完成)
         val filtered = if (parentId == null) byLevel else byLevel.filter { it.parentObjectId == parentId }
-        return filtered.map { it.toDto() }
+        // spec 0263(YPJ-395):列表端点批量派生 completedAt(侧栏 completed 补位排序需要);无 completed 组时零额外查询。
+        val completed = filtered.filter { it.status == "completed" }
+        if (completed.isEmpty()) return filtered.map { it.toDto() }
+        val histories =
+            groupStatusHistories
+                .findByGroupObjectIdInOrderByCreatedAtAscIdAsc(completed.map { it.objectId!! })
+                .groupBy { it.groupObjectId }
+        val finalIdsByType =
+            completed.map { it.type }.distinct().associateWith { typeKey ->
+                groupStatuses
+                    .findByGroupTypeIdOrderByPosition(types.findByProjectObjectIdAndTypeKey(pid, typeKey)?.id ?: -1L)
+                    .filter { it.statusType == StatusType.FINAL }
+                    .mapNotNull { it.objectId }
+                    .toSet()
+            }
+        return filtered.map { g ->
+            val dto = g.toDto()
+            if (g.status != "completed") {
+                dto
+            } else {
+                dto.copy(
+                    completedAt =
+                    GroupLifecycleTimes
+                        .completedAt(histories[g.objectId] ?: emptyList(), finalIdsByType[g.type] ?: emptySet())
+                        ?.toString(),
+                )
+            }
+        }
     }
 
     @Transactional

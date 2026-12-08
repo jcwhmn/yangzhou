@@ -535,6 +535,11 @@ class ItemGroupApiTest : AbstractApiTest() {
         assertEquals(200, action(authed, "LCG", bid, "start").status.value())
         val b2 = get(authed, "/api/projects/LCG/groups/$bid")["startedAt"].asText()
         assertTrue(Instant.parse(b2).isAfter(Instant.parse(b1["startedAt"].asText())))
+
+        // spec 0263(YPJ-395):列表端点批量派生 completedAt——completed 组与详情一致,非 completed 组仍 null
+        val listed = get(authed, "/api/projects/LCG/groups").associateBy { it["groupId"].asText() }
+        assertEquals(d2["completedAt"].asText(), listed.getValue(gid)["completedAt"].asText())
+        assertTrue(listed.getValue(bid)["completedAt"].isNull)
     }
 
     @Test

@@ -33,6 +33,7 @@ import {
   createSprint as createSprintApi,
   activeChainIds,
   pickSidebarSprints,
+  sortSidebarSprints,
   type GroupTree,
   type GroupNode,
   type TreeSprint,
@@ -296,12 +297,7 @@ export default function ProjectLayout({
     }
   }
 
-  const rank = { active: 0, planned: 1, completed: 2 } as const;
-  const sorted = [...(sprints ?? [])].sort(
-    (a, b) =>
-      (rank[a.status as keyof typeof rank] ?? 9) -
-      (rank[b.status as keyof typeof rank] ?? 9),
-  );
+  const sorted = sortSidebarSprints(sprints ?? []);
   // spec 0249:侧栏收敛——active→planned→completed 限数,active 超限全显,路由行保底
   // 树模式叶池 = 树内全部叶层组 + 悬空叶(sprints state 在树模式下只是 orphans,不能直接用)
   const collectLeaves = (ns: GroupNode[]): TreeSprint[] =>

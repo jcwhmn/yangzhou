@@ -127,4 +127,11 @@ Sprint A            ← active(加粗,createdAt 最早)
 
 ## As-built
 
-(编码完成后补)
+- 实现(2026-12-09,分支 `feat/YPJ-395-sidebar-sprint-order`):
+  - 后端:`GroupStatusHistoryRepository.findByGroupObjectIdInOrderByCreatedAtAscIdAsc`;`ItemGroupService.listGroups` 对 completed 组批量派生 `completedAt`(无 completed 组零额外查询);`api.http` 生命周期节更新口径并加组列表帧。
+  - 前端:`web/lib/sprints.ts` 新增 `sortSidebarSprints`(active/planned createdAt asc,completed completedAt desc,`completedAt` 缺失按 createdAt 近似,未知状态垫底);`pickSidebarSprints` 复用该排序;`layout.tsx` 展开全量同步新排序,删除本地 rank 排序。
+  - `SIDEBAR_SPRINT_LIMIT = 5` 保持单点导出常量(用户注:5 未必科学,可调;项目级配置需另票)。
+- 测试:后端单测 `listGroupsDerivesCompletedAtForCompletedGroups`;集成 `ItemGroupApiTest` 生命周期用例补「列表 completedAt 与详情一致 + 非 completed 组 null」;前端 `sprints.test.ts` 新增 `sortSidebarSprints` 5 例 + pick 排序 2 例(864 全绿)。
+- 验证:backend `gradle build` 绿(首跑因新增分支未覆盖 branches 0.84 < 0.85 红,补单测后转绿);全量 `gradle integrationTest` 绿(9m56s);`bootRun --spring.profiles.active=test --server.port=18082` 启动成功后即停;web `npm test` 864 / `tsc` / `prettier --check` / ratio 14.04 全绿;`node backend/script/api-http-lint.mjs` → 613 requests, all separated。
+- 数据实锤(2026-12-09 prod 8080):YPJ 20 组 / 18 completed,列表 completedAt 全 null;详情仅 V33/V34 有完成时刻(0175 后完成),其余存量组无史行。
+- 未做:e2e(按 0249 同口径不新增,侧栏视觉走手工用例);存量组完成史不补录。
