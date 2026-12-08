@@ -391,11 +391,11 @@ class ItemGroupService(
                 val pFinal = pStatuses.filter { it.statusType == StatusType.FINAL }.mapNotNull { it.objectId }.toSet()
                 val perItem =
                     itemStatusHistories.findByItemObjectIdInOrderByCreatedAtAscIdAsc(memberIds).groupBy { it.itemObjectId }.values
-                perItem.mapNotNull { LifecycleTimes.startedAt(it, pStart) }.minOrNull() to
+                perItem.mapNotNull { LifecycleTimes.startedAt(it, pStart, pFinal) }.minOrNull() to
                     perItem.mapNotNull { LifecycleTimes.completedAt(it, pFinal) }.maxOrNull()
             }
         return g.toDto().copy(
-            startedAt = GroupLifecycleTimes.startedAt(hist, startIds)?.toString(),
+            startedAt = GroupLifecycleTimes.startedAt(hist, startIds, finalIds)?.toString(),
             completedAt = GroupLifecycleTimes.completedAt(hist, finalIds)?.toString(),
             firstItemStartedAt = firstStart?.toString(),
             lastItemCompletedAt = lastEnd?.toString(),

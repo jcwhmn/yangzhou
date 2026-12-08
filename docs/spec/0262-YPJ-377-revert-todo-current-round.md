@@ -144,4 +144,17 @@ fun prevSegments(histories, startIds): List<Pair<Instant, Instant>> {
 
 ## As-built
 
-(完工补)
+实现与 spec 的差异(均已在码内留注):
+
+1. **公式补一轮次边界**:spec 初稿写「尾部连续非 START 段首条」,实测发现 FINAL 不是 START——`[ToDo, IP, Done, IP]` 尾部连续段会回溯到首次 start,重开不生效。实装改为「迁出 START 或从 FINAL 迁出 → 新一轮起点」,以 `fromStatusObjectId` 判;`from` 缺失(老数据/测试桩)按前一条 `to` 推断(`LifecycleTimes.startedAt`)。
+2. **聚合代码零改动**:公式改后 `ItemGroupService:396` 的 `mapNotNull` 自动剔除停待办成员;`ItemGroupApiTest:577` 同值不变式仍绿。
+3. **`prevSegments` 只进 DTO/Hover**:甘特几何(`GanttChart`/`useEnvelope`/排序锚/未排期)零改动,符合拍板「几何归几何、账务归账务」。
+4. **补时明细不做**:`time_entry` 无 source 之外的标记可区分补时/手工计时,`GanttRow` 不新增明细字段;Hover 只显工时合计,补时逐条另票。
+5. **D1 空白行待用户复验**:`[ToDo, IP, Done, ToDo]` 残留 `actualEnd`,前端 `unscheduled` 判定含 `!actualEnd`,故不入未排期组,呈空白行;未改判定(避免动已完成点落位)。
+
+验证:
+- 单测 `LifecycleTimesTest` 4 例、`GroupLifecycleTimesTest` 2 例绿。
+- 全量 `gradle build` 绿;全量 `:api:integrationTest` 绿(440+;首轮 `AccessLogFilterTest` 一次 flaky 并发日志截获,单跑与全量复跑均绿)。
+- 前端 66 文件 857 测试绿;`tsc --noEmit` 绿;prettier 绿;`npm run ratio` 13.99 PASS。
+- 手工验收见 `docs/testing/manual-cases/2026-12-09-YPJ-377.md`(待用户复验)。
+- `api.http` 无需改:无请求/响应字段删除,仅 `GanttRow` 新增 `prevSegments`(向后兼容)。

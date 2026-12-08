@@ -1,5 +1,7 @@
 # 0171 · YPJ-132 Item 生命周期时间:startedAt / completedAt(C 案:纯派生)
 
+> **0262(YPJ-377,2026-12-09)修订**:startedAt 由「首次迁出 START」改为「**当前轮起点**(迁出 START 或从 FINAL 重开;回退待办为 null)」——本文件的 startedAt 公式段落已过时,以 `docs/spec/0262-YPJ-377-revert-todo-current-round.md` 为准;completedAt(最近迁入 FINAL)不变。
+
 ## 一、目的与范围
 
 给 item 透出两个生命周期时刻:**startedAt**(首次开始开发)与 **completedAt**(完成时刻),**不新增任何存储**——读侧从既有 `item_status_history` 按甘特同款公式实时派生,经 ItemDto/列表行/详情 API 透出,供表格视图与详情页展示,并为 276(右 sidebar)铺路。

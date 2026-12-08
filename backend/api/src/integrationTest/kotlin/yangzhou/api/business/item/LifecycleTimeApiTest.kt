@@ -2,12 +2,13 @@ package yangzhou.api.business.item
 
 import org.springframework.test.web.servlet.client.RestTestClient
 import yangzhou.api.AbstractApiTest
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** YPJ-132(spec 0171):生命周期时刻纯派生——startedAt=首次迁出 START,completedAt=最近迁入 FINAL(甘特 0150 同口径);DTO 与甘特行同值。 */
+/** YPJ-132(spec 0171):生命周期时刻纯派生——startedAt=当前轮起点(0262 修订),completedAt=最近迁入 FINAL(甘特 0150 同口径);DTO 与甘特行同值。 */
 class LifecycleTimeApiTest : AbstractApiTest() {
     private fun patchStatus(
         authed: RestTestClient,
@@ -83,7 +84,7 @@ class LifecycleTimeApiTest : AbstractApiTest() {
         // START 自身再迁 START 类不动(B2 的同列变体:再迁另一 ACTIVE)
         assertEquals(200, patchStatus(authed, id, pair.second))
         val d2 = dto(authed, id)
-        assertEquals(d1["startedAt"].asText(), d2["startedAt"].asText()) // 首次口径
+        assertEquals(d1["startedAt"].asText(), d2["startedAt"].asText()) // 同一轮:起点不变
     }
 
     @Test
@@ -109,7 +110,7 @@ class LifecycleTimeApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `B4_打回待办_startedAt保留首次`() {
+    fun `B4_打回待办_startedAt为null_再开始重新打猎`() {
         val authed = bootstrapAndAuth()
         createProject(authed, "LC3", seedSprint = false)
         val (id, startId, pair) = seeded(authed, "LC3")
@@ -117,7 +118,42 @@ class LifecycleTimeApiTest : AbstractApiTest() {
         patchStatus(authed, id, pair.first)
         val first = dto(authed, id)["startedAt"].asText()
         patchStatus(authed, id, startId) // 打回待办
-        assertEquals(first, dto(authed, id)["startedAt"].asText())
+        // 0262(YPJ-377):回退后当前轮起点为 null(旧口径保留首次)
+        assertTrue(dto(authed, id)["startedAt"].isNull)
+        // 再开始 → 重新打戳,不是首次
+        patchStatus(authed, id, pair.first)
+        val again = dto(authed, id)["startedAt"].asText()
+        assertTrue(Instant.parse(again).isAfter(Instant.parse(first)))
+    }
+
+    @Test
+    fun `B7_前导轮prevSegments_逐段列明且不含当前轮`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "LC7", seedSprint = false)
+        val (id, startId, pair) = seeded(authed, "LC7")
+
+        patchStatus(authed, id, pair.first)
+        patchStatus(authed, id, startId)
+        patchStatus(authed, id, pair.first)
+        patchStatus(authed, id, startId)
+        patchStatus(authed, id, pair.first) // 当前轮仍开
+        val row =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/projects/LC7/gantt?scope=all")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )["rows"].firstOrNull { it["itemId"].asText() == id }!!
+        val segs = row["prevSegments"]
+        assertEquals(2, segs.size())
+        assertTrue(Instant.parse(segs[0]["startedAt"].asText()).isBefore(Instant.parse(segs[0]["endedAt"].asText())))
+        assertTrue(Instant.parse(segs[0]["endedAt"].asText()).isBefore(Instant.parse(segs[1]["startedAt"].asText())))
+        assertTrue(Instant.parse(segs[1]["endedAt"].asText()).isBefore(Instant.parse(row["actualStart"].asText())))
     }
 
     @Test

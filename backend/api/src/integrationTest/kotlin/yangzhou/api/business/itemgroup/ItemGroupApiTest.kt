@@ -516,21 +516,25 @@ class ItemGroupApiTest : AbstractApiTest() {
         assertEquals(200, action(authed, "LCG", gid, "complete").status.value())
         val firstCompleted = get(authed, "/api/projects/LCG/groups/$gid")["completedAt"].asText()
 
-        // reopen→complete:completedAt 取最近(第二次);startedAt 保留首次迁出时刻(不覆写)
+        // reopen→complete(0262/YPJ-377):reopen 回 active = 新一轮,startedAt 重新打戳;completedAt 仍取最近
         assertEquals(200, action(authed, "LCG", gid, "reopen").status.value())
+        val reopened = get(authed, "/api/projects/LCG/groups/$gid")["startedAt"].asText()
+        assertTrue(Instant.parse(reopened).isAfter(Instant.parse(d1["startedAt"].asText())))
         assertEquals(200, action(authed, "LCG", gid, "complete").status.value())
         val d2 = get(authed, "/api/projects/LCG/groups/$gid")
         assertTrue(Instant.parse(d2["completedAt"].asText()).isAfter(Instant.parse(firstCompleted)))
-        assertEquals(d1["startedAt"].asText(), d2["startedAt"].asText())
+        assertEquals(reopened, d2["startedAt"].asText()) // 同轮起点
 
-        // backward→start(组 B):startedAt 保留首次迁出 planned 时刻
+        // backward→start(组 B):回 planned = 回 START,startedAt 为 null;再 start 重新打戳
         val b = createGroup(authed, "LCG", mapOf("typeKey" to "sprint", "name" to "B"))
         val bid = b["groupId"].asText()
         action(authed, "LCG", bid, "start")
         val b1 = get(authed, "/api/projects/LCG/groups/$bid")
         assertEquals(200, action(authed, "LCG", bid, "backward").status.value())
+        assertTrue(get(authed, "/api/projects/LCG/groups/$bid")["startedAt"].isNull)
         assertEquals(200, action(authed, "LCG", bid, "start").status.value())
-        assertEquals(b1["startedAt"].asText(), get(authed, "/api/projects/LCG/groups/$bid")["startedAt"].asText())
+        val b2 = get(authed, "/api/projects/LCG/groups/$bid")["startedAt"].asText()
+        assertTrue(Instant.parse(b2).isAfter(Instant.parse(b1["startedAt"].asText())))
     }
 
     @Test

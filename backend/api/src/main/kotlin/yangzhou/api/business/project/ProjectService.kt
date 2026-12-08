@@ -432,7 +432,7 @@ class ProjectService(
             // 状态史 createdAt 为 Instant,排序锚取本地墙钟(与前端渲染同口径)
             // YPJ-132:口径单点 LifecycleTimes(0150 §3.4/§6.6;首次迁出 START/最近迁入 FINAL,YPJ-245 校准)
             val hist = histories[item.objectId].orEmpty()
-            val aS = LifecycleTimes.startedAt(hist, startIds)
+            val aS = LifecycleTimes.startedAt(hist, startIds, finalIds)
                 ?.let { LocalDateTime.ofInstant(it, java.time.ZoneId.systemDefault()) }
             val aE = LifecycleTimes.completedAt(hist, finalIds)
                 ?.let { LocalDateTime.ofInstant(it, java.time.ZoneId.systemDefault()) }
@@ -455,7 +455,12 @@ class ProjectService(
                 estimateValue = item.estimateValue,
                 estimateUnit = item.estimateUnit,
                 depth = depthOf(item),
-                actualStart = LifecycleTimes.startedAt(hist, startIds)?.toString(),
+                actualStart = LifecycleTimes.startedAt(hist, startIds, finalIds)?.toString(),
+                // 0262(YPJ-377):前导轮仅供 Hover 展示,不参与条几何/排序锚/包络
+                prevSegments =
+                LifecycleTimes.prevSegments(hist, startIds, finalIds).map { (s, e) ->
+                    GanttPrevSegment(s.toString(), e.toString())
+                },
                 // SRS §3.4/§6.6:actualEnd = 最近一次迁入 FINAL(多次返工取最近;0150 首次口径修订 2026-11-21 评审 P1-4)——YPJ-132 起公式单点 LifecycleTimes
                 actualEnd = LifecycleTimes.completedAt(hist, finalIds)?.toString(),
                 assigneeName = item.assigneeObjectId?.let { assigneeNames[it] },
@@ -530,7 +535,11 @@ class ProjectService(
         val checklistDone: Int? = null,
         val checklistTotal: Int? = null,
         val totalMinutes: Long = 0, // YPJ-255(spec 0159):覆盖进度兜底 = totalMinutes/Estimate
+        // 0262(YPJ-377):已闭合轮次(Hover「上一轮」);不参与渲染几何
+        val prevSegments: List<GanttPrevSegment> = emptyList(),
     )
+
+    data class GanttPrevSegment(val startedAt: String, val endedAt: String)
 
     data class GanttDto(val rows: List<GanttRow>)
 
