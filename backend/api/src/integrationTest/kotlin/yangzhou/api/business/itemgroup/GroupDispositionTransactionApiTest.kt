@@ -485,6 +485,44 @@ class GroupDispositionTransactionApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `回收站成员不算未完成——软删子条目的残留组籍行不堵门禁`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CLR")
+        val parent = createItem(authed, "CLR", "父")
+        val child =
+            json.readTree(
+                authed
+                    .post()
+                    .uri("/api/projects/CLR/items")
+                    .body(mapOf("title" to "软删子", "parentItemId" to parent["itemId"].asText()))
+                    .exchange()
+                    .expectStatus()
+                    .isCreated
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        val gid = createGroup(authed, "CLR", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        assign(authed, child["itemId"].asText(), gid)
+        assertEquals(200, start(authed, "CLR", gid))
+        // 删除子树(软删不清组籍行,spec 0049 现状)→ 列表看不到、UI 无法处置
+        authed
+            .delete()
+            .uri("/api/items/${child["itemId"].asText()}")
+            .exchange()
+            .expectStatus()
+            .is2xxSuccessful
+        assertEquals(0, memberTitles(authed, "CLR", gid).size)
+        val n = jdbc.queryForObject("select count(*) from item_group_member where group_object_id = ?", Int::class.java, UUID.fromString(gid))
+        assertEquals(1, n, "前提探针:软删后组籍行仍残留")
+
+        val r = actionFn(authed, "CLR", gid, "complete")
+
+        assertEquals(200, r.status.value(), r.responseBody)
+        assertEquals("completed", json.readTree(r.responseBody!!)["status"].asText())
+    }
+
+    @Test
     fun `非终态出边携处置——400 组仍 planned`() {
         val authed = bootstrapAndAuth()
         createProject(authed, "CLN")
