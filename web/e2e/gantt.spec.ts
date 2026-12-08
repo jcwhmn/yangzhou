@@ -1570,7 +1570,8 @@ test("编号未命中——点击拒绝不新建;标题新建落父 sprint(YPJ-3
   ).length;
   expect(afterReject).toBe(before);
 
-  // 只填标题 → 新建,组籍随父(后端派生,前端不传 sprintId)
+  // 清空编号解除标题锁(384 拍板 C:编号非空即锁标题),再只填标题新建
+  await page.getByTestId("sub-number").locator("input").fill("");
   await page.getByPlaceholder("加一个子条目…").fill("E2E 随父子");
   await page.getByRole("button", { name: "添加", exact: true }).click();
   await expect(page.getByText("E2E 随父子")).toBeVisible();
