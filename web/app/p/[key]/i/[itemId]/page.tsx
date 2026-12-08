@@ -22,6 +22,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { resolveBack } from "@/lib/back";
+import { numberPrefix } from "@/lib/subitemNumber";
 import { t } from "@/lib/texts";
 import { listSprints, sprintAction, assignSprint } from "@/lib/sprints";
 import { ItemSidebar } from "./components/ItemSidebar";
@@ -438,6 +439,18 @@ export default function ItemDetailPage() {
     timelineLocked,
     addSubitem,
     addSubitemWithPolicy,
+    newSubNumber,
+    setNewSubNumber,
+    clearNumber,
+    numberInput,
+    numberHit,
+    numberHint,
+    setNumberHint,
+    parentGroupFinal,
+    numberHitAncestor,
+    parentMoveTarget,
+    setParentMoveTarget,
+    confirmParentMove,
   } = useSubitems(
     itemId,
     key,
@@ -451,6 +464,15 @@ export default function ItemDetailPage() {
     },
     setError,
     load,
+    // YPJ-384:父的 level-1 组状态(completed/cancelled → 禁加子);无组籍 null
+    item?.sprintId
+      ? (sprints.find((s) => s.sprintId === item.sprintId)?.status ?? null)
+      : null,
+    t.item,
+    // YPJ-255 约定:必填预估项目不挡,顺势录入缺省中档(spec 0260 追记)
+    estRequired
+      ? { value: String(estDefault.value), unit: estDefault.unit }
+      : null,
   );
 
   const { nav, navEdge, setNavEdge } = useItemNav(
@@ -788,6 +810,23 @@ export default function ItemDetailPage() {
             onPolicyClose={() => setSubPolicyDialog(false)}
             onPolicyIgnore={() => addSubitemWithPolicy("ignore")}
             onPolicyMigrate={() => addSubitemWithPolicy("migrate")}
+            texts={t.item}
+            numberPrefix={numberPrefix(String(key))}
+            newSubNumber={newSubNumber}
+            onSubNumberChange={(v) => {
+              setNewSubNumber(v);
+              if (numberHint) setNumberHint(null);
+            }}
+            onClearNumber={clearNumber}
+            numberInput={numberInput}
+            numberHitTitle={numberHit?.title ?? null}
+            numberHitSelf={numberHit?.itemId === itemId}
+            numberHitAncestor={numberHitAncestor}
+            numberHint={numberHint}
+            parentGroupFinal={parentGroupFinal}
+            moveFromNumber={parentMoveTarget?.number ?? null}
+            onMoveConfirm={confirmParentMove}
+            onMoveClose={() => setParentMoveTarget(null)}
           />
 
           <Tabs

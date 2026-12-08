@@ -1,8 +1,14 @@
 // YPJ-257 页面重构(纯结构):子条目域状态与动作自 page 下沉
 // schedule/clearSchedule:YPJ-218(spec 0139)迁移定案②——父自有时间线承接给新子后清父时间线
+// YPJ-384(spec 0260):编号直达关联已有 item + 未命中拒绝(绝不静默新建)+ 换父确认
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import {
+  matchNumber,
+  numberPrefix,
+  parseNumberInput,
+} from "@/lib/subitemNumber";
 
 import type { Item } from "../types";
 
@@ -14,6 +20,13 @@ export function useSubitems(
   clearSchedule: () => void,
   setError: (msg: string) => void,
   reloadItem: () => Promise<void>,
+  parentSprintStatus: string | null,
+  texts: {
+    subNumberNotFound: (number: string) => string;
+    subAlreadyChild: string;
+  },
+  // YPJ-255 约定(spec 0260 追记):立项必填预估项目不挡,顺势录入——子条目 POST 顺带预选中档预估
+  estimate: { value: string; unit: string } | null,
 ) {
   const [subitems, setSubitems] = useState<Item[] | null>(null);
 
@@ -22,10 +35,42 @@ export function useSubitems(
 
   const [newSubTitle, setNewSubTitle] = useState("");
 
-  const [subPolicyDialog, setSubPolicyDialog] = useState(false); // YPJ-218 spec 0139:加子时父自有时间线策略
-
   // 已有子的父不持有自有时间线:时间线框禁用(spec 0139 定案)
   const timelineLocked = (subitems ?? []).length > 0;
+
+  // YPJ-384:编号栏与 inline 提示
+  const [newSubNumber, setNewSubNumber] = useState("");
+  const [numberHint, setNumberHint] = useState<string | null>(null);
+
+  // YPJ-384:换父确认弹窗(命中 item 已挂别的父)
+  const [parentMoveTarget, setParentMoveTarget] = useState<Item | null>(null);
+
+  const [subPolicyDialog, setSubPolicyDialog] = useState(false); // YPJ-218 spec 0139:加子时父自有时间线策略
+
+  const numberInput = parseNumberInput(newSubNumber, numberPrefix(key));
+
+  // 命中只用全量列表客户端算(零新请求);命中即回填标题,不禁用按钮(存在性判定延迟到 click,spec 0260 A4 注)
+  const numberHit =
+    numberInput.state === "ok"
+      ? matchNumber(allItems, numberInput.number)
+      : null;
+
+  // 父组籍终态 → 禁止加子(spec 0260 A11;后端 409 为同一信号的显式兜底)
+  const parentGroupFinal =
+    parentSprintStatus === "completed" || parentSprintStatus === "cancelled";
+
+  // 命中 item 是否为当前条目的祖先(第三轮拍板:严格禁止,前端预检禁用;后端 ensureNoCycle 仍为兑底)
+  // allItems 含全量 parentItemId,从当前 item 沿父链上溯,链上碰到命中项即祖先;防脏数据死循环 → 上限 = 列表长度
+  const numberHitAncestor = (() => {
+    if (!numberHit || numberHit.itemId === itemId) return false;
+    const byId = new Map(allItems.map((i) => [i.itemId, i]));
+    let cursor: string | null = itemId;
+    for (let n = 0; n <= allItems.length && cursor != null; n++) {
+      cursor = byId.get(cursor)?.parentItemId ?? null;
+      if (cursor != null && cursor === numberHit.itemId) return true;
+    }
+    return false;
+  })();
 
   // YPJ-84:子条目 = 直接 children,复用全量列表客户端过滤(不加后端端点,spec 0071)
   const loadSubitems = useCallback(async () => {
@@ -49,29 +94,85 @@ export function useSubitems(
   const createSubitem = useCallback(
     async (title: string) => {
       try {
+        // YPJ-384:POST 不再传 sprintId——组籍由后端按父派生(调用方不传,角色无关)
+        // YPJ-255 约定:必填预估项目顺势录入缺省中档(同步板快创建,不挡)
         await api(`/api/projects/${key}/items`, {
           method: "POST",
 
-          body: JSON.stringify({
-            title,
-            parentItemId: itemId,
-          }),
+          body: JSON.stringify(
+            estimate
+              ? {
+                  title,
+                  parentItemId: itemId,
+                  estimateValue: estimate.value,
+                  estimateUnit: estimate.unit,
+                }
+              : { title, parentItemId: itemId },
+          ),
         });
 
         setNewSubTitle("");
+        setNewSubNumber("");
+        setNumberHint(null);
 
         await loadSubitems();
       } catch (e) {
         setError(e instanceof Error ? e.message : "创建失败");
       }
     },
-    [itemId, key, loadSubitems, setError],
+    [itemId, key, loadSubitems, setError, estimate],
+  );
+
+  // YPJ-384:命中已有 item → PATCH 改挂为当前条目子(组籍不动,spec 0260 G1–G4)
+  const linkSubitem = useCallback(
+    async (target: Item) => {
+      try {
+        await api(`/api/items/${target.itemId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ parentItemId: itemId }),
+        });
+        setNewSubTitle("");
+        setNewSubNumber("");
+        setNumberHint(null);
+        await loadSubitems();
+        await reloadItem();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "关联失败");
+      }
+    },
+    [itemId, loadSubitems, reloadItem, setError],
   );
 
   const addSubitem = useCallback(async () => {
-    if (!newSubTitle.trim()) return;
-
-    // YPJ-218(spec 0139):父无子且自有时间线时,加子先弹策略选择(迁移默认);有子时时间线框已禁用,直接建
+    // 真值表 A1–A11(spec 0260):编号侧优先于标题侧
+    if (numberInput.state === "invalid") return; // A3:按钮本已禁用,兜底
+    if (numberInput.state === "ok") {
+      if (numberHint) {
+        setNumberHint(texts.subNumberNotFound(numberInput.number));
+        return; // A4:拒绝,不发请求、不新建
+      }
+      const hit = numberHit;
+      if (!hit) {
+        setNumberHint(texts.subNumberNotFound(numberInput.number));
+        return; // A4(列表滞后兜底)
+      }
+      if (hit.itemId === itemId) return; // A5:按钮本已禁用,兜底
+      if (numberHitAncestor) return; // A6(第三轮拍板):祖先严格禁止,按钮已禁用,回调兜底
+      if (hit.parentItemId === itemId) {
+        setNewSubTitle("");
+        setNewSubNumber("");
+        setNumberHint(texts.subAlreadyChild);
+        return; // A7:已在当前条目下
+      }
+      if (hit.parentItemId) {
+        setParentMoveTarget(hit); // A8:已挂别的父 → 弹确认
+        return;
+      }
+      await linkSubitem(hit); // A9:无父直接关联
+      return;
+    }
+    // 编号空:A2 新建(现状路径);父组终态时按钮已禁用,后端 409 兜底
+    if (!newSubTitle.trim()) return; // A1:按钮本已禁用,兜底
     if (
       (subitems ?? []).length === 0 &&
       (schedule.startDate || schedule.dueDate)
@@ -83,9 +184,14 @@ export function useSubitems(
   }, [
     createSubitem,
     newSubTitle,
+    numberHit,
+    numberHint,
+    numberInput,
     schedule.startDate,
     schedule.dueDate,
     subitems,
+    texts,
+    numberHitAncestor,
   ]);
 
   // 定案②迁移:子「{父标题}·原排期」承接父原时间线(POST 后 PATCH 补日期),父清空后再建新子
@@ -101,10 +207,16 @@ export function useSubitems(
             `/api/projects/${key}/items`,
             {
               method: "POST",
-              body: JSON.stringify({
-                title: `${itemTitle}·原排期`,
-                parentItemId: itemId,
-              }),
+              body: JSON.stringify(
+                estimate
+                  ? {
+                      title: `${itemTitle}·原排期`,
+                      parentItemId: itemId,
+                      estimateValue: estimate.value,
+                      estimateUnit: estimate.unit,
+                    }
+                  : { title: `${itemTitle}·原排期`, parentItemId: itemId },
+              ),
             },
           )) as { itemId: string };
           await api(`/api/items/${legacy.itemId}`, {
@@ -137,8 +249,21 @@ export function useSubitems(
       schedule.dueDate,
       schedule.startDate,
       setError,
+      estimate,
     ],
   );
+
+  const clearNumber = useCallback(() => {
+    setNewSubNumber("");
+    setNumberHint(null);
+  }, []);
+
+  // A8 确认:把候选从旧父移到本条目下
+  const confirmParentMove = useCallback(async () => {
+    const target = parentMoveTarget;
+    setParentMoveTarget(null);
+    if (target) await linkSubitem(target);
+  }, [linkSubitem, parentMoveTarget]);
 
   return {
     subitems,
@@ -151,5 +276,19 @@ export function useSubitems(
     loadSubitems,
     addSubitem,
     addSubitemWithPolicy,
+    // YPJ-384
+    newSubNumber,
+    setNewSubNumber,
+    clearNumber,
+    numberInput,
+    numberHit,
+    numberHint,
+    setNumberHint,
+    parentGroupFinal,
+    numberHitAncestor,
+    parentMoveTarget,
+    setParentMoveTarget,
+    confirmParentMove,
+    linkSubitem,
   };
 }

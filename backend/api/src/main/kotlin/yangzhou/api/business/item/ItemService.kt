@@ -73,6 +73,8 @@ class ItemService(
     private val timeEntries: yangzhou.persistence.repository.TimeEntryRepository,
     // @Lazy 破环:itemgroup→item 既有依赖,spec 0182 起反向需要拉入语义(仅 viewer 建号直落调用)
     @Lazy private val itemGroups: yangzhou.api.business.itemgroup.ItemGroupService,
+    // YPJ-384(spec 0260):父组终态判定用组 workflow;GroupWorkflowService 无反向依赖,不需 @Lazy
+    private val groupWorkflow: yangzhou.api.business.itemgroup.GroupWorkflowService,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
     private val clock: Clock,
 ) {
@@ -156,7 +158,8 @@ class ItemService(
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
         projectGuard.requireMember(project.objectId!!) // 行 7:项目内成员可建(池∪角色∪admin)
         val editor = projectGuard.isEditor(project) // 行 9/R7:viewer 去向强制判定
-        if (!editor && sprintId != null) throw ForbiddenException("viewer/池成员建 item 仅看板去向,归置由 editor 评审")
+        // 行 9/R7:viewer 去向强制判定;YPJ-384 带父创建时 sprintId 被忽略,不适用(组籍由后端按父派生)
+        if (!editor && sprintId != null && parentItemId == null) throw ForbiddenException("viewer/池成员建 item 仅看板去向,归置由 editor 评审")
         // YPJ-186(spec 0128):预估解析先于取号锁(fail fast);required=立票必须非空
         val estimate = EstimateInput.parse(estimateValue, estimateUnit)
         if (project.estimateRequired && (estimate == null || estimate.first == null)) {
@@ -183,10 +186,22 @@ class ItemService(
                         ?: throw ConflictException("项目无状态")
             }
 
-        parentItemId?.let {
-            val parent = itemRepo.findByObjectId(it) ?: throw BadRequestException("父 item 不存在")
-            if (parent.projectObjectId != project.objectId) throw BadRequestException("父 item 不属于该项目")
-        }
+        // YPJ-384(spec 0260):带父创建 → 组籍按父派生(请求 sprintId 一律忽略);父组终态 → 409(0261 不变量的显式兑底)
+        val parentGroup =
+            parentItemId?.let {
+                val parent = itemRepo.findByObjectId(it) ?: throw BadRequestException("父 item 不存在")
+                if (parent.projectObjectId != project.objectId) throw BadRequestException("父 item 不属于该项目")
+                val level1 = level1Key(projectObjectId)
+                memberships.findByItemObjectIdIn(listOf(parent.objectId!!))
+                    .firstOrNull { m -> groups.findByProjectObjectIdAndObjectId(projectObjectId, m.groupObjectId)?.type == level1 }
+                    ?.let { m -> groups.findByProjectObjectIdAndObjectId(projectObjectId, m.groupObjectId)!! }
+                    ?.also { g ->
+                        val gt = groupTypes.findByProjectObjectIdAndTypeKey(projectObjectId, g.type)
+                        if (gt != null && groupWorkflow.statusType(gt, g.status) == StatusType.FINAL) {
+                            throw ConflictException("父条目在已完成组「${g.name}」,不能加子条目")
+                        }
+                    }
+            }
 
         val item =
             itemRepo.save(
@@ -218,21 +233,31 @@ class ItemService(
             ),
         )
         feasibilityService.recomputeProjectSignal(projectObjectId) // V9-S1
-        if (sprintId != null) { // YPJ-56:创建时初始归属,校验同 assignItem(sprint 归属该项目;completed 拒);同事务,负例下 item 不落库
-            val sprint =
-                groups.findByProjectObjectIdAndObjectId(projectObjectId, sprintId)
-                    ?.takeIf { it.type == level1Key(projectObjectId) } // spec 0100 切片B:只认 level-1 组
-                    ?: throw NotFoundException("sprint 不存在")
-            if (sprint.status == "completed") throw ConflictException("sprint 已完成,不能指派")
-            memberships.save(ItemGroupMember(groupObjectId = sprint.objectId!!, itemObjectId = itemId))
-            memberHistory.recordAdd(sprint.objectId!!, itemId, clock.instant()) // YPJ-54 留痕(同事务,负例不落库语义不变)
-            // YPJ-216(spec 0164):timed sprint 拉入排期守卫(同事务,负例不落库)
-            if (groupTypes.findByProjectObjectIdAndTypeKey(projectObjectId, sprint.type)?.timed == true) {
-                applySprintPullSchedule(item, null, null)
+        if (parentItemId != null) { // YPJ-384(spec 0260):组籍恒随父(无组籍 → 不挂,backlog);请求 sprintId 忽略(组籍不再是调用方归置动作,viewer 403 不适用);跳过 !editor 直落看板(防漂移到最早 active 组/S0)
+            parentGroup?.let { g ->
+                memberships.save(ItemGroupMember(groupObjectId = g.objectId!!, itemObjectId = itemId))
+                memberHistory.recordAdd(g.objectId!!, itemId, clock.instant())
+                if (groupTypes.findByProjectObjectIdAndTypeKey(projectObjectId, g.type)?.timed == true) {
+                    applySprintPullSchedule(item, null, null)
+                }
             }
-        }
-        if (!editor) { // 行 9/R7 直落:viewer 建号必入看板(拉入语义零复制;无 sprint 可挂 409 时同事务整体回滚)
-            itemGroups.boardMembershipInternal(item.objectId!!, yangzhou.api.business.itemgroup.ItemGroupService.BoardMembershipRequest(onBoard = true))
+        } else { // 无父创建:现状完全不变
+            if (sprintId != null) { // YPJ-56:创建时初始归属,校验同 assignItem(sprint 归属该项目;completed 拒);同事务,负例下 item 不落库
+                val sprint =
+                    groups.findByProjectObjectIdAndObjectId(projectObjectId, sprintId)
+                        ?.takeIf { it.type == level1Key(projectObjectId) } // spec 0100 切片B:只认 level-1 组
+                        ?: throw NotFoundException("sprint 不存在")
+                if (sprint.status == "completed") throw ConflictException("sprint 已完成,不能指派")
+                memberships.save(ItemGroupMember(groupObjectId = sprint.objectId!!, itemObjectId = itemId))
+                memberHistory.recordAdd(sprint.objectId!!, itemId, clock.instant()) // YPJ-54 留痕(同事务,负例不落库语义不变)
+                // YPJ-216(spec 0164):timed sprint 拉入排期守卫(同事务,负例不落库)
+                if (groupTypes.findByProjectObjectIdAndTypeKey(projectObjectId, sprint.type)?.timed == true) {
+                    applySprintPullSchedule(item, null, null)
+                }
+            }
+            if (!editor) { // 行 9/R7 直落:viewer 建号必入看板(拉入语义零复制;无 sprint 可挂 409 时同事务整体回滚)
+                itemGroups.boardMembershipInternal(item.objectId!!, yangzhou.api.business.itemgroup.ItemGroupService.BoardMembershipRequest(onBoard = true))
+            }
         }
         return get(item.objectId)
     }

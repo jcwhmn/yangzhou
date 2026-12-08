@@ -5825,3 +5825,54 @@ Content-Type: application/json
 ### 清场
 DELETE {{host}}/api/projects/{{ikey}}?force=true
 Authorization: Bearer {{token}}
+
+### ============================================================
+### YPJ-384(spec 0260):带父创建 → 组籍按父派生,请求 sprintId 一律忽略
+### (前置:ikey 项目内已建父 item(变量 parentItem)且已挂入某 sprint;另建 sprint S2 取 its groupId)
+### ============================================================
+
+### 正例:带父 + 请求 sprintId → 201,响应 sprintId = 父所在组(请求 sprintId 被忽略)
+POST {{host}}/api/projects/{{ikey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "子条目——组籍随父",
+  "parentItemId": "{{parentItem}}",
+  "sprintId": "{{sprintIdS2}}"
+}
+
+> {%
+    client.assert(response.status === 201, "应 201,实际 " + response.status);
+    client.assert(response.body.sprintId, "应落父所在组(响应 sprintId 非空)");
+    client.global.set("childItem", response.body.itemId);
+ %}
+
+### 正例:member 带父建子(member token)→ 201 落父组,不再被拉进最早 active 组/S0
+POST {{host}}/api/projects/{{ikey}}/items
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{
+  "title": "member 建子——组籍随父",
+  "parentItemId": "{{parentItem}}"
+}
+
+> {%
+    client.assert(response.status === 201, "应 201,实际 " + response.status);
+ %}
+
+### 负例:父组已 completed → 409(响应含「不能加子条目」;同事务不落库)
+### (前置:父 item 推到 Done 后组 start/complete)
+POST {{host}}/api/projects/{{ikey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "父组已完成——应 409",
+  "parentItemId": "{{parentItem}}"
+}
+
+> {%
+    client.assert(response.status === 409, "应 409,实际 " + response.status);
+ %}
