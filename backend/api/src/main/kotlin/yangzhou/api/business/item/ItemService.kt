@@ -756,6 +756,9 @@ class ItemService(
                 else -> newDueExplicit
             }
             val start = newStart ?: current.startDate
+            // SRS v4 §12.5(YPJ-245)/YPJ-405:结果态 start——未携带 = 保持存量(探针实锤:旧码 copy(startDate=newStart)
+            // 会把存量 start 抹成 null,due-only PATCH 破坏数据,2026-11-21 修复);显式空串 = 清除;显式日期 = 新值
+            val resultStart = if (startDateText == null) current.startDate else newStart
             val estHours = estimateHours(current.estimateValue, current.estimateUnit, ws, we)
             val calc = workdayCalculator(project, ws, we, project.workMode == "work")
             // YPJ-243(spec 0150)双向互算·后写者为准(真值表见 spec §2.1;推翻 0146 两处,用户 2026-11-20 拍板)
@@ -772,9 +775,9 @@ class ItemService(
                         warnings += W_NO_START_ESTIMATE
                     }
                 }
-                // due 显式清除且预估有值 → 铺算回填(H2,推翻 0146「清除不回填」)
-                dueCleared && estHours != null && start != null -> {
-                    due = calc.dueFrom(start, estHours)
+                // due 显式清除且预估有值 → 铺算回填(H2,推翻 0146「清除不回填」);YPJ-405:同请求清 start 时结果态 start 为 null,不回填
+                dueCleared && estHours != null && resultStart != null -> {
+                    due = calc.dueFrom(resultStart, estHours)
                     warnings += W_DUE_CLEAR_BACKFILL
                 }
                 // due 后写(显式改 due 且变化;start 未同发——start+due 同发=排期窗口,双存不动 estimate;预估本次未变)
@@ -810,9 +813,6 @@ class ItemService(
                 }
             }
             // SRS v4 §12.5(YPJ-245):due-only 废除——**结果态** due 有而 start 无 → 400
-            // 结果态 start:未携带 = 保持存量(探针实锤:旧码 copy(startDate=newStart) 会把存量 start 抹成 null,
-            // due-only PATCH 破坏数据,2026-11-21 修复);显式空串 = 清除;显式日期 = 新值
-            val resultStart = if (startDateText == null) current.startDate else newStart
             if (due != null && resultStart == null) throw BadRequestException("须先填开始日期")
             if (start != null && due != null && start > due) throw BadRequestException("开始日期不能晚于截止日期")
             if (resultStart != current.startDate || due != current.dueDate) {

@@ -58,4 +58,9 @@
 
 ## As-built
 
-(编码完成后补)
+2026-12-09 编码完成,按 ② 实现。
+
+- `ItemService.kt` update 日期块:`resultStart`(结果态 start)定义上移到 `when` 前并复用,不再重复声明;H2 分支条件与 `calc.dueFrom` 起点改用 `resultStart`。其余分支、四校验、活动留痕未动(净 -6/+9 行)。
+- `ItemDateApiTest.kt` 新增 `@Nested inner class update`:`should clear start and due together when estimate exists`(铺算后同请求清 start+due → 200、双 null、无回填警告);既有「只清 due 回填」「只清 start 400」「due-only 400」用例未改,全绿。
+- 验证:`gradle build` 绿;全量 `gradle integrationTest` 绿(9m05s);bootRun(test profile,临时端口 8099)启动成功后即停。
+- 未做:e2e(384 绕行保留)、前端无改(REST 契约未变,api.http 无需同步)。
