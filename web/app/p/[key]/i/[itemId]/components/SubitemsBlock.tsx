@@ -127,13 +127,11 @@ export function SubitemsBlock({
 
   onMoveClose: () => void;
 }) {
-  // 禁用四规则(spec 0260 §4):两侧空‖编号非法‖命中自身‖父组终态
+  // 禁用规则按路径拆开(spec 0260 §4 + A11/G4):父组终态只挡「新建」路径——关联已有 item 只动 parent 不动组,终态组存量 item 仍可被挂(G4)
   const disabled =
-    (numberInput.state === "empty" && !newSubTitle.trim()) ||
-    numberInput.state === "invalid" ||
-    numberHitSelf ||
-    numberHitAncestor ||
-    parentGroupFinal;
+    numberInput.state === "empty"
+      ? !newSubTitle.trim() || parentGroupFinal
+      : numberInput.state === "invalid" || numberHitSelf || numberHitAncestor;
 
   const hitNumber =
     numberInput.state === "ok"
@@ -245,7 +243,7 @@ export function SubitemsBlock({
           </Button>
         </Stack>
 
-        {parentGroupFinal ? (
+        {parentGroupFinal && numberInput.state === "empty" ? (
           <Typography
             variant="caption"
             color="text.secondary"

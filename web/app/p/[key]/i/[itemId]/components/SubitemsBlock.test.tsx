@@ -229,6 +229,24 @@ describe("SubitemsBlock", () => {
     expect(props.onSubTitleChange).toHaveBeenCalledWith("");
   });
 
+  it("SU16:父组终态只挡新建路径——编号命中仍可关联(G4),编号空才显终态 caption", () => {
+    const { rerender } = setup({
+      parentGroupFinal: true,
+      numberInput: parseNumberInput("3", "YPJ"),
+      numberHitTitle: "甲",
+    });
+    expect(
+      screen.getByRole("button", { name: "添加" }).hasAttribute("disabled"),
+    ).toBe(false);
+    expect(screen.queryByText(/父条目所在的组已完成/)).toBeNull();
+
+    rerender({ numberInput: { state: "empty" } });
+    expect(
+      screen.getByRole("button", { name: "添加" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(screen.getByText(/父条目所在的组已完成/)).toBeTruthy();
+  });
+
   it("SU15:命中祖先——添加禁用 + 红字 caption(严格禁止,第三轮拍板)", () => {
     const { rerender } = setup({
       numberInput: parseNumberInput("1", "YPJ"),
