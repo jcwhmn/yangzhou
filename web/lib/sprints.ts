@@ -286,6 +286,20 @@ export async function createSprint(
   );
 }
 
+/** 0237/0264:旧 sprint 未完成 item 去向。 */
+export type CarryOver = "to-new" | "to-backlog" | "keep";
+export type RolloverMode = "rollover" | "parallel";
+
+/** spec 0264(YPJ-397):开始动作请求体——并行恒 {closeActive:false}(禁 carryOver),收尾带去向。 */
+export function rolloverStartBody(
+  mode: RolloverMode,
+  carryOver: CarryOver,
+): { closeActive: boolean; carryOver?: CarryOver } {
+  return mode === "parallel"
+    ? { closeActive: false }
+    : { closeActive: true, carryOver };
+}
+
 /** 状态变更走动作白名单:active=start / completed=complete / planned=backward。 */
 export async function sprintAction(
   key: string,

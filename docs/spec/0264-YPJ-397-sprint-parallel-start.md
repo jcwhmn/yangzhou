@@ -121,4 +121,13 @@
 
 ## As-built
 
-(编码完成后补)
+- 实现(2026-12-09,分支 `feat/YPJ-397-sprint-parallel-start`):
+  - `web/lib/texts.ts`:新增方式/并行说明/并行按钮 5 条文案。
+  - `web/lib/sprints.ts`:导出 `CarryOver`/`RolloverMode`/`rolloverStartBody`(并行恒 `{closeActive:false}`,收尾带去向)。
+  - `RolloverDialog.tsx`:方式 RadioGroup(默认收尾);并行态隐藏收尾说明与去向 radio、显示保持进行中说明、按钮「并行开始」;重开重置方式与去向。
+  - `page.tsx confirmRollover(mode, carryOver)`:改用 `rolloverStartBody` 上行。
+  - 后端零改动(0237 既有契约);`api.http` 已有 closeActive=false 自包含节,无需改。
+- 默认方式 = **收尾并迁移**(用户拍板)。
+- 测试:`RolloverDialog.test.tsx` 签名适配 + 新增并行态 2 例 + 重开重置方式断言;`sprints.test.ts` 新增 `rolloverStartBody` 2 例。
+- 验证:web `npm test` 867 全绿 / `tsc` / `prettier --check` / ratio 14.06 PASS;后端未改不跑 gradle。
+- 未做:e2e(页面级请求体由纯函数覆盖,视觉走手工用例)。
