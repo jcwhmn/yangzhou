@@ -1,6 +1,7 @@
 "use client";
 
 import ClearIcon from "@mui/icons-material/Clear";
+import LinkOffIcon from "@mui/icons-material/LinkOff";
 import {
   Box,
   Button,
@@ -68,6 +69,15 @@ export function SubitemsBlock({
   onMoveConfirm,
 
   onMoveClose,
+
+  // YPJ-407:移出子条目(只解父子)
+  detachNumber,
+
+  onDetach,
+
+  onDetachConfirm,
+
+  onDetachClose,
 }: {
   projectKey: string;
 
@@ -99,6 +109,9 @@ export function SubitemsBlock({
     subNumberAncestor: string;
     subClearNumber: string;
     subClearTitle: string;
+    subDetach: string;
+    subDetachTitle: string;
+    subDetachConfirm: (number: string) => string;
   };
 
   numberPrefix: string;
@@ -126,6 +139,14 @@ export function SubitemsBlock({
   onMoveConfirm: () => void;
 
   onMoveClose: () => void;
+
+  detachNumber: string | null;
+
+  onDetach: (item: Item) => void;
+
+  onDetachConfirm: () => void;
+
+  onDetachClose: () => void;
 }) {
   // 禁用规则按路径拆开(spec 0260 §4 + A11/G4):父组终态只挡「新建」路径——关联已有 item 只动 parent 不动组,终态组存量 item 仍可被挂(G4)
   const disabled =
@@ -171,6 +192,15 @@ export function SubitemsBlock({
                   label={s.status}
                   color={s.overdue ? "error" : "default"}
                 />
+
+                {/* YPJ-407:移出子条目(只解父子,子升为顶层) */}
+                <IconButton
+                  size="small"
+                  aria-label={`${texts.subDetach}:${s.number}`}
+                  onClick={() => onDetach(s)}
+                >
+                  <LinkOffIcon fontSize="small" />
+                </IconButton>
               </Stack>
             ))}
           </Stack>
@@ -335,6 +365,25 @@ export function SubitemsBlock({
             data-testid="sub-parent-move-confirm"
           >
             {texts.subMove}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      {/* YPJ-407:移出子条目确认——父变回普通条目,时间线需自行补填(2026-12-09 拍板 A) */}
+      <Dialog open={detachNumber !== null} onClose={onDetachClose}>
+        <DialogTitle>{texts.subDetachTitle}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            {texts.subDetachConfirm(detachNumber ?? "")}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onDetachClose}>取消</Button>
+          <Button
+            variant="contained"
+            onClick={onDetachConfirm}
+            data-testid="sub-detach-confirm"
+          >
+            {texts.subDetach}
           </Button>
         </DialogActions>
       </Dialog>

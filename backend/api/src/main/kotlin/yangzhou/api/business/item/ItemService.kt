@@ -1030,6 +1030,22 @@ class ItemService(
         feasibilityService.recomputeProjectSignal(item.projectObjectId) // V9-S1
     }
 
+    /**
+     * YPJ-407(spec 0267):手动移出子条目——只清父指针(单行),组籍/状态/排期/预估全不动;
+     * 无父幂等 no-op;权限与挂子(PATCH parentItemId)同口径(项目内成员)。不造通知(手动动作)。
+     */
+    @Transactional
+    fun detachParent(itemId: UUID) {
+        val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId)
+        val parentId = item.parentObjectId ?: return
+        val parent = itemRepo.findByObjectId(parentId)
+        val project = projectOf(item.projectObjectId)
+        val actorId = memberService.current().objectId!!
+        val saved = itemRepo.save(item.copy(parentObjectId = null))
+        logActivity(saved.objectId!!, "parent_promoted", parent?.let { "${project.key}-${it.number}" }, PARENT_PROMOTED_MANUAL, actorId)
+    }
+
     /** spec 0261(YPJ-403)B2:软删子树全体成员按类型移出组(走 replaceMembership 留痕,reason=deleted);组籍表 = 活成员真相。 */
     private fun detachSubtreeFromGroups(rootId: Long) {
         val ids = itemTree.subtreeObjectIds(rootId)
@@ -1507,6 +1523,9 @@ private const val W_DUE_CLEAR_BACKFILL = "截止时间已按预估回填(清除�
 private const val W_EST_FROM_DATES = "预估已按起止重算:%s"
 private const val W_EST_CLAMP = "预估超出上限 999,已钳制"
 private const val W_CONFLICT = "起止时长与预估不一致,已按双值保存"
+
+/** YPJ-407(spec 0267):手动移出子条目的留痕 new 文本(与 0247 两条自动升顶层文案并列;kind 复用 parent_promoted,零迁移)。 */
+private const val PARENT_PROMOTED_MANUAL = "升为顶层(手动移出)"
 
 internal fun estimateHours(
     estimateValue: Double?,

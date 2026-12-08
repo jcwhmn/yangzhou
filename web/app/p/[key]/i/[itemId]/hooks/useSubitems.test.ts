@@ -325,6 +325,37 @@ describe("useSubitems", () => {
     );
   });
 
+  it("confirmDetach:DELETE /items/{id}/parent → 重拉子条目与详情(YPJ-407)", async () => {
+    const { result, reloadItem } = setup({
+      allItems: [item("S1", "I1", { number: "P-1" })],
+    });
+    await waitFor(() => expect(result.current.subitems).toHaveLength(1));
+    apiMock.mockClear();
+
+    result.current.setDetachTarget(item("S1", "I1", { number: "P-1" }));
+    await waitFor(() => expect(result.current.detachTarget).not.toBeNull());
+    await result.current.confirmDetach();
+
+    expect(apiMock).toHaveBeenCalledWith("/api/items/S1/parent", {
+      method: "DELETE",
+    });
+    expect(reloadItem).toHaveBeenCalled();
+    await waitFor(() => expect(result.current.detachTarget).toBeNull());
+  });
+
+  it("confirmDetach 失败 setError;无目标时零请求", async () => {
+    const { result, setError } = setup();
+    apiMock.mockClear();
+    await result.current.confirmDetach();
+    expect(apiMock).not.toHaveBeenCalled();
+
+    result.current.setDetachTarget(item("S1", "I1"));
+    await waitFor(() => expect(result.current.detachTarget).not.toBeNull());
+    apiMock.mockRejectedValueOnce(new Error("boom"));
+    await result.current.confirmDetach();
+    expect(setError).toHaveBeenCalledWith("boom");
+  });
+
   it("编号命中已挂别父——先置 parentMoveTarget,确认后才 PATCH", async () => {
     const { result } = setup({
       allItems: [item("S1", "OTHER", { number: "P-1" })],

@@ -127,6 +127,13 @@ class ItemController(
         @PathVariable itemId: UUID,
     ) = service.delete(itemId)
 
+    /** YPJ-407(spec 0267):移出子条目(解除父子,幂等)。 */
+    @DeleteMapping("/items/{itemId}/parent")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun detachParent(
+        @PathVariable itemId: UUID,
+    ) = service.detachParent(itemId)
+
     @PatchMapping("/items/{itemId}")
     fun update(
         @PathVariable itemId: UUID,

@@ -45,6 +45,9 @@ export function useSubitems(
   // YPJ-384:换父确认弹窗(命中 item 已挂别的父)
   const [parentMoveTarget, setParentMoveTarget] = useState<Item | null>(null);
 
+  // YPJ-407:移出子条目确认(只解父子,子升为顶层)
+  const [detachTarget, setDetachTarget] = useState<Item | null>(null);
+
   const [subPolicyDialog, setSubPolicyDialog] = useState(false); // YPJ-218 spec 0139:加子时父自有时间线策略
 
   const numberInput = parseNumberInput(newSubNumber, numberPrefix(key));
@@ -265,6 +268,20 @@ export function useSubitems(
     if (target) await linkSubitem(target);
   }, [linkSubitem, parentMoveTarget]);
 
+  // YPJ-407(spec 0267):确认移出——DELETE /api/items/{id}/parent 幂等;组籍/状态/排期不动
+  const confirmDetach = useCallback(async () => {
+    const target = detachTarget;
+    setDetachTarget(null);
+    if (!target) return;
+    try {
+      await api(`/api/items/${target.itemId}/parent`, { method: "DELETE" });
+      await loadSubitems();
+      await reloadItem();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "移出失败");
+    }
+  }, [detachTarget, loadSubitems, reloadItem, setError]);
+
   return {
     subitems,
     allItems,
@@ -290,5 +307,8 @@ export function useSubitems(
     setParentMoveTarget,
     confirmParentMove,
     linkSubitem,
+    detachTarget,
+    setDetachTarget,
+    confirmDetach,
   };
 }

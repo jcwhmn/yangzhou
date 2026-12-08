@@ -451,6 +451,9 @@ export default function ItemDetailPage() {
     parentMoveTarget,
     setParentMoveTarget,
     confirmParentMove,
+    detachTarget,
+    setDetachTarget,
+    confirmDetach,
   } = useSubitems(
     itemId,
     key,
@@ -827,6 +830,10 @@ export default function ItemDetailPage() {
             moveFromNumber={parentMoveTarget?.number ?? null}
             onMoveConfirm={confirmParentMove}
             onMoveClose={() => setParentMoveTarget(null)}
+            detachNumber={detachTarget?.number ?? null}
+            onDetach={setDetachTarget}
+            onDetachConfirm={confirmDetach}
+            onDetachClose={() => setDetachTarget(null)}
           />
 
           <Tabs

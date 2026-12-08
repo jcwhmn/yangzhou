@@ -138,6 +138,10 @@ export const t = {
     subNumberAncestor: "不能把祖先条目挂为子条目",
     subClearNumber: "清空编号",
     subClearTitle: "清空标题",
+    subDetach: "移出",
+    subDetachTitle: "移出子条目",
+    subDetachConfirm: (number: string) =>
+      `${number} 将升为顶层条目:组籍/状态/排期不变;本条目将变回普通条目,时间线需自行补填(预估保留)`,
     prevTip: "上一条(Ctrl+←)",
     nextTip: "下一条(Ctrl+→)",
     navFirst: "已经是第一条",

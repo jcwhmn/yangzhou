@@ -5716,6 +5716,36 @@ Authorization: Bearer {{token}}
     client.assert(row.oldValue === null, "原本无父 → old 应为 null");
 %}
 
+### YPJ-407(spec 0267):手动移出子条目——DELETE /items/{id}/parent 幂等清父(只动 parent)
+DELETE {{host}}/api/items/{{item161loose}}/parent
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 204, "预期 204,实际 " + response.status); %}
+
+### 回读:父指针已清、状态未变
+GET {{host}}/api/items/{{item161loose}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.body.parentItemId === null, "父指针应清空,实际 " + response.body.parentItemId);
+    client.assert(response.body.status !== "Done", "状态不应变化");
+%}
+
+### 留痕:parent_promoted(new=升为顶层(手动移出))
+GET {{host}}/api/items/{{item161loose}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body.find(a => a.kind === "parent_promoted" && a.newValue === "升为顶层(手动移出)");
+    client.assert(row !== undefined, "缺手动移出的 parent_promoted 行");
+%}
+
+### 幂等:已在顶层再删 → 204 无副作用
+DELETE {{host}}/api/items/{{item161loose}}/parent
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 204, "幂等应 204,实际 " + response.status); %}
+
 ### D2:恢复的子条目挂在已完成父下 → 自动升顶层(2026-12-06 拍板)
 POST {{host}}/api/projects/{{key161}}/items
 Authorization: Bearer {{token}}
