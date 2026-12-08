@@ -13,9 +13,11 @@ import {
   Typography,
 } from "@mui/material";
 import Link from "next/link";
+import { type NumberInput } from "@/lib/subitemNumber";
 import { type Item } from "../types";
 
-/** SubitemsBlock(YPJ-251 自 page.tsx 搬出;直排区块+YPJ-218 策略弹窗随迁,态留 page(动作/主表单共用),动作回调上行,testids 保留) */
+/** SubitemsBlock(YPJ-251 自 page.tsx 搬出;直排区块+YPJ-218 策略弹窗随迁,态留 page(动作/主表单共用),动作回调上行,testids 保留)
+ * YPJ-384(spec 0260):编号|标题|添加 三控件——编号命中回填只读,未命中点击拒绝,绝不静默新建 */
 export function SubitemsBlock({
   projectKey,
 
@@ -34,6 +36,33 @@ export function SubitemsBlock({
   onPolicyIgnore,
 
   onPolicyMigrate,
+
+  // YPJ-384
+  texts,
+
+  numberPrefix,
+
+  newSubNumber,
+
+  onSubNumberChange,
+
+  onClearNumber,
+
+  numberInput,
+
+  numberHitTitle,
+
+  numberHitSelf,
+
+  numberHint,
+
+  parentGroupFinal,
+
+  moveFromNumber,
+
+  onMoveConfirm,
+
+  onMoveClose,
 }: {
   projectKey: string;
 
@@ -52,7 +81,53 @@ export function SubitemsBlock({
   onPolicyIgnore: () => void;
 
   onPolicyMigrate: () => void;
+
+  texts: {
+    subNumberHint: (number: string) => string;
+    subAlreadyChild: string;
+    subMoveTitle: string;
+    subMoveConfirm: (from: string) => string;
+    subMove: string;
+    subParentGroupFinal: string;
+    subNumberInvalid: string;
+  };
+
+  numberPrefix: string;
+
+  newSubNumber: string;
+
+  onSubNumberChange: (v: string) => void;
+
+  onClearNumber: () => void;
+
+  numberInput: NumberInput;
+
+  numberHitTitle: string | null;
+
+  numberHitSelf: boolean;
+
+  numberHint: string | null;
+
+  parentGroupFinal: boolean;
+
+  moveFromNumber: string | null;
+
+  onMoveConfirm: () => void;
+
+  onMoveClose: () => void;
 }) {
+  // 禁用四规则(spec 0260 §4):两侧空‖编号非法‖命中自身‖父组终态
+  const disabled =
+    (numberInput.state === "empty" && !newSubTitle.trim()) ||
+    numberInput.state === "invalid" ||
+    numberHitSelf ||
+    parentGroupFinal;
+
+  const hitNumber =
+    numberInput.state === "ok"
+      ? numberInput.number
+      : newSubNumber.trim().toUpperCase();
+
   return (
     <>
       <Box sx={{ mt: 3 }}>
@@ -94,25 +169,72 @@ export function SubitemsBlock({
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
           <TextField
             size="small"
+            placeholder={`${numberPrefix}-`}
+            value={newSubNumber}
+            onChange={(e) => onSubNumberChange(e.target.value)}
+            error={numberInput.state === "invalid"}
+            helperText={
+              numberInput.state === "invalid"
+                ? texts.subNumberInvalid
+                : undefined
+            }
+            sx={{ width: 140 }}
+            data-testid="sub-number"
+          />
 
+          <TextField
+            size="small"
             placeholder="加一个子条目…"
-
-            value={newSubTitle}
-
+            value={numberHitTitle ?? newSubTitle}
             onChange={(e) => onSubTitleChange(e.target.value)}
-
             sx={{ width: 300 }}
+            slotProps={{ input: { readOnly: numberHitTitle !== null } }}
           />
 
           <Button
             size="small"
             variant="outlined"
             onClick={onAdd}
-            disabled={!newSubTitle.trim()}
+            disabled={disabled}
           >
             添加
           </Button>
         </Stack>
+
+        {parentGroupFinal ? (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: "block" }}
+          >
+            {texts.subParentGroupFinal}
+          </Typography>
+        ) : numberHitTitle !== null ? (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: "block" }}
+          >
+            {texts.subNumberHint(hitNumber)}
+            <Button
+              size="small"
+              onClick={onClearNumber}
+              sx={{ minWidth: 0, px: 0.5 }}
+            >
+              清空
+            </Button>
+          </Typography>
+        ) : (
+          numberHint && (
+            <Typography
+              variant="caption"
+              color="error"
+              sx={{ display: "block" }}
+            >
+              {numberHint}
+            </Typography>
+          )
+        )}
       </Box>
 
       {/* YPJ-218 spec 0139:加子时父自有时间线策略(默认迁移) */}
@@ -134,6 +256,26 @@ export function SubitemsBlock({
             data-testid="sub-policy-migrate"
           >
             迁移为新子项(推荐)
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* YPJ-384 A8:候选已挂别的父 → 确认移动 */}
+      <Dialog open={moveFromNumber !== null} onClose={onMoveClose}>
+        <DialogTitle>{texts.subMoveTitle}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            {texts.subMoveConfirm(moveFromNumber ?? "")}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onMoveClose}>取消</Button>
+          <Button
+            variant="contained"
+            onClick={onMoveConfirm}
+            data-testid="sub-parent-move-confirm"
+          >
+            {texts.subMove}
           </Button>
         </DialogActions>
       </Dialog>

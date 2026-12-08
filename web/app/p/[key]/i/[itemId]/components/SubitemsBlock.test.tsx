@@ -1,10 +1,21 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { parseNumberInput } from "@/lib/subitemNumber";
 import { SubitemsBlock } from "./SubitemsBlock";
 import { makeItem } from "./testUtils";
 
-/** spec 0223 SU1–SU6:子条目行 + 添加门 + YPJ-218 策略弹窗出口。 */
+/** spec 0223 SU1–SU6 + YPJ-384(spec 0260)SU7+:子条目行 + 添加门 + 策略弹窗 + 编号三控件。 */
 type Props = Parameters<typeof SubitemsBlock>[0];
+
+const textsStub = {
+  subNumberHint: (n: string) => `已匹配 ${n}(清空编号可改标题)`,
+  subAlreadyChild: "已在当前条目下",
+  subMoveTitle: "移动子条目",
+  subMoveConfirm: (from: string) => `将从 ${from} 下移到本条目下`,
+  subMove: "移动",
+  subParentGroupFinal: "父条目所在的组已完成,不能加子条目",
+  subNumberInvalid: "格式:项目KEY-编号",
+};
 
 function setup(over: Partial<Props> = {}) {
   const props: Props = {
@@ -17,6 +28,19 @@ function setup(over: Partial<Props> = {}) {
     onPolicyClose: vi.fn(),
     onPolicyIgnore: vi.fn(),
     onPolicyMigrate: vi.fn(),
+    texts: textsStub,
+    numberPrefix: "YPJ",
+    newSubNumber: "",
+    onSubNumberChange: vi.fn(),
+    onClearNumber: vi.fn(),
+    numberInput: { state: "empty" },
+    numberHitTitle: null,
+    numberHitSelf: false,
+    numberHint: null,
+    parentGroupFinal: false,
+    moveFromNumber: null,
+    onMoveConfirm: vi.fn(),
+    onMoveClose: vi.fn(),
     ...over,
   };
   const r = render(<SubitemsBlock {...props} />);
@@ -89,5 +113,81 @@ describe("SubitemsBlock", () => {
     const { props } = setup({ policyOpen: true });
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(props.onPolicyClose).toHaveBeenCalledTimes(1);
+  });
+
+  // ---------- YPJ-384(spec 0260)SU7+ ----------
+
+  it("SU7:三控件——编号框 placeholder=前缀-,输入回调", () => {
+    const { props } = setup();
+    fireEvent.change(screen.getByTestId("sub-number").querySelector("input")!, {
+      target: { value: "7" },
+    });
+    expect(props.onSubNumberChange).toHaveBeenCalledWith("7");
+  });
+
+  it("SU8:编号命中——标题回填只读 + hint,编号非法 helperText,父组终态 caption", () => {
+    const { rerender } = setup({
+      numberInput: parseNumberInput("7", "YPJ"),
+      numberHitTitle: "甲",
+    });
+    expect(screen.getByDisplayValue("甲")).toBeTruthy();
+    expect(screen.getByText(/已匹配 YPJ-7/)).toBeTruthy();
+
+    rerender({ numberInput: parseNumberInput("ROL116-a", "YPJ") });
+    expect(screen.getByText("格式:项目KEY-编号")).toBeTruthy();
+
+    rerender({
+      numberInput: { state: "empty" },
+      parentGroupFinal: true,
+    });
+    expect(screen.getByText("父条目所在的组已完成,不能加子条目")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "添加" }).hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  it("SU9:命中自身——添加禁用;清空编号回调", () => {
+    const { props, rerender } = setup({
+      numberInput: parseNumberInput("7", "YPJ"),
+      numberHitTitle: "甲",
+      numberHitSelf: true,
+    });
+    expect(
+      screen.getByRole("button", { name: "添加" }).hasAttribute("disabled"),
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "清空" }));
+    expect(props.onClearNumber).toHaveBeenCalledTimes(1);
+
+    // hint 消失(回 titleHint 分支)
+    rerender({ numberHitSelf: false });
+    expect(screen.queryByText(/已匹配/)).toBeTruthy();
+  });
+
+  it("SU10:未命中 inline 红字;编号非法禁用且两侧空禁用", () => {
+    const { rerender } = setup({
+      numberHint: "未找到该编号的 item:YPJ-9",
+    });
+    expect(screen.getByText("未找到该编号的 item:YPJ-9")).toBeTruthy();
+
+    rerender({ numberInput: parseNumberInput("ROL116-", "YPJ") });
+    expect(
+      screen.getByRole("button", { name: "添加" }).hasAttribute("disabled"),
+    ).toBe(true);
+
+    rerender({ numberInput: { state: "empty" } });
+    expect(
+      screen.getByRole("button", { name: "添加" }).hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  it("SU11:换父确认弹窗——打开/取消/移动", () => {
+    const { props } = setup({ moveFromNumber: "YPJ-3" });
+    expect(screen.getByText("移动子条目")).toBeTruthy();
+    expect(screen.getByText(/将从 YPJ-3 下移/)).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("sub-parent-move-confirm"));
+    expect(props.onMoveConfirm).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(props.onMoveClose).toHaveBeenCalledTimes(1);
   });
 });

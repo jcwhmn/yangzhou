@@ -1507,3 +1507,77 @@ test("YPJ-246 ppd 记忆:缩放后 reload 同密度(localStorage 跨会话)", as
     saved,
   );
 });
+
+// YPJ-384(spec 0260):子条目编号直达关联 + 新建组籍随父(本机不实跑,nightly e2e workflow 兜底)
+
+test("编号直达关联——命中已有 item 挂为子,总数不变(YPJ-384)", async ({
+  page,
+  projectKey,
+}) => {
+  const target = await apiCreateItem(projectKey, "E2E 编号命中目标");
+  const { number } = await apiCall<{ number: string }>(
+    "GET",
+    `/api/items/${target}`,
+  );
+  const parent = await apiCreateItem(projectKey, "E2E 编号命中父");
+  const before = (
+    await apiCall<unknown[]>("GET", `/api/projects/${projectKey}/items`)
+  ).length;
+
+  await page.goto(`/p/${projectKey}/i/${parent}`);
+  await page
+    .getByTestId("sub-number")
+    .locator("input")
+    .fill(number.split("-").pop()!);
+  await expect(page.getByText(/已匹配/)).toBeVisible();
+  await page.getByRole("button", { name: "添加", exact: true }).click();
+  await expect(page.getByText("E2E 编号命中目标")).toBeVisible();
+
+  const after = (
+    await apiCall<unknown[]>("GET", `/api/projects/${projectKey}/items`)
+  ).length;
+  expect(after).toBe(before);
+  const linked = await apiCall<{ parentItemId: string }>(
+    "GET",
+    `/api/items/${target}`,
+  );
+  expect(linked.parentItemId).toBe(parent);
+});
+
+test("编号未命中——点击拒绝不新建;标题新建落父 sprint(YPJ-384)", async ({
+  page,
+  projectKey,
+}) => {
+  const sprintId = await apiCreateSprint(projectKey, "E2E 编号父组");
+  const parent = await apiCreateItem(projectKey, "E2E 编号新建父", {
+    estimate: true,
+  });
+  await apiCall("PUT", `/api/items/${parent}/group-membership`, {
+    groupId: sprintId,
+    groupType: "sprint",
+  });
+  const before = (
+    await apiCall<unknown[]>("GET", `/api/projects/${projectKey}/items`)
+  ).length;
+
+  await page.goto(`/p/${projectKey}/i/${parent}`);
+  // 未命中:合法格式但不存在的编号 → 点击拒绝,零请求不新建
+  await page.getByTestId("sub-number").locator("input").fill("99999");
+  await page.getByRole("button", { name: "添加", exact: true }).click();
+  await expect(page.getByText(/未找到该编号的 item/)).toBeVisible();
+  const afterReject = (
+    await apiCall<unknown[]>("GET", `/api/projects/${projectKey}/items`)
+  ).length;
+  expect(afterReject).toBe(before);
+
+  // 只填标题 → 新建,组籍随父(后端派生,前端不传 sprintId)
+  await page.getByPlaceholder("加一个子条目…").fill("E2E 随父子");
+  await page.getByRole("button", { name: "添加", exact: true }).click();
+  await expect(page.getByText("E2E 随父子")).toBeVisible();
+  const items = await apiCall<{ title: string; sprintId: string | null }[]>(
+    "GET",
+    `/api/projects/${projectKey}/items`,
+  );
+  const child = items.find((i) => i.title === "E2E 随父子");
+  expect(child?.sprintId).toBe(sprintId);
+});
