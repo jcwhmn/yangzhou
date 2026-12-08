@@ -31,6 +31,7 @@ import {
 import { statusTint } from "./statusTint";
 import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
+import { flagBandHeight } from "./components/MilestoneLines";
 /** 单项目树形甘特(只读)。条 = start→due;只有 due 画里程碑菱形;今日线;未排期折叠组。 */
 export default function GanttPage() {
   const { key } = useParams<{ key: string }>();
@@ -135,6 +136,11 @@ export default function GanttPage() {
       summaryOf,
       saveView,
     });
+  // YPJ-406:旗标带只在右区行区占位,左列标题面板需补同高,否则行整体下移(0158 遗留);range 同 GanttChart→MilestoneLines(spec 0370 轴外不占带)
+  const flagBandH = flagBandHeight(msOpts, relOpts, xOf, [
+    +axis.start,
+    axis.endT,
+  ]);
 
   const changeScope = (next: string) => {
     setScope(next);
@@ -329,6 +335,7 @@ export default function GanttPage() {
             <TitleColumn
               titleW={titleW}
               headerRows={axis.headerRows}
+              bandHeight={flagBandH}
               mainRows={mainRows}
               completedRows={completedRows}
               showCompleted={showCompleted}
