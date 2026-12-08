@@ -15,6 +15,7 @@ const textsStub = {
   subMove: "移动",
   subParentGroupFinal: "父条目所在的组已完成,不能加子条目",
   subNumberInvalid: "格式:项目KEY-编号",
+  subNumberPriority: "编号优先:命中即关联;清空编号后按标题新建",
 };
 
 function setup(over: Partial<Props> = {}) {
@@ -161,6 +162,32 @@ describe("SubitemsBlock", () => {
     // hint 消失(回 titleHint 分支)
     rerender({ numberHitSelf: false });
     expect(screen.queryByText(/已匹配/)).toBeTruthy();
+  });
+
+  it("SU12:编号非空即锁标题(拍板 C)——只读 + 编号优先 caption;清空后解锁", () => {
+    const { rerender } = setup({ newSubTitle: "草稿标题" });
+    const titleInput = screen
+      .getByPlaceholderText("加一个子条目…")
+      .closest("input")!;
+    expect(titleInput.hasAttribute("readOnly")).toBe(false);
+
+    rerender({ numberInput: parseNumberInput("9", "YPJ") });
+    expect(
+      screen
+        .getByPlaceholderText("加一个子条目…")
+        .closest("input")!
+        .hasAttribute("readOnly"),
+    ).toBe(true);
+    expect(screen.getByText(/编号优先/)).toBeTruthy();
+
+    rerender({ numberInput: { state: "empty" } });
+    expect(
+      screen
+        .getByPlaceholderText("加一个子条目…")
+        .closest("input")!
+        .hasAttribute("readOnly"),
+    ).toBe(false);
+    expect(screen.queryByText(/编号优先/)).toBeNull();
   });
 
   it("SU10:未命中 inline 红字;编号非法禁用且两侧空禁用", () => {

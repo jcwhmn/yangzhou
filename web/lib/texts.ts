@@ -134,6 +134,7 @@ export const t = {
     subMoveConfirm: (from: string) => `将从 ${from} 下移到本条目下`,
     subMove: "移动",
     subParentGroupFinal: "父条目所在的组已完成,不能加子条目",
+    subNumberPriority: "编号优先:命中即关联;清空编号后按标题新建",
     prevTip: "上一条(Ctrl+←)",
     nextTip: "下一条(Ctrl+→)",
     navFirst: "已经是第一条",

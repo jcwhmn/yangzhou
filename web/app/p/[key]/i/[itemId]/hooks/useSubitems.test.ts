@@ -251,6 +251,21 @@ describe("useSubitems", () => {
 
   // ---------- YPJ-384(spec 0260):编号直达关联 ----------
 
+  it("编号非空 + 标题已填——编号优先,不新建零请求(拍板 C)", async () => {
+    const { result } = setup({ allItems: [] });
+    await waitFor(() => expect(result.current.subitems).toEqual([]));
+    result.current.setNewSubTitle("草稿");
+    await waitFor(() => expect(result.current.newSubTitle).toBe("草稿"));
+    apiMock.mockClear();
+
+    result.current.setNewSubNumber("9");
+    await waitFor(() => expect(result.current.numberInput.state).toBe("ok"));
+    await result.current.addSubitem();
+
+    expect(apiMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.numberHint).not.toBeNull());
+  });
+
   it("编号合法未命中——点击拒绝:numberHint + 零请求", async () => {
     const { result } = setup({ allItems: [] });
     await waitFor(() => expect(result.current.subitems).toEqual([]));

@@ -90,6 +90,7 @@ export function SubitemsBlock({
     subMove: string;
     subParentGroupFinal: string;
     subNumberInvalid: string;
+    subNumberPriority: string;
   };
 
   numberPrefix: string;
@@ -188,7 +189,12 @@ export function SubitemsBlock({
             value={numberHitTitle ?? newSubTitle}
             onChange={(e) => onSubTitleChange(e.target.value)}
             sx={{ width: 300 }}
-            slotProps={{ input: { readOnly: numberHitTitle !== null } }}
+            slotProps={{
+              input: {
+                // 拍板 C(spec 0260 A2注/A10注):编号非空即锁标题,规则可见
+                readOnly: numberInput.state !== "empty",
+              },
+            }}
           />
 
           <Button
@@ -223,6 +229,14 @@ export function SubitemsBlock({
             >
               清空
             </Button>
+          </Typography>
+        ) : numberInput.state !== "empty" ? (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: "block" }}
+          >
+            {texts.subNumberPriority}
           </Typography>
         ) : (
           numberHint && (
