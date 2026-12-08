@@ -15,6 +15,7 @@ const textsStub = {
   subMove: "移动",
   subParentGroupFinal: "父条目所在的组已完成,不能加子条目",
   subNumberInvalid: "格式:项目KEY-编号",
+  subNumberAncestor: "不能把祖先条目挂为子条目",
   subNumberPriority: "编号优先:命中即关联;清空编号后按标题新建",
   subClearNumber: "清空编号",
   subClearTitle: "清空标题",
@@ -39,6 +40,7 @@ function setup(over: Partial<Props> = {}) {
     numberInput: { state: "empty" },
     numberHitTitle: null,
     numberHitSelf: false,
+    numberHitAncestor: false,
     numberHint: null,
     parentGroupFinal: false,
     moveFromNumber: null,
@@ -225,6 +227,21 @@ describe("SubitemsBlock", () => {
     expect(screen.queryByRole("button", { name: "清空编号" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "清空标题" }));
     expect(props.onSubTitleChange).toHaveBeenCalledWith("");
+  });
+
+  it("SU15:命中祖先——添加禁用 + 红字 caption(严格禁止,第三轮拍板)", () => {
+    const { rerender } = setup({
+      numberInput: parseNumberInput("1", "YPJ"),
+      numberHitTitle: "祖先票",
+      numberHitAncestor: true,
+    });
+    expect(
+      screen.getByRole("button", { name: "添加" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(screen.getByText("不能把祖先条目挂为子条目")).toBeTruthy();
+
+    rerender({ numberHitAncestor: false });
+    expect(screen.queryByText(/不能把祖先/)).toBeNull();
   });
 
   it("SU14:点击未命中的红字错误不被「编号优先」caption 吞掉", () => {

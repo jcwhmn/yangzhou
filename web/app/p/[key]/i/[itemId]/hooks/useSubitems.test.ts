@@ -398,6 +398,35 @@ describe("useSubitems", () => {
     });
   });
 
+  it("numberHitAncestor——祖先/根为 true,兄弟/无父子为 false", async () => {
+    const { result } = setup({
+      allItems: [
+        item("ROOT", null, { number: "P-1" }),
+        item("ANC", "ROOT", { number: "P-2" }),
+        item("I1", "ANC", { number: "P-3" }),
+        item("SIB", "I1", { number: "P-4" }),
+        item("FREE", null, { number: "P-5" }),
+      ],
+    });
+    await waitFor(() => expect(result.current.allItems).toHaveLength(5));
+
+    result.current.setNewSubNumber("2");
+    await waitFor(() => expect(result.current.numberHit?.itemId).toBe("ANC"));
+    expect(result.current.numberHitAncestor).toBe(true);
+
+    result.current.setNewSubNumber("1");
+    await waitFor(() => expect(result.current.numberHit?.itemId).toBe("ROOT"));
+    expect(result.current.numberHitAncestor).toBe(true);
+
+    result.current.setNewSubNumber("4");
+    await waitFor(() => expect(result.current.numberHit?.itemId).toBe("SIB"));
+    expect(result.current.numberHitAncestor).toBe(false);
+
+    result.current.setNewSubNumber("5");
+    await waitFor(() => expect(result.current.numberHit?.itemId).toBe("FREE"));
+    expect(result.current.numberHitAncestor).toBe(false);
+  });
+
   it("parentGroupFinal = completed/cancelled;否则 false", async () => {
     const done = setup({ parentSprintStatus: "completed" });
     expect(done.result.current.parentGroupFinal).toBe(true);

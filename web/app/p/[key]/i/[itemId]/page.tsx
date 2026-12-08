@@ -447,6 +447,7 @@ export default function ItemDetailPage() {
     numberHint,
     setNumberHint,
     parentGroupFinal,
+    numberHitAncestor,
     parentMoveTarget,
     setParentMoveTarget,
     confirmParentMove,
@@ -820,6 +821,7 @@ export default function ItemDetailPage() {
             numberInput={numberInput}
             numberHitTitle={numberHit?.title ?? null}
             numberHitSelf={numberHit?.itemId === itemId}
+            numberHitAncestor={numberHitAncestor}
             numberHint={numberHint}
             parentGroupFinal={parentGroupFinal}
             moveFromNumber={parentMoveTarget?.number ?? null}

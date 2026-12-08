@@ -57,6 +57,8 @@ export function SubitemsBlock({
 
   numberHitSelf,
 
+  numberHitAncestor,
+
   numberHint,
 
   parentGroupFinal,
@@ -94,6 +96,7 @@ export function SubitemsBlock({
     subParentGroupFinal: string;
     subNumberInvalid: string;
     subNumberPriority: string;
+    subNumberAncestor: string;
     subClearNumber: string;
     subClearTitle: string;
   };
@@ -112,6 +115,8 @@ export function SubitemsBlock({
 
   numberHitSelf: boolean;
 
+  numberHitAncestor: boolean;
+
   numberHint: string | null;
 
   parentGroupFinal: boolean;
@@ -127,6 +132,7 @@ export function SubitemsBlock({
     (numberInput.state === "empty" && !newSubTitle.trim()) ||
     numberInput.state === "invalid" ||
     numberHitSelf ||
+    numberHitAncestor ||
     parentGroupFinal;
 
   const hitNumber =
@@ -251,6 +257,10 @@ export function SubitemsBlock({
           // 点击后的红字错误(未找到/已是子)优先于常驻 caption——否则被「编号优先」吞掉(A104:错误信息必须显出来)
           <Typography variant="caption" color="error" sx={{ display: "block" }}>
             {numberHint}
+          </Typography>
+        ) : numberHitAncestor ? (
+          <Typography variant="caption" color="error" sx={{ display: "block" }}>
+            {texts.subNumberAncestor}
           </Typography>
         ) : numberHitTitle !== null ? (
           <Typography

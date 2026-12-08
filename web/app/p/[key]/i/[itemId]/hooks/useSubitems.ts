@@ -59,6 +59,19 @@ export function useSubitems(
   const parentGroupFinal =
     parentSprintStatus === "completed" || parentSprintStatus === "cancelled";
 
+  // 命中 item 是否为当前条目的祖先(第三轮拍板:严格禁止,前端预检禁用;后端 ensureNoCycle 仍为兑底)
+  // allItems 含全量 parentItemId,从当前 item 沿父链上溯,链上碰到命中项即祖先;防脏数据死循环 → 上限 = 列表长度
+  const numberHitAncestor = (() => {
+    if (!numberHit || numberHit.itemId === itemId) return false;
+    const byId = new Map(allItems.map((i) => [i.itemId, i]));
+    let cursor: string | null = itemId;
+    for (let n = 0; n <= allItems.length && cursor != null; n++) {
+      cursor = byId.get(cursor)?.parentItemId ?? null;
+      if (cursor != null && cursor === numberHit.itemId) return true;
+    }
+    return false;
+  })();
+
   // YPJ-84:子条目 = 直接 children,复用全量列表客户端过滤(不加后端端点,spec 0071)
   const loadSubitems = useCallback(async () => {
     if (!itemId) return;
@@ -144,6 +157,7 @@ export function useSubitems(
         return; // A4(列表滞后兜底)
       }
       if (hit.itemId === itemId) return; // A5:按钮本已禁用,兜底
+      if (numberHitAncestor) return; // A6(第三轮拍板):祖先严格禁止,按钮已禁用,回调兜底
       if (hit.parentItemId === itemId) {
         setNewSubTitle("");
         setNewSubNumber("");
@@ -177,6 +191,7 @@ export function useSubitems(
     schedule.dueDate,
     subitems,
     texts,
+    numberHitAncestor,
   ]);
 
   // 定案②迁移:子「{父标题}·原排期」承接父原时间线(POST 后 PATCH 补日期),父清空后再建新子
@@ -270,6 +285,7 @@ export function useSubitems(
     numberHint,
     setNumberHint,
     parentGroupFinal,
+    numberHitAncestor,
     parentMoveTarget,
     setParentMoveTarget,
     confirmParentMove,
