@@ -627,25 +627,31 @@ class ItemGroupService(
                 !closeActive && carry != null ->
                     throw BadRequestException("closeActive=false(并行开新)不允许 carryOver")
                 closeActive && (carry == null || carry !in CARRY_OVERS) ->
-                    throw BadRequestException("carryOver 必须为 to-new|to-backlog|keep:${carry ?: "缺失"}")
+                    throw BadRequestException("carryOver 必须为 to-new|to-backlog:${carry ?: "缺失"}")
             }
             rolloverCarry = carry
         }
+        // spec 0114:完成判定按语义「迁移至 FINAL」而非函数字面量——自定义工作流出边 fn=switch,处置同事务照走
+        val isFinal = workflow.statusType(t, target) == StatusType.FINAL
+        val dispositions = request?.dispositions.orEmpty()
+        // spec 0261(YPJ-403):处置行只对终态迁移有意义,别静默吃掉
+        if (!isFinal && dispositions.isNotEmpty()) throw BadRequestException("处置行只用于迁移至终态")
+        // spec 0110(YPJ-159)+ 0261:完成 + 处置同一事务,顺序改为「先驱离 → 门禁 → 后 close」;
+        // 任一步失败整体回滚(含状态迁移),外部只看到全成或全败
+        if (isFinal) {
+            applyDispositions(g, dispositions)
+            requireNoOpenMembers(g)
+        }
         val saved = groups.save(g.copy(status = target, updatedAt = Instant.now()))
         recordTransition(t, saved, fromName = g.status, toName = target, source = "action") // YPJ-269:动作史行
-        // spec 0110(YPJ-159):完成 + 处置同一事务——迁移已落库后逐行 replaceMembership,失败整体回滚(含状态迁移)
-        // spec 0114:完成判定按语义「迁移至 FINAL」而非函数字面量——自定义工作流出边 fn=switch,处置同事务照走
-        if (workflow.statusType(t, target) == StatusType.FINAL && request != null && request.dispositions.isNotEmpty()) {
-            applyDispositions(g, request.dispositions)
-        }
         rolloverCarry?.let { rollover(othersActive, into = saved, carry = it, type = t) }
         propagateParent(g.copy(status = target))
         return saved.toDto()
     }
 
     companion object {
-        /** 0237/YPJ-116:rollover 成员去向。 */
-        private val CARRY_OVERS = setOf("to-new", "to-backlog", "keep")
+        /** 0237/YPJ-116:rollover 成员去向。spec 0261(YPJ-403):keep 作废——它正是「完成组留非终态成员」的状态。 */
+        private val CARRY_OVERS = setOf("to-new", "to-backlog")
     }
 
     /** 0237/YPJ-116:收尾旧 active 同型组并按 carryOver 迁移其非终态成员;留痕走既有 member history(reason=disposition,DB CHECK 白名单,无新值)。已完成成员不动,留旧组历史段。 */
@@ -663,9 +669,7 @@ class ItemGroupService(
                 workflow.workflow(type).firstOrNull { it.name == old.status }?.transitions
                     ?.firstOrNull { workflow.statusType(type, it.target) == StatusType.FINAL }
                     ?: throw ConflictException("旧组 ${old.name} 的工作流出边不含终态,无法收尾")
-            val closed = groups.save(old.copy(status = closure.target, updatedAt = Instant.now()))
-            recordTransition(type, closed, fromName = old.status, toName = closure.target, source = "action")
-            if (carry == "keep") continue
+            // spec 0261(YPJ-403):先驱离非终态成员,再收尾旧组(与 action 同序;失败整体回滚)
             for (mid in memberships.findByGroupObjectId(old.objectId!!).map { it.itemObjectId }) {
                 val item = itemRepo.findByObjectId(mid) ?: continue
                 if (item.statusObjectId in finalItemIds) continue
@@ -674,6 +678,9 @@ class ItemGroupService(
                     "to-backlog" -> replaceMembership(mid, MembershipRequest(groupId = null, groupType = old.type), reason = "disposition")
                 }
             }
+            // spec 0261(YPJ-403):迁移循环本身保证不变量(非终态全数迁出);不在收尾路径重复查库
+            val closed = groups.save(old.copy(status = closure.target, updatedAt = Instant.now()))
+            recordTransition(type, closed, fromName = old.status, toName = closure.target, source = "action")
             propagateParent(closed)
         }
     }
@@ -738,10 +745,28 @@ class ItemGroupService(
                         throw BadRequestException("处置行 targetGroupId 不合法:$it")
                     }
                 }
+            // spec 0261(YPJ-403):先处置后 close 后,指向本组不再是 409,而会静默驱出——显式堵死
+            if (tg != null && tg == g.objectId) throw BadRequestException("处置目标不能是被完成的组自身")
             replaceMembership(id, MembershipRequest(groupId = tg, groupType = if (tg == null) g.type else null), reason = "disposition")
         }
     }
 
+    /** spec 0261(YPJ-403):迁移至终态前的门禁——组内不得留非终态成员(先驱离后 close 的不变量)。 */
+    private fun requireNoOpenMembers(g: ItemGroup) {
+        val finalIds =
+            statuses
+                .findByProjectObjectIdOrderByPosition(g.projectObjectId)
+                .filter { it.statusType == StatusType.FINAL }
+                .mapNotNull { it.objectId }
+                .toSet()
+        val memberIds = memberships.findByGroupObjectId(g.objectId!!).map { it.itemObjectId }
+        val open = itemRepo.findAllByObjectIdIn(memberIds).filter { it.statusObjectId !in finalIds }
+        if (open.isEmpty()) return
+        val projectKey = projects.findByObjectId(g.projectObjectId)?.key ?: "?"
+        val shown = open.take(10).joinToString("、") { "$projectKey-${it.number}" }
+        val more = if (open.size > 10) "等 ${open.size} 条" else ""
+        throw ConflictException("组内仍有非终态 item:$shown$more,请先处置")
+    }
     // ---------- 成员与派生视图 ----------
 
     /** 组页 items:含历史行(completed 后仍在其列,裁决 2)。 */
@@ -791,7 +816,10 @@ class ItemGroupService(
             memberHistory.findByGroupObjectId(g.objectId!!)
                 .filter { e ->
                     val rm = e.removedAt
-                    rm != null && !rm.isBefore(firstFinalAt) && e.itemObjectId !in live
+                    // spec 0261(YPJ-403):处置移出现在先于组完成(顺序反转),按 reason 认「随组完成处置」;存量行无 reason 仍按时刻比
+                    rm != null &&
+                        (e.removedReason == "disposition" || !rm.isBefore(firstFinalAt)) &&
+                        e.itemObjectId !in live
                 }
                 .map { it.itemObjectId }
                 .toSet()
@@ -919,7 +947,7 @@ class ItemGroupService(
                 return itemService.get(itemObjectId)
             }
         }
-        // spec 0201(YPJ-329):来源组=被删的同类型在册行——live 优先、stale 兜底(处置流组先置 FINAL 再跑处置,A 行此时已属 stale);去向组 null 即回 Backlog
+        // spec 0201(YPJ-329):来源组=被删的同类型在册行——live 优先、stale 兜底(spec 0261 起处置先于 close 执行,A 行此时属 live;stale 兜底保留以兼容历史残留行);去向组 null 即回 Backlog
         val fromGroupObjectId = (live + stale).firstOrNull()?.groupObjectId
         (live + stale).forEach { m ->
             memberships.delete(m)

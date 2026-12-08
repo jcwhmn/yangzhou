@@ -1570,6 +1570,20 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
 
+### [预期 400] 完成+处置——目标指向被完成组自身(spec 0261:先处置后 close 下这条不再是 409,必须显式堵)
+POST {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}/actions/complete
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"dispositions":[{"itemId":"{{itemId}}","targetGroupId":"{{sprintId}}"}]}
+> {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
+### [预期 409] 完成门禁——组内仍有非终态成员且未全数处置(spec 0261)
+POST {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}/actions/complete
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"dispositions":[]}
+> {% client.assert(response.status === 409, "预期 409,实际 " + response.status); %}
 ### 完成 Sprint + 处置同事务(spec 0110:dispositions 随 complete 一次落库;targetGroupId=null 回池)
 POST {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}/actions/complete
 Authorization: Bearer {{token}}
@@ -5492,6 +5506,16 @@ Content-Type: application/json
 }
 
 > {% client.assert(response.status === 400, "非法 carryOver 应 400,实际 " + response.status); %}
+### [负例] carryOver=keep 已作废(spec 0261:它会留下完成组里的非终态成员)→ 400
+POST {{host}}/api/projects/{{roKey}}/groups/{{roS2}}/actions/start
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "closeActive": true,
+  "carryOver": "keep"
+}
+> {% client.assert(response.status === 400, "keep 应 400,实际 " + response.status); %}
 
 ### to-new:启动 S2 → S1 收尾 completed + 甲乙迁入 S2(单事务)
 POST {{host}}/api/projects/{{roKey}}/groups/{{roS2}}/actions/start

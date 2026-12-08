@@ -197,6 +197,8 @@ class GroupDispositionTransactionApiTest : AbstractApiTest() {
                     .responseBody!!,
             )
         assertEquals("直挂成员", direct["title"].asText())
+        // spec 0261:直挂成员置终态后留在组内(完成组只容终态行,无需处置)
+        finalize(authed, "PRV", direct["itemId"].asText())
         assign(authed, moved["itemId"].asText(), aid)
         assign(authed, pooled["itemId"].asText(), aid)
         assertEquals(200, start(authed, "PRV", aid))
@@ -427,5 +429,111 @@ class GroupDispositionTransactionApiTest : AbstractApiTest() {
         assertEquals("completed", json.readTree(r.responseBody!!)["status"].asText())
         assertEquals(emptySet(), memberTitles(authed, "DTW", gid))
         assertEquals(setOf("switch成员"), memberTitles(authed, "DTW", tid))
+    }
+
+    // ---------- spec 0261(YPJ-403):先驱离后 close + 门禁 ----------
+    @Test
+    fun `完成组不带处置且有非终态成员——409 组仍 active 成员未动`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CLM")
+        val open = createItem(authed, "CLM", "未完成成员")
+        val gid = createGroup(authed, "CLM", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        assign(authed, open["itemId"].asText(), gid)
+        assertEquals(200, start(authed, "CLM", gid))
+
+        val r = actionFn(authed, "CLM", gid, "complete")
+
+        assertEquals(409, r.status.value(), r.responseBody)
+        assertTrue(r.responseBody!!.contains("CLM-"), "门禁报错应列编号:${r.responseBody}")
+        assertEquals("active", get(authed, "/api/projects/CLM/groups/$gid")["status"].asText())
+        assertEquals(setOf("未完成成员"), memberTitles(authed, "CLM", gid))
+    }
+
+    @Test
+    fun `部分覆盖处置——409 且已处置行随事务回滚`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CLP")
+        val first = createItem(authed, "CLP", "处置甲")
+        val second = createItem(authed, "CLP", "未处置乙")
+        val gid = createGroup(authed, "CLP", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        listOf(first, second).forEach { assign(authed, it["itemId"].asText(), gid) }
+        assertEquals(200, start(authed, "CLP", gid))
+
+        val r = completeWith(authed, "CLP", gid, listOf(mapOf("itemId" to first["itemId"].asText(), "targetGroupId" to null)))
+
+        assertEquals(409, r.status.value(), r.responseBody)
+        assertEquals("active", get(authed, "/api/projects/CLP/groups/$gid")["status"].asText())
+        assertEquals(setOf("处置甲", "未处置乙"), memberTitles(authed, "CLP", gid))
+        val backlog = get(authed, "/api/projects/CLP/backlog").map { it["title"].asText() }.toSet()
+        assertTrue("处置甲" !in backlog, "已处置行应随事务回滚,不得回池:$backlog")
+    }
+
+    @Test
+    fun `处置目标指向被完成组自身——400 组仍 active`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CLS")
+        val member = createItem(authed, "CLS", "自目标成员")
+        val gid = createGroup(authed, "CLS", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        assign(authed, member["itemId"].asText(), gid)
+        assertEquals(200, start(authed, "CLS", gid))
+
+        val r = completeWith(authed, "CLS", gid, listOf(mapOf("itemId" to member["itemId"].asText(), "targetGroupId" to gid)))
+
+        assertEquals(400, r.status.value(), r.responseBody)
+        assertEquals("active", get(authed, "/api/projects/CLS/groups/$gid")["status"].asText())
+        assertEquals(setOf("自目标成员"), memberTitles(authed, "CLS", gid))
+    }
+
+    /** spec 0261 B2:软删清组籍行(留 history deleted);恢复尽量回原组,组已终态则留 Backlog。 */
+    @Test
+    fun `软删清组籍行——门禁同口径——恢复回原组_原组已完成则留 Backlog`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CLR")
+        val parent = createItem(authed, "CLR", "父")
+        fun child(title: String): String = json.readTree(
+            authed.post().uri("/api/projects/CLR/items")
+                .body(mapOf("title" to title, "parentItemId" to parent["itemId"].asText()))
+                .exchange().expectStatus().isCreated
+                .expectBody(String::class.java).returnResult().responseBody!!,
+        )["itemId"].asText()
+        val c1 = child("软删子-回原组")
+        val c2 = child("软删子-原组已完成")
+        val gid = createGroup(authed, "CLR", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        val g2 = createGroup(authed, "CLR", mapOf("typeKey" to "sprint", "name" to "B"))["groupId"].asText()
+        assign(authed, c1, gid)
+        assign(authed, c2, g2)
+        assertEquals(200, start(authed, "CLR", g2))
+        fun recycle(id: String) = authed.delete().uri("/api/items/$id").exchange().expectStatus().is2xxSuccessful
+        recycle(c1)
+        recycle(c2)
+        fun memberRows(id: String) = jdbc.queryForObject("select count(*) from item_group_member where item_object_id = ?", Int::class.java, UUID.fromString(id))
+        assertEquals(0, memberRows(c1))
+        assertEquals(0, memberRows(c2))
+        val leave = jdbc.queryForObject(
+            "select removed_reason from item_group_member_history where item_object_id = ? and removed_at is not null",
+            String::class.java, UUID.fromString(c1),
+        )
+        assertEquals("deleted", leave)
+        // B 组只剩已软删的 c2 → 现在可完成(门禁与列表同口径);完成后再恢复 c2 → 留 Backlog
+        assertEquals(200, actionFn(authed, "CLR", g2, "complete").status.value())
+        for (id in listOf(c1, c2)) authed.post().uri("/api/recycle-bin/$id/restore").exchange().expectStatus().isNoContent
+        assertEquals(1, memberRows(c1))
+        assertEquals(setOf("软删子-回原组"), memberTitles(authed, "CLR", gid))
+        assertEquals(0, memberRows(c2))
+        assertTrue(get(authed, "/api/projects/CLR/backlog").map { it["title"].asText() }.contains("软删子-原组已完成"))
+    }
+
+    @Test
+    fun `非终态出边携处置——400 组仍 planned`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CLN")
+        val member = createItem(authed, "CLN", "非终态出边成员")
+        val gid = createGroup(authed, "CLN", mapOf("typeKey" to "sprint", "name" to "A"))["groupId"].asText()
+        assign(authed, member["itemId"].asText(), gid)
+
+        val r = actionFn(authed, "CLN", gid, "start", listOf(mapOf("itemId" to member["itemId"].asText(), "targetGroupId" to null)))
+
+        assertEquals(400, r.status.value(), r.responseBody)
+        assertEquals("planned", get(authed, "/api/projects/CLN/groups/$gid")["status"].asText())
     }
 }

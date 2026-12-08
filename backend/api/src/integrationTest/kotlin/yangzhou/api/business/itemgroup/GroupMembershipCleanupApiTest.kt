@@ -31,12 +31,16 @@ class GroupMembershipCleanupApiTest : AbstractApiTest() {
         key: String,
         groupId: String,
         function: String,
+        body: Map<String, Any?>? = null,
     ) = authed
         .post()
         .uri("/api/projects/$key/groups/$groupId/actions/$function")
-        .exchange()
-        .expectBody(String::class.java)
-        .returnResult()
+        .let { spec ->
+            (if (body != null) spec.body(body) else spec)
+                .exchange()
+                .expectBody(String::class.java)
+                .returnResult()
+        }
 
     private fun assign(
         authed: RestTestClient,
@@ -112,8 +116,17 @@ class GroupMembershipCleanupApiTest : AbstractApiTest() {
         val bid = b["groupId"].asText()
         action(authed, "CLN", bid, "start") // 目标组 active
 
-        // 组 A 完成(组先行),转出「转出成员」(Done 成员不动)
-        assertEquals(200, action(authed, "CLN", aid, "complete").status.value())
+        // 组 A 完成(组先行),转出「转出成员」(Done 成员不动);spec 0261:非终态成员先由处置迁出
+        assertEquals(
+            200,
+            action(
+                authed,
+                "CLN",
+                aid,
+                "complete",
+                mapOf("dispositions" to listOf(mapOf("itemId" to movedItem["itemId"].asText(), "targetGroupId" to null))),
+            ).status.value(),
+        )
         assertEquals(200, assign(authed, movedItem["itemId"].asText(), bid).status.value())
 
         // 完成组页只剩 Done;被转 item 只在 B(A 行已清)
@@ -139,6 +152,8 @@ class GroupMembershipCleanupApiTest : AbstractApiTest() {
         val aid = a["groupId"].asText()
         assign(authed, item["itemId"].asText(), aid)
         action(authed, "CLN", aid, "start")
+        // spec 0261:完成组只容终态行——先置 Done 再完成
+        finalize(authed, "CLN", item["itemId"].asText())
         action(authed, "CLN", aid, "complete")
 
         // completed 期间回池(取消处置的新语义)
@@ -167,6 +182,8 @@ class GroupMembershipCleanupApiTest : AbstractApiTest() {
         val bid = b["groupId"].asText()
         assign(authed, item["itemId"].asText(), aid)
         action(authed, "CLN", aid, "start")
+        // spec 0261:完成组只容终态行——Done 行留在完成组里作 stale 源
+        finalize(authed, "CLN", item["itemId"].asText())
         action(authed, "CLN", aid, "complete")
         // 人为制造双行:直接 API 挂 B(A 行 stale)
         assertEquals(200, assign(authed, item["itemId"].asText(), bid).status.value())
@@ -191,9 +208,10 @@ class GroupMembershipCleanupApiTest : AbstractApiTest() {
         val a = createGroup(authed, "CLN", mapOf("typeKey" to "sprint", "name" to "A"))
         val aid = a["groupId"].asText()
         assign(authed, item["itemId"].asText(), aid)
+        // spec 0261:完成组只容终态行——先置 Done 再完成
+        finalize(authed, "CLN", item["itemId"].asText())
         action(authed, "CLN", aid, "start")
         action(authed, "CLN", aid, "complete")
-        finalize(authed, "CLN", item["itemId"].asText())
 
         val b = createGroup(authed, "CLN", mapOf("typeKey" to "sprint", "name" to "B"))
         val bid = b["groupId"].asText()

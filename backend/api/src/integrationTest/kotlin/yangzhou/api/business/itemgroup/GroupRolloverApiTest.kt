@@ -167,7 +167,7 @@ class GroupRolloverApiTest : AbstractApiTest() {
         }
 
         @Test
-        fun `should keep members in completed old sprint on keep`() {
+        fun `should 400 on carryOver keep since completed sprint must be free of open members`() {
             val authed = bootstrapAndAuth()
             createProject(authed, "ROL")
             val s1 = createSprint(authed, "ROL", "S1")
@@ -177,12 +177,13 @@ class GroupRolloverApiTest : AbstractApiTest() {
             assign(authed, i1, s1id, "sprint")
 
             val s2 = createSprint(authed, "ROL", "S2")
-            val r = start(authed, "ROL", s2["groupId"].asText(), mapOf("closeActive" to true, "carryOver" to "keep"))
-            assertEquals(200, r.status.value(), r.responseBody)
-            assertEquals("completed", get(authed, "/api/projects/ROL/groups/$s1id")["status"].asText())
-            assertEquals(setOf("ROL-1"), memberNumbers(authed, "ROL", s1id)) // 成员行保留
-            val backlog = get(authed, "/api/projects/ROL/backlog").map { it["number"].asText() }
-            assertTrue("ROL-1" in backlog, backlog.toString()) // backlog 派生可见
+            val s2id = s2["groupId"].asText()
+            // spec 0261(YPJ-403):keep = 有意留非终态在已完成组 → 与不变量互斥,值作废
+            val r = start(authed, "ROL", s2id, mapOf("closeActive" to true, "carryOver" to "keep"))
+            assertEquals(400, r.status.value(), r.responseBody)
+            assertEquals("active", get(authed, "/api/projects/ROL/groups/$s1id")["status"].asText())
+            assertEquals("planned", get(authed, "/api/projects/ROL/groups/$s2id")["status"].asText())
+            assertEquals(setOf("ROL-1"), memberNumbers(authed, "ROL", s1id))
         }
 
         @Test

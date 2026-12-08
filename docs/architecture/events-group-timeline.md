@@ -12,7 +12,7 @@
 | 数据源 | 表 | 覆盖 | 缺口 |
 |---|---|---|---|
 | 组状态迁移 | `group_status_history`(V72) | created / action / cascade,from→to | **无 actor 列**(不知道谁开始/收尾) |
-| 成员进出 | `item_group_member_history`(YPJ-54 起) | join=addedAt、leave=removedAt,来源/去向组名,reason(disposition/manual) | **无 actor 列**;软删 item 不留 leave |
+| 成员进出 | `item_group_member_history`(YPJ-54 起) | join=addedAt、leave=removedAt,来源/去向组名,reason(disposition/manual/deleted/restore) | **无 actor 列**;软删留 leave(deleted),恢复回原组留 join(restore)(spec 0261 B2) |
 
 - 组自身更新(`ItemGroupService.updateGroup`:改名 / 起止 / 父组 / 类型)**零留痕**;`deleteGroup` 零留痕。
 - item 级事件全在 `item_activity`(有 actor),但与组**无关联字段** → 从未投影进组视图。

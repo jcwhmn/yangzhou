@@ -999,8 +999,49 @@ class ItemService(
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireEditor(item.projectObjectId) // 行 11/C4:删除 editor+
         projects.lockByObjectId(item.projectObjectId) // YPJ-128 统一锁序:第一把锁必须是 project 行(spec 0096)
-        softDeleteSubtree(item.id!!, clock.instant()) // 触碰即迁移:原裸 Instant.now() 历史债(spec 0049)
+        val at = clock.instant()
+        detachSubtreeFromGroups(item.id!!) // spec 0261 B2:组籍行 = 活成员真相,软删先清(留 history,removed=deleted)
+        softDeleteSubtree(item.id!!, at) // 触碰即迁移:原裸 Instant.now() 历史债(spec 0049)
         feasibilityService.recomputeProjectSignal(item.projectObjectId) // V9-S1
+    }
+
+    /** spec 0261(YPJ-403)B2:软删子树全体成员按类型移出组(走 replaceMembership 留痕,reason=deleted);组籍表 = 活成员真相。 */
+    private fun detachSubtreeFromGroups(rootId: Long) {
+        val ids = itemTree.subtreeObjectIds(rootId)
+        val rows = memberships.findByItemObjectIdIn(ids)
+        val typeByGroup =
+            if (rows.isEmpty()) {
+                emptyMap()
+            } else {
+                groups.findAllByObjectIdIn(rows.map { it.groupObjectId }.toSet()).associate { it.objectId!! to it.type }
+            }
+        rows.groupBy { it.itemObjectId }.forEach { (itemObjectId, itemRows) ->
+            itemRows.mapNotNull { typeByGroup[it.groupObjectId] }.distinct().forEach { type ->
+                itemGroups.replaceMembership(itemObjectId, yangzhou.api.business.itemgroup.ItemGroupService.MembershipRequest(groupId = null, groupType = type), reason = "deleted")
+            }
+        }
+    }
+
+    /** spec 0261 B2:恢复尽量回原组——取每段最近一次 leave 为 deleted 且不早于删除时刻的组;组已终态/拉入守卫拒(如 timed 缺预估)则留 Backlog。 */
+    private fun reattachSubtreeToGroups(
+        rootId: Long,
+        deletedAt: Instant,
+    ) {
+        val ids = itemTree.subtreeObjectIds(rootId)
+        ids.forEach { itemObjectId ->
+            memberHistory.findByItemObjectIdIn(listOf(itemObjectId))
+                .groupBy { it.groupObjectId }
+                .values
+                .mapNotNull { episodes -> episodes.maxByOrNull { it.id ?: 0 } }
+                .filter { it.removedReason == "deleted" && it.removedAt != null && !it.removedAt!!.isBefore(deletedAt) }
+                .forEach { ep ->
+                    try {
+                        itemGroups.replaceMembership(itemObjectId, yangzhou.api.business.itemgroup.ItemGroupService.MembershipRequest(groupId = ep.groupObjectId, groupType = null), reason = "restore")
+                    } catch (e: ConflictException) {
+                        // 组已终态(完成组不收 item)→ 留 Backlog
+                    }
+                }
+        }
     }
 
     /** 子树软删/恢复(SQL 见 ItemTreeRepository)。 */
@@ -1074,7 +1115,9 @@ class ItemService(
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireEditor(item.projectObjectId) // 行 11 延伸(spec 0182 开放决策 3):回收站恢复 editor+
         if (item.deletedAt == null) throw ConflictException("该 item 不在回收站")
+        val deletedAt = item.deletedAt!! // 先记:子树置 null 后查不到
         restoreSubtree(item.id!!)
+        reattachSubtreeToGroups(item.id!!, deletedAt)
         promoteRestoredUnderFinalParent(item)
     }
 
