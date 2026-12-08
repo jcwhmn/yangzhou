@@ -116,6 +116,9 @@ class ItemServiceUnitTest {
 
     private val itemGroups = mockk<yangzhou.api.business.itemgroup.ItemGroupService>(relaxed = true)
 
+    // YPJ-384(spec 0260):父组终态判定——statusType 需按用例显式 stub
+    private val groupWorkflow = mockk<yangzhou.api.business.itemgroup.GroupWorkflowService>(relaxed = true)
+
     private val allMocks =
         arrayOf(
             projects,
@@ -141,6 +144,7 @@ class ItemServiceUnitTest {
             timeEntries,
             dependencies,
             itemFinalize,
+            groupWorkflow,
             clock,
         )
 
@@ -178,6 +182,7 @@ class ItemServiceUnitTest {
             itemFinalize = itemFinalize,
             timeEntries = timeEntries,
             itemGroups = itemGroups,
+            groupWorkflow = groupWorkflow,
             projectGuard = projectGuard,
             boardOrders = boardOrders,
             clock = clock,
@@ -431,6 +436,71 @@ class ItemServiceUnitTest {
             service.create("CHE", "x", null, "task", null, null, emptyList(), sprintId = sprintOid, estimateValue = "2", estimateUnit = "hour")
             assertNull(row.startDate)
             assertNull(row.dueDate)
+        }
+
+        // ---------- YPJ-384(spec 0260):带父创建 → 组籍按父派生,请求 sprintId 忽略 ----------
+
+        private val parentOid = UUID(0, 61)
+
+        private fun stubParentSprint(status: String, timed: Boolean? = null): UUID {
+            val sprintOid = UUID(0, 60)
+            every { itemRepo.findByObjectId(parentOid) } returns newItem().copy(objectId = parentOid)
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1, timed = true)
+            every { memberships.findByItemObjectIdIn(listOf(parentOid)) } returns
+                listOf(ItemGroupMember(objectId = UUID(0, 62), groupObjectId = sprintOid, itemObjectId = parentOid))
+            every { groups.findByProjectObjectIdAndObjectId(projectObjectId, sprintOid) } returns
+                yangzhou.persistence.ItemGroup(objectId = sprintOid, projectObjectId = projectObjectId, type = "sprint", name = "V35", status = status)
+            every { groupTypes.findByProjectObjectIdAndTypeKey(projectObjectId, "sprint") } returns
+                yangzhou.persistence.ItemGroupType(projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1, timed = timed ?: false)
+            every { groupWorkflow.statusType(any(), status) } returns if (status == "completed") StatusType.FINAL else StatusType.ACTIVE
+            every { memberships.save(any()) } answers { firstArg() } // 泛型 save 坑同上
+            return sprintOid
+        }
+
+        @Test
+        fun `带父创建——组籍随父且请求 sprintId 被忽略`() {
+            val sprintOid = stubParentSprint("active", timed = true)
+            every { numbering.nextNumber(projectObjectId) } returns 37
+            val dto = service.create("CHE", "子", null, "task", parentOid, null, emptyList(), sprintId = UUID(0, 99), estimateValue = "2", estimateUnit = "hour")
+
+            val saved = slot<ItemGroupMember>()
+            verify { memberships.save(capture(saved)) }
+            assertEquals(sprintOid, saved.captured.groupObjectId)
+            assertNotNull(row.startDate) // timed 组照走拉排期
+            assertEquals("CHE-37", dto.number)
+        }
+
+        @Test
+        fun `member 带父创建——落父组且跳过直落看板`() {
+            stubParentSprint("active")
+            every { projectGuard.isEditor(any()) } returns false
+
+            service.create("CHE", "子", null, "task", parentOid, null, emptyList())
+
+            verify { memberships.save(any<ItemGroupMember>()) }
+            verify(exactly = 0) { itemGroups.boardMembershipInternal(any(), any()) }
+        }
+
+        @Test
+        fun `父组终态——409 不落库`() {
+            stubParentSprint("completed")
+
+            val e = assertFailsWith<ConflictException> { create(parentItemId = parentOid) }
+            assertTrue(e.message!!.contains("不能加子条目"))
+            verify(exactly = 0) { memberships.save(any<ItemGroupMember>()) }
+        }
+
+        @Test
+        fun `父无组籍——不挂组且不直落看板`() {
+            every { itemRepo.findByObjectId(parentOid) } returns newItem().copy(objectId = parentOid)
+            every { memberships.findByItemObjectIdIn(any()) } returns emptyList()
+            every { projectGuard.isEditor(any()) } returns false
+
+            service.create("CHE", "子", null, "task", parentOid, null, emptyList())
+
+            verify(exactly = 0) { memberships.save(any<ItemGroupMember>()) }
+            verify(exactly = 0) { itemGroups.boardMembershipInternal(any(), any()) }
         }
     }
 
