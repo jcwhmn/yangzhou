@@ -53,7 +53,7 @@
 |---|---|---|
 | startDate / dueDate | Item 字段(本地墙钟) | 计划起止,可空 |
 | estimateValue / estimateUnit | Item 字段(hour/day/week) | 预估工时,非必填 |
-| actualStart | 状态史首次迁出 START | 实际开始 |
+| actualStart | 状态史**当前轮**起点(0262/YPJ-377:回退待办为 null) | 实际开始 |
 | actualEnd | 状态史迁入 FINAL | 实际完成;返工后保留(§6.6) |
 | checklistDone / Total | Item 清单 | 进度遮罩 |
 | 依赖(dependsOn) | Item 关系 | FS 语义,推导依赖锚 |
@@ -71,7 +71,7 @@
 - due 铺算 = start + estimate(24h 制下即钟表加法);**铺算只用于算 due,不用于决定条长**(条长见 §9.2;24h 制下两值相等)。
 
 ### 3.4 状态时间
-- actualStart = 首次迁出 START(永久保留);actualEnd = **最近一次**迁入 FINAL(2026-11-21 评审 P1-4 定;多次返工取最近,完整迁移记录保留供 Hover 返工历史)。
+- actualStart = **当前轮**起点 (0262/YPJ-377,2026-12-09 拍板:迁出 START 或从 FINAL 重开;回退待办后为 null,历史轮不进条几何,改由 Hover「上一轮」列明);actualEnd = **最近一次**迁入 FINAL(2026-11-21 评审 P1-4 定;多次返工取最近,完整迁移记录保留供 Hover 返工历史)。
 - 当前状态非 FINAL:按 §6.2 进行中渲染,历史完成时刻只进 Hover;当前状态为 FINAL:用最近一次 FINAL 画绿条。
 
 ### 3.5 Overdue

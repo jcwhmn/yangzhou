@@ -56,6 +56,29 @@ describe("HoverCard", () => {
     expect(screen.getByText("清单:2/5")).toBeTruthy();
     expect(screen.getByText("锚点:2026-12-02 09:00(依赖落位)")).toBeTruthy();
   });
+
+  it("HL9:前导轮逐段列明 + 工时合计(0262/YPJ-377)", () => {
+    render(
+      <HoverCard
+        r={row({
+          actualStart: "2026-11-30T09:00",
+          prevSegments: [
+            { startedAt: "2026-11-01T09:00", endedAt: "2026-11-03T18:00" },
+            { startedAt: "2026-11-10T09:00", endedAt: "2026-11-12T18:00" },
+          ],
+          totalMinutes: 2400,
+        })}
+        wd={null}
+      />,
+    );
+    expect(
+      screen.getByText(/上一轮:2026-11-01 09:00 → 2026-11-03 18:00/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/上一轮:2026-11-10 09:00 → 2026-11-12 18:00/),
+    ).toBeTruthy();
+    expect(screen.getByText(/工时合计:40h/)).toBeTruthy();
+  });
 });
 
 describe("LegendPopover", () => {

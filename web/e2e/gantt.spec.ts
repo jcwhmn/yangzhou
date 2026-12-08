@@ -1549,9 +1549,9 @@ test("编号未命中——点击拒绝不新建;标题新建落父 sprint(YPJ-3
   projectKey,
 }) => {
   const sprintId = await apiCreateSprint(projectKey, "E2E 编号父组");
-  const parent = await apiCreateItem(projectKey, "E2E 编号新建父", {
-    estimate: true,
-  });
+  // 父不给预估:有预估拉入 sprint 会按 216 铺算出日期 → 点添加弹 218 处置弹窗,而「忽略原时间线」
+  // 清双日期被 0150 H2 回填规则拦成 400(既有冲突,另票);本用例只需父为普通成员
+  const parent = await apiCreateItem(projectKey, "E2E 编号新建父");
   await apiCall("PUT", `/api/items/${parent}/group-membership`, {
     groupId: sprintId,
     groupType: "sprint",
@@ -1570,7 +1570,8 @@ test("编号未命中——点击拒绝不新建;标题新建落父 sprint(YPJ-3
   ).length;
   expect(afterReject).toBe(before);
 
-  // 只填标题 → 新建,组籍随父(后端派生,前端不传 sprintId)
+  // 清空编号解除标题锁(384 拍板 C:编号非空即锁标题),再只填标题新建
+  await page.getByTestId("sub-number").locator("input").fill("");
   await page.getByPlaceholder("加一个子条目…").fill("E2E 随父子");
   await page.getByRole("button", { name: "添加", exact: true }).click();
   await expect(page.getByText("E2E 随父子")).toBeVisible();

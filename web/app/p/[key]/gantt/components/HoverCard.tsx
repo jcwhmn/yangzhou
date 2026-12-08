@@ -57,6 +57,17 @@ export function HoverCard({
           上次完成:{fmtDateTime(r.actualEnd)}(返工中,SRS §6.6)
         </Typography>
       )}
+      {/* 0262(YPJ-377):前导轮不进条几何,只在 Hover 列明;工时合计 = 历史轮 + 补时全量 */}
+      {(r.prevSegments ?? []).map((s, i) => (
+        <Typography key={i} variant="caption">
+          上一轮:{fmtDateTime(s.startedAt)} → {fmtDateTime(s.endedAt)}
+        </Typography>
+      ))}
+      {r.totalMinutes > 0 && (
+        <Typography variant="caption">
+          工时合计:{fmtH(r.totalMinutes / 60)}
+        </Typography>
+      )}
       {r.anchorDate && (
         <Typography variant="caption">
           锚点:{fmtDateTime(r.anchorDate)}(依赖落位)

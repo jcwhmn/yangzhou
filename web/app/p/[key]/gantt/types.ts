@@ -21,6 +21,7 @@ export type GanttRow = {
   checklistDone: number | null;
   checklistTotal: number | null;
   totalMinutes: number; // YPJ-255(spec 0159):覆盖进度兜底分母用
+  prevSegments?: { startedAt: string; endedAt: string }[]; // 0262(YPJ-377):已闭合轮次(Hover 用,不参与几何)
 };
 
 export const DAY = 24 * 60 * 60 * 1000;

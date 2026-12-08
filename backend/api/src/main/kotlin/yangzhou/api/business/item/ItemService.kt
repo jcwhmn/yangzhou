@@ -489,7 +489,7 @@ class ItemService(
                 parentNumber = it.parentObjectId?.let(numberById::get),
                 totalMinutes = minutesByItem[it.objectId] ?: 0L,
                 boardOrder = boardOrderMap[it.objectId],
-                startedAt = LifecycleTimes.startedAt(hist, ctx.startIds)?.toString(),
+                startedAt = LifecycleTimes.startedAt(hist, ctx.startIds, ctx.finalIds)?.toString(),
                 completedAt = LifecycleTimes.completedAt(hist, ctx.finalIds)?.toString(),
                 attributes =
                 attrsByItem[it.objectId].orEmpty().map { a ->
@@ -509,7 +509,7 @@ class ItemService(
         val hist = historyRepo.findByItemObjectIdOrderByCreatedAtAsc(item.objectId!!) // YPJ-132 派生
         return ctx.toDto(item).copy(
             parentNumber = parentNumber,
-            startedAt = LifecycleTimes.startedAt(hist, ctx.startIds)?.toString(),
+            startedAt = LifecycleTimes.startedAt(hist, ctx.startIds, ctx.finalIds)?.toString(),
             completedAt = LifecycleTimes.completedAt(hist, ctx.finalIds)?.toString(),
             gitRefs =
             gitRefs.findByItemObjectId(item.objectId!!).map {

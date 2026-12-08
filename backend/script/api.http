@@ -5778,7 +5778,7 @@ Authorization: Bearer {{token}}
 POST {{host}}/api/auth/register
 Content-Type: application/json
 
-{"token": "{{inviteToken}}", "username": "i-newbie{{run}}", "password": "secret123", "displayName": "新人292"}
+{"token": "{{inviteToken}}", "username": "i-newbie{{run}}", "password": "secret123", "displayName": "新人292{{run}}"}
 
 ### 重复用同一 token(应 409 邀请已使用)
 POST {{host}}/api/auth/register
@@ -5822,17 +5822,63 @@ Content-Type: application/json
     client.assert(response.status === 404, "应 404,实际 " + response.status);
  %}
 
-### 清场
-DELETE {{host}}/api/projects/{{ikey}}?force=true
-Authorization: Bearer {{token}}
-
 ### ============================================================
 ### YPJ-384(spec 0260):带父创建 → 组籍按父派生,请求 sprintId 一律忽略
-### (前置:ikey 项目内已建父 item(变量 parentItem)且已挂入某 sprint;另建 sprint S2 取 its groupId)
+### 本节自含(不依赖上方 ikey:那节末尾已清场删项目);member 路径见集成测试 ItemSubitemGroupApiTest
 ### ============================================================
 
+### 前置:自建项目(变量 ikey384)
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "key": "I384{{run}}", "name": "YPJ-384 组籍派生" }
+
+> {% client.global.set("ikey384", response.body.key); %}
+
+### 前置:建 sprint 组类型(spec 0100 切片B:新项目不种子 timed level-1,不建则建组失败)
+POST {{host}}/api/projects/{{ikey384}}/group-types
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "typeKey": "sprint", "name": "Sprint", "timed": true }
+
+### 前置:取 FINAL 状态 id(负例推 Done 用)
+GET {{host}}/api/projects/{{ikey384}}
+Authorization: Bearer {{token}}
+
+> {%
+    const fin = response.body.statuses.find((s) => s.statusType === "FINAL");
+    client.global.set("doneI384", fin.statusId);
+%}
+
+### 前置:父 item(变量 parentItem)
+POST {{host}}/api/projects/{{ikey384}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "384 父 item" }
+
+> {% client.global.set("parentItem", response.body.itemId); %}
+
+### 前置:Sprint S2(变量 sprintIdS2)
+POST {{host}}/api/projects/{{ikey384}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "typeKey": "sprint", "name": "S2" }
+
+> {% client.global.set("sprintIdS2", response.body.groupId); %}
+
+### 前置:父 item 挂入 S2
+PUT {{host}}/api/items/{{parentItem}}/group-membership
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "groupId": "{{sprintIdS2}}", "groupType": "sprint" }
+
 ### 正例:带父 + 请求 sprintId → 201,响应 sprintId = 父所在组(请求 sprintId 被忽略)
-POST {{host}}/api/projects/{{ikey}}/items
+POST {{host}}/api/projects/{{ikey384}}/items
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
@@ -5848,13 +5894,13 @@ Content-Type: application/json
     client.global.set("childItem", response.body.itemId);
  %}
 
-### 正例:member 带父建子(member token)→ 201 落父组,不再被拉进最早 active 组/S0
-POST {{host}}/api/projects/{{ikey}}/items
-Authorization: Bearer {{memberToken}}
+### 正例:不带 sprintId 带父建子 → 201 落父组(不再被拉进最早 active 组/S0;member 路径见集成测试)
+POST {{host}}/api/projects/{{ikey384}}/items
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "title": "member 建子——组籍随父",
+  "title": "不带 sprintId 建子——组籍随父",
   "parentItemId": "{{parentItem}}"
 }
 
@@ -5862,17 +5908,64 @@ Content-Type: application/json
     client.assert(response.status === 201, "应 201,实际 " + response.status);
  %}
 
+### 负例前置:独立 Sprint S3 + 父 item(与 S2 隔离:完成门禁要求组内无非终态成员)
+POST {{host}}/api/projects/{{ikey384}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "typeKey": "sprint", "name": "S3" }
+
+> {% client.global.set("sprintIdS3", response.body.groupId); %}
+
+### 负例前置:父 item(终态组用)
+POST {{host}}/api/projects/{{ikey384}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "384 父 item(终态)" }
+
+> {% client.global.set("parentFinal", response.body.itemId); %}
+
+### 负例前置:父挂 S3
+PUT {{host}}/api/items/{{parentFinal}}/group-membership
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "groupId": "{{sprintIdS3}}", "groupType": "sprint" }
+
+### 父 item 推到 Done,再 start/complete 该组(组内唯一成员已终态 → 门禁通过)
+PATCH {{host}}/api/items/{{parentFinal}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "statusItemId": "{{doneI384}}" }
+
+### 负例前置:组 start
+POST {{host}}/api/projects/{{ikey384}}/groups/{{sprintIdS3}}/actions/start
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 200, "组 start 应 200,实际 " + response.status); %}
+
+### 负例前置:组 complete(组内唯一成员已终态,门禁通过)
+POST {{host}}/api/projects/{{ikey384}}/groups/{{sprintIdS3}}/actions/complete
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 200, "组 complete 应 200,实际 " + response.status); %}
+
 ### 负例:父组已 completed → 409(响应含「不能加子条目」;同事务不落库)
-### (前置:父 item 推到 Done 后组 start/complete)
-POST {{host}}/api/projects/{{ikey}}/items
+POST {{host}}/api/projects/{{ikey384}}/items
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
   "title": "父组已完成——应 409",
-  "parentItemId": "{{parentItem}}"
+  "parentItemId": "{{parentFinal}}"
 }
 
 > {%
     client.assert(response.status === 409, "应 409,实际 " + response.status);
- %}
+%}
+
+### 清场(本节点末尾,不影响上方各节)
+DELETE {{host}}/api/projects/{{ikey384}}?force=true
+Authorization: Bearer {{token}}
