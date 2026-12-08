@@ -97,6 +97,7 @@ class ItemServiceUnitTest {
     private val groups = mockk<ItemGroupRepository>(relaxed = true)
 
     private val memberships = mockk<ItemGroupMemberRepository>(relaxed = true)
+    private val memberHistory = mockk<yangzhou.persistence.repository.ItemGroupMemberHistoryRepository>(relaxed = true)
     private val groupTypes = mockk<yangzhou.persistence.repository.ItemGroupTypeRepository>(relaxed = true)
     private val gitRefs = mockk<yangzhou.persistence.repository.ItemGitRefRepository>(relaxed = true)
     private val milestoneItems = mockk<yangzhou.persistence.repository.MilestoneItemRepository>(relaxed = true)
@@ -173,7 +174,7 @@ class ItemServiceUnitTest {
             groupTypes = groupTypes,
             memberships = memberships,
             notificationService = notificationService,
-            memberHistory = mockk(relaxed = true),
+            memberHistory = memberHistory,
             milestoneItems = milestoneItems,
             itemFinalize = itemFinalize,
             timeEntries = timeEntries,
@@ -1721,10 +1722,47 @@ class ItemServiceUnitTest {
 
             assertFailsWith<NotFoundException> { service.delete(UUID.randomUUID()) }
         }
+
+        @Test
+        fun `软删——子树成员按类型移出组留 deleted 痕(spec 0261 B2)`() {
+            val kid = UUID(0, 31)
+            val memberRow = yangzhou.persistence.ItemGroupMember(groupObjectId = UUID(0, 40), itemObjectId = kid)
+            every { itemTree.subtreeObjectIds(row.id!!) } returns listOf(itemOid, kid)
+            every { memberships.findByItemObjectIdIn(any()) } returns listOf(memberRow)
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(yangzhou.persistence.ItemGroup(id = 4L, objectId = UUID(0, 40), projectObjectId = projectObjectId, type = "sprint", name = "S1", status = "active"))
+
+            service.delete(itemOid)
+
+            verify { itemGroups.replaceMembership(kid, yangzhou.api.business.itemgroup.ItemGroupService.MembershipRequest(groupId = null, groupType = "sprint"), "deleted") }
+        }
     }
 
     @Nested
     inner class Restore {
+        @Test
+        fun `恢复——最近一次 leave=deleted 的组回挂_组已终态留 Backlog(spec 0261 B2)`() {
+            val deletedAt = Instant.parse("2026-10-15T00:00:00Z")
+            row = row.copy(deletedAt = deletedAt)
+            val live = UUID(0, 41)
+            val closed = UUID(0, 42)
+            val old = UUID(0, 43) // 早于本次删除时刻的 deleted 段(删→恢复→手工移出→再删)不回挂
+            every { itemTree.subtreeObjectIds(row.id!!) } returns listOf(itemOid)
+            fun ep(id: Long, group: UUID, reason: String?, at: Instant?) = yangzhou.persistence.ItemGroupMemberHistory(id = id, groupObjectId = group, itemObjectId = itemOid, addedAt = deletedAt.minusSeconds(100), removedAt = at, removedReason = reason)
+            every { memberHistory.findByItemObjectIdIn(listOf(itemOid)) } returns
+                listOf(
+                    ep(1, live, "deleted", deletedAt.plusMillis(3)),
+                    ep(2, closed, "deleted", deletedAt.plusMillis(3)),
+                    ep(3, old, "deleted", deletedAt.minusSeconds(10)),
+                    ep(4, old, "manual", deletedAt.minusSeconds(5)),
+                )
+            every { itemGroups.replaceMembership(itemOid, yangzhou.api.business.itemgroup.ItemGroupService.MembershipRequest(groupId = closed, groupType = null), "restore") } throws ConflictException("组已完成,不能指派")
+
+            service.restore(itemOid)
+
+            verify { itemGroups.replaceMembership(itemOid, yangzhou.api.business.itemgroup.ItemGroupService.MembershipRequest(groupId = live, groupType = null), "restore") }
+            verify(exactly = 0) { itemGroups.replaceMembership(itemOid, yangzhou.api.business.itemgroup.ItemGroupService.MembershipRequest(groupId = old, groupType = null), any()) }
+        }
+
         @Test
         fun `恢复——子树置 deleted_at 为 null`() {
             row = row.copy(deletedAt = Instant.parse("2026-10-15T00:00:00Z"))

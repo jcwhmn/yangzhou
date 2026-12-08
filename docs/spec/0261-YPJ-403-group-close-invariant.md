@@ -142,4 +142,8 @@ propagateParent(closed)
 - 验证绿:`gradle build`(含覆盖率/ktlint 门禁)+ 全量 `integrationTest` 双绿;`ktlintFormat`;`api.http` 补 409 门禁 / 400 自目标 / keep 400 三例。
 - **未本地实跑 e2e / api.http**(红线只打 8082),等用户环境复验。
 - 未做反向探针取证(把门禁改回无检查验红再还原)。
+- **A104 后用户拍板 B2(2026-12-08)**:软删**清组籍行**(走 `replaceMembership`,leave 记 `removed_reason=deleted`),恢复**尽量回原组**(最近一次 leave=deleted 且不早于删除时刻的组;join 记 `restore`),组已终态/拉入守卫拒则留 Backlog。门禁回退为朴素的「成员行 ∧ 非终态」。
+  - schema:`V89` 把 reason CHECK 白名单加 `deleted`/`restore`,并把存量回收站 item 的残留组籍行补 leave 后清掉(数据修正,迁移内)。
+  - 新查询:`ItemTreeRepository.subtreeObjectIds`、`ItemGroupMemberHistoryRepository.findByItemObjectIdIn`(派生)。
+  - 测试:单测 2(删留痕 / 恢复回挂含「早于删除时刻的旧段不回挂」与「组终态留 Backlog」);集成 1 条全链(删→行 0→门禁可完成→恢复回原组/留 Backlog)。
 - **手工验收实锤补修(2026-12-08,dev DEMO1107 复现)**:处置计划行取自页面加载时的成员快照,开页后新挂入的成员不入计划 → 门禁 409(报缺的编号)。修:`completeSprint` 入口先重拉 `GET /groups/{id}/items` 再判定弹窗/直完成,并把新列表传入 `doComplete`。tsc 绿;页面归 e2e 惯例不落单测,由手工验收 U1 覆盖。

@@ -537,6 +537,9 @@ interface ItemGroupMemberRepository : CrudRepository<ItemGroupMember, Long> {
 interface ItemGroupMemberHistoryRepository : CrudRepository<ItemGroupMemberHistory, Long> {
     fun findByGroupObjectId(groupObjectId: UUID): List<ItemGroupMemberHistory>
 
+    /** spec 0261(YPJ-403)B2:恢复时按 item 取回组籍史(认最近一次 leave=deleted 的组)。 */
+    fun findByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<ItemGroupMemberHistory>
+
     fun findFirstByGroupObjectIdAndItemObjectIdAndRemovedAtIsNull(
         groupObjectId: UUID,
         itemObjectId: UUID,
@@ -876,6 +879,17 @@ interface ItemTreeRepository : Repository<Item, Long> {
         rootId: Long,
         at: java.time.Instant?,
     ): Int
+
+    /** spec 0261(YPJ-403)B2:子树成员 object_id(软删清组籍/恢复回挂用)。 */
+    @Query(
+        """WITH RECURSIVE subtree AS (
+            SELECT id, object_id FROM item WHERE id = :rootId
+            UNION ALL
+            SELECT i.id, i.object_id FROM item i JOIN subtree s ON i.parent_object_id = s.object_id
+        )
+        SELECT object_id FROM subtree""",
+    )
+    fun subtreeObjectIds(rootId: Long): List<UUID>
 
     /** YPJ-274(spec 0167 §4.3):回收站恢复后,子树内无理由的终态票补 done(存量软删除票迁移未回填)。 */
     @Modifying

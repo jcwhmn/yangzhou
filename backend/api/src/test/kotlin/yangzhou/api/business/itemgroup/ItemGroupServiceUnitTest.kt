@@ -328,13 +328,8 @@ class ItemGroupServiceUnitTest {
             val g = group("S1", status = "active")
             stubComplete(g)
             val open = yangzhou.persistence.Item(id = 1L, objectId = UUID(0, 20), projectObjectId = UUID(0, 1), number = 7, title = "未完成", statusObjectId = UUID(0, 99))
-            val recycled = yangzhou.persistence.Item(id = 2L, objectId = UUID(0, 21), projectObjectId = UUID(0, 1), number = 8, title = "回收站", statusObjectId = UUID(0, 99), deletedAt = java.time.Instant.EPOCH)
-            every { memberships.findByGroupObjectId(g.objectId!!) } returns
-                listOf(
-                    yangzhou.persistence.ItemGroupMember(groupObjectId = g.objectId!!, itemObjectId = open.objectId!!),
-                    yangzhou.persistence.ItemGroupMember(groupObjectId = g.objectId!!, itemObjectId = recycled.objectId!!),
-                )
-            every { itemRepo.findAllByObjectIdIn(any()) } returns listOf(open, recycled)
+            every { memberships.findByGroupObjectId(g.objectId!!) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = g.objectId!!, itemObjectId = open.objectId!!))
+            every { itemRepo.findAllByObjectIdIn(any()) } returns listOf(open)
             every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns
                 listOf(yangzhou.persistence.Status(id = 1L, objectId = UUID(0, 98), projectObjectId = UUID(0, 1), name = "Done", statusType = StatusType.FINAL, position = 4))
             every { projects.findByObjectId(UUID(0, 1)) } returns project
@@ -342,7 +337,6 @@ class ItemGroupServiceUnitTest {
             val e = assertFailsWith<ConflictException> { service.action("CHE", g.objectId!!, "complete") }
 
             assertEquals(true, e.message?.contains("CHE-7"))
-            assertEquals(false, e.message?.contains("CHE-8"), "回收站成员不入报错清单")
             verify(exactly = 0) { groups.save(any()) }
         }
 

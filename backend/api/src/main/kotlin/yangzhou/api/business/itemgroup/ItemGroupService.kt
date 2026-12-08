@@ -760,11 +760,7 @@ class ItemGroupService(
                 .mapNotNull { it.objectId }
                 .toSet()
         val memberIds = memberships.findByGroupObjectId(g.objectId!!).map { it.itemObjectId }
-        // 回收站中的成员(软删未清组籍行,spec 0049 现状)不算未完成:列表看不到它们,无法处置
-        val open =
-            itemRepo
-                .findAllByObjectIdIn(memberIds)
-                .filter { it.deletedAt == null && it.statusObjectId !in finalIds }
+        val open = itemRepo.findAllByObjectIdIn(memberIds).filter { it.statusObjectId !in finalIds }
         if (open.isEmpty()) return
         val projectKey = projects.findByObjectId(g.projectObjectId)?.key ?: "?"
         val shown = open.take(10).joinToString("、") { "$projectKey-${it.number}" }
