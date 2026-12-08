@@ -193,3 +193,4 @@
 - 前端(`2217a1f9`):`lib/subitemNumber.ts`(parseNumberInput/matchNumber/numberPrefix)+ `useSubitems` 扩(编号态/命中派生/linkSubitem/parentMoveTarget/parentGroupFinal)+ `SubitemsBlock` 三控件(命中回填只读、未命中红字、A8 换父确认弹窗、禁用四规则)。文案经 `texts` prop 外置(spec §5 兑现;`subNumberHint`/`subMoveConfirm` 为函数式模板)。单测 lib 8 + hook 新增 7 + 组件新增 5,全量 848 绿;`tsc`/`format:check`/ratio 13.88 绿;e2e 两例落 `gantt.spec.ts`(本机未实跑,nightly 兜底)。
 - 手验待用户(dev 3001):spec §③ 手工 8 条。
 - 追加拍板(2026-12-08 第二轮):①前缀维持虚占位(不动 item 直达框);②拍板 C——编号栏非空即锁标题 + caption「编号优先」;③编号/标题栏非空时显清除叉按钮;④修复 C 引入的提示吞没:numberHint 红字优先于常驻 caption(`1d91ad74`/本提交)。
+- 追加修正(2026-12-08 第三轮):**预估门禁遵守 YPJ-255/spec 0159 约定「不挡、顺势录入」**——estimateRequired 项目子条目 POST 顺带缺省中档预估(resolveDefaultEstimate:defaultEstimateValue/unit → m 档 → 5day),非必填项目不附加;多级子项确认支持(同质树无层级限制,仅祖先环 409)。

@@ -29,6 +29,7 @@ const setup = (opts?: {
   schedule?: { startDate: string; dueDate: string };
   allItems?: Item[]; // YPJ-384:命中判定源(首拉返回)
   parentSprintStatus?: string | null;
+  estimate?: { value: string; unit: string } | null; // YPJ-255:必填项目顺势录入缺省预估
 }) => {
   const setError = vi.fn();
   const clearSchedule = vi.fn();
@@ -48,6 +49,7 @@ const setup = (opts?: {
         subNumberNotFound: (n: string) => `未找到该编号的 item:${n}`,
         subAlreadyChild: "已在当前条目下",
       },
+      opts?.estimate ?? null,
     ),
   );
   return { ...hook, setError, clearSchedule, reloadItem };
@@ -371,6 +373,28 @@ describe("useSubitems", () => {
     expect(apiMock).toHaveBeenCalledWith("/api/projects/P/items", {
       method: "POST",
       body: JSON.stringify({ title: "子", parentItemId: "I1" }),
+    });
+  });
+
+  it("必填预估项目——新建子顺势录入缺省预估(YPJ-255 约定,不挡)", async () => {
+    const { result } = setup({
+      estimate: { value: "3", unit: "day" },
+    });
+    await waitFor(() => expect(result.current.subitems).toEqual([]));
+    apiMock.mockClear();
+
+    result.current.setNewSubTitle("子");
+    await waitFor(() => expect(result.current.newSubTitle).toBe("子"));
+    await result.current.addSubitem();
+
+    expect(apiMock).toHaveBeenCalledWith("/api/projects/P/items", {
+      method: "POST",
+      body: JSON.stringify({
+        title: "子",
+        parentItemId: "I1",
+        estimateValue: "3",
+        estimateUnit: "day",
+      }),
     });
   });
 

@@ -468,6 +468,10 @@ export default function ItemDetailPage() {
       ? (sprints.find((s) => s.sprintId === item.sprintId)?.status ?? null)
       : null,
     t.item,
+    // YPJ-255 约定:必填预估项目不挡,顺势录入缺省中档(spec 0260 追记)
+    estRequired
+      ? { value: String(estDefault.value), unit: estDefault.unit }
+      : null,
   );
 
   const { nav, navEdge, setNavEdge } = useItemNav(

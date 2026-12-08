@@ -25,6 +25,8 @@ export function useSubitems(
     subNumberNotFound: (number: string) => string;
     subAlreadyChild: string;
   },
+  // YPJ-255 约定(spec 0260 追记):立项必填预估项目不挡,顺势录入——子条目 POST 顺带预选中档预估
+  estimate: { value: string; unit: string } | null,
 ) {
   const [subitems, setSubitems] = useState<Item[] | null>(null);
 
@@ -80,13 +82,20 @@ export function useSubitems(
     async (title: string) => {
       try {
         // YPJ-384:POST 不再传 sprintId——组籍由后端按父派生(调用方不传,角色无关)
+        // YPJ-255 约定:必填预估项目顺势录入缺省中档(同步板快创建,不挡)
         await api(`/api/projects/${key}/items`, {
           method: "POST",
 
-          body: JSON.stringify({
-            title,
-            parentItemId: itemId,
-          }),
+          body: JSON.stringify(
+            estimate
+              ? {
+                  title,
+                  parentItemId: itemId,
+                  estimateValue: estimate.value,
+                  estimateUnit: estimate.unit,
+                }
+              : { title, parentItemId: itemId },
+          ),
         });
 
         setNewSubTitle("");
@@ -98,7 +107,7 @@ export function useSubitems(
         setError(e instanceof Error ? e.message : "创建失败");
       }
     },
-    [itemId, key, loadSubitems, setError],
+    [itemId, key, loadSubitems, setError, estimate],
   );
 
   // YPJ-384:命中已有 item → PATCH 改挂为当前条目子(组籍不动,spec 0260 G1–G4)
@@ -183,10 +192,16 @@ export function useSubitems(
             `/api/projects/${key}/items`,
             {
               method: "POST",
-              body: JSON.stringify({
-                title: `${itemTitle}·原排期`,
-                parentItemId: itemId,
-              }),
+              body: JSON.stringify(
+                estimate
+                  ? {
+                      title: `${itemTitle}·原排期`,
+                      parentItemId: itemId,
+                      estimateValue: estimate.value,
+                      estimateUnit: estimate.unit,
+                    }
+                  : { title: `${itemTitle}·原排期`, parentItemId: itemId },
+              ),
             },
           )) as { itemId: string };
           await api(`/api/items/${legacy.itemId}`, {
@@ -219,6 +234,7 @@ export function useSubitems(
       schedule.dueDate,
       schedule.startDate,
       setError,
+      estimate,
     ],
   );
 
