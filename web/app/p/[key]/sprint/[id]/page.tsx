@@ -192,18 +192,26 @@ export default function SprintPage() {
     setPendingFn(null);
     setConfirmFlow(null);
   }
-  function completeSprint() {
+  async function completeSprint() {
     // 0110:有非终态成员直接弹处置(取消|进 Backlog|进「组名」);全 Done 走确认弹窗
-    const nonFinal = (items ?? []).some(
+    // spec 0261(YPJ-403):处置行必须覆盖全部非终态成员,门禁 409——入口先重拉成员,防开页后新挂入的成员漏进计划(实测 DEMO1107 复现)
+    let current = items ?? [];
+    try {
+      current = await api<Item[]>(`/api/projects/${key}/groups/${id}/items`);
+      setItems(current);
+    } catch {
+      // 重拉失败沿用已加载列表;门禁兜底显错
+    }
+    const nonFinal = current.some(
       (it) =>
         statuses.find((st) => st.name === it.status)?.statusType !== "FINAL",
     );
-    if (nonFinal) void doComplete();
+    if (nonFinal) void doComplete(current);
     else setConfirmFlow("complete");
   }
-  async function doComplete() {
+  async function doComplete(freshItems?: Item[]) {
     // 0110:完成+处置同一事务,状态迁移随处置一次性提交
-    const nonFinal = (items ?? []).filter(
+    const nonFinal = (freshItems ?? items ?? []).filter(
       (it) =>
         statuses.find((st) => st.name === it.status)?.statusType !== "FINAL",
     );
