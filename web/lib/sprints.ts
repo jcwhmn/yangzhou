@@ -307,23 +307,52 @@ export async function sprintAction(
   return s;
 }
 
-/** spec 0249(YPJ-325):侧栏 sprint 段默认展开行数上限;调这里改。 */
+/** spec 0249(YPJ-325):侧栏 sprint 段默认展开行数上限;单点可调(5 未必科学,改这里即可;项目级配置另立票)。 */
 export const SIDEBAR_SPRINT_LIMIT = 5;
+
+/** spec 0263(YPJ-395):active/planned 按创建时间正序,completed 按完成时间逆序(无完成史用创建时间近似),未知状态垫底。 */
+export function sortSidebarSprints<
+  T extends {
+    status: string;
+    createdAt?: string | null;
+    completedAt?: string | null;
+  },
+>(all: T[]): T[] {
+  const rank: Record<string, number> = { active: 0, planned: 1, completed: 2 };
+  const time = (v?: string | null) => {
+    const n = v ? Date.parse(v) : NaN;
+    return Number.isNaN(n) ? null : n;
+  };
+  return [...all].sort((a, b) => {
+    const ra = rank[a.status] ?? 9;
+    const rb = rank[b.status] ?? 9;
+    if (ra !== rb) return ra - rb;
+    const ta = time(
+      a.status === "completed" ? (a.completedAt ?? a.createdAt) : a.createdAt,
+    );
+    const tb = time(
+      b.status === "completed" ? (b.completedAt ?? b.createdAt) : b.createdAt,
+    );
+    if (ta === null || tb === null)
+      return ta === null ? (tb === null ? 0 : 1) : -1;
+    return a.status === "completed" ? tb - ta : ta - tb;
+  });
+}
 
 /** spec 0249:active→planned→completed 取前 limit;active 超限全显;路由 sprint 保底追加(picked 可超 1)。 */
 export function pickSidebarSprints<
-  T extends { sprintId: string; status: string },
+  T extends {
+    sprintId: string;
+    status: string;
+    createdAt?: string | null;
+    completedAt?: string | null;
+  },
 >(
   all: T[],
   routeSprintId: string | null,
   limit: number = SIDEBAR_SPRINT_LIMIT,
 ): { picked: T[]; restCount: number } {
-  const rank = { active: 0, planned: 1, completed: 2 } as const;
-  const sorted = [...all].sort(
-    (a, b) =>
-      (rank[a.status as keyof typeof rank] ?? 9) -
-      (rank[b.status as keyof typeof rank] ?? 9),
-  );
+  const sorted = sortSidebarSprints(all);
   const activeCount = sorted.filter((s) => s.status === "active").length;
   const picked =
     activeCount > limit

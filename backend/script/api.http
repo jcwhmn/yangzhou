@@ -796,9 +796,13 @@ Authorization: Bearer {{token}}
 GET {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}
 Authorization: Bearer {{token}}
 
-### 生命周期派生字段(YPJ-269/spec 0174):详情响应增 createdAt/startedAt/completedAt/firstItemStartedAt/lastItemCompletedAt——
-### 零物化,读时从 group_status_history 派生;列表端点恒 null;存量组开始/完成 "" (null)。上帧 start/complete 后重跑本节看值。
+### 生命周期派生字段(YPJ-269/spec 0174;YPJ-395/spec 0263 修订):详情响应增 createdAt/startedAt/completedAt/firstItemStartedAt/lastItemCompletedAt——
+### 零物化,读时从 group_status_history 派生;组列表端点仅对 completed 组批量派生 completedAt(其余派生字段仍 null);存量组无史行 → null。上帧 start/complete 后重跑本节看值。
 GET {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}
+Authorization: Bearer {{token}}
+
+### 组列表(0263):completed 组 completedAt 与详情一致,非 completed 组 null
+GET {{host}}/api/projects/{{pkey}}/groups
 Authorization: Bearer {{token}}
 
 ### 组时间线(YPJ-284/spec 0175):DESC 后进先见;kind=status(组迁移)/member(+加入/−移出);存量组经成员史即有数据

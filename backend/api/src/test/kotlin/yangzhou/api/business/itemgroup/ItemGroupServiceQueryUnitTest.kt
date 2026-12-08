@@ -64,6 +64,23 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
     }
 
     @Test
+    fun listGroupsDerivesCompletedAtForCompletedGroups() {
+        val done = group("D1", status = "completed")
+        val legacy = group("G1", type = "ghost", status = "completed") // 类型缺失/无史行 = 存量组
+        val open = group("S1")
+        val finalId = UUID(0, 201)
+        every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(done, legacy, open)
+        every { groupStatusHistories.findByGroupObjectIdInOrderByCreatedAtAscIdAsc(any()) } returns
+            listOf(groupHistory(done.objectId!!, finalId, Instant.parse("2026-01-02T00:00:00Z")))
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns
+            listOf(groupStatus("completed", StatusType.FINAL, objectId = finalId))
+        val byName = service.listGroups("CHE", typeKey = null).associateBy { it.name }
+        assertEquals("2026-01-02T00:00:00Z", byName.getValue("D1").completedAt)
+        assertNull(byName.getValue("G1").completedAt)
+        assertNull(byName.getValue("S1").completedAt)
+    }
+
+    @Test
     fun getGroupDerivesLifecycleFromHistory() {
         val g = group("S1")
         val gid = g.objectId!!

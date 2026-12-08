@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./api";
 import {
   pickSidebarSprints,
+  sortSidebarSprints,
   activeChainIds,
   assignSprint,
   createSprint,
@@ -509,13 +510,73 @@ describe("updateGroupParent", () => {
   });
 });
 
+// spec 0263(YPJ-395):侧栏 sprint 排序——active/planned 按创建时间正序,completed 按完成时间逆序
+describe("sortSidebarSprints", () => {
+  const mk = (
+    id: string,
+    status: string,
+    createdAt: string | null = null,
+    completedAt: string | null = null,
+  ) => ({ sprintId: id, status, createdAt, completedAt });
+  const ids = (list: { sprintId: string }[]) => list.map((s) => s.sprintId);
+
+  it("active 按创建时间正序,与输入顺序无关", () => {
+    const all = [
+      mk("a2", "active", "2026-02-02"),
+      mk("a1", "active", "2026-01-01"),
+    ];
+    expect(ids(sortSidebarSprints(all))).toEqual(["a1", "a2"]);
+  });
+
+  it("planned 按创建时间正序,排在 active 之后", () => {
+    const all = [
+      mk("p2", "planned", "2026-02-02"),
+      mk("a1", "active", "2026-03-03"),
+      mk("p1", "planned", "2026-01-01"),
+    ];
+    expect(ids(sortSidebarSprints(all))).toEqual(["a1", "p1", "p2"]);
+  });
+
+  it("completed 按完成时间逆序", () => {
+    const all = [
+      mk("c1", "completed", null, "2026-01-01"),
+      mk("c2", "completed", null, "2026-03-03"),
+    ];
+    expect(ids(sortSidebarSprints(all))).toEqual(["c2", "c1"]);
+  });
+
+  it("completed 无完成史时用创建时间近似,排在真实完成之后", () => {
+    const all = [
+      mk("legacy", "completed", "2026-02-02", null),
+      mk("real", "completed", "2026-01-01", "2026-03-03"),
+    ];
+    expect(ids(sortSidebarSprints(all))).toEqual(["real", "legacy"]);
+  });
+
+  it("未知状态垫底,时间缺失垫同组末尾", () => {
+    const all = [
+      mk("x", "archived", "2026-01-01"),
+      mk("p2", "planned", null),
+      mk("p1", "planned", "2026-01-01"),
+    ];
+    expect(ids(sortSidebarSprints(all))).toEqual(["p1", "p2", "x"]);
+  });
+});
+
 // spec 0249(YPJ-325):侧栏 sprint 收敛——pickSidebarSprints
 describe("pickSidebarSprints", () => {
-  const mk = (id: string, status: string) =>
-    ({ sprintId: id, status }) as Sprint;
-  const a = (id: string) => mk(id, "active");
-  const p = (id: string) => mk(id, "planned");
-  const c = (id: string) => mk(id, "completed");
+  const mk = (
+    id: string,
+    status: string,
+    createdAt: string | null = null,
+    completedAt: string | null = null,
+  ) => ({ sprintId: id, status, createdAt, completedAt }) as Sprint;
+  const a = (id: string, createdAt: string | null = null) =>
+    mk(id, "active", createdAt);
+  const p = (id: string, createdAt: string | null = null) =>
+    mk(id, "planned", createdAt);
+  const c = (id: string, completedAt: string | null = null) =>
+    mk(id, "completed", null, completedAt);
   const ids = (r: { picked: Sprint[] }) => r.picked.map((s) => s.sprintId);
 
   it("active+planned 按优先级取满 5,其余进 rest", () => {
@@ -523,6 +584,22 @@ describe("pickSidebarSprints", () => {
     const r = pickSidebarSprints(all, null);
     expect(ids(r)).toEqual(["a1", "a2", "p1", "p2", "p3"]);
     expect(r.restCount).toBe(2);
+  });
+
+  it("completed 补位取最近完成,不取输入顺序", () => {
+    const all = [
+      p("p1"),
+      c("old", "2026-01-01"),
+      c("new", "2026-03-03"),
+      c("mid", "2026-02-02"),
+    ];
+    const r = pickSidebarSprints(all, null, 3);
+    expect(ids(r)).toEqual(["p1", "new", "mid"]);
+  });
+
+  it("active 按创建时间正序(与输入顺序无关)", () => {
+    const all = [a("a2", "2026-02-02"), a("a1", "2026-01-01")];
+    expect(ids(pickSidebarSprints(all, null))).toEqual(["a1", "a2"]);
   });
 
   it("active 超限全显 active,不下探", () => {
