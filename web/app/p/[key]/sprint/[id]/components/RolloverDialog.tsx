@@ -14,8 +14,9 @@ import {
 } from "@mui/material";
 import { useEffect, useState } from "react";
 import { t } from "@/lib/texts";
+import type { CarryOver, RolloverMode } from "@/lib/sprints";
 
-export type CarryOver = "to-new" | "to-backlog" | "keep";
+export type { CarryOver };
 
 export type RolloverInfo = {
   /** 进行中同型组名(>1 = 历史脏态,后端同策略逐个收尾) */
@@ -25,7 +26,8 @@ export type RolloverInfo = {
   finished: number | null;
 };
 
-/** 0237(YPJ-116):一键开始并收尾——存在进行中同型组时的预览确认;去向 radio 默认移入新组,确认上行 {closeActive, carryOver}。 */
+/** 0237(YPJ-116)+0264(YPJ-397):存在进行中同型组时的预览确认;方式=收尾并迁移(默认)/并行开启。
+ *  收尾上行 {closeActive:true, carryOver};并行上行 {closeActive:false}(无迁移)。 */
 export function RolloverDialog({
   info,
   typeName,
@@ -39,14 +41,19 @@ export function RolloverDialog({
   newSprintName: string;
   busy: boolean;
   onClose: () => void;
-  onConfirm: (carryOver: CarryOver) => void;
+  onConfirm: (mode: RolloverMode, carryOver: CarryOver) => void;
 }) {
+  const [mode, setMode] = useState<RolloverMode>("rollover");
   const [carry, setCarry] = useState<CarryOver>("to-new");
-  // 每次打开重置默认去向,避免上次选择残留
+  // 每次打开重置默认方式/去向,避免上次选择残留
   useEffect(() => {
-    if (info !== null) setCarry("to-new");
+    if (info !== null) {
+      setMode("rollover");
+      setCarry("to-new");
+    }
   }, [info]);
   const tn = typeName ?? "";
+  const parallel = mode === "parallel";
   return (
     <Dialog open={info !== null} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>
@@ -67,30 +74,56 @@ export function RolloverDialog({
             </Typography>
           )}
           <Typography sx={{ fontWeight: 600 }}>
-            {t.sprintPage.rolloverOldClose.replace("{type}", tn)}
+            {t.sprintPage.rolloverModeTitle}
           </Typography>
           <RadioGroup
-            value={carry}
-            onChange={(e) => setCarry(e.target.value as CarryOver)}
+            value={mode}
+            onChange={(e) => setMode(e.target.value as RolloverMode)}
           >
             <FormControlLabel
-              value="to-new"
+              value="rollover"
               control={<Radio />}
-              label={t.sprintPage.rolloverToNew
-                .replace("{type}", tn)
-                .replace("{name}", newSprintName)}
+              label={t.sprintPage.rolloverModeRollover.replace("{type}", tn)}
             />
             <FormControlLabel
-              value="to-backlog"
+              value="parallel"
               control={<Radio />}
-              label={t.sprintPage.rolloverToBacklog}
-            />
-            <FormControlLabel
-              value="keep"
-              control={<Radio />}
-              label={t.sprintPage.rolloverKeep.replace("{type}", tn)}
+              label={t.sprintPage.rolloverModeParallel.replace("{type}", tn)}
             />
           </RadioGroup>
+          {parallel ? (
+            <Typography variant="body2" color="text.secondary">
+              {t.sprintPage.rolloverParallelNote.replace("{type}", tn)}
+            </Typography>
+          ) : (
+            <>
+              <Typography sx={{ fontWeight: 600 }}>
+                {t.sprintPage.rolloverOldClose.replace("{type}", tn)}
+              </Typography>
+              <RadioGroup
+                value={carry}
+                onChange={(e) => setCarry(e.target.value as CarryOver)}
+              >
+                <FormControlLabel
+                  value="to-new"
+                  control={<Radio />}
+                  label={t.sprintPage.rolloverToNew
+                    .replace("{type}", tn)
+                    .replace("{name}", newSprintName)}
+                />
+                <FormControlLabel
+                  value="to-backlog"
+                  control={<Radio />}
+                  label={t.sprintPage.rolloverToBacklog}
+                />
+                <FormControlLabel
+                  value="keep"
+                  control={<Radio />}
+                  label={t.sprintPage.rolloverKeep.replace("{type}", tn)}
+                />
+              </RadioGroup>
+            </>
+          )}
         </Stack>
       </DialogContent>
       <DialogActions>
@@ -100,9 +133,11 @@ export function RolloverDialog({
         <Button
           variant="contained"
           disabled={busy || info === null || info.unfinished === null}
-          onClick={() => onConfirm(carry)}
+          onClick={() => onConfirm(mode, carry)}
         >
-          {t.sprintPage.rolloverConfirm}
+          {parallel
+            ? t.sprintPage.rolloverParallelConfirm
+            : t.sprintPage.rolloverConfirm}
         </Button>
       </DialogActions>
     </Dialog>

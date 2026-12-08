@@ -4,6 +4,7 @@ import { api } from "./api";
 import {
   pickSidebarSprints,
   sortSidebarSprints,
+  rolloverStartBody,
   activeChainIds,
   assignSprint,
   createSprint,
@@ -495,6 +496,21 @@ describe("sprintAction", () => {
     await sprintAction("P", "S", "complete", { plan: ["backlog"] });
     expect(JSON.parse(apiMock.mock.calls[0][1]?.body as string)).toEqual({
       plan: ["backlog"],
+    });
+  });
+});
+
+describe("rolloverStartBody", () => {
+  it("收尾并迁移:closeActive=true + 去向", () => {
+    expect(rolloverStartBody("rollover", "to-backlog")).toEqual({
+      closeActive: true,
+      carryOver: "to-backlog",
+    });
+  });
+
+  it("并行开启:仅 closeActive=false,不带 carryOver", () => {
+    expect(rolloverStartBody("parallel", "keep")).toEqual({
+      closeActive: false,
     });
   });
 });

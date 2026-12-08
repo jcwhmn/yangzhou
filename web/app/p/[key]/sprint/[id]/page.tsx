@@ -13,6 +13,9 @@ import {
   createSprint,
   listParentCandidates,
   updateGroupParent,
+  rolloverStartBody,
+  type CarryOver,
+  type RolloverMode,
 } from "@/lib/sprints";
 import {
   type Candidate,
@@ -29,11 +32,7 @@ import { SprintChartSection } from "./components/SprintChartSection";
 import { AddMembersDialog } from "./components/AddMembersDialog";
 import { ConfirmFlowDialog } from "./components/ConfirmFlowDialog";
 import { DispositionDialog } from "./components/DispositionDialog";
-import {
-  RolloverDialog,
-  type CarryOver,
-  type RolloverInfo,
-} from "./components/RolloverDialog";
+import { RolloverDialog, type RolloverInfo } from "./components/RolloverDialog";
 import { SprintHeader } from "./components/SprintHeader";
 import { SprintItemsTable } from "./components/SprintItemsTable";
 import { GroupSidebar } from "./components/GroupSidebar";
@@ -160,17 +159,19 @@ export default function SprintPage() {
         setError(t.board.startFailed);
       });
   }
-  /** 0237(YPJ-116):确认 rollover——开始新组 + 收尾旧组 + 成员迁移,单事务;失败保留弹窗可重试。 */
-  async function confirmRollover(carryOver: CarryOver) {
+  /** 0237(YPJ-116)+0264(YPJ-397):确认开始——收尾并迁移旧组,或并行开启(旧组不动)。失败保留弹窗可重试。 */
+  async function confirmRollover(mode: RolloverMode, carryOver: CarryOver) {
     if (!rollover || busy || !sprint) return;
     setBusy(true);
     try {
       const fn = pendingFn ?? edgeFn("active");
       if (!fn) throw new Error("当前状态无开始出边");
-      const s = await sprintAction(key, id, fn, {
-        closeActive: true,
-        carryOver,
-      });
+      const s = await sprintAction(
+        key,
+        id,
+        fn,
+        rolloverStartBody(mode, carryOver),
+      );
       sprintVer.current += 1;
       setSprint(s);
       setItems(await api<Item[]>(`/api/projects/${key}/groups/${id}/items`));
