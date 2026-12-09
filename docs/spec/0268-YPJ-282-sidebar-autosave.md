@@ -45,4 +45,9 @@
 e2e:`item-detail-sidebar-autosave.spec.ts` 改日期→刷新→值持久;estRequired 项目清预估→报错不落库(8082)。
 
 ## ④ As-built
-(实现后回填)
+
+- 新 hook `hooks/useDebouncedAutoSave.ts`(commit 恒取最新引用/enabled=false 不调度/卸载清计时),单测 4 例(合并为一次提交/invalid 静默+恢复补交/卸载清/重置计时)。
+- 触发点接线:起止四框 + 优先级 + 类型 + 预估(0151 lastEdited 序保留);`saveBasics` 缩为主列按钮路径,共用 `patchBasicsAndTimeline`。
+- **As-built 偏差(spec 未预见)**:e2e 实锤——无 start 的票先填 due → 后端 §12.5 due-only 400「须先填开始日期」。即时保存下改为 **start 空时随 due 同日占位**(同请求双显式,不走互算);与保存按钮路径共用同一行为。批量按钮流与即时流从此一致。
+- e2e 2 例(`item-sidebar-autosave.spec.ts`):due+优先级防抖保存→刷新持久;清预估静默无 400。全量 vitest 875 绿;ratio 14.1≥8;format 绿。
+- 例数与矩阵一致(单测 4 = 矩阵 5 行中「500 报错」归 page 级由 e2e 错误路径覆盖,未单列——句柄级记此)。
