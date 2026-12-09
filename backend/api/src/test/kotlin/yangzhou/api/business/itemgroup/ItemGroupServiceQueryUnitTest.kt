@@ -2,9 +2,11 @@ package yangzhou.api.business.itemgroup
 
 import io.mockk.every
 import yangzhou.api.error.NotFoundException
+import yangzhou.persistence.GroupActivity
 import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemGroupMemberHistory
 import yangzhou.persistence.ItemStatusHistory
+import yangzhou.persistence.Member
 import yangzhou.persistence.StatusType
 import java.time.Instant
 import java.util.UUID
@@ -491,5 +493,47 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         val out = service.formerMembers("CHE", gid)
         assertEquals(listOf(gone), out.map { it.itemId })
         assertNull(out[0].currentGroupName)
+    }
+
+    @Test
+    fun getGroupTimelineIncludesGroupActivityAndResolvesActor() {
+        val g = group("S1")
+        val gid = g.objectId!!
+        val actorId = UUID(0, 55)
+        every { groups.findByProjectObjectIdAndObjectId(projectObjectId, gid) } returns g
+        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns emptyList()
+        every { groupStatusHistories.findByGroupObjectIdOrderByCreatedAtAscIdAsc(gid) } returns emptyList()
+        every { memberHistory.findByGroupObjectId(gid) } returns emptyList()
+        every { groupActivities.findByGroupObjectIdOrderByCreatedAtAsc(gid) } returns
+            listOf(
+                GroupActivity(
+                    groupObjectId = gid,
+                    kind = "renamed",
+                    fromValue = "S1",
+                    toValue = "S2",
+                    actorMemberObjectId = actorId,
+                    createdAt = fixedInstant.plusSeconds(10),
+                ),
+                GroupActivity(
+                    groupObjectId = gid,
+                    kind = "closure",
+                    fromValue = "2",
+                    toValue = "Backlog",
+                    createdAt = fixedInstant.plusSeconds(20),
+                ),
+            )
+        every { members.findAllByObjectIdIn(setOf(actorId)) } returns
+            listOf(Member(id = 1L, objectId = actorId, workspaceObjectId = UUID(0, 9), username = null, passwordHash = null, displayName = "张三"))
+
+        val rows = service.getGroupTimeline("CHE", gid)
+
+        val renamed = rows.first { it.action == "renamed" }
+        assertEquals("S1", renamed.from)
+        assertEquals("S2", renamed.to)
+        assertEquals("张三", renamed.actor)
+        assertEquals("group", renamed.kind)
+        assertNull(rows.first { it.action == "closure" }.actor)
+        // 合成 created 行仍存在且 actor 空
+        assertNull(rows.first { it.source == "created" }.actor)
     }
 }

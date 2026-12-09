@@ -21,7 +21,12 @@ type Row = {
 };
 
 function makeRow(over: Partial<Row> = {}): Row {
-  return { objectId: "r1", kind: "status", createdAt: "2026-12-09T10:00:00Z", ...over };
+  return {
+    objectId: "r1",
+    kind: "status",
+    createdAt: "2026-12-09T10:00:00Z",
+    ...over,
+  };
 }
 
 function renderLog(rows: Row[], ver = 1) {
@@ -36,7 +41,13 @@ afterEach(() => {
 describe("GroupHistoryLog", () => {
   it("shows the actor name and falls back to 系统", async () => {
     renderLog([
-      makeRow({ objectId: "a", source: "action", from: "planned", to: "active", actor: "张三" }),
+      makeRow({
+        objectId: "a",
+        source: "action",
+        from: "planned",
+        to: "active",
+        actor: "张三",
+      }),
       makeRow({ objectId: "b", source: "created", to: "planned" }),
     ]);
     await waitFor(() => expect(screen.getByText(/张三/)).toBeTruthy());
@@ -45,10 +56,26 @@ describe("GroupHistoryLog", () => {
 
   it("renders group activity rows with old to new text", async () => {
     renderLog([
-      makeRow({ objectId: "g1", kind: "group", action: "renamed", from: "S1", to: "S2", actor: "张三" }),
-      makeRow({ objectId: "g2", kind: "group", action: "closure", from: "3", to: "S3", actor: "张三" }),
+      makeRow({
+        objectId: "g1",
+        kind: "group",
+        action: "renamed",
+        from: "S1",
+        to: "S2",
+        actor: "张三",
+      }),
+      makeRow({
+        objectId: "g2",
+        kind: "group",
+        action: "closure",
+        from: "3",
+        to: "S3",
+        actor: "张三",
+      }),
     ]);
-    await waitFor(() => expect(screen.getByText(/组改名 · S1 → S2/)).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText(/组改名 · S1 → S2/)).toBeTruthy(),
+    );
     expect(screen.getByText(/收尾 · 移出 3 条 → S3/)).toBeTruthy();
   });
 
@@ -89,6 +116,8 @@ describe("GroupHistoryLog", () => {
     fireEvent.click(screen.getByText(/加载更多\(5\)/));
     expect(screen.getAllByText(/row-\d+/)).toHaveLength(55);
     view.rerender(<GroupHistoryLog projectKey="YPJ" groupId="g1" ver={2} />);
-    await waitFor(() => expect(screen.getAllByText(/row-\d+/)).toHaveLength(50));
+    await waitFor(() =>
+      expect(screen.getAllByText(/row-\d+/)).toHaveLength(50),
+    );
   });
 });

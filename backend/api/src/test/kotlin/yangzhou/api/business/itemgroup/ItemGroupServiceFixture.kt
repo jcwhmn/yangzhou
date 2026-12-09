@@ -181,6 +181,9 @@ abstract class ItemGroupServiceFixture {
             groupStatusHistories,
             itemStatusHistories,
             statuses,
+            groupActivities,
+            members,
+            memberService,
         )
         every { projects.findByKey(any()) } returns null
         every { projects.findByObjectId(any()) } returns null
@@ -194,6 +197,9 @@ abstract class ItemGroupServiceFixture {
         every { groupStatuses.findByGroupTypeIdAndName(any(), any()) } returns null
         every { statuses.findByProjectObjectIdOrderByPosition(any()) } returns emptyList()
         every { itemStatusHistories.findByItemObjectIdInOrderByCreatedAtAscIdAsc(any()) } returns emptyList()
+        // YPJ-387:组级事件 save 与 actor —— 泛型 save relaxed 返回 Object 会 CCE,显式回传 firstArg
+        every { groupActivities.save(any()) } answers { firstArg() }
+        every { memberService.current().objectId } returns UUID(0, 99)
         every { groups.findAllByProjectObjectIdAndParentObjectId(any(), any()) } returns emptyList()
         every { projects.findByKey("CHE") } returns project
         every { projects.findByObjectId(projectObjectId) } returns project

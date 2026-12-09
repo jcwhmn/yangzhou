@@ -99,7 +99,11 @@ export function GroupHistoryLog({
       </Typography>
       <Stack spacing={0.5}>
         {shown.map((r) => (
-          <Typography key={`${r.objectId}-${r.action ?? r.kind}`} variant="caption" color="text.secondary">
+          <Typography
+            key={`${r.objectId}-${r.action ?? r.kind}`}
+            variant="caption"
+            color="text.secondary"
+          >
             {fmtDateTime(r.createdAt)} · {r.actor ?? "系统"} ·{" "}
             {r.kind === "member"
               ? `成员 · ${r.action === "leave" ? "−" : "+"} ${
@@ -114,7 +118,10 @@ export function GroupHistoryLog({
         ))}
         {all.length > shown.length && (
           <Box>
-            <Button size="small" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
+            <Button
+              size="small"
+              onClick={() => setVisible((v) => v + PAGE_SIZE)}
+            >
               加载更多({all.length - shown.length})
             </Button>
           </Box>
