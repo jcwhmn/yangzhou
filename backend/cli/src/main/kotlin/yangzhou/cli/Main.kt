@@ -32,7 +32,7 @@ private fun usage() {
         yz — yangzhou 命令行
         用法:yz <命令> [参数] [选项]
 
-          login [-u 用户名] [-p 密码] [--server URL]      登录(默认 8080;PM 日常实例用 http://localhost:8081)
+          login [-u 用户名] [-p 密码] [--server URL]      登录(默认 8080;PM 日常实例用 http://localhost:8081;同端新登录会踢掉旧会话)
           use [<serverURL>]                            切换当前 server(会话分存,免重登;不带参数=列出已存会话)
           attrs create <属性> [--kind skill|label|category|custom] [--leveled] [--parent <分类>]  建词表属性
           members add <显示名>                         建虚拟成员(无凭据,不登录)

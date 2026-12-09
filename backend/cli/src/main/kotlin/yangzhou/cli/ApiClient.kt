@@ -9,6 +9,16 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 
+/** YPJ-370(spec 0240 §8):401 文案(单测直测);被顶掉与普通失效分开说法,两句都带重登指引。 */
+internal fun unauthorizedMessage(
+    server: String,
+    code: String?,
+): String = if (code == "SESSION_REPLACED") {
+    "会话已在别处登录,本地会话已作废;请重新 yz login --server $server"
+} else {
+    "会话已失效或不存在;请重新 yz login --server $server"
+}
+
 /** 会话存取(每 server 一份);Session 数据类在同包 SessionStore.kt。 */
 class ApiClient private constructor(
     private val http: HttpClient,
@@ -112,6 +122,11 @@ class ApiClient private constructor(
     ): JsonNode {
         val response = request(method, path, body)
         if (response.statusCode() !in 200..299) {
+            if (response.statusCode() == 401) {
+                // YPJ-370(spec 0240 §8):被踢与普通失效可区分,文案给重登指引;不静默重登(会反过来踢掉对方)
+                val code = runCatching { mapper.readTree(response.body())["code"].asString() }.getOrNull()
+                error("[$method $path] 401:${unauthorizedMessage(requireSession().server, code)}")
+            }
             val msg = runCatching { mapper.readTree(response.body())["message"].asString() }.getOrElse { response.body().take(200) }
             error("[$method $path] ${response.statusCode()}:$msg(server=${requireSession().server})")
         }
