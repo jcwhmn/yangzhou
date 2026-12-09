@@ -55,6 +55,21 @@ describe("RequirementsDialog", () => {
     ]);
   });
 
+  it("RQ1b:label kind 属性不进需求下拉(YPJ-282 回归:abcd/test1 是标签不是能力)", () => {
+    setup({
+      attributes: [
+        ...ATTRS,
+        { attributeId: "a3", name: "abcd", kind: "label", leveled: false },
+        { attributeId: "a4", name: "test1", kind: "label", leveled: false },
+      ],
+    });
+    fireEvent.click(attrSelect());
+    const attrOptions = within(screen.getByRole("listbox")).getAllByRole(
+      "option",
+    );
+    expect(attrOptions.map((o) => o.textContent)).toEqual(["Kotlin", "评审"]);
+  });
+
   it("RQ2:加一条需求 / 删行", () => {
     setup();
     fireEvent.click(

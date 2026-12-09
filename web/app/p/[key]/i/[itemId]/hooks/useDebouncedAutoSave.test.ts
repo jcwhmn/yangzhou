@@ -1,0 +1,65 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useDebouncedAutoSave } from "./useDebouncedAutoSave";
+
+/** spec 0268:即时保存防抖调度(commit 恒取最新引用/invalid 不调度/卸载清计时)。 */
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("useDebouncedAutoSave", () => {
+  it("delay 内连续变更只提交一次,带最新 commit", () => {
+    const c1 = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ commit }: { commit: () => Promise<void> }) =>
+        useDebouncedAutoSave(commit, true),
+      { initialProps: { commit: c1 } },
+    );
+    const c2 = vi.fn();
+    rerender({ commit: c2 });
+    act(() => result.current());
+    act(() => result.current());
+    expect(c1).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(800));
+    expect(c2).toHaveBeenCalledTimes(1);
+    expect(c1).not.toHaveBeenCalled();
+  });
+
+  it("enabled=false(estInvalid)不调度;恢复后下次变更补交", () => {
+    const commit = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useDebouncedAutoSave(commit, enabled),
+      { initialProps: { enabled: false } },
+    );
+    act(() => result.current());
+    act(() => vi.advanceTimersByTime(800));
+    expect(commit).not.toHaveBeenCalled();
+    rerender({ enabled: true });
+    act(() => result.current());
+    act(() => vi.advanceTimersByTime(800));
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("卸载时挂起计时被清除,不提交", () => {
+    const commit = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useDebouncedAutoSave(commit, true),
+    );
+    act(() => result.current());
+    unmount();
+    act(() => vi.advanceTimersByTime(800));
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("延迟到期后才提交,期间再次变更重置计时", () => {
+    const commit = vi.fn();
+    const { result } = renderHook(() => useDebouncedAutoSave(commit, true));
+    act(() => result.current());
+    act(() => vi.advanceTimersByTime(500));
+    act(() => result.current());
+    act(() => vi.advanceTimersByTime(500));
+    expect(commit).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(300));
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+});

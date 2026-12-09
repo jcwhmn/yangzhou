@@ -24,7 +24,7 @@ export function RequirementsDialog({
 
   onSave,
 
-  attributes,
+  attributes: allAttributes,
 }: {
   open: boolean;
 
@@ -34,6 +34,8 @@ export function RequirementsDialog({
 
   attributes: Attribute[];
 }) {
+  // YPJ-282 回归修复:label 是 item 主题标记,不是能力(ADR-0003),不进需求下拉
+  const attributes = allAttributes.filter((a) => a.kind !== "label");
   const [rows, setRows] = useState<ReqRow[]>([
     { attribute: "", minLevel: null },
   ]);
