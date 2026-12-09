@@ -42,7 +42,12 @@ class MilestoneServiceUnitTest {
     private val statuses = mockk<StatusRepository>(relaxed = true)
     private val clock = Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC)
     private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
-    private val service = MilestoneService(projects, milestones, members, milestoneItems, items, statuses, clock, projectGuard)
+    private val activityLogger = mockk<yangzhou.api.business.item.ItemActivityLogger>(relaxed = true)
+    private val memberService = mockk<yangzhou.api.business.member.MemberService>(relaxed = true)
+    private val service =
+        MilestoneService(
+            projects, milestones, members, milestoneItems, items, statuses, clock, projectGuard, activityLogger, memberService,
+        )
 
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
     private val m = Milestone(id = 1L, objectId = UUID(0, 1), projectObjectId = UUID(0, 1), name = "M1")
@@ -52,6 +57,9 @@ class MilestoneServiceUnitTest {
         clearMocks(projects, milestones, members, milestoneItems, items, statuses)
         every { projects.findByKey("CHE") } returns project
         every { milestones.findByProjectObjectIdAndObjectId(UUID(0, 1), m.objectId) } returns m
+        // spec 0274:挂摘留痕取当前成员
+        every { memberService.current() } returns
+            Member(objectId = UUID(0, 5), workspaceObjectId = UUID(0, 9), username = "me", passwordHash = null, displayName = "me")
     }
 
     @Nested

@@ -267,6 +267,11 @@ export const activityLabel: Record<string, string> = {
   dependency_added: "依赖新增", // new = 对方编号 YPJ-N
 
   dependency_removed: "依赖移除", // old = 对方编号 YPJ-N
+
+  // spec 0274(YPJ-419):里程碑/发布挂摘,old/new = 名称
+  milestone_changed: "里程碑变更", // new = 里程碑名(加入);old = 里程碑名(移出)
+
+  release_changed: "发布变更", // new = 发布名(挂上);old = 发布名(摘除)
 };
 
 // 编号直达(YPJ-63):uuid 直通;编号经现有 /api/search 精确解析,地址栏保持编号

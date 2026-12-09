@@ -45,8 +45,11 @@ class ReleaseServiceUnitTest {
     private val projectGuard = mockk<ProjectGuard>(relaxed = true)
     private val memberService = mockk<yangzhou.api.business.member.MemberService>(relaxed = true)
     private val clock = Clock.fixed(Instant.parse("2026-11-20T00:00:00Z"), ZoneOffset.UTC)
+    private val activityLogger = mockk<yangzhou.api.business.item.ItemActivityLogger>(relaxed = true)
     private val service =
-        ReleaseService(projects, releases, releaseItems, releaseItemHistories, members, items, statuses, projectGuard, memberService, clock)
+        ReleaseService(
+            projects, releases, releaseItems, releaseItemHistories, members, items, statuses, projectGuard, memberService, clock, activityLogger,
+        )
 
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
     private val r = Release(id = 1L, objectId = UUID(0, 2), projectObjectId = UUID(0, 1), name = "1.0", stage = "rc")

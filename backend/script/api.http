@@ -1458,6 +1458,17 @@ Authorization: Bearer {{token}}
 
 > {% client.assert(response.status === 409, "预期 409,实际 " + response.status); %}
 
+### YPJ-419(spec 0274)release 留痕:挂与摘各一行,old/new = release 名
+GET {{host}}/api/items/{{relItemId}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const rows = response.body.filter(x => x.kind === "release_changed");
+    if (rows.length === 0) throw new Error("应有 release_changed 行,实际:" + JSON.stringify(response.body));
+    if (!rows.some(x => x.newValue !== null)) throw new Error("缺挂上行");
+    client.log("release 留痕 ✓ 行数=" + rows.length);
+%}
+
 ### 建 gate item(spec 0116 票 2,US-M7;自含,存 gateItemId)
 POST {{host}}/api/projects/{{pkey}}/items
 Authorization: Bearer {{token}}
@@ -1481,6 +1492,46 @@ Content-Type: application/json
 ### gate 依据清单(含每项编号/标题/状态/是否终态)
 GET {{host}}/api/projects/{{pkey}}/milestones/{{milestoneId}}/items
 Authorization: Bearer {{token}}
+
+### YPJ-419(spec 0274)里程碑留痕:全量替换新增一行 new = 里程碑名
+GET {{host}}/api/items/{{gateItemId}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    if (response.status !== 200) throw new Error("期望 200,实际 " + response.status);
+    const a = response.body.find(x => x.kind === "milestone_changed" && x.newValue !== null);
+    if (!a) throw new Error("应有 milestone_changed 加入行,实际:" + JSON.stringify(response.body));
+    client.log("里程碑加入留痕 ✓ new=" + a.newValue);
+%}
+
+### 419 同集合重放(应零新行)
+PUT {{host}}/api/projects/{{pkey}}/milestones/{{milestoneId}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "itemIds": ["{{gateItemId}}"]
+}
+
+### 419 移除后应一行 old = 里程碑名
+PUT {{host}}/api/projects/{{pkey}}/milestones/{{milestoneId}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "itemIds": []
+}
+
+### 419 活动核对:milestone_changed 加入/移出各一行
+GET {{host}}/api/items/{{gateItemId}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const rows = response.body.filter(x => x.kind === "milestone_changed");
+    if (rows.length !== 2) throw new Error("应为 2 行(重放零行),实际:" + rows.length);
+    if (!rows.some(x => x.oldValue !== null && x.newValue === null)) throw new Error("缺移出行");
+    client.log("里程碑移出留痕 ✓");
+%}
 
 ### 删除 Milestone
 DELETE {{host}}/api/projects/{{pkey}}/milestones/{{milestoneId}}

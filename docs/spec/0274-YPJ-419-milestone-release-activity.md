@@ -127,3 +127,25 @@ ActivityTab 通用 old→new 渲染,零组件改动。
 - 里程碑名/release 名可改:活动行冻住写入时刻的名字,改名后旧行仍显示旧名(与 parent_changed 存编号同类取舍;要改需另票做 id→名解析)。
 - 批量替换差集在**同事务**内计算:并发两次替换可能互看旧值(现端点本身也是全量覆盖语义,一致性不比现状差)。
 - 甘特 release/milestone 泳道读 `milestone_item`/`release_item`,本票零影响。
+## As-built(2026-12-11)
+
+落地与 §② 一致,偏差一处:
+
+| 文件 | 改动 |
+|---|---|
+| `persistence/.../V93__item_activity_milestone_release.sql` | 白名单 26 → 28(§2.1 原文照落) |
+| `api/.../business/milestone/MilestoneService.kt` | 构造器加 `activityLogger`/`memberService`;`setGateItems` 删前先取 `oldIds`,替换后按差集两轮 log |
+| `api/.../business/release/ReleaseService.kt` | 构造器加 `activityLogger`;摘除分支逐条 log(released 历史行不碰不留行),挂接成功 log;幂等/409 路径早退零行 |
+| `web/.../i/[itemId]/types.ts` | `activityLabel` 加 2 键(「里程碑变更」/「发布变更」) |
+| `backend/script/api.http` | 补 419 段(里程碑加入/重放零行/移出 + release 留痕断言) |
+| `docs/architecture/events-item-activity.md` | §三 26 → 28 行、§四 缺口 7 置 ✅ |
+
+测试落地:
+
+| 用例 | 位置 |
+|---|---|
+| M1/M2/M3(里程碑差集 + 幂等) | `activity/ActivityMilestoneReleaseApiTest` 第 1 例 |
+| M4/M5/M6 + T7 409(release) | 同文件第 2 例 |
+| U1(2 键标签) | `ActivityTab.test.tsx` AT3 增 2 行 |
+| U2(CHECK 白名单直插) | **不做**,同 0273:禁 JDBC client;由 M1/M4 的插入路径隐式覆盖 |
+| 单测 | `MilestoneServiceUnitTest`/`ReleaseServiceUnitTest` 仅补两个 mock 入参(现有分支未变) |

@@ -39,6 +39,8 @@ class ReleaseService(
     private val projectGuard: ProjectGuard,
     private val memberService: MemberService,
     private val clock: Clock,
+    // spec 0274(YPJ-419):挂/摘各一行 item 活动(与 release 维度 history 并列,不合并)
+    private val activityLogger: yangzhou.api.business.item.ItemActivityLogger,
 ) {
     data class ReleaseDto(
         val releaseId: UUID,
@@ -249,6 +251,7 @@ class ReleaseService(
             current.filter { it.second.status == "planned" }.forEach {
                 releaseItems.delete(it.first)
                 recordHistory(it.second.objectId, item.objectId!!, "detached", actor)
+                activityLogger.log(item.objectId!!, "release_changed", it.second.name, null, actor!!)
             }
             return ReleaseMembershipDto()
         }
@@ -261,6 +264,7 @@ class ReleaseService(
         if (current.any { it.second.objectId == target.objectId }) return membershipDto(itemId) // 幂等
         releaseItems.save(ReleaseItem(releaseObjectId = target.objectId, itemObjectId = item.objectId!!))
         recordHistory(target.objectId, item.objectId!!, "attached", actor)
+        activityLogger.log(item.objectId!!, "release_changed", null, target.name, actor!!)
         return ReleaseMembershipDto(target.objectId, target.name)
     }
 

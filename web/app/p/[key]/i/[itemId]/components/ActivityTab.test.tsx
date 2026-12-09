@@ -70,6 +70,19 @@ describe("ActivityTab", () => {
             oldValue: "YPJ-390",
             newValue: null,
           }),
+          // spec 0274(YPJ-419)
+          makeActivity({
+            objectId: "mc",
+            kind: "milestone_changed",
+            oldValue: null,
+            newValue: "MVP",
+          }),
+          makeActivity({
+            objectId: "rc",
+            kind: "release_changed",
+            oldValue: "v1.0",
+            newValue: null,
+          }),
         ]}
         memberNames={new Map()}
       />,
@@ -82,9 +95,11 @@ describe("ActivityTab", () => {
     expect(screen.getByText(/清单删除: 写集成测试/)).toBeTruthy();
     expect(screen.getByText(/依赖新增: → YPJ-390/)).toBeTruthy();
     expect(screen.getByText(/依赖移除: YPJ-390/)).toBeTruthy();
+    expect(screen.getByText(/里程碑变更: → MVP/)).toBeTruthy();
+    expect(screen.getByText(/发布变更: v1\.0/)).toBeTruthy();
     expect(
       screen.queryByText(
-        /deleted|restored|type_changed|priority_changed|checklist_|dependency_/,
+        /deleted|restored|type_changed|priority_changed|checklist_|dependency_|milestone_|release_/,
       ),
     ).toBeNull();
   });
