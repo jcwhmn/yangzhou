@@ -26,6 +26,7 @@ import { numberPrefix } from "@/lib/subitemNumber";
 import { t } from "@/lib/texts";
 import { listSprints, sprintAction, assignSprint } from "@/lib/sprints";
 import { ItemSidebar } from "./components/ItemSidebar";
+import { sortVocabByUsage } from "./components/LabelsSection"; // YPJ-322(spec 0269 b)
 import CloseReasonDialog from "@/components/CloseReasonDialog";
 import ParentDispositionDialog from "@/components/ParentDispositionDialog";
 import AssignBeforeMoveDialog from "@/components/AssignBeforeMoveDialog";
@@ -135,6 +136,9 @@ export default function ItemDetailPage() {
   const [statuses, setStatuses] = useState<Status[]>([]);
 
   const [attributes, setAttributes] = useState<Attribute[]>([]);
+
+  // YPJ-322(spec 0269 b):项目级在用标签计数，下拉在用优先排序
+  const [labelUsage, setLabelUsage] = useState<Record<string, number>>({});
 
   const [feasibility, setFeasibility] = useState<Feasibility | null>(null);
 
@@ -268,7 +272,7 @@ export default function ItemDetailPage() {
   const load = useCallback(async () => {
     if (!itemId) return;
 
-    const [it, project, attrs, feas, acts, spr, msLit, tps, mems] =
+    const [it, project, attrs, feas, acts, spr, msLit, tps, mems, lblUse] =
       await Promise.all([
         api<Item>(`/api/items/${itemId}`),
 
@@ -311,6 +315,11 @@ export default function ItemDetailPage() {
         api<{ memberId: string; displayName: string }[]>(
           `/api/projects/${key}/members`,
         ).catch(() => []),
+
+        // YPJ-322(spec 0269 b):项目级在用标签计数，下拉「在用优先」排序；失败不拦首屏
+        api<{ name: string; count: number }[]>(
+          `/api/projects/${key}/labels`,
+        ).catch(() => []),
       ]);
 
     setMilestones(msLit);
@@ -345,6 +354,7 @@ export default function ItemDetailPage() {
     );
     setStartOffsetMin(project.defaultStartOffsetMinutes ?? 0);
     setAttributes(attrs);
+    setLabelUsage(Object.fromEntries(lblUse.map((l) => [l.name, l.count])));
     setSprints(spr);
 
     setFeasibility(feas);
@@ -969,9 +979,10 @@ export default function ItemDetailPage() {
           onLoad={load}
           onMoveStatus={moveStatus}
           onAssign={assign}
-          labelVocab={attributes
-            .filter((a) => a.kind === "label")
-            .map((a) => a.name)}
+          labelVocab={sortVocabByUsage(
+            attributes.filter((a) => a.kind === "label").map((a) => a.name),
+            labelUsage,
+          )}
           onSaveLabels={saveLabels}
           onEditCloseReason={() => {
             setCloseError("");

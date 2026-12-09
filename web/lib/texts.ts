@@ -360,6 +360,7 @@ export const t = {
     createFailed: "创建失败",
     updateFailed: "更新失败",
     deleteFailed: "删除失败",
+    unused: "未使用", // YPJ-322(spec 0269 d):label 词表无引用标记
   },
   shortfall: {
     title: "短板面板",
@@ -410,6 +411,7 @@ export const t = {
     labelsSave: "保存",
     labelsCancel: "取消",
     labelsPlaceholder: "选择或输入标签,回车新建",
+    labelsCreate: (name: string) => `+ 新建「${name}」`, // YPJ-322(spec 0269 c):显式新建项
   },
   groupTypes: {
     title: "分组类型管理",

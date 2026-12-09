@@ -23,6 +23,7 @@ type Attribute = {
   leveled: boolean;
   parentId: number | null;
   categoryName: string | null;
+  usageCount?: number | null; // YPJ-322(spec 0269 d):仅 kind=label 填
 };
 
 const UNCATEGORIZED = "未分类";
@@ -209,6 +210,14 @@ export default function AttributesPage() {
                 <Stack direction="row" spacing={1} alignItems="center">
                   <Typography sx={{ minWidth: 110 }}>{a.name}</Typography>
                   <Chip size="small" label={a.kind} variant="outlined" />
+                  {a.kind === "label" && a.usageCount === 0 && (
+                    <Chip
+                      size="small"
+                      label={t.attrs.unused}
+                      color="warning"
+                      variant="outlined"
+                    />
+                  )}
                 </Stack>
                 <Stack direction="row" spacing={1} alignItems="center">
                   {a.kind !== "category" && (

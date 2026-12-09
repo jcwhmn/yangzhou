@@ -893,6 +893,21 @@ class ItemService(
         return get(item.objectId)
     }
 
+    /** YPJ-322(spec 0269 b):项目级在用标签(name+count,在用降序、名字升序）。 */
+    fun projectLabels(projectKey: String): List<LabelUsageDto> {
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val counts = itemLabels.countByProject(project.objectId!!)
+        val names = definitions.findAllByObjectIdIn(counts.map { it.attributeId }).associateBy { it.objectId }
+        return counts
+            .mapNotNull { row -> names[row.attributeId]?.let { LabelUsageDto(it.name, row.cnt) } }
+            .sortedWith(compareByDescending<LabelUsageDto> { it.count }.thenBy { it.name })
+    }
+
+    data class LabelUsageDto(
+        val name: String,
+        val count: Long,
+    )
+
     private fun resolveLabels(
         workspaceObjectId: UUID,
         names: List<String>,

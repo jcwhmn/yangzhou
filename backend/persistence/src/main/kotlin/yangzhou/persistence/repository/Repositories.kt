@@ -473,7 +473,30 @@ interface ItemLabelRepository : CrudRepository<ItemLabel, Long> {
     fun findByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<ItemLabel>
 
     fun deleteByItemObjectId(itemObjectId: UUID)
+
+    /** YPJ-322(spec 0269):按词表项聚合标签使用计数(d=未使用标记;b=项目级在用排序);b 走按项目过滤版。 */
+    @Query(
+        """SELECT l.attribute_definition_object_id AS attribute_id, COUNT(*) AS cnt
+            FROM item_label l
+            GROUP BY l.attribute_definition_object_id""",
+    )
+    fun countAllByDefinition(): List<LabelUsageCount>
+
+    @Query(
+        """SELECT l.attribute_definition_object_id AS attribute_id, COUNT(*) AS cnt
+            FROM item_label l
+            JOIN item i ON i.object_id = l.item_object_id
+            WHERE i.project_object_id = :projectId AND i.deleted_at IS NULL
+            GROUP BY l.attribute_definition_object_id""",
+    )
+    fun countByProject(projectId: UUID): List<LabelUsageCount>
 }
+
+/** ItemLabelRepository 使用计数投影(别名 snake_case 经命名策略映到驼峰,同 ChecklistCount)。 */
+data class LabelUsageCount(
+    val attributeId: UUID,
+    val cnt: Long,
+)
 
 interface RequirementRepository : CrudRepository<Requirement, Long> {
     fun findByItemObjectId(itemObjectId: UUID): List<Requirement>

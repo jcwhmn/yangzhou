@@ -1,5 +1,6 @@
 package yangzhou.api.business.item
 
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.client.RestTestClient
 import yangzhou.api.AbstractApiTest
@@ -96,5 +97,57 @@ class ItemLabelApiTest : AbstractApiTest() {
         replaceLabels(a, itemId, listOf("performance")).expectStatus().isOk()
         val perfId = getBody(a, "/api/attributes").first { it["name"].asText() == "performance" }["attributeId"].asText()
         a.delete().uri("/api/attributes/$perfId").exchange().expectStatus().isEqualTo(409)
+    }
+
+    @Nested
+    inner class projectLabels {
+        @Test
+        fun `只含本项目在用标签,count 正确且在用降序名字升序,其它项目不计入`() {
+            val a = bootstrapAndAuth()
+            createProject(a, "LBL3")
+            createProject(a, "LBL4")
+            createLabel(a, "alpha")
+            createLabel(a, "beta")
+            createLabel(a, "gamma")
+            val i1 = UUID.fromString(createItem(a, "LBL3", "甲")["itemId"].asText())
+            val i2 = UUID.fromString(createItem(a, "LBL3", "乙")["itemId"].asText())
+            replaceLabels(a, i1, listOf("beta", "alpha")).expectStatus().isOk()
+            replaceLabels(a, i2, listOf("alpha")).expectStatus().isOk()
+            val i4 = UUID.fromString(createItem(a, "LBL4", "别项目")["itemId"].asText())
+            replaceLabels(a, i4, listOf("gamma")).expectStatus().isOk()
+
+            val body = getBody(a, "/api/projects/LBL3/labels")
+            assertEquals(
+                listOf("alpha" to 2L, "beta" to 1L),
+                body.map { it["name"].asText() to it["count"].asLong() },
+            )
+        }
+
+        @Test
+        fun `无在用标签的项目返回空数组`() {
+            val a = bootstrapAndAuth()
+            createProject(a, "LBL5")
+            createLabel(a, "alpha")
+            assertEquals(0, getBody(a, "/api/projects/LBL5/labels").size())
+        }
+    }
+
+    @Nested
+    inner class attributesListUsageCount {
+        @Test
+        fun `label 行带在用计数,未用为 0,非 label kind 为 null`() {
+            val a = bootstrapAndAuth()
+            createProject(a, "LBL6")
+            createLabel(a, "used")
+            createLabel(a, "unused")
+            a.post().uri("/api/attributes").body(mapOf("name" to "Kotlin", "kind" to "skill")).exchange().expectStatus().isCreated()
+            val itemId = UUID.fromString(createItem(a, "LBL6", "计数")["itemId"].asText())
+            replaceLabels(a, itemId, listOf("used")).expectStatus().isOk()
+
+            val rows = getBody(a, "/api/attributes").associateBy { it["name"].asText() }
+            assertEquals(1, rows["used"]!!["usageCount"].asLong())
+            assertEquals(0, rows["unused"]!!["usageCount"].asLong())
+            assert(rows["Kotlin"]!!["usageCount"].isNull) { rows["Kotlin"]!!.toString() }
+        }
     }
 }

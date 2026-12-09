@@ -43,7 +43,10 @@ test("标签:右栏打标 → 看板卡 chip → 表格过滤 @smoke", async ({
   await box.click();
   await page.getByRole("option", { name: l1, exact: true }).click();
   await box.fill(l2);
-  await box.press("Enter");
+  // YPJ-322(spec 0269 c):词表外名字回车不再顺手建,须点显式「+ 新建」
+  await box.press("Enter"); // 先试回车:不应进 draft
+  await expect(section.getByText(l2, { exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: `+ 新建「${l2}」` }).click();
   await section.getByRole("button", { name: "保存", exact: true }).click();
   // 批量保存是异步的:等退出编辑态(「编辑」按钮回来)再查 API,否则 draft chips 会假绿
   await expect(
@@ -80,4 +83,36 @@ test("标签:右栏打标 → 看板卡 chip → 表格过滤 @smoke", async ({
   await page.keyboard.press("Escape");
   await expect(page.getByText(`LB 有标签 ${tag}`)).toBeVisible();
   expect(b).toBeTruthy(); // b 全程无标签,过滤后不可见已断言
+});
+
+// YPJ-322(spec 0269 a):输入整串含逗号 → 保存拆成多标签
+test("逗号拆分:输入 a,b 保存 → 两个标签", async ({ page, projectKey }) => {
+  const tag = uniqueKey();
+  const la = `ca-${tag}`;
+  const lb = `cb-${tag}`;
+  const id = await apiCreateItem(projectKey, `LB 逗号 ${tag}`, {
+    estimate: true,
+  });
+
+  await page.goto(`/p/${projectKey}/i/${id}`);
+  const section = page.getByTestId("labels-section");
+  await section.getByRole("button", { name: "编辑", exact: true }).click();
+  const box = section.getByRole("combobox", { name: "标签", exact: true });
+  await box.fill(`${la},${lb}`);
+  await section.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(
+    section.getByRole("button", { name: "编辑", exact: true }),
+  ).toBeVisible();
+  await expect(section.getByText(la, { exact: true })).toBeVisible();
+  await expect(section.getByText(lb, { exact: true })).toBeVisible();
+
+  // 落库为两个独立 label 词表 + item 挂两个标签
+  const attrs = await apiCall<{ name: string; kind: string }[]>(
+    "GET",
+    "/api/attributes",
+  );
+  expect(attrs.find((x) => x.name === la)?.kind).toBe("label");
+  expect(attrs.find((x) => x.name === lb)?.kind).toBe("label");
+  const detail = await apiCall<{ labels: string[] }>("GET", `/api/items/${id}`);
+  expect(detail.labels).toEqual([la, lb].sort());
 });

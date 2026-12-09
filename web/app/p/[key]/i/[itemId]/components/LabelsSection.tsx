@@ -13,6 +13,27 @@ import {
 } from "@mui/material";
 import { t } from "@/lib/texts";
 
+/** YPJ-322(spec 0269 a):按中英文逗号拆分 + trim + 去空。 */
+export function splitLabels(input: string): string[] {
+  return input
+    .split(/[,，]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** YPJ-322(spec 0269 b):在用降序优先，其余字典序。 */
+export function sortVocabByUsage(
+  names: string[],
+  usage: Record<string, number>,
+): string[] {
+  return [...names].sort(
+    (x, y) => (usage[y] ?? 0) - (usage[x] ?? 0) || x.localeCompare(y),
+  );
+}
+
+/** spec 0269 c:下拉哨兵——不匹配输入只出现这一项「+ 新建」，点它才进 draft。 */
+const CREATE = "__create__";
+
 export function LabelsSection({
   labels,
   vocab,
@@ -39,7 +60,7 @@ export function LabelsSection({
     setSaving(true);
     setError("");
     try {
-      await onSave([...draft, pending].map((s) => s.trim()).filter(Boolean));
+      await onSave([...draft, ...splitLabels(pending)]); // spec 0269 a:pending 整串拆分
       setPending("");
       setEditing(false);
     } catch (e) {
@@ -88,7 +109,7 @@ export function LabelsSection({
       {editing ? (
         <Autocomplete
           multiple
-          freeSolo
+          freeSolo // 保持自由输入:save 收 pending(0197);词表外 Enter 由下方 defaultMuiPrevented 拦(0269 c)
           openOnFocus // 已有标签点开即选,不必打字(spec 0197 用户 11-30:已有标签最好是选的)
           disableCloseOnSelect
           disableClearable
@@ -100,11 +121,60 @@ export function LabelsSection({
           inputValue={pending}
           onInputChange={(_, v) => setPending(v)}
           onChange={(_, v) => {
-            setDraft(v);
+            // spec 0269 a/c:提交值统一拆逗号归一;CREATE 哨兵换成当前输入
+            const create = (v as string[]).includes(CREATE);
+            const next = (v as string[])
+              .filter((x) => x !== CREATE)
+              .flatMap(splitLabels);
+            if (create) {
+              const name = pending.trim();
+              if (name && !next.includes(name)) next.push(name);
+            }
+            setDraft(next);
             setPending("");
           }}
+          filterOptions={(options, state) => {
+            const input = state.inputValue.trim();
+            const matched = options.filter((o) =>
+              o.toLowerCase().includes(input.toLowerCase()),
+            );
+            // spec 0269 c:词表外名字不直接可选，只给显式「+ 新建」入口
+            return input && !vocab.includes(input)
+              ? [...matched, CREATE]
+              : matched;
+          }}
+          renderOption={(props, option) => (
+            <li {...props} key={option}>
+              {option === CREATE
+                ? t.sidebar.labelsCreate(pending.trim())
+                : option}
+            </li>
+          )}
           onKeyDown={(e) => {
-            if (e.key === "Escape") setEditing(false);
+            if (e.key === "Escape") return setEditing(false);
+            if (e.nativeEvent.isComposing) return; // IME 上屏回车不处理
+            if (e.key !== "Enter") return;
+            const muiPrevented = e as unknown as {
+              defaultMuiPrevented?: boolean;
+            };
+            if (/[,，]/.test(pending)) {
+              // spec 0269 a:含逗号整串不走 MUI 提交,拆分进 draft
+              e.preventDefault();
+              muiPrevented.defaultMuiPrevented = true;
+              const merged = [...draft];
+              splitLabels(pending).forEach((s) => {
+                if (!merged.includes(s)) merged.push(s);
+              });
+              setDraft(merged);
+              setPending("");
+              return;
+            }
+            const name = pending.trim();
+            if (name && !vocab.includes(name)) {
+              // spec 0269 c:词表外名字回车不建,须点「+ 新建」
+              e.preventDefault();
+              muiPrevented.defaultMuiPrevented = true;
+            }
           }}
           renderInput={(params) => (
             <TextField

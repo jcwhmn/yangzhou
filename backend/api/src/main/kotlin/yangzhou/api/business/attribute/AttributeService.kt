@@ -17,6 +17,7 @@ import java.util.UUID
 class AttributeService(
     private val definitions: AttributeDefinitionRepository,
     private val workspaceService: WorkspaceService,
+    private val itemLabels: yangzhou.persistence.repository.ItemLabelRepository,
 ) {
     data class AttributeDto(
         val attributeId: UUID,
@@ -25,6 +26,7 @@ class AttributeService(
         val leveled: Boolean,
         val parentObjectId: UUID? = null,
         val categoryName: String? = null,
+        val usageCount: Long? = null, // YPJ-322(spec 0269):仅 kind=label 填(item_label 计数);其余恒 null
     )
 
     @Transactional
@@ -129,13 +131,14 @@ class AttributeService(
         }
     }
 
-    private fun AttributeDefinition.toDto(categoryName: String? = null) = AttributeDto(objectId, name, kind, leveled, parentObjectId, categoryName)
+    private fun AttributeDefinition.toDto(categoryName: String? = null, usageCount: Long? = null) = AttributeDto(objectId, name, kind, leveled, parentObjectId, categoryName, usageCount.takeIf { kind == "label" })
 
-    /** list:叶子带分类名(未分类 = null)。 */
+    /** list:叶子带分类名(未分类 = null);label 类带在用计数(spec 0269 d=未使用标记）。 */
     fun list(): List<AttributeDto> {
         val all = definitions.findByWorkspaceObjectId(workspaceService.required().objectId!!)
         val catNames = all.associateBy { it.objectId }
-        return all.map { it.toDto(catNames[it.parentObjectId]?.name) }
+        val usage = itemLabels.countAllByDefinition().associate { it.attributeId to it.cnt }
+        return all.map { it.toDto(catNames[it.parentObjectId]?.name, usage[it.objectId]) }
     }
 }
 
