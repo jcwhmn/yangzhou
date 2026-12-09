@@ -405,7 +405,7 @@ export function ItemSidebar({
         <Button
           variant="contained"
           onClick={onSave}
-          disabled={estInvalid || saving}
+          disabled={estInvalid || basicsLocked} // YPJ-365:统一锁判定(回填/锁窗口内可点 = 0223 现状 1)
         >
           {t.item.save}
         </Button>

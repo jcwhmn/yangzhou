@@ -44,7 +44,9 @@ export function ColumnConfigPopover({
         clickable
         disabled={disabled}
         color={open ? "primary" : "default"}
-        onClick={(e) => setAnchor(e.currentTarget)}
+        onClick={(e) => {
+          if (!disabled) setAnchor(e.currentTarget); // YPJ-365(0223 现状 3):真禁用,不再仅 aria 标记
+        }}
       />
       <Popover
         open={open}

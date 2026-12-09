@@ -20,10 +20,16 @@ export default defineConfig({
     ],
     setupFiles: ["./test-setup.ts"],
     // YPJ-339(spec 0214):json 报告供比例门禁读 numTotalTests(与默认报告并存,不重跑测试)
-    reporters: [
-      "default",
-      ["json", { outputFile: "coverage/vitest-report.json" }],
-    ],
+    // YPJ-365:带文件过滤的单跑不产出 json 报告,不覆盖全量报告 → ratio 不再假红
+    // (argv 含子命令,需剥掉再判位置参数)
+    reporters: process.argv
+      .slice(2)
+      .filter(
+        (a, i) => !(i === 0 && ["run", "watch", "dev", "test"].includes(a)),
+      )
+      .some((a) => !a.startsWith("-"))
+      ? ["default"]
+      : ["default", ["json", { outputFile: "coverage/vitest-report.json" }]],
     coverage: {
       provider: "v8",
       // YPJ-354(spec 0224):口径扩展为全源码 lib/components/app;阈值分阶段——先全量报告出基线,定数后单独开票进门禁
