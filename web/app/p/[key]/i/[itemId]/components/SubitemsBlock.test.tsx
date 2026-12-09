@@ -19,6 +19,9 @@ const textsStub = {
   subNumberPriority: "编号优先:命中即关联;清空编号后按标题新建",
   subClearNumber: "清空编号",
   subClearTitle: "清空标题",
+  subDetach: "移出",
+  subDetachTitle: "移出子条目",
+  subDetachConfirm: (number: string) => `${number} 将升为顶层条目`,
 };
 
 function setup(over: Partial<Props> = {}) {
@@ -46,6 +49,10 @@ function setup(over: Partial<Props> = {}) {
     moveFromNumber: null,
     onMoveConfirm: vi.fn(),
     onMoveClose: vi.fn(),
+    detachNumber: null,
+    onDetach: vi.fn(),
+    onDetachConfirm: vi.fn(),
+    onDetachClose: vi.fn(),
     ...over,
   };
   const r = render(<SubitemsBlock {...props} />);
@@ -81,6 +88,26 @@ describe("SubitemsBlock", () => {
     const link = screen.getByText("子项").closest("a");
     expect(link?.getAttribute("href")).toBe("/p/YPJ/i/YPJ-8");
     expect(container.querySelectorAll(".MuiChip-root")).toHaveLength(2);
+  });
+
+  it("SU11:子条目行尾移出按钮——回调带该行 item(YPJ-407)", () => {
+    const onDetach = vi.fn();
+    const child = makeItem({ itemId: "i2", number: "YPJ-8", title: "子项" });
+    setup({ subitems: [child], onDetach });
+    fireEvent.click(screen.getByRole("button", { name: "移出:YPJ-8" }));
+    expect(onDetach).toHaveBeenCalledWith(child);
+  });
+
+  it("SU12:移出确认框——文案/确认/取消接线(YPJ-407)", () => {
+    const onDetachConfirm = vi.fn();
+    const onDetachClose = vi.fn();
+    setup({ detachNumber: "YPJ-8", onDetachConfirm, onDetachClose });
+    expect(screen.getByText("移出子条目")).toBeTruthy();
+    expect(screen.getByText("YPJ-8 将升为顶层条目")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("sub-detach-confirm"));
+    expect(onDetachConfirm).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(onDetachClose).toHaveBeenCalled();
   });
 
   it("SU3:添加门与回调透传", () => {
