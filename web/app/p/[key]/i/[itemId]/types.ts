@@ -258,6 +258,15 @@ export const activityLabel: Record<string, string> = {
   type_changed: "类型变更",
 
   priority_changed: "优先级变更", // old/new = P0–P3 或「无」
+
+  // spec 0273(YPJ-418):清单/依赖留痕(勾选与改文本不记)
+  checklist_added: "清单新增", // new = 条目文本
+
+  checklist_removed: "清单删除", // old = 条目文本
+
+  dependency_added: "依赖新增", // new = 对方编号 YPJ-N
+
+  dependency_removed: "依赖移除", // old = 对方编号 YPJ-N
 };
 
 // 编号直达(YPJ-63):uuid 直通;编号经现有 /api/search 精确解析,地址栏保持编号

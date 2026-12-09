@@ -17,6 +17,9 @@ class ChecklistService(
     private val checklists: ChecklistItemRepository,
     private val items: ItemRepository,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
+    // spec 0273(YPJ-418):加/删条目留痕(勾选/改文本不留)
+    private val activityLogger: yangzhou.api.business.item.ItemActivityLogger,
+    private val memberService: yangzhou.api.business.member.MemberService,
 ) {
     data class EntryDto(
         val checklistItemId: UUID,
@@ -48,6 +51,7 @@ class ChecklistService(
             checklists.save(
                 ChecklistItem(itemObjectId = item.objectId!!, text = text.trim(), position = position),
             )
+        activityLogger.log(item.objectId!!, "checklist_added", null, saved.text, memberService.current().objectId!!)
         return EntryDto(saved.objectId, saved.text, saved.done)
     }
 
@@ -73,8 +77,10 @@ class ChecklistService(
     @Transactional
     fun remove(entryObjectId: UUID) {
         val entry = checklists.findByObjectId(entryObjectId) ?: throw NotFoundException("条目不存在")
-        projectGuard.requireMember(items.findByObjectId(entry.itemObjectId)?.projectObjectId ?: throw NotFoundException("item 不存在")) // 行 10:item 级作业
+        val item = items.findByObjectId(entry.itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10:item 级作业
         checklists.delete(entry)
+        activityLogger.log(item.objectId!!, "checklist_removed", entry.text, null, memberService.current().objectId!!)
     }
 
     private fun toDto(rows: List<ChecklistItem>): ChecklistDto = ChecklistDto(

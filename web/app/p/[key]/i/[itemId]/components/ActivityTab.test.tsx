@@ -45,16 +45,47 @@ describe("ActivityTab", () => {
             oldValue: "无",
             newValue: "P1",
           }),
+          // spec 0273(YPJ-418)
+          makeActivity({
+            objectId: "ca",
+            kind: "checklist_added",
+            oldValue: null,
+            newValue: "写集成测试",
+          }),
+          makeActivity({
+            objectId: "cr",
+            kind: "checklist_removed",
+            oldValue: "写集成测试",
+            newValue: null,
+          }),
+          makeActivity({
+            objectId: "da",
+            kind: "dependency_added",
+            oldValue: null,
+            newValue: "YPJ-390",
+          }),
+          makeActivity({
+            objectId: "dr",
+            kind: "dependency_removed",
+            oldValue: "YPJ-390",
+            newValue: null,
+          }),
         ]}
         memberNames={new Map()}
       />,
     );
-    expect(screen.getByText(/删除/)).toBeTruthy();
+    expect(screen.getByText(/· 删除:/)).toBeTruthy();
     expect(screen.getByText(/恢复: → 含 2 个子条目/)).toBeTruthy();
     expect(screen.getByText(/类型变更: task → bug/)).toBeTruthy();
     expect(screen.getByText(/优先级变更: 无 → P1/)).toBeTruthy();
+    expect(screen.getByText(/清单新增: → 写集成测试/)).toBeTruthy();
+    expect(screen.getByText(/清单删除: 写集成测试/)).toBeTruthy();
+    expect(screen.getByText(/依赖新增: → YPJ-390/)).toBeTruthy();
+    expect(screen.getByText(/依赖移除: YPJ-390/)).toBeTruthy();
     expect(
-      screen.queryByText(/deleted|restored|type_changed|priority_changed/),
+      screen.queryByText(
+        /deleted|restored|type_changed|priority_changed|checklist_|dependency_/,
+      ),
     ).toBeNull();
   });
 });

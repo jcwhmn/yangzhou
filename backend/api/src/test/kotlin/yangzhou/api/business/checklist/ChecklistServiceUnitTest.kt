@@ -21,7 +21,9 @@ import kotlin.test.assertFailsWith
 class ChecklistServiceUnitTest {
     private val checklists = mockk<ChecklistItemRepository>(relaxed = true)
     private val items = mockk<ItemRepository>(relaxed = true)
-    private val service = ChecklistService(checklists, items, mockk(relaxed = true))
+    private val memberService = mockk<yangzhou.api.business.member.MemberService>(relaxed = true)
+    private val activityLogger = mockk<yangzhou.api.business.item.ItemActivityLogger>(relaxed = true)
+    private val service = ChecklistService(checklists, items, mockk(relaxed = true), activityLogger, memberService)
 
     private val item =
         Item(
@@ -43,6 +45,14 @@ class ChecklistServiceUnitTest {
     @BeforeEach
     fun setup() {
         clearMocks(checklists, items)
+        every { memberService.current() } returns
+            yangzhou.persistence.Member(
+                objectId = UUID(0, 5),
+                workspaceObjectId = UUID(0, 1),
+                username = "me",
+                passwordHash = null,
+                displayName = "me",
+            )
         every { items.findByObjectId(item.objectId) } returns item
     }
 

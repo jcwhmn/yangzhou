@@ -29,7 +29,8 @@ class DependencyServiceUnitTest {
     private val items = mockk<ItemRepository>(relaxed = true)
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val statuses = mockk<StatusRepository>(relaxed = true)
-    private val service = DependencyService(dependencies, items, projects, statuses, mockk(relaxed = true))
+    private val memberService = mockk<yangzhou.api.business.member.MemberService>(relaxed = true)
+    private val service = DependencyService(dependencies, items, projects, statuses, mockk(relaxed = true), mockk(relaxed = true), memberService)
 
     private val projA = UUID(0, 1)
     private val projB = UUID(0, 2)
@@ -64,6 +65,14 @@ class DependencyServiceUnitTest {
     fun setup() {
         clearMocks(dependencies, items, projects, statuses)
         every { projects.findByObjectId(any()) } returns (projectA)
+        every { memberService.current() } returns
+            yangzhou.persistence.Member(
+                objectId = UUID(0, 5),
+                workspaceObjectId = UUID(0, 9),
+                username = "me",
+                passwordHash = null,
+                displayName = "me",
+            )
     }
 
     @Nested

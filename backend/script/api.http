@@ -3448,6 +3448,32 @@ Content-Type: application/json
 
 { "dependsOnItemId": "{{item150b}}" }
 
+### YPJ-418(spec 0273)清单:加条目 → 留痕 checklist_added
+POST {{host}}/api/items/{{item150c}}/checklist
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "text": "写集成测试" }
+
+> {%
+    client.global.set("clEntry", response.body.checklistItemId);
+%}
+
+### 418 勾选 + 改文本(活动行数应不变)
+PATCH {{host}}/api/checklist/{{clEntry}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "done": true, "text": "改过" }
+
+### 418 删条目 → 留痕 checklist_removed
+DELETE {{host}}/api/checklist/{{clEntry}}
+Authorization: Bearer {{token}}
+
+### 418 活动核对:应见 dependency_added ×2 / checklist_added / checklist_removed
+GET {{host}}/api/items/{{item150c}}/activity
+Authorization: Bearer {{token}}
+
 ### 甘特验锚点:C 行 anchorDate = A.due(多前置取最晚 due,无 due 退 start)
 GET {{host}}/api/projects/{{pkey}}/gantt?scope=all
 Authorization: Bearer {{token}}
