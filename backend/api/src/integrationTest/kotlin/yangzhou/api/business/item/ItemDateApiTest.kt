@@ -1,5 +1,6 @@
 package yangzhou.api.business.item
 
+import org.junit.jupiter.api.Nested
 import org.springframework.test.web.servlet.client.RestTestClient
 import yangzhou.api.AbstractApiTest
 import kotlin.test.Test
@@ -294,6 +295,41 @@ class ItemDateApiTest : AbstractApiTest() {
             .expectStatus()
             .isOk()
         assertTrue(detail(authed, item2Id)["dueDate"].isNull)
+    }
+
+    /** YPJ-405(spec 0265):『忽略原时间线』同请求清 start+due——H2 按结果态 start 判定,不再回填 due。 */
+    @Nested
+    inner class update {
+        @Test
+        fun `should clear start and due together when estimate exists`() {
+            val (authed, itemId) = setup()
+            authed
+                .patch()
+                .uri("/api/items/$itemId")
+                .body(mapOf("startDate" to "2026-09-01", "estimateValue" to "5", "estimateUnit" to "hour"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+            assertEquals("2026-09-01T05:00", detail(authed, itemId)["dueDate"].asText())
+
+            // 同请求清 start+due → 200,双 null;结果态 start 为 null 时 H2 不回填
+            val res =
+                authed
+                    .patch()
+                    .uri("/api/items/$itemId")
+                    .body(mapOf("startDate" to "", "dueDate" to ""))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!
+            val tree = json.readTree(res)
+            assertTrue(tree["warnings"].none { "回填" in it.asText() })
+            val d = detail(authed, itemId)
+            assertTrue(d["startDate"].isNull)
+            assertTrue(d["dueDate"].isNull)
+        }
     }
 
     @Test
