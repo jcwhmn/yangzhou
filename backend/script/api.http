@@ -617,6 +617,10 @@ Content-Type: application/json
   "labels": ["{{attrLabel}}"]
 }
 
+### 项目级在用标签计数(YPJ-322/spec 0269 b:下拉在用优先排序的数据源;在用降序、名字升序)
+GET {{host}}/api/projects/{{pkey}}/labels
+Authorization: Bearer {{token}}
+
 ### ============ 8. 指派 / 候选 / 可行性 ============
 
 ### 指派小李(池内 → 200)

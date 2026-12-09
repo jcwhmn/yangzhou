@@ -104,6 +104,15 @@ class ItemController(
     )
 
     /** spec 0197(YPJ-320):item 标签整表替换(名字须为 kind=label 词表)。 */
+    /** YPJ-322(spec 0269 b):项目级在用标签计数，供详情页标签下拉「在用优先」排序。 */
+    @GetMapping("/projects/{key}/labels")
+    fun projectLabels(
+        @PathVariable key: String,
+    ): List<ItemService.LabelUsageDto> {
+        projectGuard.requireMember(key)
+        return service.projectLabels(key)
+    }
+
     @PutMapping("/items/{itemId}/labels")
     fun replaceLabels(
         @PathVariable itemId: UUID,

@@ -23,7 +23,8 @@ import kotlin.test.assertFailsWith
 class AttributeServiceUnitTest {
     private val definitions = mockk<AttributeDefinitionRepository>(relaxed = true)
     private val workspaceService = mockk<WorkspaceService>(relaxed = true)
-    private val service = AttributeService(definitions, workspaceService)
+    private val itemLabels = mockk<yangzhou.persistence.repository.ItemLabelRepository>(relaxed = true)
+    private val service = AttributeService(definitions, workspaceService, itemLabels)
 
     private val wsId = UUID(0, 7)
 
