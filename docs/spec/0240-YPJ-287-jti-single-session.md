@@ -88,5 +88,8 @@ filter 链三路径放行(宁可用兼容换可用,不误杀存量会话):
 
 验收增量:e2e 两处登录 → 旧处操作落带 reason 的登录页并见提示(非裸 `/login`)。
 
-### As-built
-(实现后回填)
+### As-built(2026-12-09)
+
+- 后端:`JwtAuthFilter` 把 `singleSessionOk` 从短路条件提出来,失败置 `request.setAttribute("authRejectReason","session-replaced")` 且**不置身份**;`SecurityConfig` entry point 读该 attribute 输出 `SESSION_REPLACED`/`UNAUTHORIZED` 两码。开关 `single-session-enabled=false` 时该 attribute 永不出现(8082/CI e2e 保持关,契约由集成守)。
+- 前端:`api()` 401 分支 `res.clone().json()` 读 code,`SESSION_REPLACED` → `/login?reason=session-replaced`,其余裸跳;登录页 reason 分流 + `t.login.sessionReplaced` 文案外置。
+- 测试:集成 `AuthApiTest` 新增 1 例(被顶掉 401 code=SESSION_REPLACED + 无 token 仍 UNAUTHORIZED,真 jti 被顶路径);前端 `api.test.ts` 新增 1 例(**红→绿实锤**:旧码该例红),mock `jsonRes` 补 `clone()` 同构;e2e `auth.spec` 新增 1 例——**句柄级偏差**:8082 后端 `YANGZHOU_AUTH_n_ENABLED=false`(spec 0240 §4 既定,e2e 多 client 共存),真两次登录产不出该 code,故 e2e 用路由拦截 401 覆盖**消费侧**(落 `/login?reason=session-replaced` + 提示可见),"产出侧"由 integrationTest 守。全量:vitest 890 绿;ratio 13.86;format/tsc 绿;api.http 增补一条(旧 token 401 code 二选一断言)。
