@@ -70,6 +70,7 @@ import { useItemTime } from "./hooks/useItemTime";
 import { useItemDependencies } from "./hooks/useItemDependencies";
 import { useItemChecklist } from "./hooks/useItemChecklist";
 import { useSubitems } from "./hooks/useSubitems";
+import { useDebouncedAutoSave } from "./hooks/useDebouncedAutoSave";
 import { useItemRelease } from "./hooks/useItemRelease";
 
 /** YPJ-264(spec 0198):偏移分钟转人读(60→1h、90→1.5h、45→45min) */
@@ -494,6 +495,12 @@ export default function ItemDetailPage() {
 
   async function saveBasics() {
     if (estInvalid) return;
+    await patchBasicsAndTimeline();
+  }
+
+  // YPJ-282(spec 0268):右栏即时保存公共路径——按 0151 dirty/后写者序发 PATCH,成功回刷,失败原地报错
+  // (本地值不回滚:用户改后重交,Linear 式)。title/description 仍只走 saveBasics 按钮(票面:主列不迁移,归 390)。
+  async function patchBasicsAndTimeline() {
     setSaving(true); // 直到 load() 回填落地才解锁(见 finally)
     // YPJ-244(spec 0151):due 与 estimate 都被改时,后改字段后发 PATCH(API 后写者为准;
     // 单改/未改维持单 PATCH——同值重发不触发互算,0150 通用门)。start 恒随第一个 PATCH。
@@ -546,6 +553,12 @@ export default function ItemDetailPage() {
       setSaving(false);
     }
   }
+
+  // ---- YPJ-282(spec 0268):起止/预估/优先级/类型即时保存(防抖合并连续键入;与主列保存共用 patchBasicsAndTimeline 的 0151 序) ----
+  const scheduleTimelineSave = useDebouncedAutoSave(
+    patchBasicsAndTimeline,
+    !estInvalid, // 打字半截不提交;补回合法值后下次变更自动补交
+  );
 
   async function moveStatus(statusName: string, promote = false) {
     const target = statuses.find((s) => s.name === statusName);
@@ -963,20 +976,31 @@ export default function ItemDetailPage() {
           dueDate={dueDate}
           dueTime={dueTime}
           timelineLocked={timelineLocked}
-          onStartDate={setStartDate}
-          onStartTime={setStartTime}
+          onStartDate={(v) => {
+            setStartDate(v);
+            scheduleTimelineSave(); // YPJ-282:即时保存(防抖)
+          }}
+          onStartTime={(v) => {
+            setStartTime(v);
+            scheduleTimelineSave();
+          }}
           onDueDate={(v) => {
             setDueDate(v);
             setDueDirty(true);
             setLastEdited("due");
+            scheduleTimelineSave();
           }}
           onDueTime={(v) => {
             setDueTime(v);
             setDueDirty(true);
             setLastEdited("due");
+            scheduleTimelineSave();
           }}
           priority={priority}
-          onPriorityChange={setPriority}
+          onPriorityChange={(v) => {
+            setPriority(v);
+            scheduleTimelineSave();
+          }}
           sprints={sprints}
           onSprintChange={applySprint}
           milestones={milestones}
@@ -986,7 +1010,10 @@ export default function ItemDetailPage() {
           onReleaseChange={setReleaseMembership}
           type={type}
           typeOptions={typeOptions}
-          onTypeChange={setType}
+          onTypeChange={(v) => {
+            setType(v);
+            scheduleTimelineSave();
+          }}
           estScales={estScales}
           estRequired={estRequired}
           estEmptyHint={`${t.estimate.defaultPrefix}${estimateText(estDefault.value, estDefault.unit)}`}
@@ -1002,6 +1029,7 @@ export default function ItemDetailPage() {
             setEstUnit(u);
             setEstDirty(true);
             setLastEdited("est");
+            scheduleTimelineSave();
           }}
           estInvalid={estInvalid}
           onSave={saveBasics}
