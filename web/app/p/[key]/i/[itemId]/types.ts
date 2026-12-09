@@ -249,6 +249,15 @@ export const activityLabel: Record<string, string> = {
   parent_promoted: "脱离原父(原父已完成)", // 子条目侧:old = 原父编号
 
   parent_changed: "父条目变更", // spec 0247 D5:old = 原父编号(null=原本无父),new = 新父编号
+
+  // spec 0271(YPJ-388):删除/恢复在子树根条目一行;new = 「含 N 个子条目」,叶子 null
+  deleted: "删除",
+
+  restored: "恢复",
+
+  type_changed: "类型变更",
+
+  priority_changed: "优先级变更", // old/new = P0–P3 或「无」
 };
 
 // 编号直达(YPJ-63):uuid 直通;编号经现有 /api/search 精确解析,地址栏保持编号

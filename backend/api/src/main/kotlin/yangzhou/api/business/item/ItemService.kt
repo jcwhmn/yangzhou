@@ -711,10 +711,13 @@ class ItemService(
 
         if (type != null && type != current.type) {
             // YPJ-177(spec 0123):同值跳过不变;异值查项目级定义
-            if (itemTypes.findByProjectObjectIdAndTypeKey(current.projectObjectId, type) == null) {
-                throw BadRequestException("type 非法:$type")
-            }
+            val definition =
+                itemTypes.findByProjectObjectIdAndTypeKey(current.projectObjectId, type)
+                    ?: throw BadRequestException("type 非法:$type")
+            // spec 0271(YPJ-388):old 用显示名,查不到定义回落 typeKey(与前端兜底回显同口径);空 = 原本无类型
+            val oldType = (itemTypes.findByProjectObjectIdAndTypeKey(current.projectObjectId, current.type)?.name ?: current.type).ifBlank { null }
             current = itemRepo.save(current.copy(type = type))
+            logActivity(current.objectId!!, "type_changed", oldType, definition.name, actorId)
         }
         if (title != null && title != current.title) {
             logActivity(current.objectId!!, "title_changed", current.title, title, actorId)
@@ -731,7 +734,9 @@ class ItemService(
                 throw BadRequestException("priority 只能是 P0–P3:\$p")
             }
             if (p != current.priority) {
+                val oldPriority = current.priority ?: "无"
                 current = itemRepo.save(current.copy(priority = p))
+                logActivity(current.objectId!!, "priority_changed", oldPriority, p ?: "无", actorId)
             }
         }
 
@@ -853,12 +858,13 @@ class ItemService(
         val project = projectOf(item.projectObjectId)
         projects.lockByObjectId(item.projectObjectId) // YPJ-128 统一锁序:第一把锁必须是 project 行(spec 0096)
         val rowId = item.objectId!!
+        val oldSummary = requirementSnapshot(rowId) // spec 0271(YPJ-388):old 不再恒 null
         requirementRepo.deleteByItemObjectId(rowId)
         resolveRequirements(project.workspaceObjectId, requirements).forEach { (defId, minLevel) ->
             requirementRepo.save(Requirement(itemObjectId = rowId, attributeDefinitionObjectId = defId, minLevel = minLevel))
         }
         val summary = requirements.joinToString(";") { r -> r.attribute + (r.minLevel?.let { ">=" + it } ?: "") }
-        logActivity(rowId, "requirement_changed", null, summary.ifEmpty { "(清空)" }, actorId())
+        logActivity(rowId, "requirement_changed", oldSummary, summary.ifEmpty { "(清空)" }, actorId())
         // YPJ-26:不单独先锁本 item 行——与并发重算的编号序扫描成环(40P01);信号由下方按编号序的扫全量覆盖
         feasibilityService.recomputeProjectSignal(project.objectId!!) // V9-S1
         return get(item.objectId)
@@ -875,6 +881,7 @@ class ItemService(
         val project = projectOf(item.projectObjectId)
         val rowId = item.objectId!!
         val resolved = resolveAttributes(project.workspaceObjectId, values)
+        val oldSummary = attributeSnapshot(rowId) // spec 0271(YPJ-388)
         itemAttributes.deleteByItemObjectId(rowId)
         resolved.forEach { (defId, value) ->
             itemAttributes.save(
@@ -882,7 +889,7 @@ class ItemService(
             )
         }
         val summary = values.joinToString(";") { it.attribute + "=" + it.value }
-        logActivity(rowId, "attribute_changed", null, summary.ifEmpty { "(清空)" }, actorId())
+        logActivity(rowId, "attribute_changed", oldSummary, summary.ifEmpty { "(清空)" }, actorId())
         return get(item.objectId)
     }
 
@@ -903,11 +910,12 @@ class ItemService(
         val project = projectOf(item.projectObjectId)
         val rowId = item.objectId!!
         val resolved = resolveLabels(project.workspaceObjectId, names)
+        val oldSummary = labelSnapshot(project.workspaceObjectId, rowId) // spec 0271(YPJ-388)
         itemLabels.deleteByItemObjectId(rowId)
         resolved.forEach { (defId, _) ->
             itemLabels.save(yangzhou.persistence.ItemLabel(itemObjectId = rowId, attributeDefinitionObjectId = defId))
         }
-        logActivity(rowId, "label_changed", null, resolved.map { it.second }.joinToString(";").ifEmpty { "(清空)" }, actorId())
+        logActivity(rowId, "label_changed", oldSummary, resolved.map { it.second }.joinToString(";").ifEmpty { "(清空)" }, actorId())
         return get(item.objectId)
     }
 
@@ -1060,6 +1068,8 @@ class ItemService(
         val at = clock.instant()
         detachSubtreeFromGroups(item.id!!) // spec 0261 B2:组籍行 = 活成员真相,软删先清(留 history,removed=deleted)
         softDeleteSubtree(item.id!!, at) // 触碰即迁移:原裸 Instant.now() 历史债(spec 0049)
+        // spec 0271(YPJ-388):子树只在根条目留一行汇总,子条目不留行(台账 §二.6)
+        logActivity(item.objectId!!, "deleted", null, subtreeSummary(item.id!!), actorId())
         feasibilityService.recomputeProjectSignal(item.projectObjectId) // V9-S1
     }
 
@@ -1193,6 +1203,8 @@ class ItemService(
         restoreSubtree(item.id!!)
         reattachSubtreeToGroups(item.id!!, deletedAt)
         promoteRestoredUnderFinalParent(item)
+        // spec 0271(YPJ-388):与 deleted 对称,只在根条目一行;放最后 → 阅读顺序「恢复 → 脱离原父」
+        logActivity(item.objectId!!, "restored", null, subtreeSummary(item.id!!), actorId())
     }
 
     /**
@@ -1287,6 +1299,31 @@ class ItemService(
         reason: String?,
     ) {
         logActivity(itemId, "membership_changed", fromGroup ?: "Backlog", (toGroup ?: "Backlog") + MEMBERSHIP_REASON_LABELS[reason].orEmpty(), actorId())
+    }
+
+    /** spec 0271(YPJ-388):子树软删/恢复的汇总值——只在根条目一行,子条目不留行(台账 §二.6)。 */
+    private fun subtreeSummary(rootId: Long): String? = (itemTree.subtreeObjectIds(rootId).size - 1).takeIf { it > 0 }?.let { "含 $it 个子条目" }
+
+    /** spec 0271:整表替换前的同构快照,old 不再恒 null,可看出增删。 */
+    private fun requirementSnapshot(itemObjectId: UUID): String {
+        val rows = requirementRepo.findByItemObjectId(itemObjectId)
+        if (rows.isEmpty()) return "(清空)"
+        val names = definitions.findAllByObjectIdIn(rows.map { it.attributeDefinitionObjectId }.toSet()).associate { it.objectId!! to it.name }
+        return rows.joinToString(";") { r -> (names[r.attributeDefinitionObjectId] ?: "?") + (r.minLevel?.let { ">=" + it } ?: "") }
+    }
+
+    private fun attributeSnapshot(itemObjectId: UUID): String = toAttrDtos(itemAttributes.findByItemObjectId(itemObjectId)).joinToString(";") { it.attribute + "=" + it.value }.ifEmpty { "(清空)" }
+
+    private fun labelSnapshot(
+        workspaceObjectId: UUID,
+        itemObjectId: UUID,
+    ): String {
+        val names = definitions.findByWorkspaceObjectId(workspaceObjectId).associate { it.objectId!! to it.name }
+        return itemLabels
+            .findByItemObjectIdIn(listOf(itemObjectId))
+            .map { names[it.attributeDefinitionObjectId] ?: "?" }
+            .joinToString(";")
+            .ifEmpty { "(清空)" }
     }
 
     /** wire 契约 = HEAD 命名(actorMemberId;值已是 objectId)。web Activity 类型按此消费。 */
