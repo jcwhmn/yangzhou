@@ -143,3 +143,29 @@ export function patchNavWait(page: Page): void {
 - **R2 属性对外可见**:`data-hydrated` 出现在生产页面 DOM(无敏感信息);若用户不接受,可改 `data-client-ready` 或仅在 e2e 构建注入——需拍板。
 - **R3 未包装的页**:测试内自建 page 若忘了 `patchNavWait`,回到旧 flake 口径(本票只修 auth.spec 的两处)。
 - **R4 CI 不能本地复现**:验收按「3 次全量绿」统计证据,不保证任何一次 run 内无偶发(票面原文同款口径)。
+## As-built(2026-12-10)
+
+落地与 §2 一致,无偏差:
+
+| 文件 | 改动 |
+|---|---|
+| `web/components/Providers.tsx` | `useEffect` 置 `document.documentElement.dataset.hydrated = "1"`(仅新增 effect + import) |
+| `web/e2e/support/helpers.ts` | `HYDRATED` 常量 + `waitHydrated` + `patchNavWait`(幂等,符号标记) + `patchContext`(含后续 `newPage`) |
+| `web/e2e/support/fixtures.ts` | 覆盖内置 `page` fixture:`patchContext(page.context())` |
+| `web/e2e/auth.spec.ts` | `beforeEach` 接一次;4 处 `browser.newContext()` 后补 `patchContext`(N4/N5a/N6/游客 ctx) |
+| `web/e2e/{connectivity,invite-register,item-prev-next}.spec.ts` | 各一行 `beforeEach` |
+| `web/e2e/dashboard.spec.ts` | `@smoke` 内加 `html[data-hydrated="1"]` 计数断言 |
+| `web/components/Providers.test.tsx` | 新增 1 例:挂载前无属性、挂载后 = "1" |
+
+验证:
+
+- 用户实跑 **全量 e2e 全通过 + api.http 全通过**(2026-12-10;8 workers 口径见手工用例 3)。
+- `npm test` 899 绿(含覆盖率门禁);`npx tsc --noEmit` 0 错;`npm run format:check` 绿;`npm run ratio` 13.98 ≥ 8。
+- 后端零改动 → 未跑 gradle。
+
+未做 / 遗留(诚实口径):
+
+- 手工用例 4(注释 effect 的反向探针)未跑:属人工项。
+- 手工用例 1(SSR HTML 无 `data-hydrated`)未由 agent 直接 curl 验,间接由 `dashboard.spec` 基线断言(prod build)背书。
+- 机制层面 H 仅「未证伪」:全绿是必要证据,不是 hydration 窗口的逐例计时取证;再红按 §2.5 反证流程走。
+- R3 未包装的临时 page(fixture 外、非 `patchContext`)仍按旧口径。
