@@ -367,7 +367,7 @@ class ItemGroupServiceWriteUnitTest : ItemGroupServiceFixture() {
         )
         verify {
             memberships.save(match { it.groupObjectId == target.objectId && it.itemObjectId == memberId })
-            memberHistory.recordAdd(target.objectId!!, memberId, fixedInstant, fromGroupObjectId = null, addedReason = "disposition")
+            memberHistory.recordAdd(target.objectId!!, memberId, fixedInstant, fromGroupObjectId = null, addedReason = "disposition", actorMemberObjectId = UUID(0, 99))
         }
     }
 

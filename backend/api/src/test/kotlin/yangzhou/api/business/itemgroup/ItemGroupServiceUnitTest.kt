@@ -43,9 +43,12 @@ class ItemGroupServiceUnitTest {
     private val groupStatusHistories = mockk<yangzhou.persistence.repository.GroupStatusHistoryRepository>(relaxed = true)
     private val itemStatusHistories = mockk<yangzhou.persistence.repository.ItemStatusHistoryRepository>(relaxed = true)
     private val statuses = mockk<yangzhou.persistence.repository.StatusRepository>(relaxed = true)
+    private val groupActivities = mockk<yangzhou.persistence.repository.GroupActivityRepository>(relaxed = true)
+    private val members = mockk<yangzhou.persistence.repository.MemberRepository>(relaxed = true)
+    private val memberService = mockk<yangzhou.api.business.member.MemberService>(relaxed = true)
 
     private val service =
-        ItemGroupService(projectGuard, projects, types, workflow, groups, memberships, itemRepo, itemService, memberHistory, groupStatuses, groupStatusHistories, itemStatusHistories, statuses, Clock.systemUTC())
+        ItemGroupService(projectGuard, projects, types, workflow, groups, memberships, itemRepo, itemService, memberHistory, groupStatuses, groupStatusHistories, itemStatusHistories, statuses, groupActivities, members, memberService, Clock.systemUTC())
 
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
     private val sprintType = ItemGroupType(id = 1L, objectId = UUID(0, 2), projectObjectId = UUID(0, 1), typeKey = "sprint", name = "Sprint", level = 1, timed = true, builtin = false)
@@ -64,7 +67,9 @@ class ItemGroupServiceUnitTest {
 
     @BeforeEach
     fun setup() {
-        clearMocks(projectGuard, projects, types, workflow, groups, memberships, itemRepo, itemService, memberHistory, groupStatuses, groupStatusHistories, itemStatusHistories, statuses)
+        clearMocks(projectGuard, projects, types, workflow, groups, memberships, itemRepo, itemService, memberHistory, groupStatuses, groupStatusHistories, itemStatusHistories, statuses, groupActivities, members, memberService)
+        every { groupActivities.save(any()) } answers { firstArg() }
+        every { memberService.current().objectId } returns UUID(0, 99)
         every { projects.findByKey("CHE") } returns project
         every { types.findByProjectObjectIdAndTypeKey(UUID(0, 1), "sprint") } returns sprintType
         every { types.findByProjectObjectIdAndTypeKey(UUID(0, 1), "phase") } returns phaseType
@@ -172,6 +177,56 @@ class ItemGroupServiceUnitTest {
             val dto = service.updateGroup("CHE", g.objectId!!, ItemGroupService.UpdateGroupRequest(name = "S1 改"))
             assertEquals("S1 改", dto.name)
             assertEquals("planned", dto.status) // spec 0097:status 只走动作端点
+        }
+
+        @Test
+        fun updateGroupRecordsRenameAndDatesActivities() {
+            val g =
+                ItemGroup(
+                    id = 1L,
+                    objectId = UUID(0, 10),
+                    projectObjectId = UUID(0, 1),
+                    type = "sprint",
+                    name = "S1",
+                    startDate = java.time.LocalDate.parse("2026-12-01"),
+                    endDate = java.time.LocalDate.parse("2026-12-05"),
+                )
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), any()) } returns g
+            every { groups.save(any()) } answers { firstArg<ItemGroup>() }
+            service.updateGroup(
+                "CHE",
+                g.objectId!!,
+                ItemGroupService.UpdateGroupRequest(name = "S1 改", startDate = "2026-12-02", endDate = "2026-12-05"),
+            )
+            // YPJ-387(spec 0270):真实差异才落组级事件行,actor=当前人
+            verify {
+                groupActivities.save(
+                    match {
+                        it.kind == "renamed" &&
+                            it.fromValue == "S1" &&
+                            it.toValue == "S1 改" &&
+                            it.actorMemberObjectId == UUID(0, 99)
+                    },
+                )
+            }
+            verify {
+                groupActivities.save(
+                    match {
+                        it.kind == "dates_changed" &&
+                            it.fromValue == "2026-12-01 ~ 2026-12-05" &&
+                            it.toValue == "2026-12-02 ~ 2026-12-05"
+                    },
+                )
+            }
+        }
+
+        @Test
+        fun updateGroupWithoutDifferencesRecordsNoActivity() {
+            val g = group("S1")
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), any()) } returns g
+            every { groups.save(any()) } answers { firstArg<ItemGroup>() }
+            service.updateGroup("CHE", g.objectId!!, ItemGroupService.UpdateGroupRequest(name = "S1"))
+            verify(exactly = 0) { groupActivities.save(any()) }
         }
 
         @Test
@@ -422,7 +477,7 @@ class ItemGroupServiceUnitTest {
 
             service.action("CHE", g.objectId!!, "start", ItemGroupService.GroupActionRequest(closeActive = true, carryOver = "to-new"))
 
-            verify { memberHistory.recordAdd(g.objectId!!, item.objectId!!, any(), old.objectId!!, "disposition") }
+            verify { memberHistory.recordAdd(g.objectId!!, item.objectId!!, any(), old.objectId!!, "disposition", UUID(0, 99)) }
             verify { itemService.logMembershipActivity(item.objectId!!, "S1", "S2", "disposition") }
         }
 
@@ -478,8 +533,8 @@ class ItemGroupServiceUnitTest {
             )
             verify(exactly = 1) { memberships.delete(any()) } // 只删 live 旧行,历史行不动
             // spec 0201(YPJ-329):leave 带去向、join 带来源(live 优先、stale 兜底),reason 透传
-            verify { memberHistory.recordRemove(oldSprint.objectId!!, item.objectId!!, any(), newSprint.objectId!!, "manual") }
-            verify { memberHistory.recordAdd(newSprint.objectId!!, item.objectId!!, any(), oldSprint.objectId!!, "manual") }
+            verify { memberHistory.recordRemove(oldSprint.objectId!!, item.objectId!!, any(), newSprint.objectId!!, "manual", UUID(0, 99)) }
+            verify { memberHistory.recordAdd(newSprint.objectId!!, item.objectId!!, any(), oldSprint.objectId!!, "manual", UUID(0, 99)) }
             verify { itemService.logMembershipActivity(item.objectId!!, "S1", "S2", "manual") } // spec 0202(YPJ-330):活动行 X→Y,reason 透传
         }
 
@@ -508,7 +563,7 @@ class ItemGroupServiceUnitTest {
                 listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = live.objectId!!, itemObjectId = item.objectId!!))
             every { groups.findAllByObjectIdIn(any()) } returns listOf(live)
             service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = null, groupType = "sprint"))
-            verify { memberHistory.recordRemove(live.objectId!!, item.objectId!!, any(), null, null) } // 回 Backlog:去向空、未给原因
+            verify { memberHistory.recordRemove(live.objectId!!, item.objectId!!, any(), null, null, UUID(0, 99)) } // 回 Backlog:去向空、未给原因
             verify { itemService.logMembershipActivity(item.objectId!!, "S1", null, null) } // spec 0202:Backlog 侧由 ItemService 兑字面
         }
 
@@ -525,7 +580,7 @@ class ItemGroupServiceUnitTest {
             service.replaceMembership(item.objectId!!, ItemGroupService.MembershipRequest(groupId = live.objectId), reason = "manual")
 
             verify(exactly = 0) { memberships.delete(any()) }
-            verify(exactly = 0) { memberHistory.recordRemove(any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { memberHistory.recordRemove(any(), any(), any(), any(), any(), any()) }
             verify(exactly = 0) { itemService.logMembershipActivity(any(), any(), any(), any()) } // spec 0202 真值表:幂等早返无变更不写
         }
 

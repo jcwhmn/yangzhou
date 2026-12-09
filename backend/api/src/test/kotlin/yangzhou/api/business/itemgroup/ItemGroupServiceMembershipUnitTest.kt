@@ -85,11 +85,11 @@ class ItemGroupServiceMembershipUnitTest : ItemGroupServiceFixture() {
 
         verify { memberships.delete(oldRow) }
         verify {
-            memberHistory.recordRemove(old.objectId!!, itemId, fixedInstant, toGroupObjectId = target.objectId!!, removedReason = null)
+            memberHistory.recordRemove(old.objectId!!, itemId, fixedInstant, toGroupObjectId = target.objectId!!, removedReason = null, actorMemberObjectId = UUID(0, 99))
         }
         verify {
             memberships.save(match { it.groupObjectId == target.objectId && it.itemObjectId == itemId })
-            memberHistory.recordAdd(target.objectId!!, itemId, fixedInstant, fromGroupObjectId = old.objectId, addedReason = null)
+            memberHistory.recordAdd(target.objectId!!, itemId, fixedInstant, fromGroupObjectId = old.objectId, addedReason = null, actorMemberObjectId = UUID(0, 99))
             itemService.applySprintPullSchedule(item)
             itemService.logMembershipActivity(itemId, old.name, target.name, null)
         }
@@ -165,7 +165,7 @@ class ItemGroupServiceMembershipUnitTest : ItemGroupServiceFixture() {
         service.boardMembership(itemId, ItemGroupService.BoardMembershipRequest(onBoard = true))
         verify {
             memberships.save(match { it.groupObjectId == active.objectId && it.itemObjectId == itemId })
-            memberHistory.recordAdd(active.objectId!!, itemId, fixedInstant)
+            memberHistory.recordAdd(active.objectId!!, itemId, fixedInstant, addedReason = "board", actorMemberObjectId = UUID(0, 99))
             itemService.applySprintPullSchedule(item)
             itemService.logMembershipActivity(itemId, null, active.name, null)
         }

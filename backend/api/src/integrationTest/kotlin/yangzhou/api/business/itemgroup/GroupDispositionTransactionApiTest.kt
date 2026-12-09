@@ -225,12 +225,13 @@ class GroupDispositionTransactionApiTest : AbstractApiTest() {
         val aLeavePooled = row(aRows, "回Backlog", "leave")
         assertTrue(aLeavePooled.blank("to"), "回 Backlog 的 leave 行 to 应空:$aLeavePooled")
         assertEquals("disposition", aLeavePooled["reason"].asText())
-        // A 内经端点挂入的 join 行 = 手工指派(自 Backlog:from 空);直挂(create 带 sprintId)行三者空
+        // A 内经端点挂入的 join 行 = 手工指派(自 Backlog:from 空);直挂(create 带 sprintId)行 reason=created(from 空)
         val aJoinMoved = row(aRows, "转进B", "join")
         assertEquals("manual", aJoinMoved["reason"].asText())
         assertTrue(aJoinMoved.blank("from"), "自 Backlog 挂入 from 应空:$aJoinMoved")
         val directRow = row(aRows, "直挂成员", "join")
-        assertTrue(directRow.blank("reason") && directRow.blank("from"), "直挂 join 行应无标注:$directRow")
+        assertEquals("created", directRow["reason"].asText()) // YPJ-387:新建直挂有明确原因
+        assertTrue(directRow.blank("from"), "直挂 join 行无来源组:$directRow")
 
         val bJoinMoved = row(memberRows(bid), "转进B", "join")
         assertEquals("A", bJoinMoved["from"].asText())

@@ -591,4 +591,150 @@ class ItemGroupApiTest : AbstractApiTest() {
         val dFull = get(authed, "/api/projects/LCM/groups/$mid")
         assertEquals(itemDone["completedAt"].asText(), dFull["lastItemCompletedAt"].asText())
     }
+
+    @Test
+    fun `组时间线——组改名与起止各一行_带 actor_无差异不落行`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "GRP")
+        val s =
+            createGroup(
+                authed,
+                "GRP",
+                mapOf("typeKey" to "sprint", "name" to "S1", "startDate" to "2026-12-01", "endDate" to "2026-12-05"),
+            )
+        val gid = s["groupId"].asText()
+
+        authed
+            .patch()
+            .uri("/api/projects/GRP/groups/$gid")
+            .body(mapOf("name" to "S2", "startDate" to "2026-12-02"))
+            .exchange()
+            .expectStatus()
+            .isOk()
+
+        val rows = get(authed, "/api/projects/GRP/groups/$gid/timeline")
+        val renamed = (0 until rows.size()).map { rows[it] }.filter { it["kind"].asText() == "group" && it["action"].asText() == "renamed" }
+        assertEquals(1, renamed.size)
+        assertEquals("S1", renamed[0]["from"].asText())
+        assertEquals("S2", renamed[0]["to"].asText())
+        assertEquals("me", renamed[0]["actor"].asText())
+        val dates =
+            (0 until rows.size()).map { rows[it] }.filter { it["kind"].asText() == "group" && it["action"].asText() == "dates_changed" }
+        assertEquals(1, dates.size)
+        assertEquals("2026-12-01 ~ 2026-12-05", dates[0]["from"].asText())
+        assertEquals("2026-12-02 ~ 2026-12-05", dates[0]["to"].asText())
+
+        // 同样值再 PATCH:无差异不落行
+        authed
+            .patch()
+            .uri("/api/projects/GRP/groups/$gid")
+            .body(mapOf("name" to "S2", "startDate" to "2026-12-02", "endDate" to "2026-12-05"))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        val after = get(authed, "/api/projects/GRP/groups/$gid/timeline")
+        assertEquals(rows.size(), after.size())
+    }
+
+    @Test
+    fun `组时间线——搬父一行_带旧新父名`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "GRP")
+        authed
+            .post()
+            .uri("/api/projects/GRP/group-types")
+            .body(mapOf("typeKey" to "quarter", "name" to "季"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+        val q1 = createGroup(authed, "GRP", mapOf("typeKey" to "quarter", "name" to "Q1"))
+        val q2 = createGroup(authed, "GRP", mapOf("typeKey" to "quarter", "name" to "Q2"))
+        val s =
+            createGroup(
+                authed,
+                "GRP",
+                mapOf("typeKey" to "sprint", "name" to "S1", "parentGroupId" to q1["groupId"].asText()),
+            )
+        val gid = s["groupId"].asText()
+
+        authed
+            .patch()
+            .uri("/api/projects/GRP/groups/$gid")
+            .body(mapOf("parentGroupId" to q2["groupId"].asText()))
+            .exchange()
+            .expectStatus()
+            .isOk()
+
+        val rows = get(authed, "/api/projects/GRP/groups/$gid/timeline")
+        val moved =
+            (0 until rows.size()).map { rows[it] }.filter { it["kind"].asText() == "group" && it["action"].asText() == "parent_changed" }
+        assertEquals(1, moved.size)
+        assertEquals("Q1", moved[0]["from"].asText())
+        assertEquals("Q2", moved[0]["to"].asText())
+        assertEquals("me", moved[0]["actor"].asText())
+    }
+
+    @Test
+    fun `组时间线——成员加入原因与 actor_新建直挂与手工拉入`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "GRP")
+        val gid = createGroup(authed, "GRP", mapOf("typeKey" to "sprint", "name" to "S1"))["groupId"].asText()
+
+        // 新建直挂
+        val created =
+            authed
+                .post()
+                .uri("/api/projects/GRP/items")
+                .body(mapOf("title" to "i-created", "sprintId" to gid, "estimateValue" to 2, "estimateUnit" to "hour"))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!
+                .let { json.readTree(it) }["itemId"].asText()
+        // 手工拉入(先退板再拉入,得到第二条 join)
+        val manual = createItem(authed, "GRP", "i-manual", estimate = true)["itemId"].asText()
+        assertEquals(200, assign(authed, manual, gid, "sprint").status.value())
+
+        val rows = get(authed, "/api/projects/GRP/groups/$gid/timeline")
+        val joins =
+            (0 until rows.size()).map { rows[it] }.filter { it["kind"].asText() == "member" && it["action"].asText() == "join" }
+        val createdRow = joins.first { it["reason"].asText() == "created" }
+        val createdNumber = get(authed, "/api/items/$created")["number"].asText().substringAfter("-").toInt()
+        assertEquals(createdNumber, createdRow["itemNumber"].asInt())
+        assertEquals("me", createdRow["actor"].asText())
+        val manualRow = joins.first { it["reason"].asText() == "manual" }
+        assertEquals("me", manualRow["actor"].asText())
+        assertTrue(createdRow["itemNumber"].asInt() != manualRow["itemNumber"].asInt())
+    }
+
+    @Test
+    fun `组时间线——收尾聚合行与状态行 actor`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "GRP")
+        val gid = createGroup(authed, "GRP", mapOf("typeKey" to "sprint", "name" to "S1"))["groupId"].asText()
+        val it1 = createItem(authed, "GRP", "i1", estimate = true)["itemId"].asText()
+        assertEquals(200, assign(authed, it1, gid, "sprint").status.value())
+        assertEquals(200, action(authed, "GRP", gid, "start").status.value())
+        assertEquals(
+            200,
+            action(
+                authed,
+                "GRP",
+                gid,
+                "complete",
+                mapOf("dispositions" to listOf(mapOf("itemId" to it1, "targetGroupId" to null))),
+            ).status.value(),
+        )
+
+        val rows = get(authed, "/api/projects/GRP/groups/$gid/timeline")
+        val closure =
+            (0 until rows.size()).map { rows[it] }.filter { it["kind"].asText() == "group" && it["action"].asText() == "closure" }
+        assertEquals(1, closure.size)
+        assertEquals("1", closure[0]["from"].asText())
+        assertEquals("Backlog", closure[0]["to"].asText())
+        val statusRows = (0 until rows.size()).map { rows[it] }.filter { it["kind"].asText() == "status" && it["source"].asText() == "action" }
+        assertTrue(statusRows.all { it["actor"].asText() == "me" })
+    }
 }

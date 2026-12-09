@@ -11,6 +11,7 @@ import yangzhou.persistence.Capability
 import yangzhou.persistence.ChecklistItem
 import yangzhou.persistence.Comment
 import yangzhou.persistence.Favorite
+import yangzhou.persistence.GroupActivity
 import yangzhou.persistence.GroupStatus
 import yangzhou.persistence.GroupStatusHistory
 import yangzhou.persistence.Invite
@@ -571,13 +572,14 @@ interface ItemGroupMemberHistoryRepository : CrudRepository<ItemGroupMemberHisto
         itemObjectId: UUID,
     ): ItemGroupMemberHistory?
 
-    /** spec 0201(YPJ-329):join 行可携来源组与 addedReason;缺省空=不标注(直写点零改动)。 */
+    /** spec 0201(YPJ-329):join 行可携来源组、addedReason;YPJ-387:actor。缺省空=不标注(直写点零改动)。 */
     fun recordAdd(
         groupObjectId: UUID,
         itemObjectId: UUID,
         at: Instant,
         fromGroupObjectId: UUID? = null,
         addedReason: String? = null,
+        actorMemberObjectId: UUID? = null,
     ): ItemGroupMemberHistory = save(
         ItemGroupMemberHistory(
             groupObjectId = groupObjectId,
@@ -585,21 +587,35 @@ interface ItemGroupMemberHistoryRepository : CrudRepository<ItemGroupMemberHisto
             addedAt = at,
             fromGroupObjectId = fromGroupObjectId,
             addedReason = addedReason,
+            actorMemberObjectId = actorMemberObjectId,
         ),
     )
 
-    /** 无在册行即 no-op(存量态/幂等防护);removed 不可回填,见 spec 0041。spec 0201:leave 行携去向组(null=回 Backlog)与 removedReason(不动 addedReason)。 */
+    /** 无在册行即 no-op(存量态/幂等防护);removed 不可回填,见 spec 0041。spec 0201:leave 行携去向组(null=回 Backlog)与 removedReason(不动 addedReason);YPJ-387:actor。 */
     fun recordRemove(
         groupObjectId: UUID,
         itemObjectId: UUID,
         at: Instant,
         toGroupObjectId: UUID? = null,
         removedReason: String? = null,
+        actorMemberObjectId: UUID? = null,
     ) {
         findFirstByGroupObjectIdAndItemObjectIdAndRemovedAtIsNull(groupObjectId, itemObjectId)?.let {
-            save(it.copy(removedAt = at, toGroupObjectId = toGroupObjectId, removedReason = removedReason))
+            save(
+                it.copy(
+                    removedAt = at,
+                    toGroupObjectId = toGroupObjectId,
+                    removedReason = removedReason,
+                    actorMemberObjectId = actorMemberObjectId,
+                ),
+            )
         }
     }
+}
+
+/** YPJ-387(spec 0270):组级事件(改名/起止/搬父/收尾聚合)。 */
+interface GroupActivityRepository : CrudRepository<GroupActivity, Long> {
+    fun findByGroupObjectIdOrderByCreatedAtAsc(groupObjectId: UUID): List<GroupActivity>
 }
 
 /** YPJ-171(spec 0116 §3.2):gate 挂接存取;全量替换删除走 @Modifying(ADR-0004 唯一授权扩展点)。 */
