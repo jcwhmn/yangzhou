@@ -240,6 +240,15 @@ describe("DateInput · 粘贴与 insertText(E)", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("E1b:空值 + 粘 ISO + Enter → 外发(YPJ-366/A79:粘贴置 dirty)", () => {
+    const { mm, dd, yyyy, onChange } = setup({ value: "" });
+    fireEvent.paste(mm(), {
+      clipboardData: { getData: () => "2024-12-05" },
+    });
+    fireEvent.keyDown(dd(), { key: "Enter" });
+    expect(onChange).toHaveBeenCalledWith("2024-12-05");
+  });
+
   it("E2:粘贴 m/d/yyyy 补零入段", () => {
     const { mm, dd, yyyy } = setup({ value: "" });
     fireEvent.paste(mm(), {

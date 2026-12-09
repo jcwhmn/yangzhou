@@ -342,6 +342,7 @@ export function DateInput({
     const mdy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
     if (!iso && !mdy) return;
     e.preventDefault();
+    dirty.current = true; // YPJ-366(A79):粘贴是真实写入,不置 dirty 会被 §10.2 空进空出丢掉
     if (iso) {
       setSegs({
         yyyy: iso[1],
