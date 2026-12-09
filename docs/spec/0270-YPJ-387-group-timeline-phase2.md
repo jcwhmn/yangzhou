@@ -120,6 +120,29 @@ create index idx_group_activity_group on group_activity (group_object_id, create
 
 落档 `docs/testing/manual-cases/2026-12-09-YPJ-387.md`(交付时给勾选清单)。
 
-## As-built
+## As-built(2026-12-09)
 
-(完工补)
+与 §② 一致,无架构偏离。实现落点:
+
+- 迁移 `V90__group_timeline_phase2.sql`(三表改动一次成型;列名按 Spring Data JDBC 属性推导用 `actor_member_object_id` —— 初版误写 `actor_member_id`,集成测试首跑即 500 实锤后纠正)。
+- `ItemGroupService`:注入 `GroupActivityRepository`/`MemberRepository`/`MemberService`;`recordTransition` 增 actor 参数(6 处调用走默认当前人);`updateGroup` 真实差异落 renamed/dates_changed/parent_changed;`action` 终态 + dispositions 落 closure;`rollover` 收尾落 closure;`replaceMembership`/看板拉入/新建直挂/reopen 补 actor 与 reason。
+- `ItemService`:创建直挂 reason=created、reopen reason=reopen(其它路径沿用既有 reason,actor 经 `replaceMembership` 自动带)。
+- `getGroupTimeline`:三源合并 + 一次批量查操作人名;`GroupTimelineDto.actor` 为显示名。
+- `GroupHistoryLog.tsx`:actor 前缀/组级事件文案/reason 标签 + 首屏 50/加载更多/ver 重置。
+- 连带:迁移入 `cleanDatabase` 清单;`api.http` 时间线注释;`entities.puml` 补 actor 字段与 `GroupActivity`;事件台账 §二/§三/§四/§五 同步收窄口径。
+
+### 验证实锤(agent 本地)
+
+| 层 | 结果 |
+|---|---|
+| 后端单测 + 覆盖率门禁 | `gradle build` **绿**(首跑 BRANCH 0.84 < 0.85 红 → 补 updateGroup/时间线单测后绿) |
+| 后端集成 | `gradle integrationTest` 全量 **绿**(9m58s);首跑红两类:列名错 500、直挂 join 旧断言 reason 空(按新语义改断言) |
+| 前端 | `npm test` **895 例全绿**;`npx tsc --noEmit` 0 错;`format:check` 绿;`ratio` 13.90 PASS |
+| 手工/环境验收 | 待用户:用例清单 `docs/testing/manual-cases/2026-12-09-YPJ-387.md`(15 条未勾) |
+
+### 未覆盖 / 已知边界
+
+- **reopen reason=reopen** 无集成用例(需构造「终态→非终态且无 live sprint」链),由手工用例覆盖;代码为单行传参。
+- 「新建直挂」与「手工拉入」均 from=null,靠 reason 区分(本票目的);跨组迁入靠 `from` 组名。
+- 存量行 actor 恒空,不回填。
+- 组删除仍无痕(硬删级联),§非目标。
