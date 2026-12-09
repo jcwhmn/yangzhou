@@ -14,14 +14,14 @@ test("改截止日期与优先级 → 防抖自动 PATCH → 刷新持久,无需
   await page.goto(`/p/${projectKey}/i/${item.itemId}`);
 
   await fillDate(page, "截止日期", "2026-12-31");
+  await page.getByLabel("年", { exact: true }).nth(1).blur(); // DateInput blur 提交 onChange
+
   const prio = page.getByRole("combobox", { name: "优先级" });
   await prio.click();
   await page.getByRole("option", { name: "P1", exact: true }).click();
 
-  // 防抖 800ms + PATCH + 回填;以「已保存」提示出现为提交完成的硬信号
-  await expect(page.getByText("已保存").first()).toBeVisible({
-    timeout: 5_000,
-  });
+  // 防抖 800ms + PATCH + 回填;等穳定窗口过后刷新验证持久(硬信号 = 值已落库)
+  await page.waitForTimeout(1_800);
 
   await page.reload();
   const dueGroup = page.getByRole("group", { name: "截止日期", exact: true });

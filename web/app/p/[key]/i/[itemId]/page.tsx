@@ -515,6 +515,12 @@ export default function ItemDetailPage() {
         : "",
       priority,
     };
+    // YPJ-282:即时保存下用户可能先填 due(due-only 会被后端 400 拒,§12.5);
+    // start 空时随 due 同日占位(提交者可见:同请求双显式,不走互算),与保存按钮行为一致
+    const effectiveStart =
+      startDate ||
+      (dueDate ? (startTime ? `${dueDate}T${startTime}` : dueDate) : "");
+    const startPart = { startDate: effectiveStart };
     const duePart = {
       dueDate: dueDate ? (dueTime ? `${dueDate}T${dueTime}` : dueDate) : "",
     };
@@ -531,13 +537,13 @@ export default function ItemDetailPage() {
     try {
       const rs: { warnings?: string[] }[] = [];
       if (dueDirty && estDirty && lastEdited === "est") {
-        rs.push(await patch({ ...base, ...duePart }));
+        rs.push(await patch({ ...base, ...startPart, ...duePart }));
         rs.push(await patch(estPart));
       } else if (dueDirty && estDirty) {
-        rs.push(await patch({ ...base, ...estPart }));
+        rs.push(await patch({ ...base, ...startPart, ...estPart }));
         rs.push(await patch(duePart));
       } else {
-        rs.push(await patch({ ...base, ...duePart, ...estPart }));
+        rs.push(await patch({ ...base, ...startPart, ...duePart, ...estPart }));
       }
 
       collect(rs);
