@@ -138,7 +138,7 @@ create index idx_group_activity_group on group_activity (group_object_id, create
 | 后端单测 + 覆盖率门禁 | `gradle build` **绿**(首跑 BRANCH 0.84 < 0.85 红 → 补 updateGroup/时间线单测后绿) |
 | 后端集成 | `gradle integrationTest` 全量 **绿**(9m58s);首跑红两类:列名错 500、直挂 join 旧断言 reason 空(按新语义改断言) |
 | 前端 | `npm test` **895 例全绿**;`npx tsc --noEmit` 0 错;`format:check` 绿;`ratio` 13.90 PASS |
-| 手工/环境验收 | 待用户:用例清单 `docs/testing/manual-cases/2026-12-09-YPJ-387.md`(15 条未勾) |
+| 手工/环境验收 | **用户实跑 e2e + api.http 全通过(2026-12-10)**;用例清单 `docs/testing/manual-cases/2026-12-09-YPJ-387.md`(1–11 已勾,12–15 由 e2e 覆盖) |
 
 ### 未覆盖 / 已知边界
 
