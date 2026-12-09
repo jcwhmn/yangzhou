@@ -217,7 +217,22 @@ class AuthApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `重复登录行数恒一——created_at 不变 updated_at 推进且 row jti 同步(YPJ-371)`() {
+    fun `被顶掉的 token 401 带 SESSION_REPLACED 可区分 code(YPJ-369 spec 0240 §8)`() {
+        bootstrapOnly()
+        val old = login("me", "secret123", mapOf("clientType" to "web"))["token"].asText()
+        jdbc.execute("update member_token set jti = gen_random_uuid() where client_type = 'WEB'")
+        val res = clientWith(old).get().uri("/api/projects").exchange().expectStatus().isUnauthorized()
+            .expectBody(String::class.java).returnResult().responseBody!!
+        assertEquals("SESSION_REPLACED", json.readTree(res)["code"].asText())
+
+        // 其余未认证仍为 UNAUTHORIZED(不带 token)
+        val plain = clientWith("not-a-token").get().uri("/api/projects").exchange().expectStatus().isUnauthorized()
+            .expectBody(String::class.java).returnResult().responseBody!!
+        assertEquals("UNAUTHORIZED", json.readTree(plain)["code"].asText())
+    }
+
+    @Test
+    fun `重复登录行数恒一 created_at 不变 updated_at 推进且 row jti 同步(YPJ-371)`() {
         bootstrapOnly()
         val first = login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText()
 

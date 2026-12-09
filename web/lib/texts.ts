@@ -48,6 +48,7 @@ export const t = {
     hint: "全新服务器将以首个账号自动初始化",
     failed: "登录失败",
     passwordChanged: "密码已修改,请使用新密码重新登录",
+    sessionReplaced: "该账号已在别处登录", // YPJ-369(spec 0240 §8):被单点规则踢出
     inviteHint: "收到邀请?请通过邀请链接注册",
   },
   // YPJ-292(spec 0248):被邀人自助注册(/register 公开页)

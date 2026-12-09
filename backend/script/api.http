@@ -3904,6 +3904,18 @@ Authorization: Bearer {{pwToken}}
 
 > {% client.assert(response.status === 401, "改密后旧 token 应 401,实际 " + response.status); %}
 
+### [预期 401 code=SESSION_REPLACED] 单点被顶掉的 token(YPJ-369/spec 0240 §8:401 可区分)
+### 前置:同账号同 clientType 再登一次(下面的「新密码重登」即已顶掉上一枚 web/cli token)
+GET {{host}}/api/projects
+Authorization: Bearer {{pwToken}}
+
+> {%
+client.test("body code 为 UNAUTHORIZED 或 SESSION_REPLACED(改密走 blacklist=UNAUTHORIZED;被新登录顶掉=SESSION_REPLACED)", function () {
+  client.assert(response.status === 401, "旧 token 应 401，实际 " + response.status);
+  client.assert(["UNAUTHORIZED", "SESSION_REPLACED"].includes(response.body.code), "code 应可区分，实际 " + response.body.code);
+});
+%}
+
 ### 新密码重登(cli 槽;仅断 login 200——新 token 与踢出同秒时鉴权会被误拒,越秒重试即恢复,不对它做鉴权断言)
 POST {{host}}/api/auth/login
 Content-Type: application/json

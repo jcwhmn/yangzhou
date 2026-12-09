@@ -26,11 +26,14 @@ import {
 const fetchMock = vi.fn();
 
 function jsonRes(body: unknown, status = 200): Response {
-  return {
+  const res = {
     status,
     ok: status >= 200 && status < 300,
     json: async () => body,
   } as Response;
+  // YPJ-369:401 分支读 clone() 判 code,真实 Response 恒有;mock 补同构
+  (res as unknown as { clone: () => Response }).clone = () => res;
+  return res;
 }
 
 /** 错误体不是 JSON:json() 抛错,逼 message 走 `${status}` 兜底。 */
@@ -180,6 +183,15 @@ describe("api():错误映射", () => {
     });
     expect(localStorage.getItem("yz-token")).toBeNull();
     expect(loc.href).toBe("/login");
+  });
+
+  it("401 code=SESSION_REPLACED → 跳 /login?reason=session-replaced(YPJ-369)", async () => {
+    const loc = stubLocation("/p/YPJ");
+    localStorage.setItem("yz-token", "tok");
+    fetchMock.mockResolvedValue(jsonRes({ code: "SESSION_REPLACED" }, 401));
+    await expect(api("/api/x")).rejects.toMatchObject({ status: 401 });
+    expect(localStorage.getItem("yz-token")).toBeNull();
+    expect(loc.href).toBe("/login?reason=session-replaced");
   });
 
   it("401 已在 /login → 清 token 但不跳(防 401→跳转死循环)", async () => {

@@ -22,16 +22,13 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  // spec 0183 §2.2:改密成功被踢回登录页时顶部绿提示;其它 reason 忽略
+  // spec 0183 §2.2:改密成功被踢回登录页时顶部提示;YPJ-369(spec 0240 §8):被单点规则踢出同理
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    if (
-      new URLSearchParams(window.location.search).get("reason") ===
-      "password-changed"
-    ) {
-      setNotice(t.login.passwordChanged);
-    }
+    const reason = new URLSearchParams(window.location.search).get("reason");
+    if (reason === "password-changed") setNotice(t.login.passwordChanged);
+    else if (reason === "session-replaced") setNotice(t.login.sessionReplaced);
   }, []);
 
   async function submit(e: React.FormEvent) {
