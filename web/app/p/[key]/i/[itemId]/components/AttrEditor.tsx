@@ -9,7 +9,7 @@ import {
 } from "@mui/material";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "@/lib/texts";
 import { Dropdown } from "@/components/Dropdown";
 import { type Attribute, type AttrRow } from "../types";
@@ -29,6 +29,8 @@ export function AttrEditor({
   onSave: (rows: AttrRow[]) => void;
 }) {
   const [rows, setRows] = useState<AttrRow[]>(initial);
+  // YPJ-365(0223 现状 2):initial 变化(换票/回存)跟随;initial 需引用稳定(AttributesTab useMemo)
+  useEffect(() => setRows(initial), [initial]);
 
   return (
     <Stack spacing={1}>

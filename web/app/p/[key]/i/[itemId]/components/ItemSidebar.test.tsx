@@ -178,6 +178,16 @@ describe("ItemSidebar", () => {
     ).toBe(true);
   });
 
+  it("SB5b:timelineLocked 锁住保存按钮(YPJ-365/0223 现状 1)", () => {
+    const { props } = setup({ timelineLocked: true });
+    expect(
+      screen
+        .getByRole("button", { name: t.item.save })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(props.onSave).not.toHaveBeenCalled();
+  });
+
   it("SB6:startEmptyHint 仅在开始日期为空时出现", () => {
     const { rerender } = setup({
       startDate: "",

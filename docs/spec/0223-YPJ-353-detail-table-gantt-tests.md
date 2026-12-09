@@ -359,14 +359,14 @@
 3. **`useState(initial)` 固化 props 的组件**(`AttrEditor`)rerender 不重置状态 → 需改值的用例必须首渲染就给完整初值。
 4. **Chip disabled** 可断言 `aria-disabled="true"`,但 `fireEvent.click` 仍能触发其 onClick 打开浮层(MUI Chip 未拦此路径)。
 
-### 断言到的现状(不是缺陷,未修;票面「不动生产代码」)
+### 断言到的现状(YJP-365 于 2026-12-09 修前三条;余三条留档)
 
-1. `ItemSidebar` 的保存按钮只受 `estInvalid || saving` 锁,**不锁 `timelineLocked`**;时间四框与预估才受 `timelineLocked` 锁。
-2. `AttrEditor` 零行时保存按钮**可用**(提交空属性集);`rows` 由 `useState(initial)` 固化,不随 `initial` prop 变化。
-3. `TableFilterBar` 的列配置 chip 在 `loaded=false` 时 `aria-disabled=true`,但点击仍会打开浮层。
-4. `MilestoneLines` 全部分层超限时**整组返回 null**(旗标与竖线都不渲染);`xOf` 返回 null 时按 x=0 落位。
-5. `ItemsTable` 未指派行也挂 `AssignPopover`(点「未指派」chip 可直接指派)。
-6. `HoverCard` 返工行同时出现「实际:… → 进行中」与「上次完成:…(返工中)」两段。
+1. ~~保存按钮不锁 `timelineLocked`~~ → **已修**(YPJ-365):统一为 `estInvalid || basicsLocked`;SB5b 红→绿实锤。
+2. ~~`AttrEditor` rows 由 `useState(initial)` 固化~~ → **已修**(YPJ-365):`useEffect([initial])` 跟随,AttributesTab `useMemo` 保引用稳定;AE5 红→绿实锤。零行保存可用仍保留(现状 2 前半句未改,提交空属性集语义未变)。
+3. ~~列配置 chip `aria-disabled` 假锁~~ → **已修**(YPJ-365):onClick 真拦 `!disabled`;CC2 红→绿实锤。另顺手:单跑(带文件过滤)不再产出/覆盖 `vitest-report.json`,ratio 单跑假红消除(argv 剥子命令后判位置参数;实跑取证:单跑后 mtime 不变 + ratio 13.93 PASS)。
+4. `MilestoneLines` 全部分层超限时**整组返回 null**(旗标与竖线都不渲染);`xOf` 返回 null 时按 x=0 落位。**留档未修**。
+5. `ItemsTable` 未指派行也挂 `AssignPopover`(点「未指派」chip 可直接指派)。**留档未修**。
+6. `HoverCard` 返工行同时出现「实际:… → 进行中」与「上次完成:…(返工中)」两段。**留档未修**。
 
 ### 未覆盖的缺口(句柄级说明,未造假用例凑数)
 

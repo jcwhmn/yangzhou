@@ -27,7 +27,9 @@ function setup(over: Partial<Parameters<typeof AttrEditor>[0]> = {}) {
 
 // TextField 的 aria-label 不落在 input 上,按「非只读 textbox」取行内值输入(下拉输入是 readonly)
 const valueInputs = () =>
-  screen.queryAllByRole("textbox").filter((el) => !el.hasAttribute("readonly"));
+  screen
+    .queryAllByRole("textbox")
+    .filter((el) => !el.hasAttribute("readonly")) as HTMLInputElement[];
 
 describe("AttrEditor", () => {
   it("AE1:空行态(零行时保存可用)+ 加一行后保存禁用", () => {
@@ -87,5 +89,15 @@ describe("AttrEditor", () => {
     );
     const options = within(screen.getByRole("listbox")).getAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual(["Kotlin", "React"]);
+  });
+
+  it("AE5:initial prop 变化跟随重置(YPJ-365/0223 现状 2:换票不残留旧值)", () => {
+    const { rerender } = setup({
+      initial: [{ attribute: "Kotlin", value: "3" }],
+    });
+    expect(valueInputs()[0].value).toBe("3");
+    rerender({ initial: [{ attribute: "React", value: "4" }] });
+    expect(valueInputs()[0].value).toBe("4");
+    expect(screen.queryByText("3")).toBeNull();
   });
 });
