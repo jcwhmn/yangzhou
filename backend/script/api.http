@@ -809,8 +809,9 @@ Authorization: Bearer {{token}}
 GET {{host}}/api/projects/{{pkey}}/groups
 Authorization: Bearer {{token}}
 
-### 组时间线(YPJ-284/spec 0175):DESC 后进先见;kind=status(组迁移)/member(+加入/−移出);存量组经成员史即有数据
+### 组时间线(YPJ-284/spec 0175 + YPJ-387/spec 0270):DESC 后进先见;kind=status(组迁移)/member(+加入/−移出)/group(改名/起止/搬父/收尾)
 ### spec 0201(YPJ-329):member 行 join 带 from=来源组名 + reason(disposition/manual),leave 带 to=去向组名(null=回 Backlog)+ reason;存量/直挂行三者皆空
+### YPJ-387:三类行均带 actor(操作人显示名;空=系统/存量);join reason 增 created/reopen/board,leave 增 deleted
 GET {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}/timeline
 Authorization: Bearer {{token}}
 

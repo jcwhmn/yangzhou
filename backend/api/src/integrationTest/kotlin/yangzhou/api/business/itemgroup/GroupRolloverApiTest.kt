@@ -145,6 +145,13 @@ class GroupRolloverApiTest : AbstractApiTest() {
             val s1rows = get(authed, "/api/projects/ROL/groups/$s1id/timeline")
             assertTrue(s1rows.any { it["action"].asText() == "leave" && it["itemTitle"].asText() == "未完成票" })
             assertTrue(s1rows.any { it["kind"].asText() == "status" && it["to"].asText() == "completed" })
+            // YPJ-387(spec 0270):收尾聚合行(携带 1 条 → S2)
+            val closure =
+                (0 until s1rows.size()).map { s1rows[it] }
+                    .firstOrNull { it["kind"].asText() == "group" && it["action"].asText() == "closure" }
+            assertEquals("1", closure?.get("from")?.asText())
+            assertEquals("S2", closure?.get("to")?.asText())
+            assertEquals("me", closure?.get("actor")?.asText())
         }
 
         @Test

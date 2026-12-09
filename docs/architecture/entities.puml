@@ -158,6 +158,13 @@ class ItemGroupMemberHistory {
   toGroupObjectId: UUID?
   addedReason: String?
   removedReason: String?
+  actorMemberObjectId: UUID?
+}
+class GroupActivity {
+  kind: String
+  fromValue: String?
+  toValue: String?
+  actorMemberObjectId: UUID?
 }
 class Milestone {
   name: String
@@ -258,6 +265,7 @@ Release "1" *-- "*" ReleaseItemHistory : 挂接留痕(V65,永不删)
 Item "1" *-- "*" ReleaseItem : 至多属一个未终态 release(应用层校验)
 ItemGroup "1" *-- "*" ItemGroupMember
 ItemGroup "1" *-- "*" ItemGroupMemberHistory
+ItemGroup "1" *-- "*" GroupActivity
 ProjectWorkflowRule "*" --> "1" Status : 目标列
 Item "1" *-- "*" ItemGitRef : 分支/PR 链接
 Item "1" *-- "*" ItemCommitSnapshot : commits 快照(V59)

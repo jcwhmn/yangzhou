@@ -188,10 +188,26 @@ data class GroupStatusHistory(
     val fromGroupStatusObjectId: UUID? = null,
     val toGroupStatusObjectId: UUID,
     val source: String,
+    /** YPJ-387(spec 0270):操作人;null = 系统/存量行。 */
+    val actorMemberObjectId: UUID? = null,
     @CreatedDate
     var createdAt: Instant = Instant.now(),
     @LastModifiedDate
     var updatedAt: Instant = Instant.now(),
+)
+
+/** YPJ-387(spec 0270):组级事件(updateGroup 改名/起止/搬父 + 收尾聚合);与两张史表并成时间线。 */
+@Table("group_activity")
+data class GroupActivity(
+    @Id val id: Long? = null,
+    val objectId: UUID = UUID.randomUUID(),
+    val groupObjectId: UUID,
+    val kind: String,
+    val fromValue: String? = null,
+    val toValue: String? = null,
+    val actorMemberObjectId: UUID? = null,
+    @CreatedDate
+    var createdAt: Instant = Instant.now(),
 )
 
 @Table("comment")
@@ -665,6 +681,8 @@ data class ItemGroupMemberHistory(
     val toGroupObjectId: UUID? = null,
     val addedReason: String? = null,
     val removedReason: String? = null,
+    /** YPJ-387(spec 0270):操作人;null = 系统/存量行。 */
+    val actorMemberObjectId: UUID? = null,
 )
 
 /** YPJ-238(spec 0166):看板视图级排序记忆(项目 × item);方案 B,与组归属脱钩;item 删除级联清。 */

@@ -5,15 +5,18 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.business.item.ItemService
 import yangzhou.api.business.item.LifecycleTimes
+import yangzhou.api.business.member.MemberService
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
 import yangzhou.api.guard.ProjectGuard
+import yangzhou.persistence.GroupActivity
 import yangzhou.persistence.GroupStatusHistory
 import yangzhou.persistence.ItemGroup
 import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemGroupType
 import yangzhou.persistence.StatusType
+import yangzhou.persistence.repository.GroupActivityRepository
 import yangzhou.persistence.repository.GroupStatusHistoryRepository
 import yangzhou.persistence.repository.GroupStatusRepository
 import yangzhou.persistence.repository.ItemGroupMemberHistoryRepository
@@ -22,6 +25,7 @@ import yangzhou.persistence.repository.ItemGroupRepository
 import yangzhou.persistence.repository.ItemGroupTypeRepository
 import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.ItemStatusHistoryRepository
+import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.ProjectRepository
 import yangzhou.persistence.repository.StatusRepository
 import java.time.Clock
@@ -50,6 +54,9 @@ class ItemGroupService(
     private val groupStatusHistories: GroupStatusHistoryRepository,
     private val itemStatusHistories: ItemStatusHistoryRepository,
     private val statuses: StatusRepository,
+    private val groupActivities: GroupActivityRepository,
+    private val members: MemberRepository,
+    private val memberService: MemberService,
     private val clock: Clock,
 ) {
     data class GroupTypeDto(
@@ -87,10 +94,11 @@ class ItemGroupService(
         val lastItemCompletedAt: String? = null,
     )
 
-    /** YPJ-284(spec 0175):组时间线行——kind=status(组迁移)/member(成员进出);统一时间列,DESC 出参。
+    /** YPJ-284(spec 0175):组时间线行——kind=status(组迁移)/member(成员进出)/group(组级事件,YPJ-387);统一时间列,DESC 出参。
      *  itemNumber 仅 member 行(item 成员);存量组无 created 史行时由后端合成创建行(to=null)。
      *  spec 0201(YPJ-329):member 行复用 from/to 为对端组名——join:from=来源组名,leave:to=去向组名(null=回 Backlog);
-     *  reason=disposition/manual(join 取 addedReason、leave 取 removedReason),null=存量/直挂行不标注(leave 行 reason 非空 ⇔ to 空即回 Backlog)。 */
+     *  reason=disposition/manual(join 取 addedReason、leave 取 removedReason),null=存量/直挂行不标注(leave 行 reason 非空 ⇔ to 空即回 Backlog)。
+     *  YPJ-387(spec 0270):actor=操作人显示名(null=系统/存量);kind=group 时 action=renamed/dates_changed/parent_changed/closure。 */
     data class GroupTimelineDto(
         val objectId: UUID,
         val kind: String,
@@ -102,6 +110,7 @@ class ItemGroupService(
         val itemNumber: Int? = null,
         val action: String? = null,
         val reason: String? = null,
+        val actor: String? = null,
     )
 
     data class CreateGroupRequest(
@@ -437,8 +446,20 @@ class ItemGroupService(
     ): List<GroupTimelineDto> {
         val g = findGroup(key, groupId)
         val names = groupStatuses.findByGroupTypeIdOrderByPosition(typeOf(key, g.type).id!!).associateBy { it.objectId }
+        val statusRows = groupStatusHistories.findByGroupObjectIdOrderByCreatedAtAscIdAsc(g.objectId!!)
+        val activities = groupActivities.findByGroupObjectIdOrderByCreatedAtAsc(g.objectId!!)
+        val mh = memberHistory.findByGroupObjectId(g.objectId!!)
+        // YPJ-387(spec 0270):三源操作人一次查名(空=系统/存量)
+        val actorNames =
+            (
+                statusRows.mapNotNull { it.actorMemberObjectId } + activities.mapNotNull { it.actorMemberObjectId } +
+                    mh.mapNotNull { it.actorMemberObjectId }
+                )
+                .toSet().takeIf { it.isNotEmpty() }
+                ?.let { members.findAllByObjectIdIn(it).associate { m -> m.objectId to m.displayName } }
+                .orEmpty()
         val rows = ArrayList<GroupTimelineDto>()
-        groupStatusHistories.findByGroupObjectIdOrderByCreatedAtAscIdAsc(g.objectId!!).mapTo(rows) {
+        statusRows.mapTo(rows) {
             GroupTimelineDto(
                 objectId = it.objectId,
                 kind = "status",
@@ -446,9 +467,20 @@ class ItemGroupService(
                 from = it.fromGroupStatusObjectId?.let { id -> names[id]?.name },
                 to = names[it.toGroupStatusObjectId]?.name ?: "-",
                 source = it.source,
+                actor = it.actorMemberObjectId?.let { id -> actorNames[id] },
             )
         }
-        val mh = memberHistory.findByGroupObjectId(g.objectId!!)
+        activities.mapTo(rows) {
+            GroupTimelineDto(
+                objectId = it.objectId,
+                kind = "group",
+                createdAt = it.createdAt.toString(),
+                from = it.fromValue,
+                to = it.toValue,
+                action = it.kind,
+                actor = it.actorMemberObjectId?.let { id -> actorNames[id] },
+            )
+        }
         if (mh.isNotEmpty()) {
             val ids = mh.map { it.itemObjectId }.toSet()
             val titles = itemRepo.findAllByObjectIdIn(ids).associateBy { it.objectId }
@@ -463,6 +495,7 @@ class ItemGroupService(
             mh.forEach { m ->
                 val it0 = titles[m.itemObjectId]
                 val name = it0?.title ?: groupNames?.get(m.itemObjectId)?.name ?: "-"
+                val actor = m.actorMemberObjectId?.let { id -> actorNames[id] }
                 rows += GroupTimelineDto(
                     objectId = m.objectId,
                     kind = "member",
@@ -472,6 +505,7 @@ class ItemGroupService(
                     action = "join",
                     from = m.fromGroupObjectId?.let { relatedNames?.get(it)?.name },
                     reason = m.addedReason,
+                    actor = actor,
                 )
                 m.removedAt?.let { rm ->
                     rows += GroupTimelineDto(
@@ -483,6 +517,7 @@ class ItemGroupService(
                         action = "leave",
                         to = m.toGroupObjectId?.let { relatedNames?.get(it)?.name },
                         reason = m.removedReason,
+                        actor = actor,
                     )
                 }
             }
@@ -501,13 +536,15 @@ class ItemGroupService(
             sts.filter { it.statusType == StatusType.FINAL }.mapNotNull { it.objectId }.toSet()
     }
 
-    /** YPJ-269(spec 0174):组状态史行——每次状态变更一行(SRS §3.1);source=created(建组初始)| action(动作端点)| cascade(父组联动/改父,仅实际变化时)。 */
+    /** YPJ-269(spec 0174):组状态史行——每次状态变更一行(SRS §3.1);source=created(建组初始)| action(动作端点)| cascade(父组联动/改父,仅实际变化时)。
+     *  YPJ-387(spec 0270):actor=当前操作人(null=系统)。 */
     private fun recordTransition(
         t: ItemGroupType,
         g: ItemGroup,
         fromName: String?,
         toName: String,
         source: String,
+        actorMemberObjectId: UUID? = memberService.current().objectId,
     ) {
         val byName = groupStatuses.findByGroupTypeIdOrderByPosition(t.id!!).associateBy { it.name }
         val to = byName[toName] ?: error("组状态不存在:$toName") // 名字来自同 workflow,缺失即数据破损(typeOfPid 同口径)
@@ -517,6 +554,25 @@ class ItemGroupService(
                 fromGroupStatusObjectId = fromName?.let { byName[it]?.objectId },
                 toGroupStatusObjectId = to.objectId,
                 source = source,
+                actorMemberObjectId = actorMemberObjectId,
+            ),
+        )
+    }
+
+    /** YPJ-387(spec 0270):组级事件行(改名/起止/搬父/收尾聚合);actor = 当前操作人。 */
+    private fun recordGroupActivity(
+        g: ItemGroup,
+        kind: String,
+        fromValue: String?,
+        toValue: String?,
+    ) {
+        groupActivities.save(
+            GroupActivity(
+                groupObjectId = g.objectId!!,
+                kind = kind,
+                fromValue = fromValue,
+                toValue = toValue,
+                actorMemberObjectId = memberService.current().objectId,
             ),
         )
     }
@@ -571,6 +627,15 @@ class ItemGroupService(
                 updatedAt = Instant.now(),
             )
         val saved = groups.save(updated)
+        // YPJ-387(spec 0270):组级事件留痕(真实差异才落行)
+        if (saved.name != g.name) recordGroupActivity(saved, "renamed", g.name, saved.name)
+        val oldDates = "${g.startDate ?: "—"} ~ ${g.endDate ?: "—"}"
+        val newDates = "${saved.startDate ?: "—"} ~ ${saved.endDate ?: "—"}"
+        if (oldDates != newDates) recordGroupActivity(saved, "dates_changed", oldDates, newDates)
+        if (parentChanged) {
+            val oldParentName = g.parentObjectId?.let { groups.findByProjectObjectIdAndObjectId(pid, it) }?.name
+            recordGroupActivity(saved, "parent_changed", oldParentName, targetParent!!.name)
+        }
         // 改父后新旧父都按 0111 规则重算(同事务)
         if (parentChanged) {
             g.parentObjectId?.let { oldParentId ->
@@ -671,6 +736,16 @@ class ItemGroupService(
         }
         val saved = groups.save(g.copy(status = target, updatedAt = Instant.now()))
         recordTransition(t, saved, fromName = g.status, toName = target, source = "action") // YPJ-269:动作史行
+        // YPJ-387(spec 0270):收尾聚合行(这次完成把 N 条处置到何处)
+        if (isFinal && dispositions.isNotEmpty()) {
+            val targets =
+                dispositions.map { line ->
+                    line.targetGroupId?.let { raw ->
+                        groups.findByProjectObjectIdAndObjectId(g.projectObjectId, UUID.fromString(raw))?.name
+                    } ?: "Backlog"
+                }.distinct()
+            recordGroupActivity(saved, "closure", dispositions.size.toString(), targets.joinToString("、"))
+        }
         rolloverCarry?.let { rollover(othersActive, into = saved, carry = it, type = t) }
         propagateParent(g.copy(status = target))
         return saved.toDto()
@@ -697,6 +772,7 @@ class ItemGroupService(
                     ?.firstOrNull { workflow.statusType(type, it.target) == StatusType.FINAL }
                     ?: throw ConflictException("旧组 ${old.name} 的工作流出边不含终态,无法收尾")
             // spec 0261(YPJ-403):先驱离非终态成员,再收尾旧组(与 action 同序;失败整体回滚)
+            var carried = 0
             for (mid in memberships.findByGroupObjectId(old.objectId!!).map { it.itemObjectId }) {
                 val item = itemRepo.findByObjectId(mid) ?: continue
                 if (item.statusObjectId in finalItemIds) continue
@@ -704,10 +780,15 @@ class ItemGroupService(
                     "to-new" -> replaceMembership(mid, MembershipRequest(groupId = into.objectId, groupType = null), reason = "disposition")
                     "to-backlog" -> replaceMembership(mid, MembershipRequest(groupId = null, groupType = old.type), reason = "disposition")
                 }
+                carried += 1
             }
             // spec 0261(YPJ-403):迁移循环本身保证不变量(非终态全数迁出);不在收尾路径重复查库
             val closed = groups.save(old.copy(status = closure.target, updatedAt = Instant.now()))
             recordTransition(type, closed, fromName = old.status, toName = closure.target, source = "action")
+            // YPJ-387(spec 0270):收尾聚合行
+            if (carried > 0) {
+                recordGroupActivity(closed, "closure", carried.toString(), if (carry == "to-new") into.name else "Backlog")
+            }
             propagateParent(closed)
         }
     }
@@ -978,7 +1059,14 @@ class ItemGroupService(
         val fromGroupObjectId = (live + stale).firstOrNull()?.groupObjectId
         (live + stale).forEach { m ->
             memberships.delete(m)
-            memberHistory.recordRemove(m.groupObjectId, m.itemObjectId, clock.instant(), toGroupObjectId = target?.objectId, removedReason = reason)
+            memberHistory.recordRemove(
+                m.groupObjectId,
+                m.itemObjectId,
+                clock.instant(),
+                toGroupObjectId = target?.objectId,
+                removedReason = reason,
+                actorMemberObjectId = memberService.current().objectId,
+            )
         }
         // YPJ-238:移出 level-1 sprint(退板路径之一)→ 删排序行
         if (target == null && typeKey == level1Key(item.projectObjectId)) {
@@ -986,7 +1074,14 @@ class ItemGroupService(
         }
         if (target != null && live.none { it.groupObjectId == target.objectId }) {
             memberships.save(ItemGroupMember(groupObjectId = target.objectId!!, itemObjectId = item.objectId!!))
-            memberHistory.recordAdd(target.objectId!!, item.objectId!!, clock.instant(), fromGroupObjectId = fromGroupObjectId, addedReason = reason)
+            memberHistory.recordAdd(
+                target.objectId!!,
+                item.objectId!!,
+                clock.instant(),
+                fromGroupObjectId = fromGroupObjectId,
+                addedReason = reason,
+                actorMemberObjectId = memberService.current().objectId,
+            )
             // YPJ-216(spec 0164):timed sprint 拉入排期守卫(同事务)
             if (t.timed) itemService.applySprintPullSchedule(item)
         }
@@ -1027,7 +1122,13 @@ class ItemGroupService(
                 val rows = memberships.findByItemObjectIdIn(listOf(item.objectId!!))
                 if (rows.none { it.groupObjectId == target.objectId }) {
                     memberships.save(ItemGroupMember(groupObjectId = target.objectId!!, itemObjectId = item.objectId!!))
-                    memberHistory.recordAdd(target.objectId!!, item.objectId!!, clock.instant())
+                    memberHistory.recordAdd(
+                        target.objectId!!,
+                        item.objectId!!,
+                        clock.instant(),
+                        addedReason = "board",
+                        actorMemberObjectId = memberService.current().objectId,
+                    )
                     itemService.logMembershipActivity(item.objectId!!, null, target.name, null) // spec 0202(YPJ-330):看板拉入 = Backlog → 组
                     // YPJ-216(spec 0164):看板拉入自动挂 sprint,同排期守卫
                     itemService.applySprintPullSchedule(item)

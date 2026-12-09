@@ -236,7 +236,13 @@ class ItemService(
         if (parentItemId != null) { // YPJ-384(spec 0260):组籍恒随父(无组籍 → 不挂,backlog);请求 sprintId 忽略(组籍不再是调用方归置动作,viewer 403 不适用);跳过 !editor 直落看板(防漂移到最早 active 组/S0)
             parentGroup?.let { g ->
                 memberships.save(ItemGroupMember(groupObjectId = g.objectId!!, itemObjectId = itemId))
-                memberHistory.recordAdd(g.objectId!!, itemId, clock.instant())
+                memberHistory.recordAdd(
+                    g.objectId!!,
+                    itemId,
+                    clock.instant(),
+                    addedReason = "created",
+                    actorMemberObjectId = memberService.current().objectId,
+                )
                 if (groupTypes.findByProjectObjectIdAndTypeKey(projectObjectId, g.type)?.timed == true) {
                     applySprintPullSchedule(item, null, null)
                 }
@@ -249,7 +255,13 @@ class ItemService(
                         ?: throw NotFoundException("sprint 不存在")
                 if (sprint.status == "completed") throw ConflictException("sprint 已完成,不能指派")
                 memberships.save(ItemGroupMember(groupObjectId = sprint.objectId!!, itemObjectId = itemId))
-                memberHistory.recordAdd(sprint.objectId!!, itemId, clock.instant()) // YPJ-54 留痕(同事务,负例不落库语义不变)
+                memberHistory.recordAdd(
+                    sprint.objectId!!,
+                    itemId,
+                    clock.instant(),
+                    addedReason = "created",
+                    actorMemberObjectId = memberService.current().objectId,
+                ) // YPJ-54 留痕(同事务,负例不落库语义不变)
                 // YPJ-216(spec 0164):timed sprint 拉入排期守卫(同事务,负例不落库)
                 if (groupTypes.findByProjectObjectIdAndTypeKey(projectObjectId, sprint.type)?.timed == true) {
                     applySprintPullSchedule(item, null, null)
@@ -657,7 +669,13 @@ class ItemService(
                         .firstOrNull { it.type == level1Key(projectObjectId) && it.status == "active" } // spec 0100 切片B:自动挂载只挂 level-1
                     if (first != null) { // 同 create 初始归属模式(YPJ-56):save + 留痕,同事务
                         memberships.save(ItemGroupMember(groupObjectId = first.objectId!!, itemObjectId = current.objectId!!))
-                        memberHistory.recordAdd(first.objectId!!, current.objectId!!, clock.instant())
+                        memberHistory.recordAdd(
+                            first.objectId!!,
+                            current.objectId!!,
+                            clock.instant(),
+                            addedReason = "reopen",
+                            actorMemberObjectId = actorId,
+                        )
                         autoSprintName = first.name
                     }
                 }
