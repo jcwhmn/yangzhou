@@ -60,4 +60,7 @@
 
 ## ④ As-built
 
-(待实现后回填)
+- 后端:`ItemLabelRepository` 两个 `@Query` 聚合(`countAllByDefinition` 供 d;`countByProject` 供 b,join item 过滤 deleted_at);投影 `LabelUsageCount`。`GET /api/projects/{key}/labels` 落 ItemController/ItemService(requireMember 门);`AttributeDto.usageCount` 仅 kind=label 填。api.http 已同步两处。
+- 前端:`splitLabels`/`sortVocabByUsage` 导出自 LabelsSection(组件不碰 API 边界不变);「+ 新建」用 filterOptions 哨兵 `__create__` + renderOption,选中进 draft、落库仍归 saveLabels。**关键实现实锤**:MUI freeSolo 的 Enter 提交不受 `preventDefault` 拦,但 respect **`event.defaultMuiPrevented = true`**(useAutocomplete.js L727-731,先调外部 onKeyDown 再查此开关)——词表外回车拦截靠它;逗号回车同门拆分进 draft。曾试去掉 freeSolo 靠非 freeSolo 语义,但 blur 会重置 inputValue 弄丢 pending,放弃。
+- 测试:前端单测 14(旧 LB1-6 保留,新 LG0-6 + sortVocabByUsage 1);后端集成 3(`projectLabels` 2 + `attributesListUsageCount` 1,均 @Nested);e2e 改 1(原「回车就地新建」改为显式「+ 新建」路径——这正是本票要禁的旧行为)新增 1(逗号拆分)。vitest 884 绿;ratio 13.91≥8;format/tsc 绿;playwright label.spec 14 例全绿(8082)。
+- 矩阵偏差:句柄级——「词表含该名不出新建项」在 LG6 验证;AttributeServiceUnitTest 因构造函数加参同步注入 mock(无新分支单测,list() 分支由集成实锤)。
