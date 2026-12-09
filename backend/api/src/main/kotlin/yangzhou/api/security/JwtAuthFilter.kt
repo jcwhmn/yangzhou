@@ -47,11 +47,15 @@ class JwtAuthFilter(
                         ?.let { members.findByObjectId(it) }
                 if (member != null &&
                     member.status == MemberStatus.ACTIVE &&
-                    !blacklisted(member.id!!, verified.issuedAt) &&
-                    (!singleSessionEnabled || singleSessionOk(member.id!!, verified))
+                    !blacklisted(member.id!!, verified.issuedAt)
                 ) {
-                    SecurityContextHolder.getContext().authentication =
-                        UsernamePasswordAuthenticationToken(member.objectId.toString(), null, emptyList())
+                    if (singleSessionEnabled && !singleSessionOk(member.id!!, verified)) {
+                        // YPJ-369(spec 0240 §8):可区分信号供 entry point 输出 SESSION_REPLACED
+                        request.setAttribute("authRejectReason", "session-replaced")
+                    } else {
+                        SecurityContextHolder.getContext().authentication =
+                            UsernamePasswordAuthenticationToken(member.objectId.toString(), null, emptyList())
+                    }
                 }
             }
         chain.doFilter(request, response)

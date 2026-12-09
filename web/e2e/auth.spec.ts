@@ -657,3 +657,25 @@ test("spec 0190 N7 项目内建号(☑/不勾 两态 whoami;409 透传)+ 池内�
     await apiDeleteAccount(guestId).catch(() => {});
   }
 });
+
+// YPJ-369(spec 0240 §8):被单点规则踢出的 401 → 登录页带 reason 提示。
+// 8082 e2e 后端关单点(YANGZHOU_AUTH_n_ENABLED=false),真两次登录产不出该 code;
+// 产出侧由 integrationTest 守(AuthApiTest),此处用路由拦截覆盖前端消费侧。
+test("被踢会话 → 登录页显示「该账号已在别处登录」", async ({ page }) => {
+  const key = uniqueKey();
+  await apiCreateProject(key);
+  await injectToken(page);
+  await page.route("**/api/projects**", (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({
+        code: "SESSION_REPLACED",
+        message: "该账号已在别处登录",
+      }),
+    }),
+  );
+  await page.goto(`/p/${key}`);
+  await expect(page).toHaveURL(/\/login\?reason=session-replaced$/);
+  await expect(page.getByText("该账号已在别处登录")).toBeVisible();
+});

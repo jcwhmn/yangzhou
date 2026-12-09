@@ -79,3 +79,17 @@ filter 链三路径放行(宁可用兼容换可用,不误杀存量会话):
 
 - §3 承诺的 updated_at 兑现(V80;实现时丢失的列补上,登录 UPSERT 刷新,created_at 保持首次注册语义)。表结构以 V79+V80 合并态为准,`tokenFor` 改单条原子 UPSERT(`ON CONFLICT (member_id, client_type) DO UPDATE RETURNING`),读-改-写竞窗消除。
 - §4 fail-open 三路径决策显式化(见 §4 节),单测三条钉住(`JwtAuthFilterUnitTest`,spec 0245 As-built 详录)。
+
+## 8. 增量 — YPJ-369 被踢会话可感知(2026-12-09,用户拍板方案 A)
+
+**契约(加法变更)**:401 错误体的 `code` 细分。被单点规则踢出的请求返回 `{"code":"SESSION_REPLACED","message":"该账号已在别处登录"}`,其余未认证仍 `{"code":"UNAUTHORIZED","message":"未认证"}`。不新增响应头/字段;老客户端不认新 code = 行为不变(裸跳登录页),无破坏。
+
+实现:`JwtAuthFilter` 在 `singleSessionOk` 不通过时 `request.setAttribute("authRejectReason","session-replaced")`;`SecurityConfig` entry point 读该 attribute 决定 code/message(单点开关关闭时永不出现)。前端 `api()` 401 分支读响应体 code → `session-replaced` 跳 `/login?reason=session-replaced`,其余照旧;登录页新增该 reason 文案。CLI(YPJ-370)同认 code。
+
+验收增量:e2e 两处登录 → 旧处操作落带 reason 的登录页并见提示(非裸 `/login`)。
+
+### As-built(2026-12-09)
+
+- 后端:`JwtAuthFilter` 把 `singleSessionOk` 从短路条件提出来,失败置 `request.setAttribute("authRejectReason","session-replaced")` 且**不置身份**;`SecurityConfig` entry point 读该 attribute 输出 `SESSION_REPLACED`/`UNAUTHORIZED` 两码。开关 `single-session-enabled=false` 时该 attribute 永不出现(8082/CI e2e 保持关,契约由集成守)。
+- 前端:`api()` 401 分支 `res.clone().json()` 读 code,`SESSION_REPLACED` → `/login?reason=session-replaced`,其余裸跳;登录页 reason 分流 + `t.login.sessionReplaced` 文案外置。
+- 测试:集成 `AuthApiTest` 新增 1 例(被顶掉 401 code=SESSION_REPLACED + 无 token 仍 UNAUTHORIZED,真 jti 被顶路径);前端 `api.test.ts` 新增 1 例(**红→绿实锤**:旧码该例红),mock `jsonRes` 补 `clone()` 同构;e2e `auth.spec` 新增 1 例——**句柄级偏差**:8082 后端 `YANGZHOU_AUTH_n_ENABLED=false`(spec 0240 §4 既定,e2e 多 client 共存),真两次登录产不出该 code,故 e2e 用路由拦截 401 覆盖**消费侧**(落 `/login?reason=session-replaced` + 提示可见),"产出侧"由 integrationTest 守。全量:vitest 890 绿;ratio 13.86;format/tsc 绿;api.http 增补一条(旧 token 401 code 二选一断言)。

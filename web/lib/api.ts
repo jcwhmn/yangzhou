@@ -55,7 +55,17 @@ export async function api<T = unknown>(
   if (res.status === 401 && typeof window !== "undefined") {
     // 过期/无效 token:清掉,避免 login 页 401→跳转 死循环(V9-S2 铃铛后台请求引入)
     localStorage.removeItem("yz-token");
-    if (window.location.pathname !== "/login") window.location.href = "/login";
+    // YPJ-369(spec 0240 §8):被单点规则踢出 → 带 reason 提示;其余裸跳
+    const reason = await res
+      .clone()
+      .json()
+      .then((b: { code?: string }) =>
+        b.code === "SESSION_REPLACED" ? "session-replaced" : "",
+      )
+      .catch(() => "");
+    if (window.location.pathname !== "/login") {
+      window.location.href = reason ? `/login?reason=${reason}` : "/login";
+    }
     throw new ApiError(401, "未认证");
   }
   if (!res.ok) {
