@@ -5784,6 +5784,17 @@ Authorization: Bearer {{token}}
     client.assert(response.status === 204, "恢复应 204,实际 " + response.status);
 %}
 
+### 留痕:deleted / restored 各一行(叶子 new=null;spec 0271)
+GET {{host}}/api/items/{{item161restore}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const del = response.body.find(a => a.kind === "deleted");
+    const res = response.body.find(a => a.kind === "restored");
+    client.assert(del !== undefined && del.newValue === null, "缺 deleted 行或叶子 new 非 null");
+    client.assert(res !== undefined, "缺 restored 行");
+%}
+
 ### 回读:已成顶层(父已完成),状态不变
 GET {{host}}/api/items/{{item161restore}}
 Authorization: Bearer {{token}}

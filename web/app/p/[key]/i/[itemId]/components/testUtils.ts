@@ -1,4 +1,4 @@
-import type { Item, Status } from "../types";
+import type { Activity, Item, Status } from "../types";
 
 /** spec 0223:详情组件 fixture(只列断言用到的字段,其余给稳定默认)。 */
 export function makeItem(over: Partial<Item> = {}): Item {
@@ -35,6 +35,19 @@ export function makeItem(over: Partial<Item> = {}): Item {
     closeReason: null,
     closeNote: null,
     createdAt: "2026-11-01T09:00:00Z",
+    ...over,
+  };
+}
+
+/** spec 0271(YPJ-388):活动行 fixture(默认一行状态变更)。 */
+export function makeActivity(over: Partial<Activity> = {}): Activity {
+  return {
+    objectId: "a1",
+    kind: "status_changed",
+    oldValue: "To Do",
+    newValue: "Doing",
+    actorMemberId: "u1",
+    createdAt: "2026-11-20T10:00:00Z",
     ...over,
   };
 }

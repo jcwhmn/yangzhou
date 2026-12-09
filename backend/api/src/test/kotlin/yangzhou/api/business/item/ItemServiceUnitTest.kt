@@ -1464,9 +1464,36 @@ class ItemServiceUnitTest {
 
             assertEquals("Kotlin>=2", act.captured.newValue)
 
+            assertEquals("(清空)", act.captured.oldValue) // spec 0271:改前无需求
+
             verify { feasibilityService.recomputeProjectSignal(projectObjectId) }
 
             assertEquals("CHE-37", dto.number)
+        }
+
+        @Test
+        fun `替换前快照——含无等级项与未知名属性`() {
+            val def =
+                yangzhou.persistence.AttributeDefinition(
+                    id = 55,
+                    objectId = UUID(0, 55),
+                    workspaceObjectId = workspaceObjectId,
+                    name = "Kotlin",
+                    kind = "skill",
+                )
+            every { definitions.findByWorkspaceObjectId(workspaceObjectId) } returns listOf(def)
+            every { requirementRepo.findByItemObjectId(itemOid) } returns
+                listOf(
+                    yangzhou.persistence.Requirement(itemObjectId = itemOid, attributeDefinitionObjectId = UUID(0, 55), minLevel = null),
+                    yangzhou.persistence.Requirement(itemObjectId = itemOid, attributeDefinitionObjectId = UUID(0, 56), minLevel = 2),
+                )
+            every { definitions.findAllByObjectIdIn(any()) } returns listOf(def)
+
+            service.replaceRequirements(itemOid, emptyList())
+
+            val act = slot<ItemActivity>()
+            verify { activityRepo.save(capture(act)) }
+            assertEquals("Kotlin;?>=2", act.captured.oldValue)
         }
 
         @Test
@@ -1559,6 +1586,8 @@ class ItemServiceUnitTest {
 
             assertEquals("模块=支付", act.captured.newValue)
 
+            assertEquals("模块=支付", act.captured.oldValue) // spec 0271:old = 替换前快照
+
             assertEquals(1, dto.attributes.size)
 
             assertEquals("模块", dto.attributes[0].attribute)
@@ -1632,6 +1661,7 @@ class ItemServiceUnitTest {
             verify { activityRepo.save(capture(act)) }
             assertEquals("label_changed", act.captured.kind)
             assertEquals("performance;test", act.captured.newValue)
+            assertEquals("performance;test", act.captured.oldValue) // spec 0271:old = 替换前快照
             assertEquals(listOf("performance", "test"), dto.labels)
         }
 
@@ -1805,6 +1835,31 @@ class ItemServiceUnitTest {
 
             verify { itemGroups.replaceMembership(kid, yangzhou.api.business.itemgroup.ItemGroupService.MembershipRequest(groupId = null, groupType = "sprint"), "deleted") }
         }
+
+        @Test
+        fun `软删——根条目一行 deleted,new 带子条目数(spec 0271)`() {
+            val kid = UUID(0, 31)
+            every { itemTree.subtreeObjectIds(row.id!!) } returns listOf(itemOid, kid)
+
+            service.delete(itemOid)
+
+            val act = slot<ItemActivity>()
+            verify { activityRepo.save(capture(act)) }
+            assertEquals("deleted", act.captured.kind)
+            assertNull(act.captured.oldValue)
+            assertEquals("含 1 个子条目", act.captured.newValue)
+        }
+
+        @Test
+        fun `软删——叶子 new 为 null(spec 0271)`() {
+            every { itemTree.subtreeObjectIds(row.id!!) } returns listOf(itemOid)
+
+            service.delete(itemOid)
+
+            val act = slot<ItemActivity>()
+            verify { activityRepo.save(capture(act)) }
+            assertNull(act.captured.newValue)
+        }
     }
 
     @Nested
@@ -1848,6 +1903,19 @@ class ItemServiceUnitTest {
             assertEquals(row.id, rootId.captured)
 
             assertNull(at.captured)
+        }
+
+        @Test
+        fun `恢复——根条目一行 restored,new 带子条目数(spec 0271)`() {
+            row = row.copy(deletedAt = Instant.parse("2026-10-15T00:00:00Z"))
+            every { itemTree.subtreeObjectIds(row.id!!) } returns listOf(itemOid, UUID(0, 31))
+
+            service.restore(itemOid)
+
+            val act = slot<ItemActivity>()
+            verify { activityRepo.save(capture(act)) }
+            assertEquals("restored", act.captured.kind)
+            assertEquals("含 1 个子条目", act.captured.newValue)
         }
 
         @Test
@@ -2487,6 +2555,8 @@ class ItemServiceUnitTest {
 
         @Test
         fun `改 type、描述、优先级——逐项落库`() {
+            every { itemTypes.findByProjectObjectIdAndTypeKey(projectObjectId, "task") } returns
+                yangzhou.persistence.ItemType(projectObjectId = projectObjectId, typeKey = "task", name = "Task")
             every { itemTypes.findByProjectObjectIdAndTypeKey(projectObjectId, "bug") } returns
                 yangzhou.persistence.ItemType(projectObjectId = projectObjectId, typeKey = "bug", name = "Bug")
             val acts = mutableListOf<ItemActivity>()
@@ -2497,7 +2567,46 @@ class ItemServiceUnitTest {
             assertEquals("bug", row.type)
             assertEquals("新描述", row.description)
             assertEquals("P1", row.priority)
-            assertEquals(listOf("description_changed"), acts.map { it.kind })
+            // spec 0271(YPJ-388):type/priority 也各留一行(显示名;priority 以「无」表示原本为空)
+            assertEquals(listOf("type_changed", "description_changed", "priority_changed"), acts.map { it.kind })
+            val byKind = acts.associateBy { it.kind }
+            assertEquals("Task", byKind["type_changed"]!!.oldValue)
+            assertEquals("Bug", byKind["type_changed"]!!.newValue)
+            assertEquals("无", byKind["priority_changed"]!!.oldValue)
+            assertEquals("P1", byKind["priority_changed"]!!.newValue)
+        }
+
+        @Test
+        fun `type 查不到定义回落 typeKey,清空优先级记「无」`() {
+            row = row.copy(type = "legacy-type", priority = "P2")
+            every { itemTypes.findByProjectObjectIdAndTypeKey(projectObjectId, "legacy-type") } returns null
+            every { itemTypes.findByProjectObjectIdAndTypeKey(projectObjectId, "bug") } returns
+                yangzhou.persistence.ItemType(projectObjectId = projectObjectId, typeKey = "bug", name = "Bug")
+            val acts = mutableListOf<ItemActivity>()
+            every { activityRepo.save(any()) } answers { firstArg<ItemActivity>().also { acts += it } }
+
+            service.update(itemOid, title = null, description = null, type = "bug", statusItemId = null, parentItemId = null, priorityText = "")
+
+            val byKind = acts.associateBy { it.kind }
+            assertEquals("legacy-type", byKind["type_changed"]!!.oldValue)
+            assertEquals("Bug", byKind["type_changed"]!!.newValue)
+            assertEquals("P2", byKind["priority_changed"]!!.oldValue)
+            assertEquals("无", byKind["priority_changed"]!!.newValue)
+        }
+
+        @Test
+        fun `原本无类型——type_changed old 为 null`() {
+            row = row.copy(type = "")
+            every { itemTypes.findByProjectObjectIdAndTypeKey(projectObjectId, "") } returns null
+            every { itemTypes.findByProjectObjectIdAndTypeKey(projectObjectId, "bug") } returns
+                yangzhou.persistence.ItemType(projectObjectId = projectObjectId, typeKey = "bug", name = "Bug")
+            val act = slot<ItemActivity>()
+            every { activityRepo.save(capture(act)) } answers { firstArg<ItemActivity>() }
+
+            service.update(itemOid, title = null, description = null, type = "bug", statusItemId = null, parentItemId = null)
+
+            assertEquals("type_changed", act.captured.kind)
+            assertNull(act.captured.oldValue)
         }
 
         @Test

@@ -7,19 +7,26 @@ import kotlin.test.assertTrue
 
 /** 活动日志:每种变更路径自动留痕,一条变更一行。 */
 class ActivityApiTest : AbstractApiTest() {
-    private fun activityKinds(itemId: String): List<String> {
-        val body =
-            json.readTree(
-                bootstrapAndAuth()
-                    .get()
-                    .uri("/api/items/$itemId/activity")
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody(String::class.java)
-                    .returnResult()
-                    .responseBody!!,
-            )
+    private fun activityRows(
+        authed: org.springframework.test.web.servlet.client.RestTestClient,
+        itemId: String,
+    ) = json.readTree(
+        authed
+            .get()
+            .uri("/api/items/$itemId/activity")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(String::class.java)
+            .returnResult()
+            .responseBody!!,
+    )
+
+    private fun activityKinds(
+        authed: org.springframework.test.web.servlet.client.RestTestClient,
+        itemId: String,
+    ): List<String> {
+        val body = activityRows(authed, itemId)
         return body.map { it["kind"].asText() }
     }
 
@@ -33,8 +40,8 @@ class ActivityApiTest : AbstractApiTest() {
 
     @Test
     fun `创建即留痕 created`() {
-        val (_, itemId) = seed()
-        assertEquals(listOf("created"), activityKinds(itemId))
+        val (authed, itemId) = seed()
+        assertEquals(listOf("created"), activityKinds(authed, itemId))
     }
 
     @Test
@@ -48,7 +55,7 @@ class ActivityApiTest : AbstractApiTest() {
             .expectStatus()
             .isOk()
 
-        val kinds = activityKinds(itemId)
+        val kinds = activityKinds(authed, itemId)
         assertTrue("title_changed" in kinds && "description_changed" in kinds)
     }
 
@@ -150,7 +157,7 @@ class ActivityApiTest : AbstractApiTest() {
             .expectStatus()
             .isOk()
 
-        val kinds = activityKinds(itemId)
+        val kinds = activityKinds(authed, itemId)
         assertTrue("assigned" in kinds && "unassigned" in kinds)
     }
 
@@ -185,12 +192,90 @@ class ActivityApiTest : AbstractApiTest() {
             )
         val rc = body.first { it["kind"].asText() == "requirement_changed" }
         assertEquals("Java>=4", rc["newValue"].asText())
+        assertEquals("Java>=3", rc["oldValue"].asText()) // spec 0271:old 不再是 null,可看出增删
+    }
+
+    @Test
+    fun `类型与优先级变更各留一行,同值不写`() {
+        val (authed, itemId) = seed()
+        authed
+            .patch()
+            .uri("/api/items/$itemId")
+            .body(mapOf("type" to "bug", "priority" to "P1"))
+            .exchange()
+            .expectStatus()
+            .isOk()
+
+        val rows = activityRows(authed, itemId)
+        val t = rows.first { it["kind"].asText() == "type_changed" }
+        assertEquals("Task", t["oldValue"].asText()) // 显示名,不是 typeKey
+        assertEquals("Bug", t["newValue"].asText())
+        val p = rows.first { it["kind"].asText() == "priority_changed" }
+        assertEquals("无", p["oldValue"].asText())
+        assertEquals("P1", p["newValue"].asText())
+
+        // 同值:type 不变、priority 空串 = 清除(原本已 null)→ 零新行
+        authed
+            .patch()
+            .uri("/api/items/$itemId")
+            .body(mapOf("type" to "bug", "priority" to "P1"))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        assertEquals(1, activityRows(authed, itemId).count { it["kind"].asText() == "type_changed" })
+        assertEquals(1, activityRows(authed, itemId).count { it["kind"].asText() == "priority_changed" })
+    }
+
+    @Test
+    fun `删除与恢复只在根条目留一行汇总,子条目不留行`() {
+        val authed = bootstrapAndAuth()
+        createSkillAttribute(authed, "Java")
+        createProject(authed, "CHE")
+        val parentId = createItem(authed, "CHE", "父")["itemId"].asText()
+        val childId = createItem(authed, "CHE", "子", parentItemId = parentId)["itemId"].asText()
+
+        authed.delete().uri("/api/items/$parentId").exchange().expectStatus().isNoContent()
+        val del = activityRows(authed, parentId).first { it["kind"].asText() == "deleted" }
+        assertTrue(del["oldValue"].isNull)
+        assertEquals("含 1 个子条目", del["newValue"].asText())
+        assertTrue(activityRows(authed, childId).none { it["kind"].asText() == "deleted" }, "子条目不留行")
+
+        authed.post().uri("/api/recycle-bin/$parentId/restore").exchange().expectStatus().isNoContent()
+        val restored = activityRows(authed, parentId).first { it["kind"].asText() == "restored" }
+        assertEquals("含 1 个子条目", restored["newValue"].asText())
+
+        // 叶子:无子条目 → new = null(渲染成纯「删除」无箭头)
+        val leafId = createItem(authed, "CHE", "叶子")["itemId"].asText()
+        authed.delete().uri("/api/items/$leafId").exchange().expectStatus().isNoContent()
+        val leaf = activityRows(authed, leafId).first { it["kind"].asText() == "deleted" }
+        assertTrue(leaf["newValue"].isNull)
+    }
+
+    @Test
+    fun `标签与属性整表替换留下改前快照`() {
+        val (authed, itemId) = seed()
+        authed.post().uri("/api/attributes").body(mapOf("name" to "perf", "kind" to "label")).exchange().expectStatus().isCreated()
+        authed.put().uri("/api/items/$itemId/labels").body(mapOf("labels" to listOf("perf"))).exchange().expectStatus().isOk()
+        authed.post().uri("/api/attributes").body(mapOf("name" to "模块", "kind" to "custom")).exchange().expectStatus().isCreated()
+        authed.put().uri("/api/items/$itemId/attributes").body(mapOf("values" to listOf(mapOf("attribute" to "模块", "value" to "V1")))).exchange().expectStatus().isOk()
+
+        // 换一次 → old = 替换前快照(第二次替换的前态)
+        authed.put().uri("/api/items/$itemId/labels").body(mapOf("labels" to listOf("perf"))).exchange().expectStatus().isOk()
+        authed.put().uri("/api/items/$itemId/attributes").body(mapOf("values" to listOf(mapOf("attribute" to "模块", "value" to "V2")))).exchange().expectStatus().isOk()
+
+        val rows = activityRows(authed, itemId)
+        val labels = rows.filter { it["kind"].asText() == "label_changed" }
+        assertEquals("(清空)", labels.last()["oldValue"].asText()) // 第一次:原本无标签
+        assertEquals("perf", labels.first()["oldValue"].asText()) // 第二次(DESC):旧快照
+        val attrs = rows.filter { it["kind"].asText() == "attribute_changed" }
+        assertEquals("模块=V1", attrs.first()["oldValue"].asText())
+        assertEquals("模块=V2", attrs.first()["newValue"].asText())
     }
 
     @Test
     fun `无变更路径不产生多余日志`() {
         val (authed, itemId) = seed()
         // 不做任何变更,直接读
-        assertEquals(listOf("created"), activityKinds(itemId))
+        assertEquals(listOf("created"), activityKinds(authed, itemId))
     }
 }
