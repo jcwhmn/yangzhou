@@ -131,8 +131,7 @@ class AttributeService(
         }
     }
 
-    private fun AttributeDefinition.toDto(categoryName: String? = null, usageCount: Long? = null) =
-        AttributeDto(objectId, name, kind, leveled, parentObjectId, categoryName, usageCount.takeIf { kind == "label" })
+    private fun AttributeDefinition.toDto(categoryName: String? = null, usageCount: Long? = null) = AttributeDto(objectId, name, kind, leveled, parentObjectId, categoryName, usageCount.takeIf { kind == "label" })
 
     /** list:叶子带分类名(未分类 = null);label 类带在用计数(spec 0269 d=未使用标记）。 */
     fun list(): List<AttributeDto> {
