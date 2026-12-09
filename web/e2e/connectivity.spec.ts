@@ -2,7 +2,10 @@
 // route abort 模拟断连,不依赖真停后端,CI 可跑。自愈用客户端导航(模块级 store 不因导航重置,reload 则会)。
 import { expect, test } from "@playwright/test";
 import { config } from "./config";
-import { injectToken } from "./support/helpers";
+import { injectToken, patchContext } from "./support/helpers";
+
+// spec 0272(YPJ-401):导航后等根壳水合完成(本文件不用 support/fixtures)
+test.beforeEach(({ page }) => patchContext(page.context()));
 
 test("API 不可达显示横幅,恢复后自愈 @smoke", async ({ page }) => {
   await injectToken(page);

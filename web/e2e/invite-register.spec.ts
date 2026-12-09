@@ -5,8 +5,12 @@ import {
   apiCall,
   apiCreateProject,
   apiToken,
+  patchContext,
   uniqueKey,
 } from "./support/helpers";
+
+// spec 0272(YPJ-401):导航后等根壳水合完成(本文件不用 support/fixtures)
+test.beforeEach(({ page }) => patchContext(page.context()));
 
 type Invite = { inviteId: string; url: string };
 
