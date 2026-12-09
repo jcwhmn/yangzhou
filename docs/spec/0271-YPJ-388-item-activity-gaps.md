@@ -91,3 +91,21 @@ alter table item_activity add constraint ck_item_activity_kind
 - 已拍板见文首 5 条。
 - 遗留(不在本票):清单/依赖(YPJ-418)、Release/里程碑(YPJ-419)、评论/工时(不进)、后端分页(另议)。
 - 待复核(标假设,不阻塞):标签快照 old 用 DB 行序,new 用请求序,两者排序不一定一致;若观察到顺序噪声,再统一排序(届时是行为变更)。
+## As-built(2026-12-10)
+
+**实现与设计一致**,差异与补记:
+
+- `restored` 行写在 `promoteRestoredUnderFinalParent` **之后**(同瞬时,阅读顺序「恢复 → 脱离原父」);删除侧 `deleted` 写在 `subtreeSummary` 之前算好的计数上,即软删后计数(子树关系与删除无关)。
+- `type_changed` old 回落链:`定义显示名 → typeKey → 空则 null`;单测覆盖三条分支。
+- 三处快照各抽成私有 helper(`requirementSnapshot` / `attributeSnapshot` / `labelSnapshot`),格式与 new 同构,空一律 `(清空)`。
+- 前端重置用 `useEffect([activity])`(数据重载回第一页),未按 itemId 特判。
+
+**验证实锤**
+
+- 用户验收(2026-12-10):**e2e 全通过 + api.http 全通过**。用例 13–15(分页 UI)无 e2e 用例,由人工确认;若需钉死另立 e2e 票。
+- `gradle build` 绿(1364 单测 + jacoco 分支门禁 0.85;首跑 0.84 红 → 补 5 个单测后绿)。
+- `:api:integrationTest` 全量绿(10m8s);`ActivityApiTest` 新增 4 例并扩 1 例(requirement old 快照)。
+- web `pnpm test` 898 绿(新增 `ActivityTab.test.tsx` 3 例);`tsc --noEmit` 0 错;`format:check` 绿;backend `ktlintFormat` 无 diff。
+- 未跑:bootRun(未起 dev 容器);验收由用户环境承担。
+- `api.http` 在 YPJ-161 删除/恢复段补 `deleted`/`restored` 断言(叶子 new=null)。
+- 无 schema 变更(只扩 CHECK 白名单)→ `cleanDatabase()` / `entities.puml` 不动,已在集成测试全量绿中反向验证。
