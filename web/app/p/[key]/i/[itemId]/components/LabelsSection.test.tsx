@@ -117,3 +117,93 @@ describe("LabelsSection", () => {
     ).toBe(true);
   });
 });
+
+import { splitLabels, sortVocabByUsage } from "./LabelsSection";
+
+/** YPJ-322(spec 0269):逗号拆分 a / 显式新建 c / 在用排序 b。 */
+describe("YPJ-322 LabelsSection 治理", () => {
+  it("LG0:splitLabels 纯函数——中英文逗号拆分 + trim + 去空", () => {
+    expect(splitLabels("a,b，c ")).toEqual(["a", "b", "c"]);
+    expect(splitLabels(",,")).toEqual([]);
+  });
+
+  it("LG1:输入 a,b 点保存 → 拆成两标签", async () => {
+    const { props } = setup({ labels: [] });
+    fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsEdit }));
+    const input = screen.getByRole("combobox", { name: t.sidebar.labels });
+    fireEvent.change(input, { target: { value: "a,b" } });
+    fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsSave }));
+    await waitFor(() => expect(props.onSave).toHaveBeenCalledWith(["a", "b"]));
+  });
+
+  it("LG2:回车遇逗号 → 全段拆进 draft,输入框清空", () => {
+    setup({ labels: [] });
+    fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsEdit }));
+    const input = screen.getByRole("combobox", { name: t.sidebar.labels });
+    fireEvent.change(input, { target: { value: "x,y" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByText("x")).toBeTruthy(); // 拆分后的 chip
+    expect(screen.getByText("y")).toBeTruthy();
+    expect((input as HTMLInputElement).value).toBe("");
+  });
+
+  it("LG3:回车遇词表外名字 → 拦下不进 draft", () => {
+    setup({ labels: [] });
+    fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsEdit }));
+    const input = screen.getByRole("combobox", { name: t.sidebar.labels });
+    fireEvent.change(input, { target: { value: "zz" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.queryByText("zz")).toBeNull();
+  });
+
+  it("LG4:词表外输入只出现「+ 新建」一项;点它才进 draft", () => {
+    setup({ labels: [] });
+    fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsEdit }));
+    const input = screen.getByRole("combobox", { name: t.sidebar.labels });
+    fireEvent.change(input, { target: { value: "zz" } });
+    fireEvent.focus(input);
+    expect(
+      screen.getByRole("option", { name: t.sidebar.labelsCreate("zz") }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("option", { name: t.sidebar.labelsCreate("zz") }),
+    );
+    expect(screen.getByText("zz")).toBeTruthy();
+  });
+
+  it("LG5:「+新建」后再保存 → onSave 含该名", async () => {
+    const { props } = setup({ labels: [] });
+    fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsEdit }));
+    const input = screen.getByRole("combobox", { name: t.sidebar.labels });
+    fireEvent.change(input, { target: { value: "zz" } });
+    fireEvent.focus(input);
+    fireEvent.click(
+      screen.getByRole("option", { name: t.sidebar.labelsCreate("zz") }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsSave }));
+    await waitFor(() => expect(props.onSave).toHaveBeenCalledWith(["zz"]));
+  });
+
+  it("LG6:词表已含该名 → 输入不再出现「+ 新建」项", () => {
+    setup({ labels: [] });
+    fireEvent.click(screen.getByRole("button", { name: t.sidebar.labelsEdit }));
+    const input = screen.getByRole("combobox", { name: t.sidebar.labels });
+    fireEvent.change(input, { target: { value: "C" } });
+    fireEvent.focus(input);
+    expect(screen.getByRole("option", { name: "C" })).toBeTruthy();
+    expect(
+      screen.queryByRole("option", { name: t.sidebar.labelsCreate("C") }),
+    ).toBeNull(); // 词表已有 → 不出「+ 新建」
+  });
+});
+
+describe("sortVocabByUsage", () => {
+  it("在用降序优先,无计数字典序靠后", () => {
+    expect(sortVocabByUsage(["b", "a", "c", "d"], { b: 1, c: 3 })).toEqual([
+      "c",
+      "b",
+      "a",
+      "d",
+    ]);
+  });
+});
