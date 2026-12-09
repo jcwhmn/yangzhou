@@ -79,3 +79,14 @@ filter 链三路径放行(宁可用兼容换可用,不误杀存量会话):
 
 - §3 承诺的 updated_at 兑现(V80;实现时丢失的列补上,登录 UPSERT 刷新,created_at 保持首次注册语义)。表结构以 V79+V80 合并态为准,`tokenFor` 改单条原子 UPSERT(`ON CONFLICT (member_id, client_type) DO UPDATE RETURNING`),读-改-写竞窗消除。
 - §4 fail-open 三路径决策显式化(见 §4 节),单测三条钉住(`JwtAuthFilterUnitTest`,spec 0245 As-built 详录)。
+
+## 8. 增量 — YPJ-369 被踢会话可感知(2026-12-09,用户拍板方案 A)
+
+**契约(加法变更)**:401 错误体的 `code` 细分。被单点规则踢出的请求返回 `{"code":"SESSION_REPLACED","message":"该账号已在别处登录"}`,其余未认证仍 `{"code":"UNAUTHORIZED","message":"未认证"}`。不新增响应头/字段;老客户端不认新 code = 行为不变(裸跳登录页),无破坏。
+
+实现:`JwtAuthFilter` 在 `singleSessionOk` 不通过时 `request.setAttribute("authRejectReason","session-replaced")`;`SecurityConfig` entry point 读该 attribute 决定 code/message(单点开关关闭时永不出现)。前端 `api()` 401 分支读响应体 code → `session-replaced` 跳 `/login?reason=session-replaced`,其余照旧;登录页新增该 reason 文案。CLI(YPJ-370)同认 code。
+
+验收增量:e2e 两处登录 → 旧处操作落带 reason 的登录页并见提示(非裸 `/login`)。
+
+### As-built
+(实现后回填)
