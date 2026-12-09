@@ -24,6 +24,9 @@ class DependencyService(
     private val projects: ProjectRepository,
     private val statuses: StatusRepository,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
+    // spec 0273(YPJ-418):加/删依赖留痕,old/new = 对方编号(解析不了的行跳过留痕)
+    private val activityLogger: yangzhou.api.business.item.ItemActivityLogger,
+    private val memberService: yangzhou.api.business.member.MemberService,
 ) {
     data class DependencyDto(
         val dependencyItemId: UUID, // 行 object_id(删除用)
@@ -77,6 +80,8 @@ class DependencyService(
         if (reaches(itemObjectIdLong, targetIdLong)) throw BadRequestException("会产生依赖环")
         val saved = dependencies.save(ItemDependency(itemObjectId = itemObjectIdLong, dependsOnItemObjectId = targetIdLong))
         val project = projects.findByObjectId(item.projectObjectId)
+        val number = project?.let { "${it.key}-${target.number}" }
+        if (number != null) activityLogger.log(itemObjectIdLong, "dependency_added", null, number, memberService.current().objectId!!)
         val status =
             statuses
                 .findByProjectObjectIdOrderByPosition(item.projectObjectId)
@@ -97,6 +102,10 @@ class DependencyService(
         val item = items.findByObjectId(row.itemObjectId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireMember(item.projectObjectId) // 行 10:item 级作业
         dependencies.delete(row)
+        // 留痕:删前取对方编号;项目/目标已不可解析(脏数据)→ 跳过
+        val target = items.findByObjectId(row.dependsOnItemObjectId)
+        val number = target?.let { t -> projects.findByObjectId(item.projectObjectId)?.let { "${it.key}-${t.number}" } }
+        if (number != null) activityLogger.log(item.objectId!!, "dependency_removed", number, null, memberService.current().objectId!!)
     }
 
     /** 项目内被阻塞 item 的内部 id 集合(看板列表用;依赖未终态即阻塞,终态自身不算阻塞他人)。 */

@@ -23,7 +23,7 @@
 7. 只在**领域状态改变**时写;幂等动作(重复设同值)由"同值跳过"守卫拦截,避免日志刷屏。
 8. **详情页每个可编辑处都必须有留痕**(2026-12-10 用户定):新增可编辑入口时,同票补 kind + 标签 + 本台账,或立票承接——不得"先上了再说"。
 
-## 三、事件目录(现有 22 个 kind)
+## 三、事件目录(现有 26 个 kind)
 
 | kind | 中文标签 | 写入点 | old → new 语义 | 触发动作 |
 |---|---|---|---|---|
@@ -48,6 +48,10 @@
 | `restored` | 恢复 | `ItemService.restore` | null → `含 N 个子条目`(叶子 = null) | 回收站恢复子树,同样只根条目一行 |
 | `type_changed` | 类型变更 | `ItemService.update` | 旧类型**显示名**(查不到定义回落 typeKey,空 = null) → 新显示名 | 改类型(同值跳过) |
 | `priority_changed` | 优先级变更 | `ItemService.update` | 旧值或 `无` → 新值或 `无` | 改/清优先级(同值跳过) |
+| `checklist_added` | 清单新增 | `ChecklistService.add` | null → 条目文本 | 加清单条目(spec 0273) |
+| `checklist_removed` | 清单删除 | `ChecklistService.remove` | 条目文本 → null | 删清单条目;勾选/改文本**不记** |
+| `dependency_added` | 依赖新增 | `DependencyService.add` | null → 对方编号 `KEY-N` | 加依赖(本 item 视角一行,不双向写) |
+| `dependency_removed` | 依赖移除 | `DependencyService.remove` | 对方编号 `KEY-N` → null | 删依赖(同上;编号解析不了则跳过留痕) |
 
 ## 四、缺口目录(该记而没记)
 
@@ -60,7 +64,7 @@
 | 5 | 终态**自动**关闭(GB 路径)的关闭理由 | 🟡 只体现在 status_changed 值里 | 审计要能筛"自动 vs 人工" | 现由 actor 空 + source 推断,够用 |
 | 6 | 工时开始/停止 | 🟡 在 `time_entry`,不进活动流 | 活动页签看不到"干了多久" | ✅ 不进(2026-12-10 I2):工时页签 + `time_entry` 已有,双写双显是噪声 |
 | 7 | 里程碑 / release 挂摘 | ❌ **已立票 YPJ-419** | 汇总层级变化 | `milestone_changed` / `release_changed`(同一迁移) |
-| 8 | 清单 / 依赖增删 | ❌ **已立票 YPJ-418** | 详情页可编辑处(2026-12-10 新规) | `checklist_added/removed`(勾选不记)、`dependency_added/removed` |
+| 8 | 清单 / 依赖增删 | ✅ 已补(spec 0273,YPJ-418) | 详情页可编辑处(2026-12-10 新规) | `checklist_added/removed`(勾选不记)、`dependency_added/removed` |
 
 ## 五、待拍板(已定,2026-12-10)
 

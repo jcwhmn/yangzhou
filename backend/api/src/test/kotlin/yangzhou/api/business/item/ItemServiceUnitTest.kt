@@ -73,6 +73,7 @@ class ItemServiceUnitTest {
     private val historyRepo = mockk<ItemStatusHistoryRepository>(relaxed = true)
 
     private val activityRepo = mockk<ItemActivityRepository>(relaxed = true)
+    private val activityLogger = yangzhou.api.business.item.ItemActivityLogger(activityRepo)
 
     private val workflow = mockk<yangzhou.api.business.workflow.WorkflowService>(relaxed = true)
 
@@ -169,6 +170,7 @@ class ItemServiceUnitTest {
             memberService = memberService,
             projectMembers = projectMembers,
             activityRepo = activityRepo,
+            activityLogger = activityLogger,
             historyRepo = historyRepo,
             gitRefs = gitRefs,
             feasibilityService = feasibilityService,

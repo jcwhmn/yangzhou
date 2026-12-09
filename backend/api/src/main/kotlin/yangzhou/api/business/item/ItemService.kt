@@ -11,7 +11,6 @@ import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
 import yangzhou.api.general.DisplayEnum
 import yangzhou.persistence.Item
-import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemStatusHistory
 import yangzhou.persistence.MemberStatus
@@ -57,6 +56,7 @@ class ItemService(
     private val memberService: yangzhou.api.business.member.MemberService,
     private val projectMembers: yangzhou.api.business.projectmember.ProjectMemberService,
     private val activityRepo: yangzhou.persistence.repository.ItemActivityRepository,
+    private val activityLogger: ItemActivityLogger,
     private val historyRepo: yangzhou.persistence.repository.ItemStatusHistoryRepository,
     private val gitRefs: ItemGitRefRepository,
     private val feasibilityService: yangzhou.api.business.feasibility.FeasibilityService,
@@ -1286,9 +1286,7 @@ class ItemService(
         newValue: String?,
         actorId: UUID,
     ) {
-        activityRepo.save(
-            ItemActivity(itemObjectId = itemId, kind = kind, oldValue = oldValue, newValue = newValue, actorMemberObjectId = actorId),
-        )
+        activityLogger.log(itemId, kind, oldValue, newValue, actorId)
     }
 
     /** spec 0202(YPJ-330):归属变更活动行,供 ItemGroupService 两处写入口同事务调;null 侧 = Backlog(派生桶,非实体)。 */

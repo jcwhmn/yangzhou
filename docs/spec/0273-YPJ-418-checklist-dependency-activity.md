@@ -140,3 +140,28 @@ ActivityTab 通用 old→new 渲染即可,不改组件。
 
 - 依赖/清单被非请求上下文调用(如将来定时/批量)时 `memberService.current()` 会抛「未认证」——当前只有 controller 调用,已在设计里接受;若新增后台调用点,须像 387 的 `recordTransition` 一样显式传 actor。
 - 活动行随 `purgeSubtree` 级联删(与 388 同);回收站软删期间行保留,恢复后与旧行并存,顺序按时刻。
+
+## As-built(2026-12-10)
+
+落地与 §② 一致,偏差两处:
+
+| 文件 | 改动 |
+|---|---|
+| `persistence/.../V92__item_activity_checklist_dependency.sql` | 白名单 22 → 26(§2.1 原文照落) |
+| `api/.../business/item/ItemActivityLogger.kt` | 新增 `@Component` 薄组件(§2.2) |
+| `api/.../business/item/ItemService.kt` | 构造器加 `activityLogger`;私有 `logActivity` 体改一行委托(20+ 调用点零改) |
+| `api/.../business/checklist/ChecklistService.kt` | `add`/`remove` 各一行留痕;`remove` 把内联 guard 提取为局部 `item`(行为不变,为取 `objectId`) |
+| `api/.../business/dependency/DependencyService.kt` | `add`/`remove` 各一行留痕;编号解析不出(项目/目标已不可查)→ 跳过留痕,删除照常 |
+| `web/.../i/[itemId]/types.ts` | `activityLabel` 加 4 键(§2.5) |
+| `backend/script/api.http` | 补 418 段(清单加/勾改/删 + activity 核对;原先无清单段) |
+| `docs/architecture/events-item-activity.md` | §三 24 → 26 行、§四 缺口 8 置 ✅ |
+
+测试落地:
+
+| 用例 | 位置 |
+|---|---|
+| U1/T1/T2/T3/T4/T9 | `activity/ActivityChecklistDependencyApiTest` 第 1 例 |
+| U3/T5/T6/T7 | 同文件第 2 例(含不双向写) |
+| U7 | `ActivityTab.test.tsx` AT3 增 4 行 |
+| U6 | 免(logger 无分支,且不属 `*Service*` 门禁口径) |
+| **U5(直插非法 kind 被 DB 拒)** | **未实现**:仓库硬约束禁 JDBC client,集成层无直插通道;白名单正确性由 4 个 happy-path 集成用例隐式覆盖(未扩白名单则插入失败) |
