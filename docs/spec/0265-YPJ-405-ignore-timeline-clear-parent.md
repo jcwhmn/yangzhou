@@ -64,3 +64,4 @@
 - `ItemDateApiTest.kt` 新增 `@Nested inner class update`:`should clear start and due together when estimate exists`(铺算后同请求清 start+due → 200、双 null、无回填警告);既有「只清 due 回填」「只清 start 400」「due-only 400」用例未改,全绿。
 - 验证:`gradle build` 绿;全量 `gradle integrationTest` 绿(9m05s);bootRun(test profile,临时端口 8099)启动成功后即停。
 - 未做:e2e(384 绕行保留)、前端无改(REST 契约未变,api.http 无需同步)。
+- 2026-12-09 合并:PR #378 squash 进 main(`93492eee`),远端分支已删,本地分支保留;item 经 webhook 自动推 Done。用户合并前未做 UI 手测。
