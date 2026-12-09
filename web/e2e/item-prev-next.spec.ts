@@ -1,7 +1,10 @@
 ﻿// YPJ-257(spec 0168):详情页桶内前后导航——切换、边界 Snackbar 提示
 import { expect, test } from "@playwright/test";
 import { config } from "./config";
-import { apiToken, assertNotKicked } from "./support/helpers";
+import { apiToken, assertNotKicked, patchContext } from "./support/helpers";
+
+// spec 0272(YPJ-401):导航后等根壳水合完成(本文件不用 support/fixtures)
+test.beforeEach(({ page }) => patchContext(page.context()));
 
 // spec 0243:被测会话被踢时给出显式信号(afterEach 兜住 goto 后异步跳转的窗口)
 test.afterEach(({ page }) => assertNotKicked(page));

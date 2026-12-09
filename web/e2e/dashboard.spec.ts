@@ -1,6 +1,11 @@
 // YPJ-2 驾驶舱:首页跨项目聚合(今日名下/阻塞/昨日完成 + 活跃 sprint/进行中 milestone)
 import { expect, test } from "./support/fixtures";
-import { apiAssignMe, apiCall, apiCreateItem } from "./support/helpers";
+import {
+  apiAssignMe,
+  apiCall,
+  apiCreateItem,
+  HYDRATED,
+} from "./support/helpers";
 
 test("驾驶舱聚合——我的 items、活跃 sprint、进行中 milestone @smoke", async ({
   page,
@@ -37,6 +42,8 @@ test("驾驶舱聚合——我的 items、活跃 sprint、进行中 milestone @s
   );
 
   await page.goto("/");
+  // spec 0272:水合基线——信号没了,其余 spec 的导航等待会静默退化
+  await expect(page.locator(HYDRATED)).toHaveCount(1);
   await expect(page.getByText("今日名下")).toBeVisible();
   await expect(page.getByText(`${projectKey}-1驾驶舱聚合任务`)).toBeVisible();
   await expect(page.getByText(`驾驶舱冲刺 ${projectKey}`)).toBeVisible();

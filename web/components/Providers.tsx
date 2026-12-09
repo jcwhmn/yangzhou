@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v15-appRouter";
 import { ThemeProvider, createTheme } from "@mui/material";
 import { tokens } from "@/lib/tokens";
@@ -47,6 +48,11 @@ const theme = createTheme({
 });
 
 export function Providers({ children }: { children: React.ReactNode }) {
+  // spec 0272(YPJ-401):全站 client-ready 硬信号——被动 effect 在整棵树 hydration 提交后 flush,
+  // 出现即「事件处理器已挂上」。e2e 导航后统一等它,不再逐页补点。
+  useEffect(() => {
+    document.documentElement.dataset.hydrated = "1";
+  }, []);
   return (
     <AppRouterCacheProvider options={{ key: "mui" }}>
       <ThemeProvider theme={theme}>{children}</ThemeProvider>

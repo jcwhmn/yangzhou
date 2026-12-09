@@ -10,9 +10,14 @@ import {
   assertNotKicked,
   injectToken,
   apiToken,
+  patchContext,
   uiLoginAs,
   uniqueKey,
 } from "./support/helpers";
+
+// spec 0272(YPJ-401):导航后等根壳水合完成;本文件不用 support/fixtures,故显式接一次
+//(用例自建的额外 context 各自新起,需在 newContext 后补 patchContext)
+test.beforeEach(({ page }) => patchContext(page.context()));
 
 async function uiLogin(page: import("@playwright/test").Page) {
   await page.goto("/login");
@@ -288,6 +293,7 @@ test("spec 0194 N4 治理三连(行内图标/Switch):UI 重置密码→对方会
     await apiProjectId(keyA),
   ]);
   const ctx2 = await browser.newContext();
+  patchContext(ctx2);
   const p2 = await ctx2.newPage();
   const row = page.getByRole("row").filter({ hasText: username });
   const resetBtn = () =>
@@ -377,6 +383,7 @@ test("spec 0194 N5 停用候选提示;勾 admin→对方硬刷新 nav 出现「�
   // 出池 → projectIds 空 → 停用候选(C8)
   await apiCall("DELETE", `/api/projects/${keyA}/members/${memberId}`);
   const ctx2 = await browser.newContext();
+  patchContext(ctx2);
   const p2 = await ctx2.newPage();
   const row = page.getByRole("row").filter({ hasText: username });
   try {
@@ -462,6 +469,8 @@ test("spec 0189 N6 面板授 lead→对方见⚙且可建 milestone;member(池�
   const bobId = await apiCreateAccount(bob, "secret123", [pid]);
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext();
+  patchContext(ctxA);
+  patchContext(ctxB);
   try {
     // bob 保持池基础 member(YPJ-314:viewer 已并入 member,无需授行);alice 走 UI 授 lead
     await injectToken(page);
@@ -552,6 +561,7 @@ test("spec 0190 N7 项目内建号(☑/不勾 两态 whoami;409 透传)+ 池内�
     return { status: r.status, token: body.token };
   };
   const ctx = await browser.newContext(); // 游客专用(见尾段注释)
+  patchContext(ctx);
   try {
     await injectToken(page);
     await page.goto(`/p/${key}`);

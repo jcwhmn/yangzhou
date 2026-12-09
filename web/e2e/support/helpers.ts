@@ -3,7 +3,12 @@ import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import fs from "node:fs";
-import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { config } from "../config";
 
 function pathTokenFile(apiURL: string): string {
@@ -287,6 +292,46 @@ export function assertNotKicked(page: Page, context = "会话被踢"): void {
     `${context}:页面已跳 /login,多为后端单点登录未关闭或共享 token 被轮换(见 spec 0243);` +
       "先看 globalSetup 前置探测输出确认 8082/CI 已关单点。",
   );
+}
+
+/** spec 0272(YPJ-401):根壳水合完成硬信号(产品侧 Providers 置);导航后首击前统一等它。
+ *  超时 15s:超过即真故障,应当红(不再"点了没开"的随机落空)。 */
+export const HYDRATED = 'html[data-hydrated="1"]';
+
+export async function waitHydrated(page: Page): Promise<void> {
+  await page.locator(HYDRATED).waitFor({ state: "attached", timeout: 15_000 });
+}
+
+/** 把「导航返回即等水合」装到 page 的 goto/reload 上——新 DOM 进入测试视野只有这两扇门(幂等,重装不叠等待) */
+const NAV_PATCHED = Symbol.for("yz.navPatched");
+export function patchNavWait(page: Page): void {
+  const mark = page as unknown as Record<symbol, unknown>;
+  if (mark[NAV_PATCHED]) return;
+  mark[NAV_PATCHED] = true;
+  const goto = page.goto.bind(page);
+  page.goto = async (url, options) => {
+    const res = await goto(url, options);
+    if (res) await waitHydrated(page); // 非 HTTP 导航(下载)返回 null,无 DOM 可等
+    return res;
+  };
+  const reload = page.reload.bind(page);
+  page.reload = async (options) => {
+    const res = await reload(options);
+    if (res) await waitHydrated(page);
+    return res;
+  };
+}
+
+/** 一个 context 内所有页(含后续 newPage)都走导航水合门 */
+export function patchContext(context: BrowserContext): void {
+  const seen = new WeakSet<Page>();
+  const patch = (p: Page) => {
+    if (seen.has(p)) return;
+    seen.add(p);
+    patchNavWait(p);
+  };
+  context.pages().forEach(patch);
+  context.on("page", patch);
 }
 
 /** MUI select 打开:hydration 期 SSR 原生 select 会被替换,首点可能落空;菜单没开就补一下 */
