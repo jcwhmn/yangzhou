@@ -1056,11 +1056,37 @@ test("表单后写者为准:due 后发覆盖 estimate + warnings toast(YPJ-244)"
   await page.waitForTimeout(300); // MUI Menu 淡出陷阱
   await page.getByRole("option", { name: "自定义" }).click();
   await expect(page.getByRole("listbox")).toBeHidden();
-  await page.getByLabel("数值").fill("2");
 
-  // 后改 due(明天)→ dueDirty, lastEdited=due;保存 → PATCH1{estimate} → PATCH2{due}
-  await fillDate(page, "截止日期", d(1));
-  await page.getByRole("button", { name: "保存", exact: true }).click();
+  // 两段录入必须落在同一次防抖窗(800ms)内,否则防抖轮抢跑:它的 load() 清掉 estDirty/lastEdited,
+  // 保存退化成单 PATCH「estimate+due 同体」,后写者语序失真(estimate 不被反推;全量 8 worker 实测复现,A32 同类)。
+  // 判据取结果(库内 estimate 被反推)而非时序:抢跑就重录一次(连续 3 次仍失真才算红)。
+  const armEstimate = async () => {
+    await page.getByLabel("数值").fill("3"); // 同值 fill 不触发 onChange,先换个值
+    await page.getByLabel("数值").fill("2");
+  };
+  let reversed = false;
+  for (let attempt = 0; attempt < 3 && !reversed; attempt++) {
+    await armEstimate();
+    await fillDate(page, "截止日期", d(1 + attempt)); // 每次换值保证触发 onChange
+    await page.getByRole("button", { name: "保存", exact: true }).click();
+    try {
+      await expect
+        .poll(
+          async () =>
+            (
+              (await apiCall("GET", `/api/items/${a}`)) as {
+                estimateValue: number;
+              }
+            ).estimateValue,
+          { timeout: 10000 },
+        )
+        .not.toBe(2);
+      reversed = true;
+    } catch {
+      /* 本轮被抢跑,重录 */
+    }
+  }
+  expect(reversed).toBe(true);
 
   // warnings toast(后端 due 后写反推警告)
   await expect(
