@@ -415,7 +415,7 @@ export const t = {
     labelsCreate: (name: string) => `+ 新建「${name}」`, // YPJ-322(spec 0269 c):显式新建项
     relations: "关联", // spec 0278(YPJ-389)
     relationsPlaceholder: "输入编号,如 12",
-    relationsAdd: "添加",
+    relationsAdd: "关联",
     relationsRemove: "移除关联",
     relationsInvalid: "编号格式不对",
     relationsNotFound: (n: string) => `未找到 ${n}`,
