@@ -175,3 +175,34 @@ page 传 `commitDraft`(不 reload,离开页面不需要)。
 ## 风险 / 架构破坏
 
 无架构破坏:后端零改、无 schema、无新依赖。外部可见变化只有两条——按钮位置、动作前多一次 PATCH(仅主列脏/有挂起防抖时)。
+
+## ⑤ As-built(实现完成回填)
+
+### 落点 = §2 设计,零偏离
+
+- 按钮:主列删除行 `[保存] 已保存 … [删除]`(page.tsx);`ItemSidebar` 保存行与 `onSave`/`saved`/`estInvalid` 三个 props 已删,`saving` 保留锁四时间框/预估。
+- `useDebouncedAutoSave.pending()`:一行(`timer.current !== null`)。
+- `patchBasicsAndTimeline(omitEstimate)`:预估非法时 `estPart = {}` 且分支条件降级为 `estChanged = estDirty && !omitEstimate`(3 处 spread 不变,只是 estPart 为空)。
+- `commitDraft()` / `flushAndLoad()`:判定 = `mainDirty || scheduleTimelineSave.pending()`;`flushAndLoad` 在 flush 成功时**不再**额外 `load()`(页面全文 10 路 GET 不双发,§2.4)。
+- 11 处 `load()` 接线表全部落地:9 处动作入口 → `flushAndLoad`;首屏 effect 与 `patchBasicsAndTimeline` 内保持裸 `load`(防递归);`useItemTime`/`useSubitems` 入参 + `ItemSidebar onLoad` 同换。
+- `useItemNav`:第 6 参 `beforeNavigate`(存 ref 不进 deps),类型放宽为 `() => Promise<unknown> | void`——`commitDraft` 返回 `Promise<boolean>`,`Promise<void>` 不兼容(TS 实锤报错)。
+
+### 测试(实走)
+
+| 层 | 结果 |
+|---|---|
+| 单测 | `npm test` **908/908** 绿(含新增 `pending()` 1 例、`beforeNavigate` 顺序 1 例) |
+| 类型/格式 | `tsc --noEmit` 0 错;`format:check` 全绿 |
+| 比例门禁 | ratio 2337/168 = **13.91** ≥ 8 PASS |
+| e2e | `web/e2e/item-draft-flush.spec.ts` 3 例,**用户实跑通过**(按钮位置/迁状态前 flush/Ctrl+→ 前 flush) |
+| 手测 | `docs/testing/manual-cases/2026-12-11-YPJ-424.md` U1–U6,待用户 dev 勾 |
+
+### 用例增减(§2.8 对照)
+
+- `ItemSidebar` SB5 改写为「右栏无保存按钮 + `saving` 仍锁时间框」;**SB5b 删除**(它测的按钮已不在该组件);
+- `useItemNav` 既有 Ctrl+←/→ 用例的 `push` 断言从同步改 `waitFor`(push 现经一段 `await` 后发生——测试改动本身即「先 flush 后导航」的旁证)。
+
+### 覆盖缺口(如实)
+
+- 页面级 flush 逻辑(`commitDraft`/`flushAndLoad`)只有 e2e 覆盖,无单测——页面/路由归 e2e 是既有口径(frontend-testing skill);F5(estInvalid 省预估段)、F8(flush 失败不 reload)走的是实现路径而非用例实锺,由手测 U4 盯。
+- 探针:无后端数据面变更;e2e 的硬信号 = 迁状态后 `reload` 两字段仍为草稿值(即已落库),非仅 UI 断言。
