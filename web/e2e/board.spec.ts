@@ -214,17 +214,23 @@ test("V10 priority 设置与表格视图", async ({ page, projectKey }) => {
 });
 
 test("V10 依赖——blocked 标识", async ({ page, projectKey }) => {
-  await apiCreateItem(projectKey, "E2E 依赖 item");
+  const depId = await apiCreateItem(projectKey, "E2E 依赖 item");
   await apiCreateItem(projectKey, "E2E 被卡 item");
+  const depNumber = (
+    (await apiCall("GET", `/api/items/${depId}`)) as { number: string }
+  ).number;
   await page.goto(`/p/${projectKey}/backlog`);
   // 打开被卡 item 详情,在「依赖+清单」页签内把依赖 item 设为它的前置(YPJ-11 恢复页签)
   await page.getByText("E2E 被卡 item").first().click();
   await page.getByRole("tab", { name: "依赖+清单" }).click();
   await page.getByRole("button", { name: "加依赖" }).click();
-  await page
-    .getByRole("combobox", { name: "被依赖 item" })
-    .selectOption({ index: 1 });
-  await page.getByRole("button", { name: "确认添加依赖" }).click();
+  // spec 0280(YPJ-425):原生 select → Autocomplete,走编号直达:即时命中 + 回车直加
+  const pick = page.getByRole("combobox", { name: "被依赖 item" });
+  await pick.fill(depNumber);
+  await expect(
+    page.getByText(`将添加:${depNumber} E2E 依赖 item`),
+  ).toBeVisible();
+  await pick.press("Enter");
   await expect(page.getByText("阻塞中").first()).toBeVisible();
 });
 
