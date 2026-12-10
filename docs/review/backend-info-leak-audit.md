@@ -218,9 +218,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 
 ---
 
-## 11. 建议拆票(待用户拍板,尚未建票)
+## 11. 拆票(已建票,2026-12-11)
 
-> 按仓库规矩:父票 + 子票;一子票一分支一 PR;建票必带预估;agent 建票默认 Backlog;功能/行为变更票先立 spec(`docs/spec/0281`)。以下为建议稿,票号以实际建票为准。
+> 按仓库规矩:父票 + 子票;一子票一分支一 PR;建票必带预估;agent 建票默认 Backlog;功能/行为变更票先立 spec(`docs/spec/0281`)。以下为实际建票结果。
 
 ### 父票
 
@@ -247,6 +247,25 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 | T13 | 安全:CLI token 权限 + 清理测试凭据 | A/P2 | 2h | L1/L6 | 0281 §3.11 |
 
 合计:P0 24h / P1 15h / P2 2h,共 41h(粗估,以建票时复核为准)。可合并/可砍项:T4 可并入 T2;T13 可并入 T11;T8 需先拍板再排。
+
+### 实际建票(2026-12-11)
+
+| 计划 | 实际票号 | 状态 | 预估 |
+|---|---|---|---|
+| 父票 | **YPJ-440** | To Do(Backlog,未挂 sprint) | —(容器) |
+| T1 | **YPJ-441** | To Do(Backlog) | 2h |
+| T2 | **YPJ-442** | To Do(Backlog) | 4h |
+| T3 | **YPJ-443** | To Do(Backlog) | 6h |
+| T4 | **YPJ-444** | To Do(Backlog) | 1h |
+| T5 | **YPJ-445** | To Do(Backlog) | 3h |
+| T6 | **YPJ-446** | To Do(Backlog) | 3h |
+| T7 | **YPJ-447** | To Do(Backlog) | 2h |
+| T8 | **YPJ-448** | To Do(Backlog) | 6h |
+| T9 | **YPJ-449** | To Do(Backlog) | 3h |
+| T10 | **YPJ-450** | To Do(Backlog) | 4h |
+| T11 | **YPJ-451** | To Do(Backlog) | 2h |
+| T12 | **YPJ-452** | To Do(Backlog) | 3h |
+| T13 | **YPJ-453** | To Do(Backlog) | 2h |
 
 ### 需要用户拍板的开放决策
 
