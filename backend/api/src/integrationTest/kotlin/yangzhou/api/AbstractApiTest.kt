@@ -98,6 +98,7 @@ abstract class AbstractApiTest {
             "release",
             "release_item",
             "item_dependency",
+            "item_relation",
             "board_item_order",
             "work_activity_event",
             "work_time_dismissal",

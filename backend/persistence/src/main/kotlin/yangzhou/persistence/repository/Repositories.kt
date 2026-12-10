@@ -26,6 +26,7 @@ import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemGroupMemberHistory
 import yangzhou.persistence.ItemGroupType
 import yangzhou.persistence.ItemLabel
+import yangzhou.persistence.ItemRelation
 import yangzhou.persistence.ItemStatusHistory
 import yangzhou.persistence.ItemType
 import yangzhou.persistence.Member
@@ -447,6 +448,14 @@ interface ItemDependencyRepository : CrudRepository<ItemDependency, Long> {
     ): Boolean
 
     fun deleteByObjectId(objectId: UUID)
+}
+
+interface ItemRelationRepository : CrudRepository<ItemRelation, Long> {
+    fun findByItemObjectId(itemObjectId: UUID): List<ItemRelation>
+
+    fun findByRelatedItemObjectId(relatedItemObjectId: UUID): List<ItemRelation>
+
+    fun findByObjectId(objectId: UUID): ItemRelation?
 }
 
 interface FavoriteRepository : CrudRepository<Favorite, Long> {
