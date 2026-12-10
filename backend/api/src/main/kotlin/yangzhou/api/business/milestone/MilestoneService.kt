@@ -52,6 +52,9 @@ class MilestoneService(
     private val statuses: StatusRepository,
     private val clock: Clock,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
+    // spec 0274(YPJ-419):里程碑挂摘逐 item 留痕
+    private val activityLogger: yangzhou.api.business.item.ItemActivityLogger,
+    private val memberService: yangzhou.api.business.member.MemberService,
 ) {
     data class MilestoneDto(
         val milestoneId: UUID,
@@ -314,8 +317,13 @@ class MilestoneService(
             if (found.size != ids.size) throw BadRequestException("item 不存在或已删除")
             if (found.any { it.projectObjectId != p.objectId }) throw BadRequestException("item 不属于该项目")
         }
+        val oldIds = milestoneItems.findByMilestoneObjectId(m.objectId).map { it.itemObjectId }.toSet()
         milestoneItems.deleteByMilestoneObjectId(m.objectId)
         ids.forEach { milestoneItems.save(MilestoneItem(milestoneObjectId = m.objectId, itemObjectId = it)) }
+        // spec 0274:全量替换按差集逐 item 留痕,同集合重放零行
+        val actor = memberService.current().objectId!!
+        (ids.toSet() - oldIds).forEach { activityLogger.log(it, "milestone_changed", null, m.name, actor) }
+        (oldIds - ids.toSet()).forEach { activityLogger.log(it, "milestone_changed", m.name, null, actor) }
         return gateItems(key, milestoneId)
     }
 }
