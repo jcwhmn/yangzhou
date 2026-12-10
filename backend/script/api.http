@@ -6129,17 +6129,26 @@ Content-Type: application/json
 
 > {% client.global.set("p417", response.body.itemId); %}
 
-### 417 前置:建子 item 挂父(应留子侧 parent_changed + 父侧 parent_attached reason=attach_manual)
+### 417 前置:建子 item(先不挂父;T4 再用 PATCH 挂,create 路径不写 parent_attached)
 POST {{host}}/api/projects/{{ikey417}}/items
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "title": "417 子", "parentItemId": "{{p417}}" }
+{ "title": "417 子" }
 
 > {%
     client.global.set("c417", response.body.itemId);
     client.assert(response.status === 201, "应 201,实际 " + response.status);
 %}
+
+### 417 T4:PATCH 挂父(子侧 parent_changed + 父侧 parent_attached reason=attach_manual)
+PATCH {{host}}/api/items/{{c417}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "parentItemId": "{{p417}}" }
+
+> {% client.assert(response.status === 200, "应 200,实际 " + response.status); %}
 
 ### 417 T4:父活动含 parent_attached(reason=attach_manual)
 GET {{host}}/api/items/{{p417}}/activity
@@ -6178,6 +6187,15 @@ Authorization: Bearer {{token}}
     client.assert(row[0].reason === "detach_manual", "reason 应 detach_manual");
     client.assert(row[0].oldValue !== null && row[0].newValue === null, "old=子编号,new=null");
 %}
+
+### 417 T2 前置:把子挂回父(T1 已移出,否则无阻塞子不触发升顶层)
+PATCH {{host}}/api/items/{{c417}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "parentItemId": "{{p417}}" }
+
+> {% client.assert(response.status === 200, "应 200,实际 " + response.status); %}
 
 ### 417 T2:父推 Done(确认升顶层)→ 双侧 reason=promote_auto
 GET {{host}}/api/projects/{{ikey417}}
