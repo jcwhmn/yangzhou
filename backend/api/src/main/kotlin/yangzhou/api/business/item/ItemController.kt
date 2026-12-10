@@ -39,6 +39,7 @@ class ItemController(
             sprintId = request.sprintId,
             estimateValue = request.estimateValue,
             estimateUnit = request.estimateUnit,
+            container = request.container,
             requirements = request.requirements.map { ItemService.RequirementDto(it.attribute.trim(), it.minLevel) },
         )
     }

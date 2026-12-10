@@ -6233,3 +6233,114 @@ Authorization: Bearer {{token}}
 ### 417 清场
 DELETE {{host}}/api/projects/{{ikey417}}?force=true
 Authorization: Bearer {{token}}
+
+### ============ spec 0276(YPJ-421):纯父票免必设预估(container 声明) ============
+
+### 421 前置:建项目(存 ikey421)并开 estimateRequired
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "key": "CT{{run}}", "name": "421 验证 {{run}}" }
+
+> {% client.global.set("ikey421", response.body.key); %}
+
+PATCH {{host}}/api/projects/{{ikey421}}/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateRequired": true }
+
+> {% client.assert(response.status === 200, "应 200,实际 " + response.status); %}
+
+### 421 T1:无声明无预估 → 400
+POST {{host}}/api/projects/{{ikey421}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "缺预估" }
+
+> {% client.assert(response.status === 400, "应 400,实际 " + response.status); %}
+
+### 421 T2:container 声明免填 → 201(存 p421)
+POST {{host}}/api/projects/{{ikey421}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "父票", "container": true }
+
+> {%
+    client.global.set("p421", response.body.itemId);
+    client.assert(response.status === 201, "应 201,实际 " + response.status);
+    client.assert(response.body.estimateValue === null, "container 建票预估为 null");
+%}
+
+### 421 T3:container 带预估照落
+POST {{host}}/api/projects/{{ikey421}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "父票带值", "container": true, "estimateValue": "2", "estimateUnit": "hour" }
+
+> {% client.assert(response.status === 201, "应 201,实际 " + response.status); %}
+
+### 421 前置:父票带 12h 占位 + 挂子票(触发 container 派生)
+PATCH {{host}}/api/items/{{p421}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateValue": "12", "estimateUnit": "hour" }
+
+> {% client.assert(response.status === 200, "应 200,实际 " + response.status); %}
+
+POST {{host}}/api/projects/{{ikey421}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "421 子", "parentItemId": "{{p421}}", "estimateValue": "1", "estimateUnit": "hour" }
+
+> {% client.assert(response.status === 201, "应 201,实际 " + response.status); %}
+
+### 421 T4:有子票 → 清空占位放行 + estimate_changed 留痕
+PATCH {{host}}/api/items/{{p421}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateValue": "", "estimateUnit": "" }
+
+> {%
+    client.assert(response.status === 200, "应 200(父票清空放行),实际 " + response.status);
+    client.assert(response.body.estimateValue === null, "预估应清空");
+    client.assert(response.body.container === true, "container 应派生 true");
+%}
+
+GET {{host}}/api/items/{{p421}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body.find(a => a.kind === "estimate_changed");
+    client.assert(row, "应有 estimate_changed 行");
+    client.assert(row.oldValue === "12 hour", "old 应 12 hour,实际 " + row.oldValue);
+    client.assert(row.newValue === "(空)", "new 应 (空),实际 " + row.newValue);
+%}
+
+### 421 T5:无子票清空 → 400(现状回归)
+POST {{host}}/api/projects/{{ikey421}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "叶票", "estimateValue": "3", "estimateUnit": "hour" }
+
+> {% client.global.set("leaf421", response.body.itemId); %}
+
+PATCH {{host}}/api/items/{{leaf421}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateValue": "", "estimateUnit": "" }
+
+> {% client.assert(response.status === 400, "叶票清空应 400,实际 " + response.status); %}
+
+### 421 清场
+DELETE {{host}}/api/projects/{{ikey421}}?force=true
+Authorization: Bearer {{token}}

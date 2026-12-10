@@ -2,6 +2,8 @@
 
 import {
   Button,
+  Checkbox,
+  FormControlLabel,
   IconButton,
   Stack,
   TextField,
@@ -25,6 +27,8 @@ export default function BoardHeader({
   estValue,
   estUnit,
   onEstChange,
+  container,
+  onContainerChange,
   onAddItem,
   onRefresh,
 }: {
@@ -37,6 +41,8 @@ export default function BoardHeader({
   estValue: string;
   estUnit: string;
   onEstChange: (value: string, unit: string) => void;
+  container: boolean; // spec 0276(YPJ-421)
+  onContainerChange: (v: boolean) => void;
   onAddItem: (e: React.FormEvent) => void;
   onRefresh: () => void;
 }) {
@@ -66,11 +72,23 @@ export default function BoardHeader({
             />
             <EstimateField
               scales={estScales}
-              required={estRequired}
+              required={estRequired && !container}
               value={estValue}
               unit={estUnit}
               onChange={(v, u) => onEstChange(v, u)}
             />
+            {estRequired && (
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={container}
+                    onChange={(e) => onContainerChange(e.target.checked)}
+                  />
+                }
+                label="父票"
+                sx={{ typography: "caption" }}
+              />
+            )}
             <Button
               type="submit"
               variant="outlined"
@@ -78,7 +96,7 @@ export default function BoardHeader({
                 loading ||
                 (estUnit !== "" &&
                   (estValue === "" || Number(estValue) <= 0)) ||
-                (estRequired && estValue === "")
+                (estRequired && !container && estValue === "")
               }
             >
               {t.board.addItem}

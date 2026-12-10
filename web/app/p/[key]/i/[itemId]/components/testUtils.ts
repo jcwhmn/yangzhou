@@ -26,6 +26,7 @@ export function makeItem(over: Partial<Item> = {}): Item {
     priority: null,
     estimateValue: null,
     estimateUnit: null,
+    container: false,
     sprintId: null,
     sprintName: null,
     milestoneIds: [],

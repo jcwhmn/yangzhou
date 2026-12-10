@@ -61,6 +61,8 @@ export default function BoardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [estScales]);
   const [pendingEst, setPendingEst] = useState({ value: "", unit: "" }); // S2/S3 对话框路径的快照(同 pendingTitle)
+  const [newContainer, setNewContainer] = useState(false); // spec 0276(YPJ-421):建票声明父票
+  const [pendingContainer, setPendingContainer] = useState(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [sprintInfo, setSprintInfo] = useState(""); // YPJ-120:开始动作自动入 sprint 的轻提示
   const [filter, setFilter] = useState<Filter>([]);
@@ -152,21 +154,25 @@ export default function BoardPage() {
       // S1m:多进行中组 → 用户选(归属是用户意图,不代选)
       setPendingTitle(title);
       setPendingEst({ value: newEstValue, unit: newEstUnit });
+      setPendingContainer(newContainer);
       setSprintPickOpen(true);
       return;
     }
     if (active.length === 1) {
       // S1:直挂该组
-      await createInGroup(title, active[0].sprintId, {
-        value: newEstValue,
-        unit: newEstUnit,
-      });
+      await createInGroup(
+        title,
+        active[0].sprintId,
+        { value: newEstValue, unit: newEstUnit },
+        newContainer,
+      );
       return;
     }
     if (planned.length > 0) {
       // S2/S2m:激活并放入(确认制;取消=放弃创建,D6)
       setPendingTitle(title);
       setPendingEst({ value: newEstValue, unit: newEstUnit });
+      setPendingContainer(newContainer);
       setLaunchPick(planned[0].sprintId);
       setLaunchMode("activate");
       setLaunchOpen(true);
@@ -177,7 +183,11 @@ export default function BoardPage() {
       const l1 = await level1Type(key);
       if (!l1) {
         // S0:无组概念,onBoard 上看板(0101 铁律);请求失败会 throw → 不静默当 S0
-        await createFree(title, { value: newEstValue, unit: newEstUnit });
+        await createFree(
+          title,
+          { value: newEstValue, unit: newEstUnit },
+          newContainer,
+        );
         return;
       }
       // S3:新建组并激活;默认名=类型名+实例数+1,撞名递增
@@ -185,6 +195,7 @@ export default function BoardPage() {
       while (sprints.some((s) => s.name === `${l1.name} ${n}`)) n += 1;
       setPendingTitle(title);
       setPendingEst({ value: newEstValue, unit: newEstUnit });
+      setPendingContainer(newContainer);
       setLaunchMode("create");
       setLaunchName(`${l1.name} ${n}`);
       setLaunchOpen(true);
@@ -198,6 +209,7 @@ export default function BoardPage() {
     title: string,
     groupId: string,
     est?: { value: string; unit: string },
+    container = false,
   ) {
     try {
       await api(`/api/projects/${key}/items`, {
@@ -207,11 +219,13 @@ export default function BoardPage() {
           sprintId: groupId,
           estimateValue: est?.value || null,
           estimateUnit: est?.unit || null,
+          container,
         }),
       });
       setNewTitle("");
       setNewEstValue("");
       setNewEstUnit("");
+      setNewContainer(false);
       setSprintPickOpen(false);
       await load();
     } catch (err) {
@@ -223,6 +237,7 @@ export default function BoardPage() {
   async function createFree(
     title: string,
     est?: { value: string; unit: string },
+    container = false,
   ) {
     try {
       const created = await api<{ itemId: string }>(
@@ -233,6 +248,7 @@ export default function BoardPage() {
             title,
             estimateValue: est?.value || null,
             estimateUnit: est?.unit || null,
+            container,
           }),
         },
       );
@@ -243,6 +259,7 @@ export default function BoardPage() {
       setNewTitle("");
       setNewEstValue("");
       setNewEstUnit("");
+      setNewContainer(false);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "创建失败");
@@ -261,7 +278,7 @@ export default function BoardPage() {
       } catch (err) {
         setError(err instanceof Error ? err.message : t.board.startFailed);
       }
-      await createInGroup(title, launchPick, est);
+      await createInGroup(title, launchPick, est, pendingContainer);
       return;
     }
     const name = launchName.trim();
@@ -287,7 +304,7 @@ export default function BoardPage() {
         // 降级:新组已建但未激活,组列表已变化 → 手工补广播(sprintAction 失败不广播)
         window.dispatchEvent(new Event("sprints-changed"));
       }
-      await createInGroup(title, gid, est);
+      await createInGroup(title, gid, est, pendingContainer);
     } catch (err) {
       setError(err instanceof Error ? err.message : "创建失败");
     }
@@ -454,6 +471,8 @@ export default function BoardPage() {
           setNewEstValue(v);
           setNewEstUnit(u);
         }}
+        container={newContainer}
+        onContainerChange={setNewContainer}
         onAddItem={addItem}
         onRefresh={() => load()}
       />

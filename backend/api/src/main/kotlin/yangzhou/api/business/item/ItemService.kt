@@ -123,6 +123,7 @@ class ItemService(
         val priority: String? = null,
         val estimateValue: Double? = null, // YPJ-186(spec 0128):预估快照
         val estimateUnit: String? = null,
+        val container: Boolean = false, // spec 0276(YPJ-421):有未删子票的父票(派生,不落库)
         val createdAt: String? = null,
         val sprintId: UUID? = null,
         val sprintName: String? = null,
@@ -154,6 +155,7 @@ class ItemService(
         sprintId: UUID? = null,
         estimateValue: String? = null,
         estimateUnit: String? = null,
+        container: Boolean = false,
     ): ItemDto {
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
         projectGuard.requireMember(project.objectId!!) // 行 7:项目内成员可建(池∪角色∪admin)
@@ -162,8 +164,9 @@ class ItemService(
         if (!editor && sprintId != null && parentItemId == null) throw ForbiddenException("viewer/池成员建 item 仅看板去向,归置由 editor 评审")
         // YPJ-186(spec 0128):预估解析先于取号锁(fail fast);required=立票必须非空
         val estimate = EstimateInput.parse(estimateValue, estimateUnit)
-        if (project.estimateRequired && (estimate == null || estimate.first == null)) {
-            throw BadRequestException("本项目立票必须填预估")
+        // spec 0276(YPJ-421):container 声明仅作建票预估豁免(不落库;父票身份派生自有子票)
+        if (project.estimateRequired && !container && (estimate == null || estimate.first == null)) {
+            throw BadRequestException("本项目立票必须填预估(父票可声明 container 免填)")
         }
         // YPJ-177(spec 0123):type 校验改查项目级定义(白名单退役,CK 已放开)
         if (itemTypes.findByProjectObjectIdAndTypeKey(project.objectId!!, type) == null) {
@@ -743,7 +746,14 @@ class ItemService(
         }
 
         // YPJ-186(spec 0128):预估三态合并(required 项目禁显式清除;同值跳过不记日志)
-        val withEstimate = applyEstimate(current, estimateValueText, estimateUnitText, project.estimateRequired)
+        val withEstimate =
+            applyEstimate(
+                current,
+                estimateValueText,
+                estimateUnitText,
+                project.estimateRequired,
+                hasChildren = current.objectId?.let { itemRepo.existsByParentObjectIdAndDeletedAtIsNull(it) } ?: false, // spec 0276:父票放行清空
+            )
         val estimateChanged = withEstimate !== current
         if (estimateChanged) {
             val old = estimateText(current.estimateValue, current.estimateUnit)
@@ -1385,6 +1395,7 @@ class ItemService(
         val attrNames = definitions.findByWorkspaceObjectId(project.workspaceObjectId).associate { it.objectId!! to it.name }
         val memberMap = members.findByWorkspaceObjectId(project.workspaceObjectId).associateBy { it.objectId }
         val itemObjectIds = projectItems.mapNotNull { it.objectId }
+        val containerIds = itemObjectIds.takeIf { it.isNotEmpty() }?.let { itemRepo.findParentObjectIdsIn(it) }?.toSet() ?: emptySet() // spec 0276(YPJ-421):父票派生口径唯一来源
         val reqs = requirementRepo.findByItemObjectIdIn(itemObjectIds)
         val labelsByItem =
             itemLabels.findByItemObjectIdIn(itemObjectIds).groupBy { it.itemObjectId }.mapValues { (_, rows) ->
@@ -1415,7 +1426,7 @@ class ItemService(
                     groupById[m.groupObjectId]?.takeIf { it.type == level1Key(projectObjectId) }?.let { m.itemObjectId to it }
                 }.groupBy({ it.first }) { it.second }
                 .mapValues { (_, gs) -> gs.firstOrNull { it.status != "completed" } ?: gs.maxBy { it.createdAt } }
-        return ItemCtx(project, statusById, blockedIds, attrNames, memberMap, reqs, currentSprint, latestSprint, labelsByItem)
+        return ItemCtx(project, statusById, blockedIds, attrNames, memberMap, reqs, currentSprint, latestSprint, labelsByItem, containerIds)
     }
 
     private inner class ItemCtx(
@@ -1428,6 +1439,7 @@ class ItemService(
         val currentSprint: Map<UUID, yangzhou.persistence.ItemGroup>,
         val latestSprint: Map<UUID, yangzhou.persistence.ItemGroup>,
         val labelsByItem: Map<UUID, List<String>> = emptyMap(),
+        val containerIds: Set<UUID> = emptySet(), // spec 0276(YPJ-421)
     ) {
         val finalIds: Set<UUID> = statusById.filterValues { it.statusType == StatusType.FINAL }.keys
         val startIds: Set<UUID> = statusById.filterValues { it.statusType == StatusType.START }.keys // YPJ-132 生命周期派生用
@@ -1450,6 +1462,7 @@ class ItemService(
             priority = item.priority,
             estimateValue = item.estimateValue,
             estimateUnit = item.estimateUnit,
+            container = item.objectId in containerIds,
             blocked = item.objectId in blockedIds,
             assignee = item.assigneeObjectId?.let { memberNames[it] },
             assigneeColor = item.assigneeObjectId?.let { memberMap[it]?.color },
@@ -1506,6 +1519,7 @@ data class CreateItemRequest(
     val sprintId: UUID? = null,
     val estimateValue: String? = null, // YPJ-186(spec 0128):预估三态,与 priority/日期同式
     val estimateUnit: String? = null,
+    val container: Boolean = false, // spec 0276(YPJ-421):声明父票——仅作建票预估豁免,不落库
 )
 
 data class AssigneeRequest(
@@ -1653,18 +1667,19 @@ internal fun estimateText(
     else -> "$value $unit"
 }
 
-/** YPJ-186(spec 0128):预估三态合并(与 priority/日期同式)——两 null=不改;空对=清除;值对=设置。required 项目显式清除 → 400。 */
+/** YPJ-186(spec 0128):预估三态合并(与 priority/日期同式)——两 null=不改;空对=清除;值对=设置。required 项目显式清除 → 400(spec 0276:有未删子票的父票放行)。 */
 internal fun applyEstimate(
     current: Item,
     valueText: String?,
     unitText: String?,
     required: Boolean,
+    hasChildren: Boolean = false,
 ): Item {
     val parsed = EstimateInput.parse(valueText, unitText) ?: return current
     val (value, unit) = parsed
     // 同值跳过在前:required 项目里「已空再清」=无变化,不拦(spec 0128:required 只禁「从有到无」)
     if (value == current.estimateValue && unit == current.estimateUnit) return current
-    if (value == null && required) throw BadRequestException("本项目立票必须填预估,不能清除")
+    if (value == null && required && !hasChildren) throw BadRequestException("本项目立票必须填预估,不能清除")
     return current.copy(estimateValue = value, estimateUnit = unit)
 }
 

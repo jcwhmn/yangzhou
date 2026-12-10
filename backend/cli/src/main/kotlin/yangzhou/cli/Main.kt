@@ -44,7 +44,7 @@ private fun usage() {
           projects create <KEY> [名称]                 建项目(自动带三态 workflow)
           projects delete <KEY>... [--force]           删项目(多 KEY,可直接粘贴 login 列表;默认预览,--force 物理删)
           projects list [--json]                       项目列表
-          items create <KEY> <标题> [--desc 文本] [--sprint 名称|UUID] [--req 属性[>=N]]... [--json]   建 item(需求可分级)
+          items create <KEY> <标题> [--desc 文本] [--sprint 名称|UUID] [--req 属性[>=N]]... [--container] [--json]   建 item(需求可分级;--container 声明父票免预估)
           items list <KEY> [--json]                    项目 item 列表
           items move <ITEM_ID> <状态名> [--reason done|wontfix|expired|duplicate|superseded] [--note 文本]   改状态(经 workflow 校验;转终态可带关闭理由,缺省 done)
           items boardorder <KEY-N> <目标序号>          看板列内排序到目标序号(1-based;目标位及其后整体后延)
@@ -473,6 +473,7 @@ private fun run(args: List<String>) {
                     "sprintId" to flags["sprint"]?.let { resolveSprintId(api, key, it) },
                     "estimateValue" to estimate?.first?.toString(),
                     "estimateUnit" to estimate?.second,
+                    "container" to flags.containsKey("container"), // spec 0276(YPJ-421):声明父票,免必设预估
                     "requirements" to requirements,
                 ),
             )
@@ -504,7 +505,11 @@ private fun run(args: List<String>) {
             println("状态:${body["status"].asString()} | 类型:${v("type")} | 指派:${v("assignee").ifEmpty { "未指派" }} | sprint:${v("sprintName").ifEmpty { "-" }}")
             println("priority:${v("priority").ifEmpty { "-" }} | 起止:${v("startDate").ifEmpty { "-" }} ~ ${v("dueDate").ifEmpty { "-" }} | feasSignal:${v("feasSignal").ifEmpty { "-" }} | overdue:${body["overdue"].asBoolean()} | blocked:${body["blocked"].asBoolean()}")
             val estV = body["estimateValue"]
-            if (!estV.isNull) println("预估:${estimateLabel(estV.asDouble(), body["estimateUnit"].asString())}")
+            if (!estV.isNull) {
+                println("预估:${estimateLabel(estV.asDouble(), body["estimateUnit"].asString())}")
+            } else if (body["container"].asBoolean()) {
+                println("预估:—(父票,不设预估)")
+            }
             println("createdAt:${v("createdAt")} | externalRef:${v("externalRef").ifEmpty { "-" }} | parent:${v("parentNumber").ifEmpty { "-" }}")
             val reqs = body["requirements"].joinToString(", ") {
                 val lvl = it["minLevel"]

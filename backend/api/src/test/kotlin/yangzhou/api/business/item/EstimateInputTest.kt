@@ -79,6 +79,8 @@ class EstimateInputTest {
     @Test
     fun `合并 required项目显式清除400`() {
         assertFailsWith<BadRequestException> { applyEstimate(item(5.0, "day"), "", "", required = true) }
+        // spec 0276(YPJ-421):有未删子票的父票放行清空
+        assertNull(applyEstimate(item(5.0, "day"), "", "", required = true, hasChildren = true).estimateValue)
         // 已空再清 = 同值跳过,不拦(required 只禁「从有到无」);同一实例才谈得上 assertSame
         val empty = item()
         assertSame(empty, applyEstimate(empty, "", "", required = true))

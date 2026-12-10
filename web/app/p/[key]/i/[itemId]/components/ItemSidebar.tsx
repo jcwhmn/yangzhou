@@ -44,6 +44,7 @@ export function ItemSidebar({
   dueDate,
   dueTime,
   timelineLocked,
+  container,
   onStartDate,
   onStartTime,
   onDueDate,
@@ -93,6 +94,7 @@ export function ItemSidebar({
   dueDate: string;
   dueTime: string;
   timelineLocked: boolean;
+  container: boolean; // spec 0276(YPJ-421)
   onStartDate: (v: string) => void;
   onStartTime: (v: string) => void;
   onDueDate: (v: string) => void;
@@ -258,17 +260,23 @@ export function ItemSidebar({
         )}
       </Stack>
 
-      {/* 预估(YPJ-186 预估三态;estInvalid 由 page 守卫) */}
+      {/* 预估(YPJ-186 预估三态;estInvalid 由 page 守卫);spec 0276:父票不设预估,不渲染 */}
       <Stack spacing={1} sx={{ mt: 2 }}>
-        <EstimateField
-          scales={estScales}
-          required={estRequired}
-          value={estValue}
-          unit={estUnit}
-          onChange={onEstimateChange}
-          disabled={saving}
-          emptyHint={estEmptyHint}
-        />
+        {container ? (
+          <Typography variant="caption" color="text.secondary">
+            父票:不设预估(由子条目汇总)
+          </Typography>
+        ) : (
+          <EstimateField
+            scales={estScales}
+            required={estRequired}
+            value={estValue}
+            unit={estUnit}
+            onChange={onEstimateChange}
+            disabled={saving}
+            emptyHint={estEmptyHint}
+          />
+        )}
       </Stack>
 
       <Stack spacing={1} sx={{ mt: 2 }}>
