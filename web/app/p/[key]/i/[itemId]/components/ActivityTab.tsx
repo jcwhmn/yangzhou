@@ -3,7 +3,7 @@
 // spec 0271(YPJ-388):前端分页(首屏 50,加载更多),后端仍全量——同组时间线 spec 0270 写法。
 import { useEffect, useState } from "react";
 import { Box, Button, Stack, Typography } from "@mui/material";
-import { activityLabel, type Activity } from "../types";
+import { activityLabel, activityReason, type Activity } from "../types";
 
 const PAGE_SIZE = 50;
 
@@ -40,6 +40,7 @@ export function ActivityTab({
             {a.oldValue || a.newValue
               ? `: ${a.oldValue ?? ""} → ${a.newValue ?? ""}`
               : ""}
+            {a.reason ? `(${activityReason[a.reason] ?? a.reason})` : ""}
           </Typography>
         ))}
         {activity.length > shown.length && (

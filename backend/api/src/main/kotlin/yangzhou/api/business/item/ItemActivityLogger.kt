@@ -16,9 +16,10 @@ class ItemActivityLogger(
         oldValue: String?,
         newValue: String?,
         actorId: UUID,
+        reason: String? = null, // spec 0275(YPJ-417):可选,既有调用点零改
     ) {
         activityRepo.save(
-            ItemActivity(itemObjectId = itemObjectId, kind = kind, oldValue = oldValue, newValue = newValue, actorMemberObjectId = actorId),
+            ItemActivity(itemObjectId = itemObjectId, kind = kind, oldValue = oldValue, newValue = newValue, reason = reason, actorMemberObjectId = actorId),
         )
     }
 }

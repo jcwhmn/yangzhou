@@ -278,6 +278,7 @@ class ItemDtoTest {
             kind = "s",
             oldValue = "s",
             newValue = "s",
+            reason = "s",
             actorMemberId = sampleId,
             createdAt = Instant.parse("2026-12-02T00:00:00Z"),
         )
@@ -285,6 +286,7 @@ class ItemDtoTest {
         assertEquals("s", x.kind)
         assertEquals("s", x.oldValue)
         assertEquals("s", x.newValue)
+        assertEquals("s", x.reason)
         assertEquals(sampleId, x.actorMemberId)
         assertEquals(Instant.parse("2026-12-02T00:00:00Z"), x.createdAt)
     }

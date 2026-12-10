@@ -6108,3 +6108,108 @@ Content-Type: application/json
 ### 清场(本节点末尾,不影响上方各节)
 DELETE {{host}}/api/projects/{{ikey384}}?force=true
 Authorization: Bearer {{token}}
+
+### ============ spec 0275(YPJ-417):升顶层原因结构化 + 父项侧留痕 ============
+
+### 417 前置:建项目(存 ikey417)与父/子两条 item
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "key": "AR{{run}}", "name": "417 验证 {{run}}" }
+
+> {% client.global.set("ikey417", response.body.key); %}
+
+### 417 前置:建父 item(存 p417)
+POST {{host}}/api/projects/{{ikey417}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "417 父" }
+
+> {% client.global.set("p417", response.body.itemId); %}
+
+### 417 前置:建子 item 挂父(应留子侧 parent_changed + 父侧 parent_attached reason=attach_manual)
+POST {{host}}/api/projects/{{ikey417}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "417 子", "parentItemId": "{{p417}}" }
+
+> {%
+    client.global.set("c417", response.body.itemId);
+    client.assert(response.status === 201, "应 201,实际 " + response.status);
+%}
+
+### 417 T4:父活动含 parent_attached(reason=attach_manual)
+GET {{host}}/api/items/{{p417}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body.find(a => a.kind === "parent_attached");
+    client.assert(row, "应有 parent_attached 行");
+    client.assert(row.reason === "attach_manual", "reason 应 attach_manual,实际 " + row.reason);
+    client.assert(row.oldValue === null && row.newValue !== null, "parent_attached:old=null,new=子编号");
+%}
+
+### 417 T1:手动移出子条目(子侧 reason=detach_manual 且 newValue=null)
+DELETE {{host}}/api/items/{{c417}}/parent
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 204, "应 204,实际 " + response.status); %}
+
+### 417 T1 断言:子/父双侧留痕
+GET {{host}}/api/items/{{c417}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body.find(a => a.kind === "parent_promoted");
+    client.assert(row, "子侧应有 parent_promoted 行");
+    client.assert(row.reason === "detach_manual", "reason 应 detach_manual,实际 " + row.reason);
+    client.assert(row.newValue === null, "spec 0275:newValue 文案废除改 null");
+%}
+
+GET {{host}}/api/items/{{p417}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body.filter(a => a.kind === "parent_detached");
+    client.assert(row.length === 1, "父侧应有一行 parent_detached");
+    client.assert(row[0].reason === "detach_manual", "reason 应 detach_manual");
+    client.assert(row[0].oldValue !== null && row[0].newValue === null, "old=子编号,new=null");
+%}
+
+### 417 T2:父推 Done(确认升顶层)→ 双侧 reason=promote_auto
+GET {{host}}/api/projects/{{ikey417}}
+Authorization: Bearer {{token}}
+
+> {% client.global.set("done417", response.body.statuses.find(s => s.name === "Done").statusId); %}
+
+PATCH {{host}}/api/items/{{p417}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "statusItemId": "{{done417}}", "promoteOpenChildren": true }
+
+> {% client.assert(response.status === 200, "应 200,实际 " + response.status); %}
+
+GET {{host}}/api/items/{{c417}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body.find(a => a.kind === "parent_promoted" && a.reason === "promote_auto");
+    client.assert(row, "子侧应有 reason=promote_auto 行");
+%}
+
+GET {{host}}/api/items/{{p417}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body.find(a => a.kind === "children_promoted");
+    client.assert(row, "父侧应有 children_promoted 行(照旧文案)");
+    client.assert(row.reason === "promote_auto", "reason 应 promote_auto");
+%}
+
+### 417 清场
+DELETE {{host}}/api/projects/{{ikey417}}?force=true
+Authorization: Bearer {{token}}

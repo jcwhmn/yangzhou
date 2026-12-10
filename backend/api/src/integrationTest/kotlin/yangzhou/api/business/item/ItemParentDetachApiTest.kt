@@ -111,7 +111,8 @@ class ItemParentDetachApiTest : AbstractApiTest() {
             val rows = activity(authed, child).filter { it["kind"].asText() == "parent_promoted" }
             assertEquals(1, rows.size, "应有一行 parent_promoted")
             assertEquals(detail(authed, parent)["number"].asText(), rows[0]["oldValue"].asText())
-            assertEquals("升为顶层(手动移出)", rows[0]["newValue"].asText())
+            assertTrue(rows[0]["newValue"].isNull, "spec 0275:newValue 文案废除改 null")
+            assertEquals("detach_manual", rows[0]["reason"].asText(), "spec 0275:原因结构化")
         }
 
         @Test
