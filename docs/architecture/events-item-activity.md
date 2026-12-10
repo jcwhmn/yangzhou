@@ -70,6 +70,7 @@
 | 7 | 里程碑 / release 挂摘 | ✅ 已补(spec 0274,YPJ-419) | 汇总层级变化 | `milestone_changed` / `release_changed`(同一迁移 V93);old/new = 名称 |
 | 8 | 清单 / 依赖增删 | ✅ 已补(spec 0273,YPJ-418) | 详情页可编辑处(2026-12-10 新规) | `checklist_added/removed`(勾选不记)、`dependency_added/removed` |
 | 9 | 升顶层原因结构化 + 父项侧挂入/移出留痕 | ✅ 已补(spec 0275,YPJ-417) | 三种升顶层原因全塞中文文案,父侧查无此事 | `reason` 列(V94,四值 CHECK,存量不回填);新 kind `parent_attached`/`parent_detached` |
+| 10 | 关联(relates to)建删 | ✅ 已补(spec 0278,YPJ-389) | 纯阅览关系,详情可编辑处新规 | `relation_added`/`relation_removed`(V95 同迁移扩白名单);old/new = 对方编号;幂等命中不留痕 |
 
 ## 五、待拍板(已定,2026-12-10)
 

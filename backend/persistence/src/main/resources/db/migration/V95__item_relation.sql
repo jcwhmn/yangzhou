@@ -33,4 +33,5 @@ alter table item_activity add constraint ck_item_activity_kind
                     'deleted', 'restored', 'type_changed', 'priority_changed',
                     'checklist_added', 'checklist_removed',
                     'dependency_added', 'dependency_removed',
+                    'milestone_changed', 'release_changed',
                     'relation_added', 'relation_removed'));
