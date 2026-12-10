@@ -6180,6 +6180,7 @@ Authorization: Bearer {{token}}
     client.assert(row.newValue === null, "spec 0275:newValue 文案废除改 null");
 %}
 
+### 417 T1 断言:父侧 parent_detached 一行
 GET {{host}}/api/items/{{p417}}/activity
 Authorization: Bearer {{token}}
 
@@ -6205,6 +6206,7 @@ Authorization: Bearer {{token}}
 
 > {% client.global.set("done417", response.body.statuses.find(s => s.name === "Done").statusId); %}
 
+### 417 T2:父推 Done
 PATCH {{host}}/api/items/{{p417}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -6213,6 +6215,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 200, "应 200,实际 " + response.status); %}
 
+### 417 T2 断言:子侧 reason=promote_auto
 GET {{host}}/api/items/{{c417}}/activity
 Authorization: Bearer {{token}}
 
@@ -6221,6 +6224,7 @@ Authorization: Bearer {{token}}
     client.assert(row, "子侧应有 reason=promote_auto 行");
 %}
 
+### 417 T2 断言:父侧 children_promoted
 GET {{host}}/api/items/{{p417}}/activity
 Authorization: Bearer {{token}}
 
@@ -6245,6 +6249,7 @@ Content-Type: application/json
 
 > {% client.global.set("ikey421", response.body.key); %}
 
+### (续请求)
 PATCH {{host}}/api/projects/{{ikey421}}/settings
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -6293,6 +6298,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 200, "应 200,实际 " + response.status); %}
 
+### (续请求)
 POST {{host}}/api/projects/{{ikey421}}/items
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -6314,6 +6320,7 @@ Content-Type: application/json
     client.assert(response.body.container === true, "container 应派生 true");
 %}
 
+### (续请求)
 GET {{host}}/api/items/{{p421}}/activity
 Authorization: Bearer {{token}}
 
@@ -6333,6 +6340,7 @@ Content-Type: application/json
 
 > {% client.global.set("leaf421", response.body.itemId); %}
 
+### (续请求)
 PATCH {{host}}/api/items/{{leaf421}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
