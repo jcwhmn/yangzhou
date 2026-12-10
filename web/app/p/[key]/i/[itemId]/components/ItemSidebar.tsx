@@ -74,6 +74,9 @@ export function ItemSidebar({
   feasibility,
   labelVocab,
   onSaveLabels,
+  depCount,
+  depBlockedCount,
+  onGoDependencies,
   timeLog,
   onGoTimelog,
 }: {
@@ -87,6 +90,10 @@ export function ItemSidebar({
   onEditCloseReason: () => void;
   labelVocab: string[]; // YPJ-320(spec 0197):kind=label 词表
   onSaveLabels: (names: string[]) => Promise<void>;
+  /** spec 0280(YPJ-425):依赖计数摘要行;null = 加载中(显示 —) */
+  depCount: number | null;
+  depBlockedCount: number | null;
+  onGoDependencies: () => void;
   startDate: string;
   startTime: string;
   dueDate: string;
@@ -428,6 +435,20 @@ export function ItemSidebar({
         vocab={labelVocab}
         onSave={onSaveLabels}
       />
+
+      {/* 依赖摘要(spec 0280/YPJ-425):只读计数,列表本体留 tab */}
+      <Box sx={{ mt: 2 }}>
+        <Typography variant="caption" color="text.secondary">
+          {t.sidebar.dependencies}
+        </Typography>
+        <Box>
+          <Button size="small" sx={{ px: 0 }} onClick={onGoDependencies}>
+            {depCount === null
+              ? "—"
+              : t.sidebar.depSummary(depCount, depBlockedCount ?? 0)}
+          </Button>
+        </Box>
+      </Box>
 
       {/* 关联(spec 0278/YPJ-389):纯阅览关系,与父子/依赖正交 */}
       <RelationsSection projectKey={projectKey} itemId={itemId} />

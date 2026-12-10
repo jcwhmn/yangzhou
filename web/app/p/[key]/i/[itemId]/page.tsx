@@ -1021,6 +1021,11 @@ export default function ItemDetailPage() {
             labelUsage,
           )}
           onSaveLabels={saveLabels}
+          depCount={deps?.length ?? null}
+          depBlockedCount={deps?.filter((d) => !d.final).length ?? null}
+          onGoDependencies={() =>
+            setTab(t.item.detailTabs.indexOf("依赖+清单"))
+          }
           onEditCloseReason={() => {
             setCloseError("");
             setCloseAsk({ mode: "edit" });
