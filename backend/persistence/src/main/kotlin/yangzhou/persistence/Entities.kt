@@ -157,6 +157,7 @@ data class ItemActivity(
     val kind: String,
     val oldValue: String? = null,
     val newValue: String? = null,
+    val reason: String? = null, // spec 0275(YPJ-417):升顶层/挂摘原因(ck_item_activity_reason 四值),存量行 null
     val actorMemberObjectId: UUID? = null,
     val createdAt: Instant = Instant.now(),
 )

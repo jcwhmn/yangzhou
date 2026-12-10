@@ -148,6 +148,8 @@ export type Activity = {
 
   newValue: string | null;
 
+  reason?: string | null; // spec 0275(YPJ-417):升顶层/挂摘原因(activityReason 渲染尾缀),存量行 null
+
   /** 操作人公共 UUID(成员 objectId;null = GitHub 动作)。YPJ-189:实值是 UUID,JCW-113 起注解误标 number */
   actorMemberId: string | null;
 
@@ -246,7 +248,11 @@ export const activityLabel: Record<string, string> = {
   // spec 0247(YPJ-161):完成父 item 时子树升为顶层
   children_promoted: "子条目升为顶层", // 父侧:new = 被升编号清单
 
-  parent_promoted: "脱离原父(原父已完成)", // 子条目侧:old = 原父编号
+  parent_promoted: "脱离原父", // 子条目侧:old = 原父编号;spec 0275 起标签中性,原因看 reason 尾缀(存量行文案在 newValue 天然兼容)
+
+  parent_attached: "子条目挂入", // spec 0275 父侧:new = 子编号
+
+  parent_detached: "子条目移出", // spec 0275 父侧:old = 子编号
 
   parent_changed: "父条目变更", // spec 0247 D5:old = 原父编号(null=原本无父),new = 新父编号
 
@@ -272,6 +278,14 @@ export const activityLabel: Record<string, string> = {
   milestone_changed: "里程碑变更", // new = 里程碑名(加入);old = 里程碑名(移出)
 
   release_changed: "发布变更", // new = 发布名(挂上);old = 发布名(摘除)
+};
+
+// spec 0275(YPJ-417):reason 尾缀文案(存量行 reason=null 不渲染)
+export const activityReason: Record<string, string> = {
+  detach_manual: "手动移出",
+  promote_auto: "原父已完成",
+  promote_restore: "恢复时原父已完成",
+  attach_manual: "手动挂入",
 };
 
 // 编号直达(YPJ-63):uuid 直通;编号经现有 /api/search 精确解析,地址栏保持编号

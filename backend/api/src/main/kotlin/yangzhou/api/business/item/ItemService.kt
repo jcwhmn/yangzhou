@@ -706,6 +706,8 @@ class ItemService(
                     "${project.key}-${parent.number}",
                     actorId,
                 )
+                // spec 0275(YPJ-417):父侧挂入留痕,同值跳过与子侧同条件
+                logActivity(parent.objectId!!, "parent_attached", null, "${project.key}-${current.number}", actorId, reason = "attach_manual")
             }
         }
 
@@ -1086,7 +1088,12 @@ class ItemService(
         val project = projectOf(item.projectObjectId)
         val actorId = memberService.current().objectId!!
         val saved = itemRepo.save(item.copy(parentObjectId = null))
-        logActivity(saved.objectId!!, "parent_promoted", parent?.let { "${project.key}-${it.number}" }, PARENT_PROMOTED_MANUAL, actorId)
+        val childKey = parent?.let { "${project.key}-${it.number}" }
+        logActivity(saved.objectId!!, "parent_promoted", childKey, null, actorId, reason = "detach_manual")
+        if (parent != null) {
+            // spec 0275:父侧补一行移出留痕(一行一子)
+            logActivity(parent.objectId!!, "parent_detached", "${project.key}-${item.number}", null, actorId, reason = "detach_manual")
+        }
     }
 
     /** spec 0261(YPJ-403)B2:软删子树全体成员按类型移出组(走 replaceMembership 留痕,reason=deleted);组籍表 = 活成员真相。 */
@@ -1230,7 +1237,8 @@ class ItemService(
                 if (parent != null && parent.statusObjectId in finalIds && node.statusObjectId !in finalIds) {
                     val saved = itemRepo.save(node.copy(parentObjectId = null))
                     val parentNumber = "${project.key}-${parent.number}"
-                    logActivity(saved.objectId!!, "parent_promoted", parentNumber, "升为顶层(恢复时原父已完成)", actor)
+                    logActivity(saved.objectId!!, "parent_promoted", parentNumber, null, actor, reason = "promote_restore")
+                    logActivity(parent.objectId!!, "parent_detached", "${project.key}-${node.number}", null, actor, reason = "promote_restore")
                     notificationService.notifyParentPromoted(saved, actor, parentNumber, "恢复时升为顶层")
                     saved
                 } else {
@@ -1272,11 +1280,11 @@ class ItemService(
         val numbers = blocked.joinToString("、") { "$projectKey-${it.item.number}" }
         blocked.forEach { child ->
             val saved = itemRepo.save(child.item.copy(parentObjectId = null))
-            logActivity(saved.objectId!!, "parent_promoted", "$projectKey-${parent.number}", "升为顶层(原父已完成,本条目脱离原父级)", actorId)
+            logActivity(saved.objectId!!, "parent_promoted", "$projectKey-${parent.number}", null, actorId, reason = "promote_auto")
             // spec 0247 D3:负责人才收通知(creator/评论者不惊动;自己点自己完成则跳过)
             notificationService.notifyParentPromoted(saved, actorId, "$projectKey-${parent.number}", "随父完成升为顶层")
         }
-        logActivity(parent.objectId!!, "children_promoted", null, "已升为顶层:$numbers", actorId)
+        logActivity(parent.objectId!!, "children_promoted", null, "已升为顶层:$numbers", actorId, reason = "promote_auto")
     }
 
     private fun logActivity(
@@ -1285,8 +1293,9 @@ class ItemService(
         oldValue: String?,
         newValue: String?,
         actorId: UUID,
+        reason: String? = null,
     ) {
-        activityLogger.log(itemId, kind, oldValue, newValue, actorId)
+        activityLogger.log(itemId, kind, oldValue, newValue, actorId, reason)
     }
 
     /** spec 0202(YPJ-330):归属变更活动行,供 ItemGroupService 两处写入口同事务调;null 侧 = Backlog(派生桶,非实体)。 */
@@ -1330,6 +1339,7 @@ class ItemService(
         val kind: String,
         val oldValue: String?,
         val newValue: String?,
+        val reason: String?,
         val actorMemberId: UUID?,
         val createdAt: java.time.Instant,
     )
@@ -1342,7 +1352,7 @@ class ItemService(
         projectGuard.requireMember(item.projectObjectId) // 行 6/7:项目内成员可读
         return activityRepo
             .findByItemObjectIdOrderByCreatedAtDesc(item.objectId!!)
-            .map { ActivityDto(it.objectId, it.kind, it.oldValue, it.newValue, it.actorMemberObjectId, it.createdAt) }
+            .map { ActivityDto(it.objectId, it.kind, it.oldValue, it.newValue, it.reason, it.actorMemberObjectId, it.createdAt) }
     }
 
     // ---------- 内部 ----------
@@ -1591,9 +1601,6 @@ private const val W_DUE_CLEAR_BACKFILL = "截止时间已按预估回填(清除�
 private const val W_EST_FROM_DATES = "预估已按起止重算:%s"
 private const val W_EST_CLAMP = "预估超出上限 999,已钳制"
 private const val W_CONFLICT = "起止时长与预估不一致,已按双值保存"
-
-/** YPJ-407(spec 0267):手动移出子条目的留痕 new 文本(与 0247 两条自动升顶层文案并列;kind 复用 parent_promoted,零迁移)。 */
-private const val PARENT_PROMOTED_MANUAL = "升为顶层(手动移出)"
 
 internal fun estimateHours(
     estimateValue: Double?,

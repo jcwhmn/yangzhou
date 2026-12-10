@@ -213,6 +213,7 @@ class ItemActivity {
   kind: String
   oldValue: String?
   newValue: String?
+  reason: String?
 }
 class BoardItemOrder {
   projectObjectId: UUID

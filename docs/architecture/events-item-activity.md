@@ -23,7 +23,7 @@
 7. 只在**领域状态改变**时写;幂等动作(重复设同值)由"同值跳过"守卫拦截,避免日志刷屏。
 8. **详情页每个可编辑处都必须有留痕**(2026-12-10 用户定):新增可编辑入口时,同票补 kind + 标签 + 本台账,或立票承接——不得"先上了再说"。
 
-## 三、事件目录(现有 28 个 kind)
+## 三、事件目录(现有 30 个 kind;V94 起行带 `reason` 列,CHECK 四值 promote_auto/promote_restore/detach_manual/attach_manual,存量不回填——spec 0275)
 
 | kind | 中文标签 | 写入点 | old → new 语义 | 触发动作 |
 |---|---|---|---|---|
@@ -42,8 +42,10 @@
 | `membership_changed` | 归属变更 | `ItemGroupService.replaceMembership` / rollover | 来源组名/Backlog → 去向组名/Backlog(+`(随组完成处置)`) | 进出组、sprint 收尾迁移 |
 | `github_status_changed` | GitHub 流转 | `GithubSyncService.applyEvent` | 旧状态名 → `新状态名(event detail)`,WIP 满之类跳过也记 | PR/分支事件自动推进(actor 空) |
 | `github_branch_created` | GitHub 分支 | 分支创建流程 | null → 引用串 | yz 建分支 |
-| `children_promoted` | 子条目升为顶层 | `ItemService.promoteChildrenToTopLevel` | null → `已升为顶层:YPJ-2、YPJ-3` | 父进终态且确认处置(spec 0247) |
-| `parent_promoted` | 脱离原父(原父已完成) | 同上 | 原父编号 → `升为顶层(原父已完成,本条目脱离原父级)` | 同上(子条目侧) |
+| `children_promoted` | 子条目升为顶层 | `ItemService.promoteChildrenToTopLevel` | null → `已升为顶层:YPJ-2、YPJ-3`;reason=`promote_auto` | 父进终态且确认处置(spec 0247;0275 起 reason 结构化,文案不动) |
+| `parent_promoted` | 脱离原父(标签中性,原因看 reason 尾缀) | `detachParent` / `promoteChildrenToTopLevel` / `promoteRestoredUnderFinalParent` | 原父编号 → null(reason 结构化:detach_manual=手动移出 / promote_auto=随父完成 / promote_restore=恢复时原父已完成);**存量行文案仍在 newValue,reason=null** | 移出子条目 / 父完成升顶层 / 恢复脱离(0275 起) |
+| `parent_detached` | 子条目移出(父侧) | `detachParent` / `promoteRestoredUnderFinalParent` | 子编号 → null;reason=`detach_manual`/`promote_restore` | 手动移出 / 恢复脱离,一行一子(0275 起) |
+| `parent_attached` | 子条目挂入(父侧) | `ItemService.update`(parentItemId 分支) | null → 子编号;reason=`attach_manual` | 挂上父(子侧已有 `parent_changed`);同值跳过零行(0275 起) |
 | `deleted` | 删除 | `ItemService.delete` | null → `含 N 个子条目`(叶子 = null) | 软删子树,**只在根条目一行** |
 | `restored` | 恢复 | `ItemService.restore` | null → `含 N 个子条目`(叶子 = null) | 回收站恢复子树,同样只根条目一行 |
 | `type_changed` | 类型变更 | `ItemService.update` | 旧类型**显示名**(查不到定义回落 typeKey,空 = null) → 新显示名 | 改类型(同值跳过) |
@@ -67,6 +69,7 @@
 | 6 | 工时开始/停止 | 🟡 在 `time_entry`,不进活动流 | 活动页签看不到"干了多久" | ✅ 不进(2026-12-10 I2):工时页签 + `time_entry` 已有,双写双显是噪声 |
 | 7 | 里程碑 / release 挂摘 | ✅ 已补(spec 0274,YPJ-419) | 汇总层级变化 | `milestone_changed` / `release_changed`(同一迁移 V93);old/new = 名称 |
 | 8 | 清单 / 依赖增删 | ✅ 已补(spec 0273,YPJ-418) | 详情页可编辑处(2026-12-10 新规) | `checklist_added/removed`(勾选不记)、`dependency_added/removed` |
+| 9 | 升顶层原因结构化 + 父项侧挂入/移出留痕 | ✅ 已补(spec 0275,YPJ-417) | 三种升顶层原因全塞中文文案,父侧查无此事 | `reason` 列(V94,四值 CHECK,存量不回填);新 kind `parent_attached`/`parent_detached` |
 
 ## 五、待拍板(已定,2026-12-10)
 
@@ -82,4 +85,4 @@
 - `backend/script/api.http` 若有该端点断言 → 同步。
 - 集成测试既有断言依赖 kind 串;新增 kind 不改旧行。
 - `item_activity` 在回收站/项目删除时按 FK 级联清理(勿加孤行)。
-- 若事件同时产生站内通知:`notification.kind` 有自己的 CHECK 白名单(迁移扩值)+ 通知页标签 `t.notif.kinds`(web/lib/texts.ts),与本文件的中文标签是**两处**,都要加(如 `parent_promoted`:item 活动「脱离原父(原父已完成)」/ 通知「随父完成升为顶层」)。
+- 若事件同时产生站内通知:`notification.kind` 有自己的 CHECK 白名单(迁移扩值)+ 通知页标签 `t.notif.kinds`(web/lib/texts.ts),与本文件的中文标签是**两处**,都要加(如 `parent_promoted`:item 活动「脱离原父」(0275 起标签中性)/ 通知「随父完成升为顶层」)。

@@ -83,6 +83,34 @@ describe("ActivityTab", () => {
             oldValue: "v1.0",
             newValue: null,
           }),
+          // spec 0275(YPJ-417):中性标签 + reason 尾缀;存量行文案在 newValue 天然兼容
+          makeActivity({
+            objectId: "pp",
+            kind: "parent_promoted",
+            oldValue: "DET-1",
+            newValue: null,
+            reason: "detach_manual",
+          }),
+          makeActivity({
+            objectId: "ppo",
+            kind: "parent_promoted",
+            oldValue: "DET-1",
+            newValue: "升为顶层(手动移出)", // 存量行:无 reason,文案仍在 newValue
+          }),
+          makeActivity({
+            objectId: "pd",
+            kind: "parent_detached",
+            oldValue: "DET-2",
+            newValue: null,
+            reason: "detach_manual",
+          }),
+          makeActivity({
+            objectId: "pa",
+            kind: "parent_attached",
+            oldValue: null,
+            newValue: "DET-3",
+            reason: "attach_manual",
+          }),
         ]}
         memberNames={new Map()}
       />,
@@ -97,9 +125,16 @@ describe("ActivityTab", () => {
     expect(screen.getByText(/依赖移除: YPJ-390/)).toBeTruthy();
     expect(screen.getByText(/里程碑变更: → MVP/)).toBeTruthy();
     expect(screen.getByText(/发布变更: v1\.0/)).toBeTruthy();
+    // JSX 分段渲染,断言打在整行 Typography 文本上(reason 尾缀紧跟 → )
+    expect(screen.getAllByText(/脱离原父/)).toHaveLength(2); // 新行 + 存量行
+    expect(screen.getAllByText(/→ \(手动移出\)$/)).toHaveLength(2); // 子/父新行尾缀(new=null)
+    expect(screen.getByText(/子条目移出/)).toBeTruthy();
+    expect(screen.getByText(/子条目挂入/)).toBeTruthy();
+    expect(screen.getByText(/\(手动挂入\)/)).toBeTruthy();
+    expect(screen.getByText(/升为顶层\(手动移出\)/)).toBeTruthy(); // 存量行:文案在 newValue,无尾缀
     expect(
       screen.queryByText(
-        /deleted|restored|type_changed|priority_changed|checklist_|dependency_|milestone_|release_/,
+        /deleted|restored|type_changed|priority_changed|checklist_|dependency_|milestone_|release_|parent_promoted|parent_attached|parent_detached/,
       ),
     ).toBeNull();
   });
