@@ -69,9 +69,6 @@ export function ItemSidebar({
   estValue,
   estUnit,
   onEstimateChange,
-  estInvalid,
-  onSave,
-  saved,
   saving,
   sprintHint,
   feasibility,
@@ -120,9 +117,6 @@ export function ItemSidebar({
   estValue: string;
   estUnit: string;
   onEstimateChange: (v: string, u: string) => void;
-  estInvalid: boolean;
-  onSave: () => void;
-  saved: boolean;
   saving: boolean;
   sprintHint: string;
   feasibility: Feasibility | null;
@@ -409,21 +403,6 @@ export function ItemSidebar({
         </Stack>
       )}
 
-      {/* 保存行(载荷不变,批量 PATCH 含主列 title/description;YPJ-282 再做即时保存) */}
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 2 }}>
-        <Button
-          variant="contained"
-          onClick={onSave}
-          disabled={estInvalid || basicsLocked} // YPJ-365:统一锁判定(回填/锁窗口内可点 = 0223 现状 1)
-        >
-          {t.item.save}
-        </Button>
-        {saved && (
-          <Typography variant="body2" color="text.secondary">
-            {t.item.saved}
-          </Typography>
-        )}
-      </Stack>
       {sprintHint && (
         <Typography variant="body2" color="success.main" sx={{ mt: 1 }}>
           {sprintHint}

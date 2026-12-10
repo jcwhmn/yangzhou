@@ -64,6 +64,23 @@ describe("useDebouncedAutoSave", () => {
   });
 });
 
+describe("useDebouncedAutoSave pending(spec 0279:flush 判定要看有无未落盘防抖)", () => {
+  it("未调度 false → schedule 后 true → 到点提交后 false → cancel 后 false", () => {
+    const commit = vi.fn();
+    const { result } = renderHook(() => useDebouncedAutoSave(commit, true));
+    expect(result.current.pending()).toBe(false);
+    act(() => result.current.schedule());
+    expect(result.current.pending()).toBe(true);
+    act(() => vi.advanceTimersByTime(800));
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(result.current.pending()).toBe(false);
+    act(() => result.current.schedule());
+    expect(result.current.pending()).toBe(true);
+    act(() => result.current.cancel());
+    expect(result.current.pending()).toBe(false);
+  });
+});
+
 describe("useDebouncedAutoSave cancel(YPJ-244 e2e 实锤:显式 Save 取代挂起自动提交)", () => {
   it("cancel 后挂起计时清除,不提交", () => {
     const commit = vi.fn();

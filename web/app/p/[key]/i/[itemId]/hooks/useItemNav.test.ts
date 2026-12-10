@@ -51,6 +51,7 @@ const setup = (opts: {
   item?: Item | null;
   itemId?: string;
   sprints?: SprintLite[];
+  beforeNavigate?: () => Promise<void>;
 }) => {
   const hook = renderHook(() =>
     useItemNav(
@@ -61,6 +62,7 @@ const setup = (opts: {
       "P",
       opts.sprints ?? [],
       statuses,
+      opts.beforeNavigate,
     ),
   );
   return hook;
@@ -190,7 +192,7 @@ describe("useItemNav", () => {
     };
 
     fire("ArrowLeft");
-    expect(push).toHaveBeenCalledWith("/p/P/i/#2");
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/p/P/i/#2"));
 
     fire("ArrowRight");
     await waitFor(() => expect(result.current.navEdge).toBe(t.item.navLast));
@@ -211,6 +213,33 @@ describe("useItemNav", () => {
     expect(push).not.toHaveBeenCalled();
     expect(inInput.defaultPrevented).toBe(false);
     document.body.removeChild(input);
+  });
+
+  it("spec 0279:传 beforeNavigate 则先 await 交草稿再 push", async () => {
+    apiMock.mockResolvedValue({
+      items: [
+        navItem("B", "#2", "To Do", { boardOrder: 1 }),
+        navItem("I1", "#3", "To Do", { boardOrder: 2 }),
+      ],
+    });
+    const order: string[] = [];
+    const beforeNavigate = vi.fn(async () => {
+      order.push("flush");
+    });
+    push.mockImplementation(() => order.push("push"));
+    const { result } = setup({ itemId: "I1", beforeNavigate });
+    await waitFor(() => expect(result.current.nav).not.toBeNull());
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ArrowLeft",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/p/P/i/#2"));
+    expect(beforeNavigate).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["flush", "push"]); // 显式保存序:flush 落盘后才导航
   });
 
   it("boardOrder 为空 / 状态不在 workflow:回退数字序与末位列", async () => {

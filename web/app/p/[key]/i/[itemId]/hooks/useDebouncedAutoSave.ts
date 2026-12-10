@@ -30,5 +30,5 @@ export function useDebouncedAutoSave(
     }, delayMs);
   };
 
-  return { schedule, cancel };
+  return { schedule, cancel, pending: () => timer.current !== null };
 }
