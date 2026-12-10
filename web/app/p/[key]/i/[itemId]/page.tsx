@@ -505,6 +505,7 @@ export default function ItemDetailPage() {
 
   async function saveBasics() {
     if (estInvalid) return;
+    scheduleTimelineSave.cancel(); // YPJ-244 e2e 实锤:取消挂起防抖,显式 Save 全量走 dirty 序(否则同值补发跳过后写者反推)
     await patchBasicsAndTimeline();
   }
 
@@ -996,28 +997,28 @@ export default function ItemDetailPage() {
           container={item?.container ?? false}
           onStartDate={(v) => {
             setStartDate(v);
-            scheduleTimelineSave(); // YPJ-282:即时保存(防抖)
+            scheduleTimelineSave.schedule(); // YPJ-282:即时保存(防抖)
           }}
           onStartTime={(v) => {
             setStartTime(v);
-            scheduleTimelineSave();
+            scheduleTimelineSave.schedule();
           }}
           onDueDate={(v) => {
             setDueDate(v);
             setDueDirty(true);
             setLastEdited("due");
-            scheduleTimelineSave();
+            scheduleTimelineSave.schedule();
           }}
           onDueTime={(v) => {
             setDueTime(v);
             setDueDirty(true);
             setLastEdited("due");
-            scheduleTimelineSave();
+            scheduleTimelineSave.schedule();
           }}
           priority={priority}
           onPriorityChange={(v) => {
             setPriority(v);
-            scheduleTimelineSave();
+            scheduleTimelineSave.schedule();
           }}
           sprints={sprints}
           onSprintChange={applySprint}
@@ -1030,7 +1031,7 @@ export default function ItemDetailPage() {
           typeOptions={typeOptions}
           onTypeChange={(v) => {
             setType(v);
-            scheduleTimelineSave();
+            scheduleTimelineSave.schedule();
           }}
           estScales={estScales}
           estRequired={estRequired}
@@ -1047,7 +1048,7 @@ export default function ItemDetailPage() {
             setEstUnit(u);
             setEstDirty(true);
             setLastEdited("est");
-            scheduleTimelineSave();
+            scheduleTimelineSave.schedule();
           }}
           estInvalid={estInvalid}
           onSave={saveBasics}

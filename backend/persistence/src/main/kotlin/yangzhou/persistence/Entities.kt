@@ -424,6 +424,17 @@ data class ItemDependency(
     val createdAt: Instant = Instant.now(),
 )
 
+/** spec 0278(YPJ-389):票间通用关联(relates_to)——与父子/依赖正交的纯阅览关系;无序对+kind 唯一在库层。 */
+@Table("item_relation")
+data class ItemRelation(
+    @Id val id: Long? = null,
+    val objectId: UUID = UUID.randomUUID(),
+    val itemObjectId: UUID,
+    val relatedItemObjectId: UUID,
+    val kind: String = "relates_to",
+    val createdAt: Instant = Instant.now(),
+)
+
 /** V9:成员收藏的项目(跨浏览器/重装持久)。 */
 @Table("favorite")
 data class Favorite(

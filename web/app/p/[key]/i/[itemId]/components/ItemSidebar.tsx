@@ -17,6 +17,7 @@ import { EstimateField } from "@/components/EstimateField";
 import { AssignPopover } from "@/components/AssignPopover";
 import { SignalChip } from "@/components/Verdict";
 import { LabelsSection } from "./LabelsSection";
+import { RelationsSection } from "./RelationsSection";
 import type { CloseReason } from "@/lib/closeReason";
 import type { EstimateScale } from "@/lib/estimate";
 import { t } from "@/lib/texts";
@@ -448,6 +449,9 @@ export function ItemSidebar({
         vocab={labelVocab}
         onSave={onSaveLabels}
       />
+
+      {/* 关联(spec 0278/YPJ-389):纯阅览关系,与父子/依赖正交 */}
+      <RelationsSection projectKey={projectKey} itemId={itemId} />
 
       {/* 生命周期(YPJ-132 派生) */}
       <Typography variant="caption" color="text.secondary" sx={{ mt: 2 }}>

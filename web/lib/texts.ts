@@ -413,6 +413,14 @@ export const t = {
     labelsCancel: "取消",
     labelsPlaceholder: "选择或输入标签,回车新建",
     labelsCreate: (name: string) => `+ 新建「${name}」`, // YPJ-322(spec 0269 c):显式新建项
+    relations: "关联", // spec 0278(YPJ-389)
+    relationsPlaceholder: "输入编号,如 12",
+    relationsAdd: "关联",
+    relationsRemove: "移除关联",
+    relationsInvalid: "编号格式不对",
+    relationsNotFound: (n: string) => `未找到 ${n}`,
+    relationsSelf: "不能关联自身",
+    relationsFailed: "关联操作失败",
   },
   groupTypes: {
     title: "分组类型管理",

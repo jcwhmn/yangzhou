@@ -280,6 +280,11 @@ export const activityLabel: Record<string, string> = {
   milestone_changed: "里程碑变更", // new = 里程碑名(加入);old = 里程碑名(移出)
 
   release_changed: "发布变更", // new = 发布名(挂上);old = 发布名(摘除)
+
+  // spec 0278(YPJ-389):关联留痕,old/new = 对方编号 YPJ-N
+  relation_added: "关联新增",
+
+  relation_removed: "关联移除",
 };
 
 // spec 0275(YPJ-417):reason 尾缀文案(存量行 reason=null 不渲染)

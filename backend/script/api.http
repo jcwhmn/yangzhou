@@ -6352,3 +6352,78 @@ Content-Type: application/json
 ### 421 清场
 DELETE {{host}}/api/projects/{{ikey421}}?force=true
 Authorization: Bearer {{token}}
+
+### ============ YPJ-389(spec 0278):票间通用关联 relates to ============
+# 前置:host/token 已就绪;本轮建临时项目 REL389,用完物理删
+
+### 389 T1:建临时项目与两票
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "key": "REL389", "name": "关联验收" }
+
+> {% client.global.set("rkey389", "REL389"); %}
+
+### 389 T2:建两票
+POST {{host}}/api/projects/REL389/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "甲" }
+
+> {% client.global.set("ra389", response.body.itemId); %}
+
+### (续)
+POST {{host}}/api/projects/REL389/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "乙" }
+
+> {% client.global.set("rb389", response.body.itemId); %}
+
+### 389 T3:建关联(甲→乙)
+POST {{host}}/api/items/{{ra389}}/relations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "relatedItemId": "{{rb389}}" }
+
+> {% client.global.set("relRow389", response.body.relationItemId); %}
+
+### 389 T4:双向列表(甲端应含乙;乙端应含甲)
+GET {{host}}/api/items/{{ra389}}/relations
+Authorization: Bearer {{token}}
+
+### (续:乙端)
+GET {{host}}/api/items/{{rb389}}/relations
+Authorization: Bearer {{token}}
+
+### 389 T5:幂等重放(不增行)
+POST {{host}}/api/items/{{ra389}}/relations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "relatedItemId": "{{rb389}}" }
+
+> {% client.assert(response.status === 201, "幂等应 201,实际 " + response.status); %}
+
+### 389 T6:自关联 → 400
+POST {{host}}/api/items/{{ra389}}/relations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "relatedItemId": "{{ra389}}" }
+
+> {% client.assert(response.status === 400, "自关联应 400,实际 " + response.status); %}
+
+### 389 T7:删边
+DELETE {{host}}/api/relations/{{relRow389}}
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 204, "删边应 204,实际 " + response.status); %}
+
+### 389 清场:物理删项目
+DELETE {{host}}/api/projects/REL389?force=true
+Authorization: Bearer {{token}}
