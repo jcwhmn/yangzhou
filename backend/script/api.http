@@ -5825,13 +5825,15 @@ Authorization: Bearer {{token}}
     client.assert(response.body.status !== "Done", "状态不应变化");
 %}
 
-### 留痕:parent_promoted(new=升为顶层(手动移出))
+### 留痕:parent_promoted(reason=detach_manual,newValue=null;spec 0275 起文案废除改结构化)
 GET {{host}}/api/items/{{item161loose}}/activity
 Authorization: Bearer {{token}}
 
 > {%
-    const row = response.body.find(a => a.kind === "parent_promoted" && a.newValue === "升为顶层(手动移出)");
+    const row = response.body.find(a => a.kind === "parent_promoted");
     client.assert(row !== undefined, "缺手动移出的 parent_promoted 行");
+    client.assert(row.reason === "detach_manual", "reason 应 detach_manual,实际 " + row.reason);
+    client.assert(row.newValue === null, "spec 0275:newValue 文案废除改 null");
 %}
 
 ### 幂等:已在顶层再删 → 204 无副作用
