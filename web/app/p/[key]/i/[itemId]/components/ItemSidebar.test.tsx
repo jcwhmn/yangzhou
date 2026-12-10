@@ -94,9 +94,6 @@ function setup(over: Partial<Props> = {}) {
     estValue: "",
     estUnit: "",
     onEstimateChange: vi.fn(),
-    estInvalid: false,
-    onSave: vi.fn(),
-    saved: false,
     saving: false,
     sprintHint: "",
     feasibility: feasibility(),
@@ -162,31 +159,23 @@ describe("ItemSidebar", () => {
     expect(props.onStartDate).not.toHaveBeenCalled();
   });
 
-  it("SB5:saving/estInvalid 门;已保存提示", () => {
-    const { rerender } = setup({ saving: true, saved: true });
+  it("SB5:saving 仍锁住右栏时间框;保存按钮已迁主列(spec 0279)", () => {
+    const { rerender } = setup({ saving: true });
+    // 右栏不再有保存行——主列才有
+    expect(screen.queryByRole("button", { name: t.item.save })).toBeNull();
+    expect(screen.queryByText(t.item.saved)).toBeNull();
     expect(
-      screen
-        .getByRole("button", { name: t.item.save })
-        .hasAttribute("disabled"),
+      (screen.getAllByRole("textbox") as HTMLInputElement[])
+        .filter((el) => el.type === "time")
+        .every((el) => el.disabled),
     ).toBe(true);
-    expect(screen.getByText(t.item.saved)).toBeTruthy();
 
-    rerender({ saving: false, estInvalid: true });
+    rerender({ saving: false });
     expect(
-      screen
-        .getByRole("button", { name: t.item.save })
-        .hasAttribute("disabled"),
-    ).toBe(true);
-  });
-
-  it("SB5b:timelineLocked 锁住保存按钮(YPJ-365/0223 现状 1)", () => {
-    const { props } = setup({ timelineLocked: true });
-    expect(
-      screen
-        .getByRole("button", { name: t.item.save })
-        .hasAttribute("disabled"),
-    ).toBe(true);
-    expect(props.onSave).not.toHaveBeenCalled();
+      (screen.getAllByRole("textbox") as HTMLInputElement[])
+        .filter((el) => el.type === "time")
+        .some((el) => el.disabled),
+    ).toBe(false);
   });
 
   it("SB6:startEmptyHint 仅在开始日期为空时出现", () => {

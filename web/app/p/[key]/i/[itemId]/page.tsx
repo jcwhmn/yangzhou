@@ -232,11 +232,11 @@ export default function ItemDetailPage() {
         body: JSON.stringify({ statusItemId: moveAssign.statusId }),
       });
       setMoveAssign(null);
-      await load();
+      await flushAndLoad();
     } catch (err) {
       setError(err instanceof Error ? err.message : "更新失败");
       setMoveAssign(null);
-      await load();
+      await flushAndLoad();
     }
   }
 
@@ -391,7 +391,7 @@ export default function ItemDetailPage() {
     deleteEntry,
     loadSuggestions,
     logSuggestion,
-  } = useItemTime(itemId, setError, load);
+  } = useItemTime(itemId, setError, flushAndLoad);
 
   // YPJ-396:计时只允许 In Progress 票——非 ACTIVE 确认后迁 ACTIVE(position 最小)再开计时
   const itemStatusType = item
@@ -414,7 +414,7 @@ export default function ItemDetailPage() {
         body: JSON.stringify({ statusItemId: target.statusId }),
       });
 
-      await load();
+      await flushAndLoad();
 
       await startTimer();
     } catch (e) {
@@ -477,7 +477,7 @@ export default function ItemDetailPage() {
       setDueTime("");
     },
     setError,
-    load,
+    flushAndLoad,
     // YPJ-384:父的 level-1 组状态(completed/cancelled → 禁加子);无组籍 null
     item?.sprintId
       ? (sprints.find((s) => s.sprintId === item.sprintId)?.status ?? null)
@@ -495,6 +495,7 @@ export default function ItemDetailPage() {
     key,
     sprints,
     statuses,
+    commitDraft, // spec 0279:切票前先交草稿
   );
 
   const flashSaved = () => {
@@ -509,9 +510,27 @@ export default function ItemDetailPage() {
     await patchBasicsAndTimeline();
   }
 
-  // YPJ-282(spec 0268):右栏即时保存公共路径——按 0151 dirty/后写者序发 PATCH,成功回刷,失败原地报错
-  // (本地值不回滚:用户改后重交,Linear 式)。title/description 仍只走 saveBasics 按钮(票面:主列不迁移,归 390)。
-  async function patchBasicsAndTimeline() {
+  // ---- spec 0279(YPJ-424):flush-then-reload——动作入口调 load() 前先交主列草稿,修 YPJ-161「改描述未保存→迁状态→草稿被静默清掉」 ----
+  const mainDirty =
+    !!item &&
+    (title !== item.title || description !== (item.description ?? ""));
+
+  /** 提交主列草稿(主列脏或有挂起防抖才发请求);返回是否提交过(提交时内含的回刷已覆盖后面的 load) */
+  async function commitDraft(): Promise<boolean> {
+    if (!mainDirty && !scheduleTimelineSave.pending()) return false;
+    scheduleTimelineSave.cancel(); // 用 flush 的全量载荷取代挂起防抖(免得 800ms 后补发同值)
+    await patchBasicsAndTimeline(estInvalid);
+    return true;
+  }
+
+  async function flushAndLoad() {
+    if (!(await commitDraft())) await load();
+  }
+
+  // YPJ-282(spec 0268)右栏即时保存公共路径——按 0151 dirty/后写者序发 PATCH,成功回刷,失败原地报错
+  // (本地值不回滚:用户改后重交,Linear 式)。title/description 走主列 saveBasics 按钮(spec 0279)。
+  // spec 0279:omitEstimate = flush 时预估非法(打字半截)→ 省掉预估段保住正文草稿。
+  async function patchBasicsAndTimeline(omitEstimate = false) {
     setSaving(true); // 直到 load() 回填落地才解锁(见 finally)
     // YPJ-244(spec 0151):due 与 estimate 都被改时,后改字段后发 PATCH(API 后写者为准;
     // 单改/未改维持单 PATCH——同值重发不触发互算,0150 通用门)。start 恒随第一个 PATCH。
@@ -535,7 +554,10 @@ export default function ItemDetailPage() {
     const duePart = {
       dueDate: dueDate ? (dueTime ? `${dueDate}T${dueTime}` : dueDate) : "",
     };
-    const estPart = { estimateValue: estValue, estimateUnit: estUnit };
+    const estPart = omitEstimate
+      ? {} // spec 0279:非法预估(打字半截)不提交,否则 flush 必 400、整笔草稿都落不了盘
+      : { estimateValue: estValue, estimateUnit: estUnit };
+    const estChanged = estDirty && !omitEstimate;
     const patch = (body: object) =>
       api<{ warnings?: string[] }>(`/api/items/${itemId}`, {
         method: "PATCH",
@@ -547,10 +569,10 @@ export default function ItemDetailPage() {
     };
     try {
       const rs: { warnings?: string[] }[] = [];
-      if (dueDirty && estDirty && lastEdited === "est") {
+      if (dueDirty && estChanged && lastEdited === "est") {
         rs.push(await patch({ ...base, ...startPart, ...duePart }));
         rs.push(await patch(estPart));
-      } else if (dueDirty && estDirty) {
+      } else if (dueDirty && estChanged) {
         rs.push(await patch({ ...base, ...startPart, ...estPart }));
         rs.push(await patch(duePart));
       } else {
@@ -613,7 +635,7 @@ export default function ItemDetailPage() {
         },
       );
 
-      await load();
+      await flushAndLoad();
 
       if (resp.autoAssignedSprintName) {
         setSprintHint(
@@ -658,7 +680,7 @@ export default function ItemDetailPage() {
         body: JSON.stringify(body),
       });
       setCloseAsk(null);
-      await load();
+      await flushAndLoad();
     } catch (e) {
       setCloseError(e instanceof Error ? e.message : "保存失败");
     }
@@ -670,7 +692,7 @@ export default function ItemDetailPage() {
       body: JSON.stringify({ assigneeItemId: memberId }),
     });
 
-    await load();
+    await flushAndLoad();
   }
 
   // 票 2(US-M7):挂/摘 gate——切该站的依据全量(PUT),回刷详情
@@ -721,7 +743,7 @@ export default function ItemDetailPage() {
     if (!id) return;
     try {
       await sprintAction(key, id, "start");
-      await load();
+      await flushAndLoad();
     } catch (e) {
       setError(e instanceof Error ? e.message : t.board.startFailed);
     }
@@ -734,7 +756,7 @@ export default function ItemDetailPage() {
       body: JSON.stringify({ requirements: rows.filter((r) => r.attribute) }),
     });
 
-    await load();
+    await flushAndLoad();
 
     flashSaved();
   }
@@ -746,7 +768,7 @@ export default function ItemDetailPage() {
       body: JSON.stringify({ values: rows }),
     });
 
-    await load();
+    await flushAndLoad();
 
     flashSaved();
   }
@@ -769,7 +791,7 @@ export default function ItemDetailPage() {
       body: JSON.stringify({ labels: names }),
     });
     setError("");
-    await load();
+    await flushAndLoad();
     flashSaved();
   }
 
@@ -814,7 +836,21 @@ export default function ItemDetailPage() {
               disabled={saving}
             />
 
+            {/* spec 0279(YPJ-424):主列显式保存——右栏即时区一个按钮都没有,分区靠位置自明 */}
             <Stack direction="row" spacing={1} alignItems="center">
+              <Button
+                variant="contained"
+                onClick={saveBasics}
+                disabled={estInvalid || saving}
+              >
+                {t.item.save}
+              </Button>
+              {saved && (
+                <Typography variant="body2" color="text.secondary">
+                  {t.item.saved}
+                </Typography>
+              )}
+              <Box sx={{ flexGrow: 1 }} />
               <Button
                 size="small"
                 color="error"
@@ -977,7 +1013,7 @@ export default function ItemDetailPage() {
           item={item}
           statuses={statuses}
           itemId={String(itemId)}
-          onLoad={load}
+          onLoad={flushAndLoad}
           onMoveStatus={moveStatus}
           onAssign={assign}
           labelVocab={sortVocabByUsage(
@@ -1050,9 +1086,6 @@ export default function ItemDetailPage() {
             setLastEdited("est");
             scheduleTimelineSave.schedule();
           }}
-          estInvalid={estInvalid}
-          onSave={saveBasics}
-          saved={saved}
           saving={saving}
           sprintHint={sprintHint}
           feasibility={feasibility}

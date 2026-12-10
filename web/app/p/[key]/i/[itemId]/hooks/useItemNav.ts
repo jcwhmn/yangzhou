@@ -1,6 +1,6 @@
 // YPJ-257(spec 0168):桶内 consecutive 浏览——桶 = 看板(跨列连续:状态列序 × boardOrder)→ backlog(API 序)→ planned L1 组(API 序);
 // spec 0098:board ∩ backlog = ∅,planned 组成员两处皆不在;多组命中取首个(createdAt 序,正常一票一 L1 组)
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -18,8 +18,13 @@ export function useItemNav(
   key: string,
   sprints: SprintLite[],
   statuses: Status[],
+  /** spec 0279(YPJ-424):切票前先交草稿(主列脏时 flush);存 ref——page 每渲染都是新函数,进 deps 会每键重挂监听 */
+  beforeNavigate?: () => Promise<unknown> | void,
 ) {
   const router = useRouter();
+
+  const beforeNavigateRef = useRef(beforeNavigate);
+  beforeNavigateRef.current = beforeNavigate;
 
   const [nav, setNav] = useState<{
     prev: string | null;
@@ -110,7 +115,10 @@ export function useItemNav(
       const target = e.key === "ArrowLeft" ? nav.prev : nav.next;
       if (target) {
         e.preventDefault();
-        router.push(`/p/${key}/i/${target}`);
+        void (async () => {
+          await beforeNavigateRef.current?.();
+          router.push(`/p/${key}/i/${target}`);
+        })();
       } else {
         e.preventDefault();
         setNavEdge(e.key === "ArrowLeft" ? t.item.navFirst : t.item.navLast);
