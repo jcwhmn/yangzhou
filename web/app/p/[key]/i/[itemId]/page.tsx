@@ -993,6 +993,7 @@ export default function ItemDetailPage() {
           dueDate={dueDate}
           dueTime={dueTime}
           timelineLocked={timelineLocked}
+          container={item?.container ?? false}
           onStartDate={(v) => {
             setStartDate(v);
             scheduleTimelineSave(); // YPJ-282:即时保存(防抖)

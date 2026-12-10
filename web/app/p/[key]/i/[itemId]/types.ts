@@ -67,6 +67,8 @@ export type Item = {
 
   estimateUnit: string | null;
 
+  container: boolean; // spec 0276(YPJ-421):有未删子票的父票(派生,不落库)
+
   sprintId: string | null;
 
   sprintName: string | null;

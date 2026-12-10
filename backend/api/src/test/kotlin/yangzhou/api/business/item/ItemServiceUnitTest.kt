@@ -390,7 +390,7 @@ class ItemServiceUnitTest {
                 assertFailsWith<BadRequestException> {
                     service.create("CHE", "x", null, "task", null, null, emptyList())
                 }
-            assertEquals("本项目立票必须填预估", missing.message)
+            assertEquals("本项目立票必须填预估(父票可声明 container 免填)", missing.message)
 
             // 只给单位、值解析失败 → estimate.first 为 null,同样拦
             assertFailsWith<BadRequestException> {
@@ -2630,7 +2630,7 @@ class ItemServiceUnitTest {
         @Test
         fun `必填预估项目未填——400`() {
             every { projects.findByKey("CHE") } returns project.copy(estimateRequired = true)
-            assertEquals("本项目立票必须填预估", assertFailsWith<BadRequestException> { create() }.message)
+            assertEquals("本项目立票必须填预估(父票可声明 container 免填)", assertFailsWith<BadRequestException> { create() }.message)
         }
 
         @Test

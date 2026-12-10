@@ -268,6 +268,12 @@ interface ItemRepository : CrudRepository<Item, Long> {
 
     fun existsByParentObjectId(parentObjectId: UUID): Boolean
 
+    fun existsByParentObjectIdAndDeletedAtIsNull(parentObjectId: UUID): Boolean
+
+    /** spec 0276(YPJ-421):未删子票的父 objectId 集合——container 派生口径唯一来源。 */
+    @Query("select distinct i.parent_object_id from item i where i.parent_object_id in (:ids) and i.deleted_at is null")
+    fun findParentObjectIdsIn(ids: Collection<UUID>): List<UUID>
+
     fun findByObjectIdIn(objectIds: Collection<UUID>): List<Item>
 
     /** YPJ-177(spec 0123):item type 删除守卫——类型在用计数。注意方法名用实体真实属性 type(非 typeKey,派生查询按属性路径解析)。 */

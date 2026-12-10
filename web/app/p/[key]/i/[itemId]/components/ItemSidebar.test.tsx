@@ -69,6 +69,7 @@ function setup(over: Partial<Props> = {}) {
     dueDate: "2026-12-05",
     dueTime: "18:00",
     timelineLocked: false,
+    container: false,
     onStartDate: vi.fn(),
     onStartTime: vi.fn(),
     onDueDate: vi.fn(),
