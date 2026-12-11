@@ -53,7 +53,10 @@ class ProjectController(
     @GetMapping("/projects/{key}/deletion-preview")
     fun deletionPreview(
         @PathVariable key: String,
-    ): ProjectService.DeletionPreviewDto = service.deletionPreview(key)
+    ): ProjectService.DeletionPreviewDto {
+        projectGuard.requireMember(key)
+        return service.deletionPreview(key)
+    }
 
     /** YPJ-60:物理删除项目及从属数据;防护在 CLI 层(dry-run 默认,--force 才调)。 */
     @DeleteMapping("/projects/{key}")

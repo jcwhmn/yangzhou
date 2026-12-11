@@ -10,6 +10,7 @@ import yangzhou.api.business.member.MemberService
 import yangzhou.api.business.projectmember.ProjectMemberService
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.domain.Attribute
 import yangzhou.persistence.Item
 import yangzhou.persistence.Member
@@ -36,8 +37,9 @@ class CandidateServiceUnitTest {
     private val workspaceService = mockk<WorkspaceService>(relaxed = true)
     private val feasibility = mockk<FeasibilityService>(relaxed = true)
     private val projectMembers = mockk<ProjectMemberService>(relaxed = true)
+    private val projectGuard = mockk<ProjectGuard>(relaxed = true)
 
-    private val service = CandidateService(items, members, memberService, workspaceService, feasibility, projectMembers)
+    private val service = CandidateService(items, members, memberService, workspaceService, feasibility, projectMembers, projectGuard)
 
     private val item =
         Item(id = 1L, objectId = UUID(0, 1), projectObjectId = UUID(0, 100), number = 7, title = "任务", statusObjectId = UUID.randomUUID())

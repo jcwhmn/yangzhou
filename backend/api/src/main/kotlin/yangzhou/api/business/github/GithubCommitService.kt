@@ -6,6 +6,7 @@ import tools.jackson.databind.ObjectMapper
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.ItemCommitSnapshot
 import yangzhou.persistence.ItemGitRef
 import yangzhou.persistence.repository.ItemCommitSnapshotRepository
@@ -33,6 +34,7 @@ class GithubCommitService(
     private val objectMapper: ObjectMapper,
     private val clock: Clock,
     private val activityEvents: yangzhou.api.business.time.WorkActivityEventService,
+    private val projectGuard: ProjectGuard,
 ) {
     private val log = LoggerFactory.getLogger(GithubCommitService::class.java)
     data class CommitDto(
@@ -53,6 +55,7 @@ class GithubCommitService(
 
     fun commitsForItem(itemObjectId: UUID): List<RefCommitsDto> {
         val item = items.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId)
         val mounts = projectRepos.findByProjectObjectId(item.projectObjectId)
         if (mounts.isEmpty()) throw BadRequestException("项目未挂载 GitHub 仓库(设置 → GitHub)")
         val token =

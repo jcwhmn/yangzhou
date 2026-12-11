@@ -5,6 +5,7 @@ import yangzhou.api.business.feasibility.FeasibilityService
 import yangzhou.api.business.member.MemberService
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.domain.matching.MatchingEngine
 import yangzhou.domain.matching.Verdict
 import yangzhou.persistence.MemberStatus
@@ -24,6 +25,7 @@ class CandidateService(
     private val workspaceService: WorkspaceService,
     private val feasibility: FeasibilityService,
     private val projectMembers: yangzhou.api.business.projectmember.ProjectMemberService,
+    private val projectGuard: ProjectGuard,
 ) {
     data class VerdictDto(
         val kind: String,
@@ -46,6 +48,7 @@ class CandidateService(
 
     fun candidates(itemObjectId: UUID): List<CandidateDto> {
         val item = items.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId)
         val domainItem = feasibility.itemToDomain(item)
         val workspaceMembers = members.findByWorkspaceObjectId(workspaceService.required().objectId!!)
         val scopedMembers =
