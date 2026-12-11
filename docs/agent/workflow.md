@@ -23,7 +23,7 @@
 
 > 排/切 sprint、中途插票、类型与容量规矩见 `sprint-rules.md`(2026-12-09 V35 复盘后立)。
 
-sprint 全部票 Done 时,主动提醒用户做 sprint 收口/handoff(由用户执行);handoff 换届将 `.scratch/handoff/CURRENT.md` 挪 `.scratch/handoff/archive/YYYY-MM-DD-YPJ-N.md`,不覆盖。切 sprint(rollover)走 YPJ-116 一键 API(`actions/start` + closeActive/carryOver,web 弹窗预览同款),不再手工完成+逐条迁移。
+sprint 全部票 Done 时,主动提醒用户做 sprint 收口/handoff(由用户执行);handoff 换届将 `.scratch/handoff/CURRENT.md` 挪 `.scratch/handoff/archive/YYYY-MM-DD-YPJ-N.md`,不覆盖。**handoff 只在主 checkout(`D:\code\yangzhou`)执行**:`.scratch/` 是 gitignore 的 per-checkout 目录,worktree 里写出的 handoff 主 agent 看不到、删 worktree 即丢;在 worktree 里必须显式写主 checkout 的绝对路径。切 sprint(rollover)走 YPJ-116 一键 API(`actions/start` + closeActive/carryOver,web 弹窗预览同款),不再手工完成+逐条迁移。
 
 ## 过程档案(2026-11-01 立,YPJ-131 复盘)
 
