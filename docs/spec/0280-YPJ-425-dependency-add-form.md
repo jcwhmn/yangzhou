@@ -175,6 +175,36 @@ M 与后端 `blocked` 语义一致(`DependencyService: blocked = deps.any { !it.
 
 无架构破坏:后端零改、无 schema、无新依赖(用已装 MUI)。外部可见变化 = 依赖录入交互 + 右栏新增一行。`DependenciesTab` 与依赖/checklist 数据流零改。
 
-## ⑤ As-built(实现完成回填)
+## ⑤ As-built(实现完成回填,2026-12-11)
 
-(pending)
+### 落点 = §2 设计,零偏离(四条开放决策用户全同意,按默认取)
+
+- `DependencyAddForm.tsx`:MUI `Autocomplete`,默认模糊过滤(编号+标题子串,大小写不敏感);编号解析/命中复用 `lib/subitemNumber.ts`;Enter → 已选中项或编号命中即 `onAdd`,否则行内提示(非法/未命中/自身)。命中判定用未过滤列表(区分自身),options 过滤自身。props 不变,`DependenciesTab` 零改。
+- `ItemSidebar.tsx`:标签与关联之间「依赖 N(⛔M)」按钮行(M=0 不显 ⛔;null 显 —)。
+- `page.tsx`:3 个 props 接线,计数取 `useItemDependencies.deps`。
+- `texts.ts`:7 条文案。
+
+### 测试(实走)
+
+| 层 | 结果 |
+|---|---|
+| 单测 | `npm test` **914/914**(`DependencyAddForm` DA1–DA8 重写 8 例;`ItemSidebar` SB11 +1) |
+| 类型/格式 | `tsc --noEmit` 0 错;`format:check` 绿 |
+| 比例门禁 | ratio **2343/169 = 13.86** PASS |
+| e2e | 全量 **169 passed / 5.1m**(8082+3002);新增 `item-dependency-add.spec.ts` 1 例 |
+| 手测 | dev 3001 DEMO1107:下拉模糊/编号直达回车直加(`3`/`1`/`4`)/未命中 No options/自身不出现在下拉/依赖环被后端拒「会产生依赖环」——用户实走通过 |
+
+### 用例增减(§2.8 对照)
+
+- DA1–DA7 → 实落 DA1–DA8(+DA3 全码直达、DA8 拉取失败);
+- SB +1(SB11);
+- E1 落地。**另修两条既有 e2e 的防抖竞态 flake**(非本票引入,根因 = 0268 防抖自动保存 vs 表单录入,产品未改):
+  - `board.spec.ts` 日期用例:逐段 fill 后等本轮「PATCH→精确 item GET」落定,断言改库内真值 `expect.poll`;
+  - `gantt.spec.ts` 后写者为准:按结果重录(`estimateValue` 未被反推则重录两段,3 次封顶),已用强制抢跑探针证实 attempt 0 红→attempt 1 绿;
+  - `board.spec.ts` V10 依赖用例:`selectOption` → 编号直达。
+
+### 覆盖缺口(如实)
+
+- 未命中/非法/自身提示只在回车后出现(未回车仅「No options」)——用户拍板保持,不做即时提示。
+- 页面级接线(右栏点击跳 tab)只有 e2e 覆盖,无单测(页面归 e2e 口径)。
+- 已知未处理 flake:`dashboard.spec.ts` @smoke 全量偶红、单跑绿,与本票无关,未取证。
