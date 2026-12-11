@@ -65,6 +65,9 @@ jobs:
       # YPJ-375(spec 0242):api.http 请求分隔符 lint 自测(含删 ### 负例);静态门,不需 8082
       - run: node --test backend/script/api-http-lint.test.mjs
         working-directory: .
+      # YPJ-429(spec 0282):api.http 报告解析自测(纯函数,不需 8082)
+      - run: node --test backend/script/api-http-report.test.mjs
+        working-directory: .
       - if: always()
         uses: actions/upload-artifact@v4
         with:
