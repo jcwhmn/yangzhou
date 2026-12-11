@@ -4,7 +4,7 @@ name: unit
 # (两条独立 workflow 各自带 paths 过滤,跨 workflow 取件在单侧 PR 上必然缺件)。
 on:
   push:
-    branches: [main]  # 分支推送由 pull_request 事件跑,避免同 commit 双跑(YPJ-346)
+    branches: [main] # 分支推送由 pull_request 事件跑,避免同 commit 双跑(YPJ-346)
     paths: [backend/**, web/**, .github/workflows/unit.yml]
   pull_request:
     paths: [backend/**, web/**, .github/workflows/unit.yml]
@@ -48,7 +48,7 @@ jobs:
       # YPJ-346(spec 0236):npm → pnpm,pnpm 版本单一真相源 = web/package.json packageManager 字段
       - uses: pnpm/action-setup@v4
         with:
-          package_json_file: web/package.json  # uses 步 cwd=仓库根,不继承 job 级 working-directory,须显式指包文件
+          package_json_file: web/package.json # uses 步 cwd=仓库根,不继承 job 级 working-directory,须显式指包文件
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -67,6 +67,9 @@ jobs:
         working-directory: .
       # YPJ-429(spec 0282):api.http 报告解析自测(纯函数,不需 8082)
       - run: node --test backend/script/api-http-report.test.mjs
+        working-directory: .
+      # YPJ-432(spec 0283):端点覆盖自测(纯文本对账,不需 8082;YPJ-454 补挂,曾漏)
+      - run: node --test backend/script/api-http-coverage.test.mjs
         working-directory: .
       - if: always()
         uses: actions/upload-artifact@v4
