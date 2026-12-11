@@ -59,4 +59,9 @@
 
 ## ⑤ As-built
 
-(完工后回填)
+2026-12-12 同日完工(agent,分支 feat/YPJ-429-api-http-report):
+- 落地 = ②设计 + 探针修正四处:`--report=<dir>` 必须 = 连写(picocli 可选值分参不生效);spawnSync 需 `maxBuffer: 512MB`(VERBOSE 全量 ~925KB,默认 1MB ENOBUFS 直接杀死 ijhttp);`-L` 直接上 VERBOSE(HEADERS 不落体,probe 确认);body 逐行解析(正则少算一层空行,废弃)。
+- 实测静态请求数 = **665**(票面 767 是 ### 行数,含注释分隔行;lint 口径 665 与 ijhttp 对账一致)。
+- unit.yml 纳入 `api-http-report.test.mjs`(9 例,CI 静态门)。
+- 验证:U1 全绿 665/665 exit 0;U2 探针(改坏断言+删 ###)报告准确出失败行号/响应体/「跳过 1」⛔ exit 1;U3 打码生效(0 明文 Bearer);lint/lint-test/manual-cases 自检全绿;prettier 过。
+- 未做:报告保留上限(D1 默认不限)、--json(YPJ-433 需要时另加)。
