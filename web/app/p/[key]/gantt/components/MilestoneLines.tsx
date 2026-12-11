@@ -3,6 +3,7 @@
 import { Box, Tooltip } from "@mui/material";
 import Link from "next/link";
 import { type MilestoneMarker, type ReleaseMarker } from "../types";
+import { tokens } from "@/lib/tokens";
 
 /** YPJ-221(spec 0158 r2):Milestone/Release 时点竖线 + 顶部旗标带(方案 A′)。
  * 线 = 贯穿行区(条下层、pointerEvents none),虚=计划时点/实=已发生;
@@ -167,7 +168,7 @@ export function MilestoneLines({
             <Tooltip
               key={`${m.kind}-${m.id}`}
               title={
-                <Box sx={{ fontSize: 12 }}>
+                <Box sx={{ fontSize: tokens.font.sm }}>
                   {m.tooltipLines.map((l) => (
                     <Box key={l}>{l}</Box>
                   ))}
@@ -194,7 +195,7 @@ export function MilestoneLines({
                     color: m.color,
                     borderRadius: 1,
                     px: 0.5,
-                    fontSize: 12,
+                    fontSize: tokens.font.sm,
                     bgcolor: "background.paper",
                     fontWeight: m.bold ? "bold" : 400,
                     whiteSpace: "nowrap",

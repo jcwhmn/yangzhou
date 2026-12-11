@@ -25,6 +25,7 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
 import { DateInput } from "@/components/DateInput";
 import { PageShell } from "@/components/PageShell";
+import { tokens } from "@/lib/tokens";
 
 export type Milestone = {
   milestoneId: string;
@@ -154,7 +155,7 @@ function Timeline({ milestones }: { milestones: Milestone[] }) {
                       alignItems: "center",
                       justifyContent: "center",
                       borderRadius: "50%",
-                      fontSize: 12,
+                      fontSize: tokens.font.sm,
                       lineHeight: 1,
                       color:
                         timelineColor[m.status as keyof typeof timelineColor],
@@ -202,7 +203,7 @@ function Timeline({ milestones }: { milestones: Milestone[] }) {
             >
               <Typography
                 sx={{
-                  fontSize: 12,
+                  fontSize: tokens.font.sm,
                   color: timelineColor[m.status as keyof typeof timelineColor],
                 }}
               >

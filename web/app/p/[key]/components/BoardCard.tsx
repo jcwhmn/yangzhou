@@ -74,7 +74,7 @@ export default function BoardCard({
                   }}
                   sx={{ py: 0 }}
                 >
-                  <ArrowUpwardOutlined sx={{ fontSize: 14 }} />
+                  <ArrowUpwardOutlined sx={{ fontSize: tokens.font.base }} />
                 </IconButton>
                 <IconButton
                   size="small"
@@ -86,7 +86,7 @@ export default function BoardCard({
                   }}
                   sx={{ py: 0 }}
                 >
-                  <ArrowDownwardOutlined sx={{ fontSize: 14 }} />
+                  <ArrowDownwardOutlined sx={{ fontSize: tokens.font.base }} />
                 </IconButton>
               </Stack>
             )}

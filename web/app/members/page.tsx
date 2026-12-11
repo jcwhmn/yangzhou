@@ -34,6 +34,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me-store";
 import { t } from "@/lib/texts";
+import { tokens } from "@/lib/tokens";
 
 type Member = {
   memberId: string;
@@ -930,7 +931,7 @@ function AddTeamMemberSelect({
           setPicked("");
         }
       }}
-      sx={{ minWidth: 160, fontSize: 13, mt: 1 }}
+      sx={{ minWidth: 160, fontSize: tokens.font.md, mt: 1 }}
       options={candidates.map((m) => ({
         value: m.memberId,
         label: m.displayName,

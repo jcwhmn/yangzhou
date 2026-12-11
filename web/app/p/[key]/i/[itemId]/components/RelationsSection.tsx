@@ -14,6 +14,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
+import { tokens } from "@/lib/tokens";
 import {
   matchNumber,
   numberPrefix,
@@ -118,7 +119,7 @@ export function RelationsSection({
             alignItems="center"
             spacing={0.5}
           >
-            <Box sx={{ flex: 1, minWidth: 0, fontSize: "0.8125rem" }}>
+            <Box sx={{ flex: 1, minWidth: 0, fontSize: tokens.font.md }}>
               {r.number} {r.title}
             </Box>
             <IconButton

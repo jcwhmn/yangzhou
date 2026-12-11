@@ -42,7 +42,13 @@ export function verdictText(v: Verdict): string {
 
 export function VerdictLine({ v }: { v: Verdict }) {
   return (
-    <div style={{ color: colors[v.kind], fontSize: 14, lineHeight: 1.9 }}>
+    <div
+      style={{
+        color: colors[v.kind],
+        fontSize: tokens.font.base,
+        lineHeight: 1.9,
+      }}
+    >
       {verdictText(v)}
     </div>
   );

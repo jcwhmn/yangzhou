@@ -14,6 +14,7 @@ import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import ViewColumnIcon from "@mui/icons-material/ViewColumn";
 import { t } from "@/lib/texts";
+import { tokens } from "@/lib/tokens";
 
 /** YPJ-28/47 列配置(spec 0045)+ YPJ-131 列顺序(spec 0091 §6):列表按当前显示顺序传入,locked 行恒显不可勾;编号钉首位不入列。 */
 export function ColumnConfigPopover({
@@ -80,7 +81,7 @@ export function ColumnConfigPopover({
                 disabled={i === 0}
                 onClick={() => onMove(c.id, "up")}
               >
-                <ArrowUpwardIcon sx={{ fontSize: 16 }} />
+                <ArrowUpwardIcon sx={{ fontSize: tokens.font.lg }} />
               </IconButton>
               <IconButton
                 size="small"
@@ -88,7 +89,7 @@ export function ColumnConfigPopover({
                 disabled={i === columns.length - 1}
                 onClick={() => onMove(c.id, "down")}
               >
-                <ArrowDownwardIcon sx={{ fontSize: 16 }} />
+                <ArrowDownwardIcon sx={{ fontSize: tokens.font.lg }} />
               </IconButton>
             </Stack>
           ))}

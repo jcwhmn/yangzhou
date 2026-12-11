@@ -31,6 +31,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
 import { WF_FN_DICT, wfFnIcon, wfFnLabel } from "@/lib/groupWorkflow";
+import { tokens } from "@/lib/tokens";
 
 type GroupType = {
   typeKey: string;
@@ -89,7 +90,7 @@ function EdgeView({
         border: 1,
         borderColor: "divider",
         borderRadius: 1,
-        fontSize: 13,
+        fontSize: tokens.font.md,
         overflow: "hidden",
         whiteSpace: "nowrap",
       }}
