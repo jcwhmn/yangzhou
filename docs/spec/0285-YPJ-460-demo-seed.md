@@ -147,4 +147,34 @@ Item(8 个;`parent` = 父 item):
 
 ## ⑤ As-built
 
-(完工后回填)
+2026-12-12 完工(实测于 dev 8081,连跑两次结果一致)。
+
+**落地**:`backend/script/dev-seed-acme.mjs`(纯函数导出 + `main`,风格对齐 api-http-*.mjs)+ `dev-seed-acme.test.mjs`(9 例 node --test,全绿)。
+
+实测数据探针(2026-12-12,API 直调,非推断):
+
+| 验收点 | 实测 |
+|---|---|
+| 项目 | `ACME` 五态 `To Do / In Progress / In Review / QA / Done`,与代码缺省一致 |
+| 判定三态 | ACME-1 green(✓),ACME-2 yellow(✓+△未评级),ACME-3 red(✓+✗),ACME-4 green(✓有余),ACME-5 yellow(△),ACME-6 yellow(△差 1 级),ACME-7 red(✗+✓有余);项目 rollup=RED |
+| 迭代 | 迭代 1 active 恰含 ACME-2/3/4(其中 ACME-4 Done);迭代 2 planned 含 ACME-7 |
+| 燃尽 | `metrics/burndown` total=3,actual 序列有历史 |
+| 甘特 | 包络 2026-12-05 ~ 2026-12-24;ACME-3 overdue=true;里程碑/Release 徽标在行上 |
+| 工时 | ACME-2 三条 90/120/60 = 270min;ACME-3 两条 45/90 = 135min,跨天 |
+| 站会 | 选 **ME** 后:昨日完成 1(ACME-4)、今日名下含 ACME-1/2/3/5/6、阻塞含 ACME-3 |
+| 回收站 | ACME-8「待删草稿」1 条 |
+| 清单/依赖/评论 | ACME-2 清单 2 项(1 完成);ACME-3 依赖 ACME-2 且 blocked=true;评论 2+1 |
+
+**实现中踩到的两处事实(已写进脚本注释)**:
+
+1. **激活 sprint 必须在 item 开工之后**:`To Do → 进行态` 会自动把票拉进当前 active sprint(YPJ-120,`added_reason=reopen`)。先激活会把 backlog 的 epic / 性能压测一起吸进迭代 1,迭代成员就不是票面要的 3 个。
+2. **直建目标态不产 `status_changed` 活动**:所以 item 一律先建在 To Do 再 PATCH 迁移,否则站会「昨日完成」/燃尽/甘特时间锚全丢。
+
+**额外的 dev-only 一步**:站会按**自然日**筛 `status_changed` 活动,API 无法指定活动时间 → 脚本末尾用 `docker exec postgres psql` 把 ACME-4 那条活动回拨到昨天(仅 dev,已在护栏内)。不是产品代码,不走迁移。
+
+**新发现的产品缺陷(已立票 YPJ-461)**:`DELETE /api/projects/{key}` 不清 `release` → 有 Release 的项目必 409 `fk_release_project`。种子脚本暂在 API 层绕过(先逐项摘 release 成员、删 release,再删项目);YPJ-461 修完可删掉绕行。
+
+**截图时的注意事项(转 YPJ-459)**:
+
+- 站会页缺省选「第一个非虚拟成员」(dev 上是 `jcw`),首屏是空的 → 截图前先在右上角切到 **ME**;且站会是 workspace 全项目的,今日/阻塞里会混入其它 dev 手测项目的残留票(dev 库历史所致,非本种子问题)。
+- 看板只显示 active sprint 成员 + 其祖先链,故 ACME-1(epic 不在迭代)作为父链上下文出现,ACME-5/6 在 Backlog 视图。
