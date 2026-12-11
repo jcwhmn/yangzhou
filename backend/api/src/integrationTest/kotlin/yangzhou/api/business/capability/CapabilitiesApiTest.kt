@@ -1,5 +1,6 @@
 package yangzhou.api.business.capability
 
+import org.junit.jupiter.api.Nested
 import yangzhou.api.AbstractApiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,5 +53,44 @@ class CapabilitiesApiTest : AbstractApiTest() {
             .exchange()
             .expectStatus()
             .isNotFound()
+    }
+
+    /** YPJ-456:DELETE 此前无覆盖(433 分析 4 空白端点之一)。 */
+    @Nested
+    inner class delete {
+        @Test
+        fun `删除后 capabilities list 无该项,未知属性 404`() {
+            val authed = bootstrapAndAuth()
+            createSkillAttribute(authed, "Java")
+            setCapability(authed, "Java", 3)
+
+            authed
+                .delete()
+                .uri("/api/capabilities/Java")
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+
+            val list =
+                json.readTree(
+                    authed
+                        .get()
+                        .uri("/api/capabilities")
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String::class.java)
+                        .returnResult()
+                        .responseBody!!,
+                )
+            assertEquals(true, list.none { it["attribute"].asText() == "Java" })
+
+            authed
+                .delete()
+                .uri("/api/capabilities/Ghost")
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+        }
     }
 }
