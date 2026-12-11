@@ -1,5 +1,6 @@
 package yangzhou.api.business.time
 
+import io.mockk.Called
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -53,6 +54,7 @@ class TimeEntryServiceUnitTest {
     private val itemTypes = mockk<ItemTypeRepository>(relaxed = true)
     private val dismissals = mockk<yangzhou.persistence.repository.WorkTimeDismissalRepository>(relaxed = true)
     private val statuses = mockk<yangzhou.persistence.repository.StatusRepository>(relaxed = true)
+    private val activityLogger = mockk<yangzhou.api.business.item.ItemActivityLogger>(relaxed = true) // spec 0281
 
     private val service =
         TimeEntryService(
@@ -71,6 +73,7 @@ class TimeEntryServiceUnitTest {
             itemTypes,
             dismissals,
             statuses,
+            activityLogger,
         )
 
     private val item =
@@ -852,6 +855,92 @@ class TimeEntryServiceUnitTest {
 
             assertEquals(1, out.size)
             assertEquals("feat/z", out[0].ref)
+        }
+    }
+
+    /** spec 0281(YPJ-423):用户可达工时动作全留痕——六分支各一行,actor 必填。 */
+    @Nested
+    inner class ActivityLogging {
+        private fun loggedKinds(): MutableList<String> {
+            val kinds = mutableListOf<String>()
+            verify { activityLogger.log(any(), capture(kinds), any(), any(), any(), any()) }
+            return kinds
+        }
+
+        @Test
+        fun `minutes 补录记 time_logged,new 为分钟数`() {
+            service.create(item.objectId, 30, null, null, null)
+            assertEquals(listOf("time_logged"), loggedKinds())
+            verify { activityLogger.log(item.objectId!!, "time_logged", null, "30 分钟", me.objectId!!, null) }
+        }
+
+        @Test
+        fun `起止补录记 time_logged,new 为起止区间`() {
+            service.create(item.objectId, null, "2026-12-12T09:00:00Z", "2026-12-12T11:00:00Z", null)
+            assertEquals(listOf("time_logged"), loggedKinds())
+            verify {
+                activityLogger.log(item.objectId!!, "time_logged", null, "2026-12-12T09:00:00Z ~ 2026-12-12T11:00:00Z", me.objectId!!, null)
+            }
+        }
+
+        @Test
+        fun `开计时记 time_started`() {
+            every { timeEntries.findByMemberObjectIdAndEndedAtIsNull(me.objectId!!) } returns emptyList()
+            service.create(item.objectId, null, null, null, null)
+            assertEquals(listOf("time_started"), loggedKinds())
+        }
+
+        @Test
+        fun `开新计时自动停旧——旧条记 time_stopped,再记 time_started`() {
+            val running =
+                TimeEntry(itemObjectId = item.objectId!!, memberObjectId = me.objectId!!, startedAt = Instant.parse("2026-12-12T08:00:00Z"))
+            every { timeEntries.findByMemberObjectIdAndEndedAtIsNull(me.objectId!!) } returns listOf(running)
+            service.create(item.objectId, null, null, null, null)
+            assertEquals(listOf("time_stopped", "time_started"), loggedKinds())
+            verify { activityLogger.log(item.objectId!!, "time_stopped", "2026-12-12T08:00:00Z", any(), me.objectId!!, null) }
+        }
+
+        @Test
+        fun `stop 记 time_stopped,old 为开始 new 为结束`() {
+            val entry =
+                TimeEntry(id = 1L, objectId = UUID(0, 1), itemObjectId = item.objectId!!, memberObjectId = me.objectId!!, startedAt = Instant.parse("2026-12-12T08:00:00Z"))
+            every { memberService.current().objectId } returns me.objectId
+            every { timeEntries.findByObjectId(UUID(0, 1)) } returns entry
+            service.stop(UUID(0, 1))
+            assertEquals(listOf("time_stopped"), loggedKinds())
+            verify { activityLogger.log(item.objectId!!, "time_stopped", "2026-12-12T08:00:00Z", any(), me.objectId!!, null) }
+        }
+
+        @Test
+        fun `编辑 minutes 记 time_edited,old 为原值`() {
+            val entry =
+                TimeEntry(id = 1L, objectId = UUID(0, 1), itemObjectId = item.objectId!!, memberObjectId = me.objectId!!, startedAt = Instant.parse("2026-12-12T08:00:00Z"), endedAt = Instant.parse("2026-12-12T09:00:00Z"), minutes = 30)
+            every { memberService.current().objectId } returns me.objectId
+            every { timeEntries.findByObjectId(UUID(0, 1)) } returns entry
+            service.update(UUID(0, 1), 60, null, false)
+            assertEquals(listOf("time_edited"), loggedKinds())
+            verify { activityLogger.log(item.objectId!!, "time_edited", "30 分钟", "60 分钟", me.objectId!!, null) }
+        }
+
+        @Test
+        fun `confirm 冻结无值变化不记`() {
+            val entry =
+                TimeEntry(id = 1L, objectId = UUID(0, 1), itemObjectId = item.objectId!!, memberObjectId = me.objectId!!, startedAt = Instant.parse("2026-12-12T08:00:00Z"), endedAt = Instant.parse("2026-12-12T09:00:00Z"), minutes = 30, note = "n")
+            every { memberService.current().objectId } returns me.objectId
+            every { timeEntries.findByObjectId(UUID(0, 1)) } returns entry
+            service.update(UUID(0, 1), 30, "n", true)
+            verify { activityLogger wasNot Called }
+        }
+
+        @Test
+        fun `删除记 time_deleted,old 为被删区间`() {
+            val entry =
+                TimeEntry(id = 1L, objectId = UUID(0, 1), itemObjectId = item.objectId!!, memberObjectId = me.objectId!!, startedAt = Instant.parse("2026-12-12T08:00:00Z"), endedAt = Instant.parse("2026-12-12T09:00:00Z"))
+            every { memberService.current().objectId } returns me.objectId
+            every { timeEntries.findByObjectId(UUID(0, 1)) } returns entry
+            service.delete(UUID(0, 1))
+            assertEquals(listOf("time_deleted"), loggedKinds())
+            verify { activityLogger.log(item.objectId!!, "time_deleted", "2026-12-12T08:00:00Z ~ 2026-12-12T09:00:00Z · 60 分钟", null, me.objectId!!, null) }
         }
     }
 }
