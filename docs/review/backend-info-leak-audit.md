@@ -220,7 +220,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 
 ## 11. 拆票(已建票,2026-12-11)
 
-> 按仓库规矩:父票 + 子票;一子票一分支一 PR;建票必带预估;agent 建票默认 Backlog;功能/行为变更票先立 spec(`docs/spec/0281`)。以下为实际建票结果。
+> 按仓库规矩:父票 + 子票;一子票一分支一 PR;建票必带预估;agent 建票默认 Backlog;功能/行为变更票先立 spec(`docs/spec/0284`)。以下为实际建票结果。
 
 ### 父票
 
@@ -232,19 +232,19 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 
 | # | 建议标题 | 类 | 预估 | 范围 | spec |
 |---|---|---|---|---|---|
-| T1 | 安全:改密日志明文脱敏 | C/P0 | 2h | H1:AccessLogFilter 改 contains 匹配 + 补键;`/members/me/password` 不记 body;grep/轮换 | 0281 §3.1 |
-| T2 | 安全:项目级读端点补门 | C/P0 | 4h | H6/H7/H8/H10/H11/M2:metrics ×10、feasibility ×3、candidates、commits、repos/rules、deletion-preview | 0281 §3.2 |
-| T3 | 安全:聚合读按可见性过滤 | C/P0 | 6h | H2/H3/H4/H5/L3:recycle-bin、standup?member、search、dashboard、favorite | 0281 §3.3 |
-| T4 | 安全:成员能力读门 | C/P0 | 1h | H9:`/members/{id}/capabilities` 对齐写门 | 0281 §3.4 |
-| T5 | 安全:GitHub 治理端点补门 | C/P0 | 3h | H13/H14:token 三端点、branch create、repos/rules 读 | 0281 §3.5 |
-| T6 | 安全:项目设置/团队/last-project/recompute 补门 | C/P0 | 3h | W1–W4 | 0281 §3.6 |
-| T7 | 安全:附件默认凭据收口 | C/P0 | 2h | H12:prod env fail-fast + compose 随机密钥 + 端口绑定 | 0281 §3.7 |
-| T8 | 安全:PAT 加密落库(需决策) | C/P1 | 6h | M1:密钥管理方案待拍板(env key/KMS/接受风险+最小 scope) | 0281 §3.5 |
-| T9 | 安全:邀请 token 改 fragment/POST | C/P1 | 3h | M3 | 0281 §3.8 |
-| T10 | 安全:登录枚举与限流 | C/P1 | 4h | M4/M5 | 0281 §3.9 |
-| T11 | 安全:文档/版本/错误信息收紧 | C/P1 | 2h | L10/L11/L12/L13 | 0281 §3.10 |
-| T12 | 安全:端点守卫架构测试 | A/P0 | 3h | 新增:扫描 `@*Mapping` 断言公开白名单或 guard,防回归 | 0281 §3.12 |
-| T13 | 安全:CLI token 权限 + 清理测试凭据 | A/P2 | 2h | L1/L6 | 0281 §3.11 |
+| T1 | 安全:改密日志明文脱敏 | C/P0 | 2h | H1:AccessLogFilter 改 contains 匹配 + 补键;`/members/me/password` 不记 body;grep/轮换 | 0284 §3.1 |
+| T2 | 安全:项目级读端点补门 | C/P0 | 4h | H6/H7/H8/H10/H11/M2:metrics ×10、feasibility ×3、candidates、commits、repos/rules、deletion-preview | 0284 §3.2 |
+| T3 | 安全:聚合读按可见性过滤 | C/P0 | 6h | H2/H3/H4/H5/L3:recycle-bin、standup?member、search、dashboard、favorite | 0284 §3.3 |
+| T4 | 安全:成员能力读门 | C/P0 | 1h | H9:`/members/{id}/capabilities` 对齐写门 | 0284 §3.4 |
+| T5 | 安全:GitHub 治理端点补门 | C/P0 | 3h | H13/H14:token 三端点、branch create、repos/rules 读 | 0284 §3.5 |
+| T6 | 安全:项目设置/团队/last-project/recompute 补门 | C/P0 | 3h | W1–W4 | 0284 §3.6 |
+| T7 | 安全:附件默认凭据收口 | C/P0 | 2h | H12:prod env fail-fast + compose 随机密钥 + 端口绑定 | 0284 §3.7 |
+| T8 | 安全:PAT 加密落库(需决策) | C/P1 | 6h | M1:密钥管理方案待拍板(env key/KMS/接受风险+最小 scope) | 0284 §3.5 |
+| T9 | 安全:邀请 token 改 fragment/POST | C/P1 | 3h | M3 | 0284 §3.8 |
+| T10 | 安全:登录枚举与限流 | C/P1 | 4h | M4/M5 | 0284 §3.9 |
+| T11 | 安全:文档/版本/错误信息收紧 | C/P1 | 2h | L10/L11/L12/L13 | 0284 §3.10 |
+| T12 | 安全:端点守卫架构测试 | A/P0 | 3h | 新增:扫描 `@*Mapping` 断言公开白名单或 guard,防回归 | 0284 §3.12 |
+| T13 | 安全:CLI token 权限 + 清理测试凭据 | A/P2 | 2h | L1/L6 | 0284 §3.11 |
 
 合计:P0 24h / P1 15h / P2 2h,共 41h(粗估,以建票时复核为准)。可合并/可砍项:T4 可并入 T2;T13 可并入 T11;T8 需先拍板再排。
 
@@ -304,4 +304,4 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 
 ---
 
-*本报告为只读审计;修复项以 spec 0281 与实际建票为准。*
+*本报告为只读审计;修复项以 spec 0284 与实际建票为准。*
