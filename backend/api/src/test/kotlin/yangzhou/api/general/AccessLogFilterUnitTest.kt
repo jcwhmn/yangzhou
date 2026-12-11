@@ -128,4 +128,29 @@ class AccessLogFilterUnitTest {
         assertTrue(line.contains("status=401"), line)
         assertFalse(line.contains("body="), line)
     }
+
+    @Test
+    fun `复合敏感键按包含匹配脱敏——oldPassword、newPassword、passwordHash、accessToken`() {
+        val body =
+            """{"oldPassword":"oldpw","newPassword":"newpw","passwordHash":"h","accessToken":"a","nested":{"clientSecret":"c"}}"""
+        val line = run("PUT", "/api/members/me/password", body)
+        assertTrue(line.contains("path=/api/members/me/password"), line)
+        assertFalse(line.contains("oldpw"), line)
+        assertFalse(line.contains("newpw"), line)
+        assertFalse(line.contains("body="), line)
+    }
+
+    @Test
+    fun `普通写请求的复合敏感键脱敏为星号`() {
+        val body =
+            """{"oldPassword":"oldpw","newPassword":"newpw","passwordHash":"h","accessToken":"a","nested":{"clientSecret":"c"}}"""
+        val line = run("PUT", "/api/members/other/credentials", body)
+        assertTrue(line.contains("\"oldPassword\":\"***\""), line)
+        assertTrue(line.contains("\"newPassword\":\"***\""), line)
+        assertTrue(line.contains("\"passwordHash\":\"***\""), line)
+        assertTrue(line.contains("\"accessToken\":\"***\""), line)
+        assertTrue(line.contains("\"clientSecret\":\"***\""), line)
+        assertFalse(line.contains("oldpw"), line)
+        assertFalse(line.contains("newpw"), line)
+    }
 }

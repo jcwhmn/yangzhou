@@ -19,7 +19,8 @@ import java.nio.charset.StandardCharsets
 
 /**
  * YPJ-33:REST API 访问日志——每 call 一行(method/path/status/durationMs,写操作附 body)。
- * 脱敏硬规则:body JSON 键名命中拒绝表 → "***",原文永不落日志;body 截 500 chars。
+ * 脱敏硬规则:body JSON 键名**包含**拒绝表关键字(大小写不敏感)→ "***",原文永不落日志;body 截 500 chars。
+ * 改密端点(/api/members/me/password)不记录 body 段,避免任何形式的密码入日志。
  * 级别:写操作 INFO / 其余 DEBUG(logger yangzhou.api.access,yml 可调)。
  */
 @Component
@@ -42,7 +43,7 @@ class AccessLogFilter(
             chain.doFilter(wrapped, response)
         } finally {
             val method = request.method
-            val body = if (method in WRITES) readBody(wrapped) else ""
+            val body = if (method in WRITES && request.requestURI !in NO_BODY_PATHS) readBody(wrapped) else ""
             val line =
                 buildString {
                     append("method=").append(method)
@@ -75,7 +76,7 @@ class AccessLogFilter(
             node.isObject -> {
                 val obj = node as ObjectNode
                 node.properties().toList().forEach { (name, child) ->
-                    if (name.lowercase() in SENSITIVE) {
+                    if (SENSITIVE.any { name.lowercase().contains(it) }) {
                         obj.put(name, "***")
                     } else {
                         mask(child)
@@ -90,7 +91,24 @@ class AccessLogFilter(
     companion object {
         private val LOG = LoggerFactory.getLogger("yangzhou.api.access")
         private val WRITES = setOf("POST", "PUT", "PATCH", "DELETE")
-        private val SENSITIVE = setOf("password", "token", "secret", "githubtoken", "authorization", "apikey")
+        private val SENSITIVE =
+            setOf(
+                "password",
+                "oldpassword",
+                "newpassword",
+                "passwordhash",
+                "token",
+                "accesstoken",
+                "refreshtoken",
+                "secret",
+                "clientsecret",
+                "githubtoken",
+                "authorization",
+                "apikey",
+                "invitetoken",
+                "privatekey",
+            )
+        private val NO_BODY_PATHS = setOf("/api/members/me/password")
         private const val MAX_BODY = 500
         internal const val ATTR = "yz.access.handler"
 
