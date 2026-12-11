@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.business.member.MemberService
 import yangzhou.api.business.project.ProjectService
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.Favorite
 import yangzhou.persistence.repository.FavoriteRepository
 import yangzhou.persistence.repository.ProjectRepository
@@ -17,6 +18,7 @@ class FavoriteService(
     private val projects: ProjectRepository,
     private val memberService: MemberService,
     private val projectService: ProjectService,
+    private val projectGuard: ProjectGuard,
 ) {
     data class FavoriteDto(
         val projectId: UUID,
@@ -26,6 +28,7 @@ class FavoriteService(
 
     @Transactional
     fun add(projectKey: String): FavoriteDto {
+        projectGuard.requireMember(projectKey) // YPJ-443:非成员不得收藏任意项目
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
         val meId = memberService.current().objectId!!
         val pid = project.objectId!!

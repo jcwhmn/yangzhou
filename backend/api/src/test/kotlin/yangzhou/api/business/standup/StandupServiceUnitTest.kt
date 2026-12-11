@@ -6,7 +6,9 @@ import io.mockk.mockk
 import org.junit.jupiter.api.BeforeEach
 import yangzhou.api.business.dependency.DependencyService
 import yangzhou.api.business.member.MemberService
+import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.AdminGuard
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.Member
@@ -32,7 +34,8 @@ class StandupServiceUnitTest {
     private val activities = mockk<ItemActivityRepository>(relaxed = true)
     private val dependencyService = mockk<DependencyService>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
-    private val service = StandupService(projects, items, statuses, members, activities, dependencyService, memberService)
+    private val adminGuard = mockk<AdminGuard>(relaxed = true)
+    private val service = StandupService(projects, items, statuses, members, activities, dependencyService, memberService, adminGuard)
 
     private val me =
         Member(id = 5L, objectId = UUID(0, 5), workspaceObjectId = UUID(0, 9), username = null, passwordHash = "h", displayName = "me")
@@ -56,7 +59,7 @@ class StandupServiceUnitTest {
 
     @BeforeEach
     fun setup() {
-        clearMocks(projects, items, statuses, members, activities, dependencyService, memberService)
+        clearMocks(projects, items, statuses, members, activities, dependencyService, memberService, adminGuard)
         every { memberService.current() } returns me
         every { projects.findAll() } returns listOf(project)
         every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns listOf(open, done)
@@ -112,7 +115,14 @@ class StandupServiceUnitTest {
     }
 
     @Test
-    fun unknownMemberRejected() {
+    fun crossMemberReadForbidden() {
+        every { adminGuard.isAdmin() } returns false
+        assertFailsWith<ForbiddenException> { service.standup(UUID.randomUUID()) }
+    }
+
+    @Test
+    fun unknownMemberRejectedWhenAdmin() {
+        every { adminGuard.isAdmin() } returns true
         every { members.findByObjectId(any()) } returns null
         assertFailsWith<NotFoundException> { service.standup(UUID.randomUUID()) }
     }

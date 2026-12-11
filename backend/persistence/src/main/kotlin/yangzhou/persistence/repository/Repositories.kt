@@ -831,6 +831,7 @@ interface ProjectViewRepository : CrudRepository<ProjectView, Long> {
 
 data class SearchHitRow(
     val itemId: UUID,
+    val projectObjectId: UUID,
     val projectKey: String,
     val number: String,
     val title: String,
@@ -839,7 +840,7 @@ data class SearchHitRow(
 
 interface SearchRepository : Repository<Item, Long> {
     @Query(
-        """SELECT i.object_id AS item_id, p.key AS project_key,
+        """SELECT i.object_id AS item_id, i.project_object_id AS project_object_id, p.key AS project_key,
             p.key || '-' || i.number AS number, i.title, s.name AS status
             FROM item i JOIN project p ON i.project_object_id = p.object_id
             LEFT JOIN status s ON i.status_object_id = s.object_id

@@ -8,6 +8,7 @@ import yangzhou.api.business.itemgroup.ItemGroupService
 import yangzhou.api.business.milestone.MilestoneService
 import yangzhou.api.business.standup.StandupDto
 import yangzhou.api.business.standup.StandupService
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.Project
 import yangzhou.persistence.repository.ProjectRepository
 import java.util.UUID
@@ -21,7 +22,8 @@ class DashboardServiceUnitTest {
     private val standupService = mockk<StandupService>(relaxed = true)
     private val groups = mockk<ItemGroupService>(relaxed = true)
     private val milestoneService = mockk<MilestoneService>(relaxed = true)
-    private val service = DashboardService(projects, standupService, groups, milestoneService)
+    private val projectGuard = mockk<ProjectGuard>(relaxed = true)
+    private val service = DashboardService(projects, standupService, groups, milestoneService, projectGuard)
 
     private val live = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
     private val archived =
@@ -36,7 +38,8 @@ class DashboardServiceUnitTest {
 
     @BeforeEach
     fun setup() {
-        clearMocks(projects, standupService, groups, milestoneService)
+        clearMocks(projects, standupService, groups, milestoneService, projectGuard)
+        every { projectGuard.visibleProjectObjectIds() } returns null
         every { projects.findAll() } returns listOf(live, archived)
         every { standupService.standup(null) } returns StandupDto(UUID.randomUUID(), "me", emptyList(), emptyList(), emptyList())
     }
@@ -94,5 +97,15 @@ class DashboardServiceUnitTest {
             listOf(ItemGroupService.GroupDto(UUID.randomUUID(), "sprint", "V9", "active", null, null))
         every { milestoneService.list(any()) } returns emptyList()
         assertEquals(listOf("NEW"), service.dashboard().live.map { it.projectKey })
+    }
+
+    @Test
+    fun `YPJ-443——live 只聚合可见项目`() {
+        every { projectGuard.visibleProjectObjectIds() } returns setOf(UUID(0, 1)) // 仅 CHE 可见
+        every { projects.findAllByObjectIdIn(setOf(UUID(0, 1))) } returns listOf(live)
+        every { groups.listLevel1Groups("CHE") } returns
+            listOf(ItemGroupService.GroupDto(UUID.randomUUID(), "sprint", "V9", "active", null, null))
+        every { milestoneService.list(any()) } returns emptyList()
+        assertEquals(listOf("CHE"), service.dashboard().live.map { it.projectKey })
     }
 }

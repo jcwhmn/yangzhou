@@ -1,6 +1,7 @@
 package yangzhou.api.business.search
 
 import org.springframework.stereotype.Service
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.repository.SearchRepository
 import java.util.UUID
 
@@ -8,6 +9,7 @@ import java.util.UUID
 @Service
 class SearchService(
     private val searchRepo: SearchRepository,
+    private val projectGuard: ProjectGuard,
 ) {
     data class SearchResult(
         val itemId: UUID,
@@ -17,8 +19,11 @@ class SearchService(
         val status: String,
     )
 
-    fun search(query: String): List<SearchResult> = searchRepo.search(likePattern(query)).map {
-        SearchResult(it.itemId, it.projectKey, it.number, it.title, it.status ?: "")
+    fun search(query: String): List<SearchResult> {
+        val visible = projectGuard.visibleProjectObjectIds() // YPJ-443:只返回可见项目的 item
+        return searchRepo.search(likePattern(query))
+            .filter { visible == null || it.projectObjectId in visible }
+            .map { SearchResult(it.itemId, it.projectKey, it.number, it.title, it.status ?: "") }
     }
 
     companion object {

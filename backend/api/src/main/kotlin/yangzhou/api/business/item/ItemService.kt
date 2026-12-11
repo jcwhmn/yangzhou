@@ -1190,17 +1190,20 @@ class ItemService(
                 val parent = r.parentObjectId?.let { parentById[it] }
                 parent == null || parent.deletedAt == null
             }
+        val visible = projectGuard.visibleProjectObjectIds() // YPJ-443:只返回可见项目的软删 item
         val projectMap = projects.findAll().associateBy { it.objectId }
-        return roots.map { item ->
-            val project = projectMap[item.projectObjectId]
-            RecycleItemDto(
-                itemId = item.objectId,
-                number = "${project?.key ?: "?"}-${item.number}",
-                title = item.title,
-                projectName = project?.name ?: "?",
-                deletedAt = item.deletedAt?.toString(),
-            )
-        }
+        return roots
+            .filter { visible == null || it.projectObjectId in visible }
+            .map { item ->
+                val project = projectMap[item.projectObjectId]
+                RecycleItemDto(
+                    itemId = item.objectId,
+                    number = "${project?.key ?: "?"}-${item.number}",
+                    title = item.title,
+                    projectName = project?.name ?: "?",
+                    deletedAt = item.deletedAt?.toString(),
+                )
+            }
     }
 
     data class RecycleItemDto(

@@ -72,6 +72,16 @@ class ProjectGuard(
         return hasProjectRole(project, currentMember(), Role.LEAD.value)
     }
 
+    /** 可见性(矩阵行 6):admin → null(全量);否则池行∪角色行的 project objectId 集。
+     *  供聚合读(recycle-bin/search/dashboard)过滤使用;与 ProjectService.visibleProjectObjectIds() 同规则。 */
+    fun visibleProjectObjectIds(): Set<UUID>? {
+        if (adminGuard.isAdmin()) return null
+        val me = currentMember()
+        val poolIds = projectMembers.findByMemberObjectId(me.objectId!!).map { it.projectObjectId }
+        val roleIds = memberRoles.findByMemberId(me.id!!).mapNotNull { it.projectId }
+        return (poolIds + projects.findAllById(roleIds).mapNotNull { it.objectId }).toSet()
+    }
+
     /** 全局成员目录/建项目门(行 3b/25):admin ∨ 持有 ≥1 条 (editor, project) 行。 */
     fun requireEditorAnywhere() {
         if (adminGuard.isAdmin()) return

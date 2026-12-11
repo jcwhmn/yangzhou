@@ -8,7 +8,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import yangzhou.api.business.member.MemberService
 import yangzhou.api.business.project.ProjectService
+import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.Favorite
 import yangzhou.persistence.Project
 import yangzhou.persistence.repository.FavoriteRepository
@@ -24,14 +26,15 @@ class FavoriteServiceUnitTest {
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
     private val projectService = mockk<ProjectService>(relaxed = true)
-    private val service = FavoriteService(favorites, projects, memberService, projectService)
+    private val projectGuard = mockk<ProjectGuard>(relaxed = true)
+    private val service = FavoriteService(favorites, projects, memberService, projectService, projectGuard)
 
     private val meId = UUID(0, 5)
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
 
     @BeforeEach
     fun setup() {
-        clearMocks(favorites, projects, memberService)
+        clearMocks(favorites, projects, memberService, projectGuard)
         every { memberService.current().objectId } returns meId
         every { projectService.visibleProjectObjectIds() } returns null
         every { projects.findByKey("CHE") } returns project
@@ -43,6 +46,12 @@ class FavoriteServiceUnitTest {
         fun missingProjectRejected() {
             every { projects.findByKey("NOPE") } returns null
             assertFailsWith<NotFoundException> { service.add("NOPE") }
+        }
+
+        @Test
+        fun nonMemberAddRejected() {
+            every { projectGuard.requireMember("CHE") } throws ForbiddenException("无权访问该项目")
+            assertFailsWith<ForbiddenException> { service.add("CHE") }
         }
 
         @Test
