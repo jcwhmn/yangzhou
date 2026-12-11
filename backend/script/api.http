@@ -6427,3 +6427,347 @@ Authorization: Bearer {{token}}
 ### 389 清场:物理删项目
 DELETE {{host}}/api/projects/REL389?force=true
 Authorization: Bearer {{token}}
+
+### ============ 390. YPJ-442 项目级读门(节内自含:自建项目/账号/组/item;跑过「登录」后可单跑本节) ============
+### 验证 metrics×10 / feasibility / candidates / commits / repos / workflow-rules / deletion-preview:
+### 池成员 200、池外 403、不存在项目 404(NotFound 先于 403);shortfall 按可见性过滤。
+
+### 节首自登录(admin)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "me",
+  "password": "secret123"
+}
+
+> {% client.global.set("token", response.body.token); %}
+
+### admin 建目标项目 RG42
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "RG42{{run}}",
+  "name": "YPJ-442 读门"
+}
+
+> {%
+    client.global.set("rg42Key", response.body.key);
+    client.global.set("rg42Id", response.body.projectId);
+%}
+
+### admin 建 sprint 组 S1
+POST {{host}}/api/projects/{{rg42Key}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "S1",
+  "startDate": "2026-12-01",
+  "endDate": "2026-12-31"
+}
+
+> {% client.global.set("rg42Group", response.body.groupId); %}
+
+### admin 建 item
+POST {{host}}/api/projects/{{rg42Key}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "读门票" }
+
+> {% client.global.set("rg42Item", response.body.itemId); %}
+
+### admin 建技能属性(shortfall 造差距用)
+POST {{host}}/api/attributes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "RGJava{{run}}",
+  "kind": "skill",
+  "leveled": true
+}
+
+> {% client.global.set("rgJavaAttr", response.body.name); %}
+
+### admin 能力设 1(与需求 2 形成差距)
+PUT {{host}}/api/capabilities
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "attribute": "{{rgJavaAttr}}",
+  "level": 1
+}
+
+### admin 建带需求 item(差距票)
+POST {{host}}/api/projects/{{rg42Key}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "差距票",
+  "requirements": [{ "attribute": "{{rgJavaAttr}}", "minLevel": 2 }]
+}
+
+### admin 建池成员账号 rgbee
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "RGbee{{run}}",
+  "username": "rgbee{{run}}",
+  "password": "secret123",
+  "projectIds": ["{{rg42Id}}"]
+}
+
+> {% client.global.set("rgBeeId", response.body.memberId); %}
+
+### admin 建第二项目 RG43(池外账号挂靠,C8)
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "RG43{{run}}",
+  "name": "YPJ-442 池外挂靠"
+}
+
+> {% client.global.set("rg43Id", response.body.projectId); %}
+
+### admin 建池外账号 rgcat(只挂 RG43)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "RGcat{{run}}",
+  "username": "rgcat{{run}}",
+  "password": "secret123",
+  "projectIds": ["{{rg43Id}}"]
+}
+
+### rgbee 自登录
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "rgbee{{run}}",
+  "password": "secret123"
+}
+
+> {% client.global.set("rgBeeToken", response.body.token); %}
+
+### rgcat 自登录
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "rgcat{{run}}",
+  "password": "secret123"
+}
+
+> {% client.global.set("rgCatToken", response.body.token); %}
+
+### [正向] rgbee metrics workload 200
+GET {{host}}/api/projects/{{rg42Key}}/metrics/workload
+Authorization: Bearer {{rgBeeToken}}
+
+> {% client.assert(response.status === 200, "池成员 workload 应 200,实际 " + response.status); %}
+
+### [负例] rgcat metrics workload 403
+GET {{host}}/api/projects/{{rg42Key}}/metrics/workload
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 workload 应 403,实际 " + response.status); %}
+
+### [负例] rgcat 其余 metrics 403(9 个)
+GET {{host}}/api/projects/{{rg42Key}}/metrics/throughput?from=2026-09-01T00:00:00Z&to=2026-12-31T00:00:00Z&bucket=week
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 throughput 应 403,实际 " + response.status); %}
+
+### [负例] rgcat flow-times 403
+GET {{host}}/api/projects/{{rg42Key}}/metrics/flow-times?from=2026-09-01T00:00:00Z&to=2026-12-31T00:00:00Z
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 flow-times 应 403,实际 " + response.status); %}
+
+### [负例] rgcat cfd 403
+GET {{host}}/api/projects/{{rg42Key}}/metrics/cfd?from=2026-09-01T00:00:00Z&to=2026-12-31T00:00:00Z
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 cfd 应 403,实际 " + response.status); %}
+
+### [负例] rgcat aging 403
+GET {{host}}/api/projects/{{rg42Key}}/metrics/aging
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 aging 应 403,实际 " + response.status); %}
+
+### [负例] rgcat burndown 403
+GET {{host}}/api/projects/{{rg42Key}}/metrics/burndown?groupId={{rg42Group}}
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 burndown 应 403,实际 " + response.status); %}
+
+### [负例] rgcat burnup 403
+GET {{host}}/api/projects/{{rg42Key}}/metrics/burnup?groupId={{rg42Group}}
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 burnup 应 403,实际 " + response.status); %}
+
+### [负例] rgcat scope-change 403
+GET {{host}}/api/projects/{{rg42Key}}/metrics/scope-change?groupId={{rg42Group}}
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 scope-change 应 403,实际 " + response.status); %}
+
+### [负例] rgcat reopen-rate 403
+GET {{host}}/api/projects/{{rg42Key}}/metrics/reopen-rate?from=2026-09-01T00:00:00Z&to=2026-12-31T00:00:00Z
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 reopen-rate 应 403,实际 " + response.status); %}
+
+### [负例] rgcat velocity 403
+GET {{host}}/api/projects/{{rg42Key}}/metrics/velocity
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 velocity 应 403,实际 " + response.status); %}
+
+### [负例] rgcat 不存在项目 metrics 404(NotFound 先于 403)
+GET {{host}}/api/projects/NOPE{{run}}/metrics/workload
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 404, "不存在项目应 404,实际 " + response.status); %}
+
+### [正向] rgbee 项目可行性 200
+GET {{host}}/api/projects/{{rg42Key}}/feasibility
+Authorization: Bearer {{rgBeeToken}}
+
+> {% client.assert(response.status === 200, "池成员项目可行性应 200,实际 " + response.status); %}
+
+### [负例] rgcat 项目可行性 403
+GET {{host}}/api/projects/{{rg42Key}}/feasibility
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外项目可行性应 403,实际 " + response.status); %}
+
+### [正向] rgbee item 可行性 200
+GET {{host}}/api/items/{{rg42Item}}/feasibility
+Authorization: Bearer {{rgBeeToken}}
+
+> {% client.assert(response.status === 200, "池成员 item 可行性应 200,实际 " + response.status); %}
+
+### [负例] rgcat item 可行性 403
+GET {{host}}/api/items/{{rg42Item}}/feasibility
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 item 可行性应 403,实际 " + response.status); %}
+
+### [负例] rgcat recompute 403(requireEditor)
+POST {{host}}/api/projects/{{rg42Key}}/recompute
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 recompute 应 403,实际 " + response.status); %}
+
+### [负例] rgcat 不存在项目可行性 404
+GET {{host}}/api/projects/NOPE{{run}}/feasibility
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 404, "不存在项目可行性应 404,实际 " + response.status); %}
+
+### [正向] rgbee 候选 200
+GET {{host}}/api/items/{{rg42Item}}/candidates
+Authorization: Bearer {{rgBeeToken}}
+
+> {% client.assert(response.status === 200, "池成员候选应 200,实际 " + response.status); %}
+
+### [负例] rgcat 候选 403
+GET {{host}}/api/items/{{rg42Item}}/candidates
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外候选应 403,实际 " + response.status); %}
+
+### [正向] rgbee commits 400(过门后业务校验:项目未挂仓库)
+GET {{host}}/api/items/{{rg42Item}}/commits
+Authorization: Bearer {{rgBeeToken}}
+
+> {% client.assert(response.status === 400, "池成员 commits 应 400(未挂仓库),实际 " + response.status); %}
+
+### [负例] rgcat commits 403
+GET {{host}}/api/items/{{rg42Item}}/commits
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 commits 应 403,实际 " + response.status); %}
+
+### [正向] rgbee repos 200
+GET {{host}}/api/projects/{{rg42Key}}/repos
+Authorization: Bearer {{rgBeeToken}}
+
+> {% client.assert(response.status === 200, "池成员 repos 应 200,实际 " + response.status); %}
+
+### [负例] rgcat repos 403
+GET {{host}}/api/projects/{{rg42Key}}/repos
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 repos 应 403,实际 " + response.status); %}
+
+### [负例] rgcat 不存在项目 repos 404
+GET {{host}}/api/projects/NOPE{{run}}/repos
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 404, "不存在项目 repos 应 404,实际 " + response.status); %}
+
+### [正向] rgbee workflow-rules 200
+GET {{host}}/api/projects/{{rg42Key}}/workflow-rules
+Authorization: Bearer {{rgBeeToken}}
+
+> {% client.assert(response.status === 200, "池成员 workflow-rules 应 200,实际 " + response.status); %}
+
+### [负例] rgcat workflow-rules 403
+GET {{host}}/api/projects/{{rg42Key}}/workflow-rules
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 workflow-rules 应 403,实际 " + response.status); %}
+
+### [正向] rgbee deletion-preview 200
+GET {{host}}/api/projects/{{rg42Key}}/deletion-preview
+Authorization: Bearer {{rgBeeToken}}
+
+> {% client.assert(response.status === 200, "池成员 deletion-preview 应 200,实际 " + response.status); %}
+
+### [负例] rgcat deletion-preview 403
+GET {{host}}/api/projects/{{rg42Key}}/deletion-preview
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 403, "池外 deletion-preview 应 403,实际 " + response.status); %}
+
+### [负例] rgcat 不存在项目 deletion-preview 404
+GET {{host}}/api/projects/NOPE{{run}}/deletion-preview
+Authorization: Bearer {{rgCatToken}}
+
+> {% client.assert(response.status === 404, "不存在项目 deletion-preview 应 404,实际 " + response.status); %}
+
+### [正向] admin shortfall 含本项目差距
+GET {{host}}/api/shortfall
+Authorization: Bearer {{token}}
+
+> {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status);
+    client.assert(JSON.stringify(response.body).includes(client.global.get("rg42Key")), "admin shortfall 应含 RG42");
+%}
+
+### [负例] rgcat shortfall 不含本项目(按可见性过滤)
+GET {{host}}/api/shortfall
+Authorization: Bearer {{rgCatToken}}
+
+> {%
+    if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status);
+    client.assert(!JSON.stringify(response.body).includes(client.global.get("rg42Key")), "池外 shortfall 不应含 RG42");
+%}

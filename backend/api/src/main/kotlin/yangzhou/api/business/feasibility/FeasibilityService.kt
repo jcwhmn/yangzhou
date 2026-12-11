@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service
 import yangzhou.api.business.member.MemberService
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.domain.matching.MatchResult
 import yangzhou.domain.matching.MatchingEngine
 import yangzhou.domain.matching.RollupResult
@@ -31,6 +32,7 @@ class FeasibilityService(
     private val statusRepo: StatusRepository, // YPJ-242:FINAL 判定
     private val memberService: MemberService,
     private val workspaceService: WorkspaceService,
+    private val projectGuard: ProjectGuard,
 ) {
     data class VerdictDto(
         val kind: String, // satisfied | surplus | gap | unrated | missing
@@ -59,6 +61,7 @@ class FeasibilityService(
     )
 
     fun project(projectKey: String): ProjectResultDto {
+        projectGuard.requireMember(projectKey)
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
         val member = domainMember()
         val projectItems = itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!)
@@ -91,6 +94,7 @@ class FeasibilityService(
 
     fun item(itemId: UUID): ItemResultDto {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId)
         val project =
             projects.findAll().firstOrNull { it.objectId == item.projectObjectId }
                 ?: throw NotFoundException("项目不存在")
@@ -162,6 +166,7 @@ class FeasibilityService(
 
     /** 兜底重算(V9-Q1):按 key,返回聚合 signal。 */
     fun recomputeByKey(key: String): String? {
+        projectGuard.requireEditor(key)
         val project = projects.findByKey(key) ?: throw yangzhou.api.error.NotFoundException("项目不存在:\$key")
         return recomputeProjectSignal(project.objectId!!)
     }
@@ -175,7 +180,8 @@ class FeasibilityService(
         projects.findAll().sortedBy { it.objectId }.forEach { recomputeProjectSignal(it.objectId!!, ctx) }
     }
 
-    /** V9-S1 短板聚合(服务端算,替代首页 N 次调用+客户端聚合)。 */
+    /** V9-S1 短板聚合(服务端算,替代首页 N 次调用+客户端聚合)。
+     *  YPJ-442:project() 已带 requireMember,池外项目在 runCatching 处被过滤 = 按可见性聚合。 */
     fun workspaceShortfall(): List<ShortfallDto> {
         val byAttr = LinkedHashMap<String, MutableList<Pair<ProjectResultDto, ItemResultDto>>>()
         projects.findAll().map { it.key }.forEach { key ->

@@ -11,12 +11,14 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import yangzhou.api.guard.ProjectGuard
 import java.util.UUID
 
 @RestController
 @RequestMapping("/api")
 class GithubConfigController(
     private val service: GithubConfigService,
+    private val projectGuard: ProjectGuard,
 ) {
     // ---------- workspace PAT ----------
 
@@ -37,7 +39,10 @@ class GithubConfigController(
     @GetMapping("/projects/{key}/repos")
     fun listRepos(
         @PathVariable key: String,
-    ): List<GithubConfigService.RepoDto> = service.listRepos(key)
+    ): List<GithubConfigService.RepoDto> {
+        projectGuard.requireMember(key)
+        return service.listRepos(key)
+    }
 
     @PostMapping("/projects/{key}/repos")
     @ResponseStatus(HttpStatus.CREATED)
@@ -58,7 +63,10 @@ class GithubConfigController(
     @GetMapping("/projects/{key}/workflow-rules")
     fun listRules(
         @PathVariable key: String,
-    ): List<GithubConfigService.RuleDto> = service.listRules(key)
+    ): List<GithubConfigService.RuleDto> {
+        projectGuard.requireMember(key)
+        return service.listRules(key)
+    }
 
     @PutMapping("/projects/{key}/workflow-rules")
     fun replaceRules(

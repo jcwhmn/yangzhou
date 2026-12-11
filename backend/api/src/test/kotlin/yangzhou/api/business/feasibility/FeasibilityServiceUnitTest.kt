@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Nested
 import yangzhou.api.business.member.MemberService
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.AttributeDefinition
 import yangzhou.persistence.Capability
 import yangzhou.persistence.Item
@@ -41,6 +42,7 @@ class FeasibilityServiceUnitTest {
     private val statusRepo = mockk<StatusRepository>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
     private val workspaceService = mockk<WorkspaceService>(relaxed = true)
+    private val projectGuard = mockk<ProjectGuard>(relaxed = true)
     private val capturedReqs = mutableListOf<Requirement>()
 
     private val service =
@@ -53,6 +55,7 @@ class FeasibilityServiceUnitTest {
             statusRepo,
             memberService,
             workspaceService,
+            projectGuard,
         )
 
     private val ws = Workspace(id = 1L, objectId = UUID(0, 1))

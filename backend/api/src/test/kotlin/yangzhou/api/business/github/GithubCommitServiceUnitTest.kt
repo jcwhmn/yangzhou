@@ -10,6 +10,7 @@ import tools.jackson.databind.ObjectMapper
 import yangzhou.api.business.time.WorkActivityEventService
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.BadRequestException
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemCommitSnapshot
 import yangzhou.persistence.ItemGitRef
@@ -34,11 +35,12 @@ class GithubCommitServiceUnitTest {
     private val workspaceService = mockk<WorkspaceService>()
     private val gateway = mockk<VcsGateway>()
     private val activityEvents = mockk<WorkActivityEventService>(relaxed = true)
+    private val projectGuard = mockk<ProjectGuard>(relaxed = true)
     private val objectMapper = ObjectMapper()
     private val clock = Clock.fixed(Instant.parse("2026-11-14T12:00:00Z"), ZoneOffset.UTC)
 
     private val service =
-        GithubCommitService(items, projectRepos, gitRefs, snapshots, workspaceService, gateway, objectMapper, clock, activityEvents)
+        GithubCommitService(items, projectRepos, gitRefs, snapshots, workspaceService, gateway, objectMapper, clock, activityEvents, projectGuard)
 
     private val itemObjectId = UUID(0, 7)
     private val item =
