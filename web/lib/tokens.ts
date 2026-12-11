@@ -25,4 +25,17 @@ export const tokens = {
   accent: "#7c4dff", // 判定「未评级」
   summary: "#94A3B8", // 甘特父汇总条(中性灰蓝降权,spec 0165 §3.4)
   today: "#0288d1", // 甘特今日线(YPJ-434:原静默吃 MUI 出厂 info.main,显式钉死防升级变色)
+  // 字号阶梓(YPJ-457):唯一数值来源。与 theme 的 MUI 变体映射**取同值**(消除双源),
+  // 因此 14/12/16 与 MUI 出厂默认一致 → 换完零视觉变化;10/11/13 是 MUI 没有的档,只以 token 形式出现。
+  font: {
+    xxs: 10, // 极简标签(甘特折叠聚合徽标)
+    xs: 11, // 小注(日期选择器辅助行)
+    sm: 12, // 注释/图例 = MUI caption/overline
+    md: 13, // 紧凑正文(表格/侧栏密度场景)
+    base: 14, // 正文字号 = MUI body2/subtitle2/button
+    lg: 16, // 标题/大交互 = MUI body1/subtitle1
+  },
 };
+
+/** px → rem(根 16px):theme 变体保持 MUI 的 rem 语义(跟随用户字号缩放),数值仍来自 tokens.font。 */
+export const rem = (px: number) => `${px / 16}rem`;

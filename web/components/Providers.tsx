@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v15-appRouter";
 import { ThemeProvider, createTheme } from "@mui/material";
-import { tokens } from "@/lib/tokens";
+import { rem, tokens } from "@/lib/tokens";
 
 // theme 基线(spec 0017):令牌在 web/lib/tokens.ts;此处只做组装。
 // 层次 = 平面 + 细分割线 + 卡片描边,不用重阴影;输入框全局 outlined(反转 V11-Q3 的 standard,下划线全灭)。
@@ -23,6 +23,14 @@ const theme = createTheme({
   },
   typography: {
     fontFamily: 'system-ui, "Segoe UI", "Microsoft YaHei", sans-serif',
+    // YPJ-457:字号阶梓取自 tokens.font(rem 换算 = MUI 出厂同值 → 零视觉变化,且保留 rem 缩放语义)
+    body1: { fontSize: rem(tokens.font.lg) },
+    subtitle1: { fontSize: rem(tokens.font.lg) },
+    body2: { fontSize: rem(tokens.font.base) },
+    subtitle2: { fontSize: rem(tokens.font.base) },
+    button: { fontSize: rem(tokens.font.base) },
+    caption: { fontSize: rem(tokens.font.sm) },
+    overline: { fontSize: rem(tokens.font.sm) },
   },
   components: {
     MuiTextField: { defaultProps: { variant: "outlined" } },

@@ -11,12 +11,11 @@ import { fileURLToPath } from "node:url";
 
 export const WHITELIST = ["lib/tokens.ts", "app/p/[key]/gantt/statusTint.ts"];
 
-// 字号规则暂关:存量 15 处裸 fontSize 归 YPJ-457(typography scale);该票落地时置 true 并清完存量。
-// shortcut: 字号规则与色值规则分两步启用,457 开号;若 457 长期不做,色值守卫仍在生效
-const RULES = { hex: true, fontSize: false };
+// 字号规则 YPJ-457 已开:裸 `fontSize: <数字>` 与 `fontSize: "0.875rem"` 一律禁,改引 tokens.font.*
+const RULES = { hex: true, fontSize: true };
 
 const HEX = /#[0-9a-fA-F]{6}\b/g;
-const BARE_FONT_SIZE = /fontSize:\s*[0-9.]+/g;
+const BARE_FONT_SIZE = /fontSize:\s*(?:[0-9.]+|"[0-9.]+rem")/g;
 // 测试文件不扫:断言里本来就要写死色值
 const isTest = (rel) => /\.(test|spec)\.[tj]sx?$/.test(rel);
 

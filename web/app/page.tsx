@@ -22,6 +22,7 @@ import { useMe } from "@/lib/me-store";
 import { Role } from "@/lib/roles";
 import { t } from "@/lib/texts";
 import { signalColor, type Signal } from "@/components/Verdict";
+import { tokens } from "@/lib/tokens";
 
 type ProjectDto = {
   projectId: string;
@@ -554,7 +555,7 @@ export default function ProjectsPage() {
                       key={i}
                       href={`/p/${it.projectKey}/i/${it.number}`}
                       style={{
-                        fontSize: 13,
+                        fontSize: tokens.font.md,
                         color: "primary.main",
                         textDecoration: "none",
                       }}

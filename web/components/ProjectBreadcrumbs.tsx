@@ -4,6 +4,7 @@
 import { Breadcrumbs, Link as MuiLink, Typography } from "@mui/material";
 import Link from "next/link";
 import { t } from "@/lib/texts";
+import { tokens } from "@/lib/tokens";
 
 export function ProjectBreadcrumbs({
   projectKey,
@@ -20,8 +21,8 @@ export function ProjectBreadcrumbs({
       aria-label="breadcrumb"
       maxItems={3}
       sx={{
-        fontSize: "0.875rem",
-        "& .MuiBreadcrumbs-li": { fontSize: "0.875rem" },
+        fontSize: tokens.font.base,
+        "& .MuiBreadcrumbs-li": { fontSize: tokens.font.base },
       }}
     >
       <MuiLink component={Link} href="/" underline="hover" color="inherit">

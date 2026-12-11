@@ -379,7 +379,7 @@ export function DateInput({
       background: "transparent",
       p: 0,
       textAlign: "center",
-      fontSize: 14,
+      fontSize: tokens.font.base,
       color: "text.primary",
       "&::placeholder": { color: "text.secondary", opacity: 1 },
     },
@@ -453,7 +453,7 @@ export function DateInput({
               bgcolor: tokens.field,
 
               px: 0.5,
-              fontSize: 11,
+              fontSize: tokens.font.xs,
               lineHeight: 1.2,
               color: "text.secondary",
             }}
@@ -603,7 +603,7 @@ function MiniCalendar({
         >
           <ChevronLeftIcon fontSize="small" />
         </IconButton>
-        <Box sx={{ flex: 1, textAlign: "center", fontSize: 14 }}>
+        <Box sx={{ flex: 1, textAlign: "center", fontSize: tokens.font.base }}>
           {ym.y}.{pad2(ym.m)}
         </Box>
         <IconButton
@@ -653,7 +653,7 @@ function MiniCalendar({
             key={w}
             sx={{
               textAlign: "center",
-              fontSize: 12,
+              fontSize: tokens.font.sm,
               color: "text.secondary",
               py: 0.5,
             }}
@@ -680,7 +680,7 @@ function MiniCalendar({
                 width: 28,
                 height: 28,
                 textAlign: "center",
-                fontSize: 13,
+                fontSize: tokens.font.md,
                 cursor: "pointer",
                 border: "1px solid transparent",
                 borderRadius: 1,
@@ -700,7 +700,7 @@ function MiniCalendar({
           type="button"
           onClick={() => onPick(todayIso)}
           sx={{
-            fontSize: 12,
+            fontSize: tokens.font.sm,
             color: "text.secondary",
             cursor: "pointer",
             border: "none",

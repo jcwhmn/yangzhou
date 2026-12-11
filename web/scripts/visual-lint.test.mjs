@@ -31,13 +31,28 @@ test("测试文件豁免(断言里本就要写死色值)", () => {
   );
 });
 
-test("字号规则缺省关闭(存量归 YPJ-457),开启后裸数字违规、MUI 枚举不违规", () => {
-  const src = '<Box sx={{ fontSize: 13 }} />\n<SaveIcon fontSize="small" />';
-  assert.deepEqual(lintText("app/x.tsx", src), []); // 缺省关
+test("字号规则开启后裸数字/裸 rem 违规,token 与 MUI 枚举不违规", () => {
+  const src = [
+    "<Box sx={{ fontSize: 13 }} />",
+    '<Box sx={{ fontSize: "0.875rem" }} />',
+    "<Box sx={{ fontSize: tokens.font.md }} />",
+    '<SaveIcon fontSize="small" />',
+  ].join("\n");
   const on = lintText("app/x.tsx", src, [], { hex: true, fontSize: true });
-  assert.deepEqual(on, [
-    { file: "app/x.tsx", line: 1, kind: "裸字号", found: "fontSize: 13" },
-  ]);
+  assert.deepEqual(
+    on.map((v) => [v.line, v.found]),
+    [
+      [1, "fontSize: 13"],
+      [2, 'fontSize: "0.875rem"'],
+    ],
+  );
+});
+
+test("字号规则缺省已开(YPJ-457 后不再分两步)", () => {
+  assert.equal(
+    lintText("app/x.tsx", "<Box sx={{ fontSize: 13 }} />").length,
+    1,
+  );
 });
 
 test("真实代码库 0 违规(当前基线绿)", () => {

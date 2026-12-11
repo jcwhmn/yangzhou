@@ -51,7 +51,7 @@ export function SummaryBar({
             left: summaryLeft + summaryWidth + 4,
             top: 0,
             height: 16,
-            fontSize: 10,
+            fontSize: tokens.font.xxs,
           }}
         />
       )}
