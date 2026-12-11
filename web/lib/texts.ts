@@ -162,6 +162,13 @@ export const t = {
       "属性",
     ],
     itemAttributes: "自定义属性",
+    // spec 0280(YPJ-425):依赖录入(编号直达 + 可搜索下拉)
+    dependencyPickLabel: "被依赖 item",
+    dependencyPickPlaceholder: "编号或标题搜索,回车直达",
+    dependencyHit: (n: string) => `将添加:${n}`,
+    dependencyInvalid: "编号格式不对",
+    dependencyNotFound: (n: string) => `未找到 ${n}`,
+    dependencySelf: "不能依赖自身",
     attrAdd: "加一行",
     attrEmpty: "暂无自定义属性",
     addRequirement: "加一条需求",
@@ -421,6 +428,9 @@ export const t = {
     relationsNotFound: (n: string) => `未找到 ${n}`,
     relationsSelf: "不能关联自身",
     relationsFailed: "关联操作失败",
+    // spec 0280(YPJ-425):右栏依赖摘要行(点击跳依赖+清单 tab)
+    dependencies: "依赖",
+    depSummary: (n: number, m: number) => `依赖 ${n}${m > 0 ? `(⛔${m})` : ""}`,
   },
   groupTypes: {
     title: "分组类型管理",

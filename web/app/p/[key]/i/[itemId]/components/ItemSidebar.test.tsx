@@ -64,6 +64,9 @@ function setup(over: Partial<Props> = {}) {
     onEditCloseReason: vi.fn(),
     labelVocab: [],
     onSaveLabels: vi.fn(async () => {}),
+    depCount: 0,
+    depBlockedCount: 0,
+    onGoDependencies: vi.fn(),
     startDate: "2026-12-01",
     startTime: "09:00",
     dueDate: "2026-12-05",
@@ -250,6 +253,18 @@ describe("ItemSidebar", () => {
 
     rerender({ item: makeItem({ overdue: false, dueSoon: true }) });
     expect(screen.getByText("临期(3 天内)")).toBeTruthy();
+  });
+
+  it("SB11:依赖摘要行——计数文案/点击跳 tab/加载中破折号(spec 0280)", () => {
+    const { props, rerender } = setup({ depCount: 3, depBlockedCount: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "依赖 3(⛔1)" }));
+    expect(props.onGoDependencies).toHaveBeenCalledTimes(1);
+
+    rerender({ depCount: 3, depBlockedCount: 0 });
+    expect(screen.getByRole("button", { name: "依赖 3" })).toBeTruthy();
+
+    rerender({ depCount: null, depBlockedCount: null });
+    expect(screen.getByRole("button", { name: "—" })).toBeTruthy();
   });
 
   it("SB10:工时汇总——0 显示破折号,运行中出 chip,明细入口回调", () => {

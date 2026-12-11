@@ -78,38 +78,48 @@ test("日期与超期标识——详情设置日期,看板红标,甘特可见", 
     {},
   );
   await page.goto(`/p/${projectKey}/i/${itemId}`);
-  await fillDate(page, "开始日期", "2020-01-01");
-  await fillDate(page, "截止日期", "2020-01-15");
-  const saveResp = page.waitForResponse(
-    (r) => r.url().includes("/api/items/") && r.request().method() === "PATCH",
-  );
-  // 保存成功后前端 load() 回拉 item(date-only 会被后端按日历填日末时刻并回填时刻框;
-  // SRS v4 24h 全天窗缺省 → 日末=23:59:59.999999,时刻框显 23:59),
-  // 必须等回填已渲染再录时刻,否则回填覆盖 fill(A10 同款竞态,2026-11-18 实锤)
-  const reloadResp = page.waitForResponse(
-    (r) =>
-      // 精确匹配 item GET(subitems 等子资源 GET 也含 itemId 前缀,不能混)
-      r.url().match(new RegExp(`/api/items/${itemId}$`)) !== null &&
-      r.request().method() === "GET",
-  );
-  await page.getByRole("button", { name: "保存" }).click();
-  await saveResp;
-  const reload = await (await reloadResp).json();
-  await expectDate(page, "开始日期", "2020-01-01");
-  // YPJ-208 切片 c:时刻字段可录并随保存发出 datetime。YPJ-216 起守卫给 due 预铺任意时刻,
-  // 进页时时刻框已非空,「not toHaveValue("")」会立即通过,拦不住回填 setState 晚到覆盖 fill
-  // (A10 竞态新变体,2026-11-24 实锤:patch 发出守卫铺算时刻)。改为等输入框显出本轮回填值
-  const backfillTime = (reload.dueDate as string | null)?.slice(11, 16) ?? "";
+  // 首屏回填落定再录(spec 0268 防抖自动保存 + 回填竞态):时刻框已有值 = load 已回填
   const dueTimeInput = page.getByLabel("截止时刻");
-  if (backfillTime) await expect(dueTimeInput).toHaveValue(backfillTime);
+  await expect(dueTimeInput).not.toHaveValue("");
+
+  // 逐段录入:每段等本轮防抖自动保存(PATCH)→ 回填(精确 item GET)落定再录下一段。
+  // 否则晚到的回填 setState 会覆盖正在录的下一段(A10 竞态,2026-11-18/11-24 两次实锤;
+  // 并行 8 worker 下两段 fill 间隔可超 800ms 防抖窗,单次 fill 两段必 flake)。
+  const itemGet = new RegExp(`/api/items/${itemId}$`);
+  const settle = () =>
+    page.waitForResponse(
+      (r) => r.request().method() === "GET" && itemGet.test(r.url()),
+      { timeout: 15000 },
+    );
+  let s = settle();
+  await fillDate(page, "开始日期", "2020-01-01");
+  await s;
+  await expectDate(page, "开始日期", "2020-01-01");
+
+  s = settle();
+  await fillDate(page, "截止日期", "2020-01-15");
+  await s;
+  await expectDate(page, "截止日期", "2020-01-15");
+
+  // YPJ-208 切片 c:时刻字段可录并随保存发出 datetime
+  s = settle();
   await dueTimeInput.fill("12:30");
+  await s;
   await expect(dueTimeInput).toHaveValue("12:30");
-  const patchBody = page.waitForRequest(
-    (r) => r.url().includes("/api/items/") && r.method() === "PATCH",
-  );
+
   await page.getByRole("button", { name: "保存" }).click();
-  const req = await patchBody;
-  expect(req.postDataJSON().dueDate).toBe("2020-01-15T12:30");
+  // 断言库内真值(抓 PATCH 体会撞防抖补发的同值请求);超期红标也依赖这个值
+  await expect
+    .poll(
+      async () =>
+        (
+          (await apiCall("GET", `/api/items/${itemId}`)) as {
+            dueDate: string;
+          }
+        ).dueDate,
+      { timeout: 15000 },
+    )
+    .toBe("2020-01-15T12:30");
   // 看板红标(active sprint → 根页 = 看板)
   await page.goto(`/p/${projectKey}`); // 红标在板卡上(item ∈ active sprint)
   await expect(page.getByText("⚠ 超期 2020-01-15")).toBeVisible();
@@ -214,17 +224,23 @@ test("V10 priority 设置与表格视图", async ({ page, projectKey }) => {
 });
 
 test("V10 依赖——blocked 标识", async ({ page, projectKey }) => {
-  await apiCreateItem(projectKey, "E2E 依赖 item");
+  const depId = await apiCreateItem(projectKey, "E2E 依赖 item");
   await apiCreateItem(projectKey, "E2E 被卡 item");
+  const depNumber = (
+    (await apiCall("GET", `/api/items/${depId}`)) as { number: string }
+  ).number;
   await page.goto(`/p/${projectKey}/backlog`);
   // 打开被卡 item 详情,在「依赖+清单」页签内把依赖 item 设为它的前置(YPJ-11 恢复页签)
   await page.getByText("E2E 被卡 item").first().click();
   await page.getByRole("tab", { name: "依赖+清单" }).click();
   await page.getByRole("button", { name: "加依赖" }).click();
-  await page
-    .getByRole("combobox", { name: "被依赖 item" })
-    .selectOption({ index: 1 });
-  await page.getByRole("button", { name: "确认添加依赖" }).click();
+  // spec 0280(YPJ-425):原生 select → Autocomplete,走编号直达:即时命中 + 回车直加
+  const pick = page.getByRole("combobox", { name: "被依赖 item" });
+  await pick.fill(depNumber);
+  await expect(
+    page.getByText(`将添加:${depNumber} E2E 依赖 item`),
+  ).toBeVisible();
+  await pick.press("Enter");
   await expect(page.getByText("阻塞中").first()).toBeVisible();
 });
 
