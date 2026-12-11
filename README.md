@@ -29,9 +29,19 @@ Kotlin · Spring Boot 4 · PostgreSQL · Next.js · CLI-first · AGPL-3.0
 
 判读:能自己做,除了 K8s 那块。团队模式同理——把成员能力换成团队所有人的,按**缺门少 → 总差距小**排序(不搞加权打分,每人附逐条理由,引擎建议、人拍板)。
 
-![项目 Overview:可行性信号聚合](docs/manual/assets/04-overview.png)
+![item 详情·判定页:需求逐条给出✓/△/✗,底部是缺口与总差距](docs/manual/assets/13-item-verdict.png)
 
-![item 详情·判定页(此例为全满足)](docs/manual/assets/13-item-verdict.png)
+## 能力一览
+
+|  |  |
+|---|---|
+| **看板** — 列即状态,workflow 是数据(可配置流转);拖拽改状态,乐观更新<br>![看板](docs/manual/assets/03-project-home.png) | **项目 Overview** — 状态分布 + 可行性信号聚合(✓全满足 / △有差距 / ✗有缺门)+ 我的待办 + 风险 + 迭代进度<br>![Overview](docs/manual/assets/04-overview.png) |
+| **表格视图** — 任意列组合、筛选、排序、存成命名视图;超期与可行性一列可见<br>![表格](docs/manual/assets/07-table.png) | **迭代** — 起止窗口、燃尽图、状态分布、成员负载、拉入 item<br>![迭代](docs/manual/assets/10-sprint-detail.png) |
+| **需求与判定** — item 挂 `(属性, ≥等级)`;判定逐条给出 ✓有余 / △差 N 级 / △未评级 / ✗缺能力,附「缺门 N · 总差距 M 级」<br>![需求](docs/manual/assets/12-item-requirements.png) | **我的能力** — 自评 1–4 级或「未评级」;改动即时反映到所有项目的可行性<br>![我的能力](docs/manual/assets/14-capabilities.png) |
+| **词表** — workspace 级属性字典:kind(skill/label/custom)× 是否分级,一套词表供需求与能力共用<br>![词表](docs/manual/assets/15-attributes.png) | **项目设置** — Release / Milestone 段按需开关,关掉不删数据<br>![项目设置](docs/manual/assets/22-project-settings.png) |
+| **成员池** — 谁可被指派/进候选,带忙闲状态(有进行中 item / 空闲)<br>![成员池](docs/manual/assets/21-members-pool.png) | 另有:**甘特图**(只读,包络 + 里程碑)、**工时**(计时器 / 补录 / 导出)、**站会**、**回收站**、**通知**、**搜索**、**依赖 / 检查清单**、**评论与变更日志**、**附件** |
+
+> 截图取自用户手册(示例数据 QA 项目,非真实项目)。甘特图与工时视图的截图尚为旧手册的空态,待重拍。
 
 ## 特性
 
