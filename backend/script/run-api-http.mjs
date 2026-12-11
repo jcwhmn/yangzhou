@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // spec 0243:api.http 与 e2e 共用 setup-lock——两者都在 8082(e2e globalSetup 清库、api.http 登录 CLI 槽),
 // 并发会互毁。本 wrapper 先持锁再跑 ijhttp,后到者显式报错。
-// spec 0282(YPJ-429):ijhttp 加 -L VERBOSE + --report=<tmp>,输出逐行透传(console 原样)并同步落盘
-// reports/api-http-<本地时间>.log(token 打码后写文件);跑完生成同名 .md 报告(失败/跳过 ≠0 退出 1)。
+// spec 0282(YPJ-429):ijhttp 加 -L VERBOSE + --report=<tmp>,输出同步落盘
+// reports/api-http-<本地时间>.log(token 打码后写文件);console 精简为每请求一行(YPJ-455);
+// 跑完生成同名 .md 报告(失败/跳过 ≠0 退出 1)。
 // 用法: IJHTTP=C:/installed/ijhttp/ijhttp.bat node backend/script/run-api-http.mjs [额外 ijhttp 参数]
 import { spawn } from "node:child_process";
 import { createWriteStream, mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -12,7 +13,7 @@ import process from "node:process";
 import readline from "node:readline";
 
 import { acquire, release } from "../../web/e2e/setup-lock.mjs";
-import { generate, maskLine } from "./api-http-report.mjs";
+import { consoleRow, generate, maskLine } from "./api-http-report.mjs";
 
 const dir = fileURLToPath(new URL(".", import.meta.url));
 const bin = process.env.IJHTTP ?? "ijhttp";
@@ -61,12 +62,35 @@ try {
     "api.http",
   ];
 
-  // 逐行透传(console 原样)+ 同步打码落盘(review 1:不再攒内存,Ctrl+C/崩溃时已有日志可查)
+  // 同步打码落盘(review 1:不再攒内存,Ctrl+C/崩溃时已有日志可查);console 走过滤器(YPJ-455)
   const tee = (src, out) => {
     readline.createInterface({ input: src }).on("line", (line) => {
       out(line);
       logStream.write(maskLine(line) + "\n");
     });
+  };
+  // console 每请求一行:流内状态机(Request '...' 行记节名/方法,Response code 行出结果);
+  // 其余行静默(只落盘)。失败详情不在流内(XML 才有),看报告。
+  const REQ_RE = /^Request '(.*)' ([A-Z]+) (\S+)\s*$/;
+  const RESP_RE = /^Response code: (\d+)(?: \([^)]*\))?; Time: (\d+)ms/;
+  let pending = null;
+  const emitConsole = (line) => {
+    const req = REQ_RE.exec(line);
+    if (req) {
+      pending = { section: req[1], method: req[2] };
+      return;
+    }
+    const resp = RESP_RE.exec(line);
+    if (resp && pending) {
+      console.log(
+        consoleRow({
+          ...pending,
+          status: Number(resp[1]),
+          ms: Number(resp[2]),
+        }),
+      );
+      pending = null;
+    }
   };
   // Windows:ijhttp 是 .bat/.cmd,spawn 直接执行不了,走 shell(cmd 解析 PATHEXT)
   // JVM 子进程 stdout 编码跟随系统 locale(中文 Windows = GBK),与本文件 UTF-8 解码不匹配
@@ -80,8 +104,11 @@ try {
       IJHTTP_JAVA_OPTS: "-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8",
     },
   });
-  tee(child.stdout, console.log);
-  tee(child.stderr, console.error);
+  tee(child.stdout, emitConsole);
+  // stderr:JVM/netty 的 WARNING 每次固定刷几行,静默(落盘);真错误(启动失败等)仍透传
+  tee(child.stderr, (l) => {
+    if (!/^WARNING: /.test(l)) console.error(l);
+  });
 
   sigintHandler = () => {
     console.error(`\n中断:已有输出保留在 ${logPath}`);
@@ -120,6 +147,9 @@ try {
     });
     summary = g.summary;
     console.log(`报告:${g.mdPath}`);
+    console.log(
+      `汇总:执行 ${summary.executed}/静态 ${summary.staticCount},通过 ${summary.passed},失败 ${summary.failed},跳过 ${summary.skipped}`,
+    );
   } catch (e) {
     console.error(`报告生成失败:${e.message}(日志:${logPath})`);
   }

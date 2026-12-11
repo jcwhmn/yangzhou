@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
   buildMarkdown,
+  consoleRow,
   extractLine,
   maskLine,
   parseLog,
@@ -200,4 +201,67 @@ test("buildMarkdown:映射失衡给警示行", () => {
     log: "",
   });
   assert.match(md, /映射失衡/);
+});
+
+test("consoleRow(YPJ-455):方法/状态/耗时/节名,去 ============ 装饰", () => {
+  assert.equal(
+    consoleRow({
+      section: "============ 1. 登录(生成 token 与本轮唯一后缀) ============",
+      method: "POST",
+      status: 200,
+      ms: 123,
+    }),
+    "POST 200 123ms 1. 登录(生成 token 与本轮唯一后缀)",
+  );
+});
+
+test("consoleRow:[预期 N]/[负例] 节目标「预期」且不加 ⚠", () => {
+  assert.equal(
+    consoleRow({
+      section: "[预期 400] 非法日期格式",
+      method: "GET",
+      status: 400,
+      ms: 8,
+    }),
+    "GET 400 8ms [预期] 非法日期格式",
+  );
+  assert.equal(
+    consoleRow({
+      section: "[负例] 禁用成员授 lead 409",
+      method: "POST",
+      status: 409,
+      ms: 9,
+    }),
+    "POST 409 9ms [预期] 禁用成员授 lead 409",
+  );
+});
+
+test("consoleRow:无预期标注的 5xx 加 ⚠,4xx/2xx 不加", () => {
+  assert.equal(
+    consoleRow({ section: "登录", method: "POST", status: 500, ms: 9 }),
+    "POST 500⚠ 9ms 登录",
+  );
+  assert.equal(
+    consoleRow({ section: "入池", method: "POST", status: 409, ms: 9 }),
+    "POST 409 9ms 入池",
+  );
+  assert.equal(
+    consoleRow({ section: "登录", method: "POST", status: 200, ms: 9 }),
+    "POST 200 9ms 登录",
+  );
+});
+
+test("consoleRow:长节名截 60+…,空节名占位", () => {
+  const long = "长".repeat(70);
+  const row = consoleRow({ section: long, method: "GET", status: 204, ms: 1 });
+  assert.match(row, /^GET 204 1ms .{60}…$/);
+  assert.equal(
+    consoleRow({
+      section: "============ ============",
+      method: "GET",
+      status: 200,
+      ms: 1,
+    }),
+    "GET 200 1ms (无节名)",
+  );
 });

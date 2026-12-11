@@ -41,8 +41,8 @@ node script/run-api-http.mjs                  # backend/ 下
 **已知坑**:
 
 - **Ctrl+C 中断**:日志已保留、报告生成失败(`report.xml` 缺失)属预期——报告需要 ijhttp 跑完才有的 XML;重跑即可。
-- console 输出啰嗦(VERBOSE 逐请求全量透传):已知问题,精简输出在 backlog 票(YPJ-455);**看结果请直接开 md 报告**。
-- console 不打码(原样透传),落盘才打码——别把 console 里的 token 当泄露,那是测试库短期 token。
+- console 每请求一行(YPJ-455):`方法 状态 耗ms [预期?] 节名`,节名带 `[预期 N]`/`[负例]` 惯例 → 统一标 `[预期]`;5xx 无标注加 `⚠`;结束打汇总(执行/静态/通过/失败/跳过)。VERBOSE 全量仍落 log,失败详情看 md 报告。
+- console 行只含方法/状态/耗时/节名,不含请求/响应体——无 token 风险;落盘 log 仍逐行打码。
 - Node 的 `DEP0190` DeprecationWarning(Windows 经 shell 启动 .bat)无害。
 - JVM 子进程编码已由 wrapper 强制 UTF-8(`IJHTTP_JAVA_OPTS`),中文 Windows 上 console/log/报告不再乱码(YPJ-454)。
 

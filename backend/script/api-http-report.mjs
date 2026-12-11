@@ -124,6 +124,26 @@ export function maskLine(line) {
     .replace(/((?:token|password|secret)=)[^&\s]+/gi, "$1***");
 }
 
+/**
+ * YPJ-455:console 每请求一行(方法 状态 耗ms [预期] 节名)。
+ * 节名去 ijhttp 的 ============ 装饰并截 60 字符;节名带 [预期 N]/[负例] 惯例 → 统一前缀「[预期]」
+ * (剔除原标记避免重复)避免误读为失败;5xx 且无预期标注 → ⚠(服务器错,基本必败);
+ * 4xx 不标(多为负例,节名无惯例标注也属预期内);是否真失败以 XML/报告为准,流内无测试结果。
+ */
+export function consoleRow({ section, method, status, ms }) {
+  const tagged = /\[预期|\[负例\]/.test(section);
+  const name =
+    section
+      .replace(/^=+\s*/, "")
+      .replace(/\s*=+$/, "")
+      .replace(/\[(?:预期 ?\d*|负例)\]\s*/g, "")
+      .trim() || "(无节名)";
+  const tag = tagged ? "[预期] " : "";
+  const warn = status >= 500 && !tag ? "⚠" : "";
+  const short = name.length > 60 ? `${name.slice(0, 60)}…` : name;
+  return `${method} ${status}${warn} ${ms}ms ${tag}${short}`;
+}
+
 function excerpt(s, max = 300) {
   const one = (s ?? "").replaceAll("\n", " ⏎ ").trim();
   return one.length > max ? `${one.slice(0, max)}…` : one;
