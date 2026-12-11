@@ -32,3 +32,6 @@ docs/testing/manual-cases.build.md
 docs/testing/manual-cases.build.html
 # PM prod 容器密钥(YPJ-118)
 infra/compose/prod.env
+
+# YPJ-429/spec 0282:api.http 执行报告(本地产物)
+backend/script/reports/

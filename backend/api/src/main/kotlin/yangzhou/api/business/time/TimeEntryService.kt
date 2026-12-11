@@ -51,6 +51,7 @@ class TimeEntryService(
     private val itemTypes: ItemTypeRepository,
     private val dismissals: WorkTimeDismissalRepository,
     private val statuses: StatusRepository,
+    private val activityLogger: yangzhou.api.business.item.ItemActivityLogger, // spec 0281(YPJ-423):用户可达工时动作全留痕
 ) {
     data class TimeEntryDto(
         val timeEntryId: UUID,
@@ -111,10 +112,17 @@ class TimeEntryService(
                     if (cur != null && cur.statusType != StatusType.ACTIVE) {
                         throw ConflictException("计时需在 In Progress 票上;当前票状态:${cur.name},请先推进/回退")
                     }
+                    // spec 0281:开新计时自动停旧也逐条留痕——由用户「开新」动作触发,审计对账需要
                     timeEntries
                         .findByMemberObjectIdAndEndedAtIsNull(me.objectId!!)
-                        .forEach { timeEntries.save(it.copy(endedAt = Instant.now())) }
-                    TimeEntry(itemObjectId = item.objectId!!, memberObjectId = me.objectId!!, startedAt = Instant.now(), note = note)
+                        .forEach { running ->
+                            val stoppedAt = Instant.now()
+                            timeEntries.save(running.copy(endedAt = stoppedAt))
+                            activityLogger.log(running.itemObjectId, "time_stopped", running.startedAt.toString(), stoppedAt.toString(), me.objectId!!)
+                        }
+                    val startedAt = Instant.now()
+                    activityLogger.log(item.objectId!!, "time_started", null, startedAt.toString(), me.objectId!!)
+                    TimeEntry(itemObjectId = item.objectId!!, memberObjectId = me.objectId!!, startedAt = startedAt, note = note)
                 }
                 minutes <= 0 -> throw BadRequestException("minutes 必须为正数")
                 else ->
@@ -127,7 +135,14 @@ class TimeEntryService(
                         note = note,
                     )
             }
-        return toDto(timeEntries.save(entry), me.displayName)
+        val savedEntry = timeEntries.save(entry)
+        // spec 0281:补录留痕——minutes 分支与起止分支同记 time_logged(new 形态不同)
+        if (minutes != null) {
+            activityLogger.log(item.objectId!!, "time_logged", null, "$minutes 分钟", me.objectId!!)
+        } else if (entry.endedAt != null) { // 起止补录(UI 无入口,API/工时建议落账路径)
+            activityLogger.log(item.objectId!!, "time_logged", null, "${entry.startedAt} ~ ${entry.endedAt}", me.objectId!!)
+        }
+        return toDto(savedEntry, me.displayName)
     }
 
     /** 停止自己的计时;非本人/不存在 404,已结束 409。 */
@@ -135,7 +150,10 @@ class TimeEntryService(
     fun stop(entryId: UUID): TimeEntryDto {
         val (entry, name) = ownEntry(entryId)
         if (entry.endedAt != null) throw ConflictException("计时已结束")
-        val saved = timeEntries.save(entry.copy(endedAt = Instant.now()))
+        val stoppedAt = Instant.now()
+        val saved = timeEntries.save(entry.copy(endedAt = stoppedAt))
+        // spec 0281:停止计时留痕
+        activityLogger.log(entry.itemObjectId, "time_stopped", entry.startedAt.toString(), stoppedAt.toString(), entry.memberObjectId)
         return toDto(saved, name)
     }
 
@@ -164,6 +182,16 @@ class TimeEntryService(
                     source = if (confirm || changed) "manual" else entry.source,
                 ),
             )
+        // spec 0281:编辑留痕——值有变化才记(confirm 冻结无值变化不记,留痕无意义)
+        if (changed) {
+            activityLogger.log(
+                entry.itemObjectId,
+                "time_edited",
+                entry.minutes?.let { "$it 分钟" },
+                "${saved.minutes} 分钟${if (effectiveNote != entry.note) " · 备注更新" else ""}",
+                entry.memberObjectId,
+            )
+        }
         return toDto(saved, name)
     }
 
@@ -185,6 +213,14 @@ class TimeEntryService(
             }
         }
         timeEntries.delete(entry)
+        // spec 0281:删除留痕(old = 被删区间)
+        activityLogger.log(
+            entry.itemObjectId,
+            "time_deleted",
+            "${entry.startedAt} ~ $endedAt · ${minutesOf(entry, endedAt)} 分钟",
+            null,
+            entry.memberObjectId,
+        )
     }
 
     /** stop/update/delete 共用的归属门:非本人/不存在 404,项目外成员 404(requireMember)。 */
