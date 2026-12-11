@@ -285,6 +285,13 @@ export const activityLabel: Record<string, string> = {
   relation_added: "关联新增",
 
   relation_removed: "关联移除",
+
+  // spec 0281(YPJ-423):工时手动动作留痕(原则:用户可达操作全留痕)
+  time_logged: "工时补录", // new = 「N 分钟」或起止 ISO
+  time_started: "开始计时", // new = 开始时刻
+  time_stopped: "停止计时", // old = 开始时刻,new = 结束时刻(含开新自动停旧)
+  time_edited: "工时修改", // old = 原分钟,new = 新分钟(备注更新缀注)
+  time_deleted: "工时删除", // old = 被删区间·分钟
 };
 
 // spec 0275(YPJ-417):reason 尾缀文案(存量行 reason=null 不渲染)
