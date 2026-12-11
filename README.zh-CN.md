@@ -1,5 +1,7 @@
 # yangzhou
 
+[English](./README.md)
+
 开源项目管理系统——以**匹配引擎**为核心:Requirement × Capability 撮合,单人模式输出技能差距与可行性分析("这项目我做得起吗?该提升什么?"),团队模式输出分配建议("这事该谁做?")。
 
 Kotlin · Spring Boot 4 · PostgreSQL · Next.js · CLI-first · AGPL-3.0
