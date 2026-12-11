@@ -17,6 +17,7 @@ import { useMe } from "@/lib/me-store";
 import { t } from "@/lib/texts";
 import { listSprints } from "@/lib/sprints";
 import { signalColor, type Signal } from "@/components/Verdict";
+import { BlockedChip } from "@/components/BlockedChip";
 
 type Status = {
   statusId: string;
@@ -221,13 +222,7 @@ export default function OverviewPage() {
                           color="error"
                         />
                       )}
-                      {i.blocked && (
-                        <Chip
-                          label={t.overview.blocked}
-                          size="small"
-                          color="warning"
-                        />
-                      )}
+                      {i.blocked && <BlockedChip />}
                     </>
                   }
                 />

@@ -2,6 +2,7 @@
 
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import Link from "next/link";
+import { BlockedChip } from "@/components/BlockedChip";
 import {
   type GanttRow,
   type HeaderRow,
@@ -94,13 +95,7 @@ export function TitleCell({
           />
         )}
         {r.blocked && (
-          <Chip
-            data-testid={`gantt-blocked-${r.number}`}
-            label="🔗 blocked"
-            size="small"
-            color="warning"
-            sx={{ height: 18 }}
-          />
+          <BlockedChip testId={`gantt-blocked-${r.number}`} height={18} />
         )}
       </Stack>
     </Box>

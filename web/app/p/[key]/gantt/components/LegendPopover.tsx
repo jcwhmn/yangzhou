@@ -10,15 +10,17 @@ import {
   Typography,
 } from "@mui/material";
 import PaletteOutlined from "@mui/icons-material/PaletteOutlined";
+import { tokens } from "@/lib/tokens";
 import { TINT } from "../statusTint";
 
-/** 图例浮层(spec 0165 SRS §3.6):条五色 + 底色三分类 + 今日线,内容 = v4 §11.2 + SRS §3.2 复述;色值取 TINT 单一来源 */
+/** 图例浮层(spec 0165 SRS §3.6):条五色 + 底色三分类 + 今日线,内容 = v4 §11.2 + SRS §3.2 复述。
+ * 色值全部引 tokens(YPJ-434):原先硬编码两色(计划条/超期)与实际条色不符,现已单一真相源。 */
 const BAR_COLORS: [string, string][] = [
-  ["#1976d2", "计划条(蓝)"],
-  ["#ed6c02", "进行中覆盖/实际(黄/橙)"],
-  ["#2e7d32", "完成实际(绿)"],
-  ["#d32f2f", "超期(红)"],
-  ["#94A3B8", "父汇总条(灰蓝)"],
+  [tokens.primary, "计划条(蓝)"],
+  [tokens.warning, "进行中覆盖/实际(黄/橙)"],
+  [tokens.success, "完成实际(绿)"],
+  [tokens.error, "超期(红)"],
+  [tokens.summary, "父汇总条(灰蓝)"],
 ];
 
 function Swatch({ color, label }: { color: string; label: string }) {

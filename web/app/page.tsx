@@ -21,7 +21,7 @@ import { api } from "@/lib/api";
 import { useMe } from "@/lib/me-store";
 import { Role } from "@/lib/roles";
 import { t } from "@/lib/texts";
-import type { Signal } from "@/components/Verdict";
+import { signalColor, type Signal } from "@/components/Verdict";
 
 type ProjectDto = {
   projectId: string;
@@ -449,13 +449,7 @@ export default function ProjectsPage() {
                       label={t.signal[p.feasSignal]}
                       size="small"
                       variant="outlined"
-                      color={
-                        p.feasSignal === "RED"
-                          ? "error"
-                          : p.feasSignal === "YELLOW"
-                            ? "warning"
-                            : "success"
-                      }
+                      color={signalColor[p.feasSignal]}
                     />
                   )}
                 </Stack>

@@ -650,7 +650,7 @@ export const t = {
     noRisk: "没有风险 item",
     noSprint: "暂无进行中的 Sprint",
     overdue: "超期",
-    blocked: "被阻塞",
+    blocked: "被阻塞", // YPJ-434:徽标文案统一在 components/BlockedChip(BLOCKED_LABEL);此键保留给非徽标场景
     unassigned: "未分配",
     done: "完成",
   },

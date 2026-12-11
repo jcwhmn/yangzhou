@@ -249,7 +249,7 @@ describe("ItemSidebar", () => {
     expect(screen.getByText(t.signal.RED)).toBeTruthy();
     expect(screen.getByText("已超期")).toBeTruthy();
     expect(screen.queryByText("临期(3 天内)")).toBeNull();
-    expect(screen.getByText("被阻塞")).toBeTruthy();
+    expect(screen.getByText("⛔ 被阻塞")).toBeTruthy();
 
     rerender({ item: makeItem({ overdue: false, dueSoon: true }) });
     expect(screen.getByText("临期(3 天内)")).toBeTruthy();

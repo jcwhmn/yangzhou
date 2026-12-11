@@ -2,6 +2,7 @@
 
 import { Button, Chip, Stack } from "@mui/material";
 import { t } from "@/lib/texts";
+import { BLOCKED_LABEL } from "@/components/BlockedChip";
 import type { Filter } from "../types";
 
 /** S7:assignee 过滤 chips + 拉入入口;sprint 范围由后端 board 端点决定(YPJ-29)。过滤态留 page(派生 filtered 亦在 page)。 */
@@ -48,7 +49,7 @@ export default function FilterChips({
         onClick={() => onFilterChange(["unassigned"])}
       />
       <Chip
-        label="⛔ 被阻塞"
+        label={BLOCKED_LABEL}
         size="small"
         color={filter.includes("blocked") ? "primary" : "default"}
         onClick={() => onFilterChange(["blocked"])}

@@ -94,7 +94,7 @@ test("Overview 五区块——状态分布/信号/我的/风险/Sprint @smoke", 
   await expect(riskCard.getByText(/OV 超期 item/)).toBeVisible();
   await expect(riskCard.getByText("超期", { exact: true })).toBeVisible();
   await expect(riskCard.getByText(/OV 被阻塞 item/)).toBeVisible();
-  await expect(riskCard.getByText("被阻塞", { exact: true })).toBeVisible();
+  await expect(riskCard.getByText("⛔ 被阻塞", { exact: true })).toBeVisible();
 
   // Sprint 概况:active sprint + 完成度 0/1,点名可进 sprint 页
   await expect(page.getByText("0/1 完成")).toBeVisible();
