@@ -131,11 +131,19 @@ function excerpt(s, max = 300) {
 
 /**
  * 组装 Markdown。zip 逻辑:每 suite(=文件)按「静态请求 − lint 跳过行」与 XML Response 顺序 1:1;
- * 失败行号 = XML failure message 内行号,缺则回退该请求的 .http 行号;
- * 响应块 = 全局第 beforeSuites + localRespIndex 个 VERBOSE 块。
- * @returns {{md:string, summary:{staticCount:number, executed:number, failed:number, skipped:number}}}
+ * 失败按请求去重(review 3:同请求多条断言合并一行);失败行号 = XML message 内行号,缺则回退 .http 行号;
+ * 响应块 = 全局第 beforeSuites + localRespIndex 个 VERBOSE 块;块数与执行数不等时出警示(review 4)。
+ * @returns {{md:string, summary:{staticCount:number, executed:number, passed:number, failed:number, skipped:number}}}
  */
-export function buildMarkdown({ xml, staticByFile, lintByFile, log }) {
+export function buildMarkdown({
+  xml,
+  staticByFile,
+  lintByFile,
+  log,
+  startedAt = null,
+  endedAt = null,
+  env = null,
+}) {
   const { suites } = parseReportXml(xml);
   const { blocks } = parseLog(log);
   const rows = [];
@@ -143,6 +151,7 @@ export function buildMarkdown({ xml, staticByFile, lintByFile, log }) {
   let skippedTotal = 0;
   let failedTotal = 0;
   let beforeResponses = 0;
+  let totalExecuted = 0;
 
   for (const suite of suites) {
     const staticReqs = staticByFile[suite.file] ?? [];
@@ -153,25 +162,37 @@ export function buildMarkdown({ xml, staticByFile, lintByFile, log }) {
     ).length;
     staticCount += staticReqs.length;
     skippedTotal += staticReqs.length - zipable.length;
+    totalExecuted += executedInSuite;
     if (zipable.length !== executedInSuite) {
       rows.push(
         `| — | ${suite.file} | — | 映射失衡:静态 ${zipable.length} vs 执行 ${executedInSuite} | — |`,
       );
     }
 
+    // 失败按请求分桶:Response 计数器即当前请求号,非 Response 失败归入当前桶(review 3)
+    const buckets = new Map(); // localResp -> messages[]
     let localResp = 0;
     for (const c of suite.cases) {
       if (c.name === "Response") localResp += 1;
       if (!c.failure) continue;
-      failedTotal += 1;
-      const req = zipable[localResp - 1];
-      const block = blocks[beforeResponses + localResp - 1] ?? {
+      const list = buckets.get(localResp) ?? [];
+      list.push(c.failure);
+      buckets.set(localResp, list);
+    }
+    failedTotal += buckets.size;
+    for (const [localIdx, messages] of buckets) {
+      const req = zipable[localIdx - 1];
+      const block = blocks[beforeResponses + localIdx - 1] ?? {
         status: "",
         body: "",
       };
-      const lineNo = extractLine(c.failure) ?? req?.line ?? null;
+      const joined = messages.join(" ⏎ ");
+      const lineNo =
+        messages.map((m) => extractLine(m)).find((l) => l !== null) ??
+        req?.line ??
+        null;
       rows.push(
-        `| ${lineNo ?? "—"} | ${req?.section ?? "(映射失败)"} | ${req ? `${req.method} ${req.path}` : "—"} | ${excerpt(c.failure, 200)} | ${block.status ? excerpt(block.status, 60) : "—"} · ${excerpt(block.body, 200) || "—"} |`,
+        `| ${lineNo ?? "—"} | ${req?.section ?? "(映射失败)"} | ${req ? `${req.method} ${req.path}` : "—"} | ${excerpt(joined, 200)} | ${block.status ? excerpt(block.status, 60) : "—"} · ${excerpt(block.body, 200) || "—"} |`,
       );
     }
     beforeResponses += executedInSuite;
@@ -181,11 +202,28 @@ export function buildMarkdown({ xml, staticByFile, lintByFile, log }) {
     (n, s) => n + s.cases.filter((c) => c.name === "Response").length,
     0,
   );
+  if (blocks.length !== totalExecuted) {
+    // review 4:响应块与执行数不等 → 「响应」列静默错位,必须显式警示
+    rows.push(
+      `| — | — | — | ⚠ 响应块对齐失衡:log 块 ${blocks.length} vs 执行 ${executed},下方响应列不可信 | — |`,
+    );
+  }
+  const duration =
+    startedAt && endedAt
+      ? `${((endedAt - startedAt) / 1000).toFixed(1)}s`
+      : "—";
+  const passed = executed - failedTotal;
   const lines = ["# api.http 执行报告", ""];
   lines.push(
-    `- 结果:**执行 ${executed} / 静态 ${staticCount},失败 ${failedTotal},跳过 ${skippedTotal}**${skippedTotal > 0 ? " ⛔ 跳过≠0(缺 ### 分隔符)" : ""}`,
+    `- 时间:${startedAt ? `${startedAt.toLocaleString("zh-CN", { hour12: false })} · 耗时 ${duration}` : "—"}${env ? ` · 环境:${env}` : ""}`,
   );
-  lines.push(`- 5xx 失败:到后端日志按 path/traceId 查(测试容器日志)。`, "");
+  lines.push(
+    `- 结果:**执行 ${executed} / 静态 ${staticCount},通过 ${passed},失败(请求) ${failedTotal},跳过 ${skippedTotal}**${skippedTotal > 0 ? " ⛔ 跳过≠0(缺 ### 分隔符)" : ""}`,
+  );
+  if (failedTotal > 0) {
+    // review 5:全绿时不打印 5xx 提示噪音
+    lines.push(`- 5xx 失败:到后端日志按 path/traceId 查(测试容器日志)。`);
+  }
   lines.push(
     `## 失败清单`,
     "",
@@ -205,6 +243,7 @@ export function buildMarkdown({ xml, staticByFile, lintByFile, log }) {
     summary: {
       staticCount,
       executed,
+      passed,
       failed: failedTotal,
       skipped: skippedTotal,
     },
@@ -212,7 +251,14 @@ export function buildMarkdown({ xml, staticByFile, lintByFile, log }) {
 }
 
 /** run-api-http.mjs 入口:读 xml/log/各 .http 文件 → 写同名 .md → 返回 summary。 */
-export function generate({ xmlPath, logPath, httpFiles }) {
+export function generate({
+  xmlPath,
+  logPath,
+  httpFiles,
+  startedAt = null,
+  endedAt = null,
+  env = null,
+}) {
   const stem = (p) =>
     p
       .replace(/\\/g, "/")
@@ -231,6 +277,9 @@ export function generate({ xmlPath, logPath, httpFiles }) {
     staticByFile,
     lintByFile,
     log: readFileSync(logPath, "utf8"),
+    startedAt,
+    endedAt,
+    env,
   });
   const mdPath = logPath.replace(/\.log$/, ".md");
   writeFileSync(mdPath, md);

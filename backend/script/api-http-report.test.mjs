@@ -120,11 +120,13 @@ test("buildMarkdown:全绿场景 0 失败 0 跳过", () => {
   assert.deepEqual(summary, {
     staticCount: 1,
     executed: 1,
+    passed: 1,
     failed: 0,
     skipped: 0,
   });
-  assert.match(md, /执行 1 \/ 静态 1,失败 0,跳过 0/);
+  assert.match(md, /执行 1 \/ 静态 1,通过 1,失败\(请求\) 0,跳过 0/);
   assert.match(md, /失败清单/);
+  assert.doesNotMatch(md, /5xx 失败/); // review 5:全绿不打印 5xx 提示
 });
 
 test("buildMarkdown:失败行号回退 + 响应体摘要 + 跳过≠0 红", () => {
@@ -156,6 +158,36 @@ test("buildMarkdown:失败行号回退 + 响应体摘要 + 跳过≠0 红", () =
   assert.match(md, /故意失败/);
   assert.match(md, /HTTP\/1\.1 500/);
   assert.match(md, /炸了/);
+});
+
+test("buildMarkdown:同请求两条断言失败合一行,失败数按请求(review 3)", () => {
+  const xml = [
+    '<testsuite tests="3" name="api" failures="2" errors="0" skip="0">',
+    '<testcase name="Response"><failure type="Error" message="Expected 200, actual 500" /></testcase>',
+    '<testcase name="断言A"><failure type="Error" message="断言A挂" /></testcase>',
+    '<testcase name="断言B"><failure type="Error" message="断言B挂" /></testcase>',
+    "</testsuite>",
+  ].join("\n");
+  const { md, summary } = buildMarkdown({
+    xml,
+    staticByFile: { api: parseRequests("### 红\nGET {{host}}/x") },
+    lintByFile: { api: { count: 1, errors: [] } },
+    log: "",
+  });
+  assert.equal(summary.failed, 1); // 两条断言 → 一个请求
+  assert.match(md, /断言A挂 ⏎ 断言B挂/);
+});
+
+test("buildMarkdown:响应块数与执行数不等出警示(review 4)", () => {
+  const xml =
+    '<testsuite tests="2" name="api" failures="0" errors="0" skip="0"><testcase name="Response" /><testcase name="Response" /></testsuite>';
+  const { md } = buildMarkdown({
+    xml,
+    staticByFile: { api: parseRequests("GET {{host}}/x") },
+    lintByFile: { api: { count: 1, errors: [] } },
+    log: "= request =>\nGET {{host}}/x\n<= response =\nHTTP/1.1 200 \n\n{}",
+  });
+  assert.match(md, /响应块对齐失衡/);
 });
 
 test("buildMarkdown:映射失衡给警示行", () => {

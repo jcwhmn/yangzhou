@@ -64,4 +64,5 @@
 - 实测静态请求数 = **665**(票面 767 是 ### 行数,含注释分隔行;lint 口径 665 与 ijhttp 对账一致)。
 - unit.yml 纳入 `api-http-report.test.mjs`(9 例,CI 静态门)。
 - 验证:U1 全绿 665/665 exit 0;U2 探针(改坏断言+删 ###)报告准确出失败行号/响应体/「跳过 1」⛔ exit 1;U3 打码生效(0 明文 Bearer);lint/lint-test/manual-cases 自检全绿;prettier 过。
+- Review 修复(2026-12-12,#397 二轮):①spawnSync 改 spawn+readline 逐行透传并同步落盘(不再攒内存,Ctrl+C/崩溃日志已保留;SIGINT handler 收尾);②报告头部补 时间(本地)/耗时/环境:test(8082)/通过数,文件名时间戳改本地时;③失败按请求去重(同请求多断言合一行,failed=请求数);④响应块数≠执行数显式警示「响应列不可信」;⑤锁失败不再建临时目录/全绿不打印 5xx 提示/testing.md 改为「报告内含对账,IDEA 直跑才手动 lint」。
 - 未做:报告保留上限(D1 默认不限)、--json(YPJ-433 需要时另加)。
