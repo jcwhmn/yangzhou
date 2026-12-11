@@ -1,5 +1,6 @@
 package yangzhou.api.business.github
 
+import org.junit.jupiter.api.Nested
 import yangzhou.api.AbstractApiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,6 +9,53 @@ import kotlin.test.assertTrue
 /** JCW-110:V6-S1 配置面黑盒(PAT 不回显 / 仓库挂载 / 事件→状态映射 / github_username)。 */
 class GithubConfigApiTest : AbstractApiTest() {
     // ---------- workspace PAT ----------
+
+    /** YPJ-456:GET 状态查询此前无覆盖(433 分析 4 空白端点之一);设置后的提示已由上用例覆盖。 */
+    @Nested
+    inner class tokenStatus {
+        @Test
+        fun `未设置时 configured=false tokenHint=null,设置后 true 带 hint`() {
+            val authed = bootstrapAndAuth()
+
+            val unset =
+                json.readTree(
+                    authed
+                        .get()
+                        .uri("/api/workspace/github-token")
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String::class.java)
+                        .returnResult()
+                        .responseBody!!,
+                )
+            assertEquals(false, unset["configured"].asBoolean())
+            assertTrue(unset["tokenHint"].isNull)
+
+            authed
+                .put()
+                .uri("/api/workspace/github-token")
+                .body(mapOf("token" to "github_pat_11ABCDEF1234567890"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+
+            val set =
+                json.readTree(
+                    authed
+                        .get()
+                        .uri("/api/workspace/github-token")
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String::class.java)
+                        .returnResult()
+                        .responseBody!!,
+                )
+            assertEquals(true, set["configured"].asBoolean())
+            assertEquals("…7890", set["tokenHint"].asText())
+        }
+    }
 
     @Test
     fun `PAT 配置后只回尾 4 位,可覆盖与清除`() {
