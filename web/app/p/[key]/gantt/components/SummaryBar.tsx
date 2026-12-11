@@ -1,6 +1,7 @@
 "use client";
 
 import { Box, Chip } from "@mui/material";
+import { tokens } from "@/lib/tokens";
 
 /** 父行汇总条 + 折叠聚合徽标(YPJ-249 自 page.tsx 原样搬出,零语义变化;collapsed.has 判定留调用点) */
 export function SummaryBar({
@@ -34,7 +35,7 @@ export function SummaryBar({
           sx={{
             height: 6,
             borderRadius: 1,
-            bgcolor: "#94A3B8", // spec 0165 §3.4:中性灰蓝降权(原 warning.main 橙不抢权重)
+            bgcolor: tokens.summary, // spec 0165 §3.4:中性灰蓝降权(原 warning.main 橙不抢权重);YPJ-434 提为 token
             opacity: 0.75,
           }}
         />

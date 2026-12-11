@@ -15,6 +15,7 @@ import { Dropdown } from "@/components/Dropdown";
 import { DateInput } from "@/components/DateInput";
 import { EstimateField } from "@/components/EstimateField";
 import { AssignPopover } from "@/components/AssignPopover";
+import { BlockedChip } from "@/components/BlockedChip";
 import { SignalChip } from "@/components/Verdict";
 import { LabelsSection } from "./LabelsSection";
 import { RelationsSection } from "./RelationsSection";
@@ -426,7 +427,7 @@ export function ItemSidebar({
         {item.dueSoon && !item.overdue && (
           <Chip size="small" color="warning" label="临期(3 天内)" />
         )}
-        {item.blocked && <Chip size="small" color="error" label="被阻塞" />}
+        {item.blocked && <BlockedChip />}
       </Stack>
 
       {/* 标签(YPJ-320/spec 0197):主题标记,不进引擎 */}

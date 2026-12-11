@@ -71,6 +71,8 @@ jobs:
       # YPJ-432(spec 0283):端点覆盖自测(纯文本对账,不需 8082;YPJ-454 补挂,曾漏)
       - run: node --test backend/script/api-http-coverage.test.mjs
         working-directory: .
+      # YPJ-434:视觉令牌守卫(裸色值/裸字号);测试内含「真实代码库 0 违规」基线断言
+      - run: node --test scripts/visual-lint.test.mjs
       - if: always()
         uses: actions/upload-artifact@v4
         with:

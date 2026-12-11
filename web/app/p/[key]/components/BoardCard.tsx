@@ -19,6 +19,9 @@ import { t } from "@/lib/texts";
 import { estimateText } from "@/lib/estimate";
 import { fmtDate } from "@/lib/dates";
 import { AssignPopover } from "@/components/AssignPopover";
+import { BlockedChip } from "@/components/BlockedChip";
+import { signalColor } from "@/components/Verdict";
+import { tokens } from "@/lib/tokens";
 import type { CloseReason } from "@/lib/closeReason";
 import type { Item } from "../types";
 
@@ -48,7 +51,7 @@ export default function BoardCard({
       onClick={() => router.push(`/p/${projectKey}/i/${it.number}`)}
       sx={{
         cursor: "pointer",
-        borderLeft: "4px solid " + (it.assigneeColor ?? "#9e9e9e"),
+        borderLeft: "4px solid " + (it.assigneeColor ?? tokens.neutral),
         transition: "box-shadow .15s, border-color .15s",
         "&:hover": {
           boxShadow: 6,
@@ -106,17 +109,10 @@ export default function BoardCard({
               <Chip
                 size="small"
                 label={t.signal[it.feasSignal]}
-                color={it.feasSignal === "RED" ? "error" : "warning"}
+                color={signalColor[it.feasSignal]}
               />
             )}
-            {it.blocked && (
-              <Chip
-                size="small"
-                color="error"
-                variant="outlined"
-                label="⛔ 被阻塞"
-              />
-            )}
+            {it.blocked && <BlockedChip variant="outlined" />}
             {it.sprintName && (
               <Chip size="small" variant="outlined" label={it.sprintName} />
             )}

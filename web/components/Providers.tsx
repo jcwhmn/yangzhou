@@ -18,6 +18,8 @@ const theme = createTheme({
     success: { main: tokens.success },
     warning: { main: tokens.warning },
     error: { main: tokens.error },
+    // YPJ-434:今日线用 info.main——显式钉死,不吃 MUI 出厂值(升 MUI 不静默变色)
+    info: { main: tokens.today },
   },
   typography: {
     fontFamily: 'system-ui, "Segoe UI", "Microsoft YaHei", sans-serif',

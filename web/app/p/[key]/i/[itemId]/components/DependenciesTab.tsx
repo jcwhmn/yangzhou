@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
+import { BlockedChip } from "@/components/BlockedChip";
 import { DependencyAddForm } from "./DependencyAddForm";
 import { type Checklist, type Dep } from "../types";
 
@@ -141,7 +142,7 @@ export function DependenciesTab({
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
           <Typography variant="h6">依赖</Typography>
 
-          {depBlocked && <Chip size="small" color="error" label="⛔ 被阻塞" />}
+          {depBlocked && <BlockedChip />}
 
           <Button
             size="small"
