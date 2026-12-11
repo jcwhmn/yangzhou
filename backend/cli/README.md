@@ -13,7 +13,7 @@
 ## 构建
 
 ```bash
-cd backend && gradle :cli:jar
+cd backend && ./gradlew :cli:jar        # Windows: gradlew.bat :cli:jar
 # 产物:cli/build/libs/yz-<version>.jar(fat-jar,一命令运行)
 ```
 
@@ -22,14 +22,15 @@ cd backend && gradle :cli:jar
 ## 快速开始
 
 ```bash
-java -jar yz.jar login --server http://localhost:8080 -u me -p secret   # 全新服务器自动 bootstrap;会话存 ~/.yangzhou/session.json
+# 后端在跑哪个端口就登哪个:8080 = 本机部署(prod),8081 = dev profile,8082 = test
+java -jar yz.jar login --server http://localhost:8081 -u me -p secret123   # 全新服务器自动 bootstrap;会话存 ~/.yangzhou/session.json
 java -jar yz.jar projects create CHE chess
 java -jar yz.jar feasibility CHE
 ```
 
 ## 手工 smoke 清单(每版本跑一遍)
 
-前置:API 已启动(`gradle :api:bootRun`),会话文件已删(模拟首登)。
+前置:API 已启动(任一实例:dev 8081 / test 8082 / 本机 8080)。下列用例会建项目与属性,建议用 test 或 dev,会话文件已删(模拟首登)。
 
 - [ ] `login --server <URL> -u me -p secret` → `已登录:<URL>`;再跑一次(server 已初始化)→ 仍成功(自动 login)
 - [ ] `attrs create Java` → `属性 Java(skill/分级)已创建`;`attrs create 后端 --kind label` → 类型 label 不分级
