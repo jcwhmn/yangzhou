@@ -69,10 +69,16 @@ try {
     });
   };
   // Windows:ijhttp 是 .bat/.cmd,spawn 直接执行不了,走 shell(cmd 解析 PATHEXT)
+  // JVM 子进程 stdout 编码跟随系统 locale(中文 Windows = GBK),与本文件 UTF-8 解码不匹配
+  // → 经 ijhttp.bat 预留的 IJHTTP_JAVA_OPTS 强制 UTF-8(不然 console/log/报告全坏字节)
   const child = spawn(bin, args, {
     cwd: dir,
     stdio: ["ignore", "pipe", "pipe"],
     shell: process.platform === "win32",
+    env: {
+      ...process.env,
+      IJHTTP_JAVA_OPTS: "-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8",
+    },
   });
   tee(child.stdout, console.log);
   tee(child.stderr, console.error);
