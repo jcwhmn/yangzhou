@@ -1,0 +1,260 @@
+#!/usr/bin/env node
+// api.http 执行结果 Markdown 报告(YPJ-429/spec 0282):
+// 解析 ijhttp --report 的 JUnit XML + tee 日志 + 各 .http 静态解析 → reports/api-http-<时间戳>.md。
+// 纯函数可 import(测试同 api-http-lint.mjs 零依赖风),generate() 供 run-api-http.mjs 调用。
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import process from "node:process";
+
+import { lintText } from "./api-http-lint.mjs";
+
+const METHOD = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\S+)/;
+
+/** .http 静态解析:每个请求一行记录(### 节名 + METHOD 行号 + 方法/路径)。 */
+/** @returns {{line:number, section:string, method:string, path:string}[]} */
+export function parseRequests(text) {
+  const out = [];
+  let section = "(无节名)";
+  text.split(/\r?\n/).forEach((line, index) => {
+    if (line.startsWith("###")) {
+      section = line.replace(/^#+\s*/, "").trim() || "(无节名)";
+    } else if (METHOD.test(line)) {
+      const m = METHOD.exec(line);
+      out.push({ line: index + 1, section, method: m[1], path: m[2] });
+    }
+  });
+  return out;
+}
+
+function unescapeXml(s) {
+  return s
+    .replaceAll("&#10;", "\n")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
+}
+
+/** JUnit XML(testsuites)→ suite 数组(文件名=stem,tests/failures/errors/skip,cases 保持出现序)。 */
+/** @returns {{suites:{file:string, tests:number, failures:number, errors:number, skipped:number, cases:{name:string, failure:string|null}[]}[]}} */
+export function parseReportXml(xml) {
+  const suites = [];
+  const suiteRe =
+    /<testsuite tests="(\d+)" name="([^"]*)" failures="(\d+)" errors="(\d+)" skip="(\d+)">([\s\S]*?)<\/testsuite>/g;
+  let sm;
+  while ((sm = suiteRe.exec(xml))) {
+    const [, tests, name, failures, errors, skipped, body] = sm;
+    const cases = [];
+    const caseRe = /<testcase ([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
+    let cm;
+    while ((cm = caseRe.exec(body))) {
+      const attrs = Object.fromEntries(
+        [...cm[1].matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]),
+      );
+      const fm = cm[2]
+        ? /<failure type="[^"]*" message="([^"]*)"/.exec(cm[2])
+        : null;
+      cases.push({
+        name: attrs.name ?? "",
+        failure: fm ? unescapeXml(fm[1]) : null,
+      });
+    }
+    suites.push({
+      file: name,
+      tests: Number(tests),
+      failures: Number(failures),
+      errors: Number(errors),
+      skipped: Number(skipped),
+      cases,
+    });
+  }
+  return { suites };
+}
+
+/** ijhttp VERBOSE 日志:`Request '<节名>'` 序列 + 每 请求 的 request/response 块(status+body 摘要)。 */
+/** @returns {{requestLines:number, blocks:{status:string, body:string}[]}} */
+export function parseLog(logText) {
+  const requestLines = [
+    ...logText.matchAll(/^Request '.*' ([A-Z]+) (\S+)\s*$/gm),
+  ].length;
+  const blocks = [];
+  const blockRe = /= request =>\r?\n([\s\S]*?)(?== request =>|$)/g;
+  let bm;
+  while ((bm = blockRe.exec(logText))) {
+    // 逐行找 "<= response" 状态行;body = 其后第一个空行之后的所有行(VERBOSE 形态:状态行 → 响应头 → 空行 → body)
+    const lines = bm[1].split(/\r?\n/);
+    const idx = lines.findIndex((l) => l.startsWith("<= response"));
+    let status = "";
+    let body = "";
+    if (idx >= 0 && idx + 1 < lines.length) {
+      status = lines[idx + 1].trim();
+      const bodyLines = [];
+      let blankSeen = false;
+      for (let i = idx + 2; i < lines.length; i += 1) {
+        const t = lines[i].trim();
+        // ijhttp 摘要行与下一请求行不算 body(VERBOSE 形态:body 后跟 Response code/Request 行)
+        if (
+          /^Request '/.test(t) ||
+          /^Response code:/.test(t) ||
+          /^<t>/i.test(t)
+        )
+          break;
+        if (t === "") blankSeen = true;
+        else if (blankSeen) bodyLines.push(lines[i]);
+      }
+      body = bodyLines.join("\n").trim();
+    }
+    blocks.push({ status, body });
+  }
+  return { requestLines, blocks };
+}
+
+/** 失败 message 里的行号(handler 断言带 `at …\.http:<行号>`);连接级失败无行号 → null。 */
+export function extractLine(message) {
+  const m = /\.http:(\d+)/.exec(message ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+/** 落盘打码(spec 0282:Authorization/token/密码值 → ***)。 */
+export function maskLine(line) {
+  return line
+    .replace(/^(Authorization\s*:)\s*.*/i, "$1 ***")
+    .replace(/((?:token|password|secret)"?\s*[:=]\s*")[^"]+/gi, "$1***")
+    .replace(/((?:token|password|secret)=)[^&\s]+/gi, "$1***");
+}
+
+function excerpt(s, max = 300) {
+  const one = (s ?? "").replaceAll("\n", " ⏎ ").trim();
+  return one.length > max ? `${one.slice(0, max)}…` : one;
+}
+
+/**
+ * 组装 Markdown。zip 逻辑:每 suite(=文件)按「静态请求 − lint 跳过行」与 XML Response 顺序 1:1;
+ * 失败行号 = XML failure message 内行号,缺则回退该请求的 .http 行号;
+ * 响应块 = 全局第 beforeSuites + localRespIndex 个 VERBOSE 块。
+ * @returns {{md:string, summary:{staticCount:number, executed:number, failed:number, skipped:number}}}
+ */
+export function buildMarkdown({ xml, staticByFile, lintByFile, log }) {
+  const { suites } = parseReportXml(xml);
+  const { blocks } = parseLog(log);
+  const rows = [];
+  let staticCount = 0;
+  let skippedTotal = 0;
+  let failedTotal = 0;
+  let beforeResponses = 0;
+
+  for (const suite of suites) {
+    const staticReqs = staticByFile[suite.file] ?? [];
+    const skipLines = (lintByFile[suite.file] ?? []).errors.map((e) => e.line);
+    const zipable = staticReqs.filter((r) => !skipLines.includes(r.line));
+    const executedInSuite = suite.cases.filter(
+      (c) => c.name === "Response",
+    ).length;
+    staticCount += staticReqs.length;
+    skippedTotal += staticReqs.length - zipable.length;
+    if (zipable.length !== executedInSuite) {
+      rows.push(
+        `| — | ${suite.file} | — | 映射失衡:静态 ${zipable.length} vs 执行 ${executedInSuite} | — |`,
+      );
+    }
+
+    let localResp = 0;
+    for (const c of suite.cases) {
+      if (c.name === "Response") localResp += 1;
+      if (!c.failure) continue;
+      failedTotal += 1;
+      const req = zipable[localResp - 1];
+      const block = blocks[beforeResponses + localResp - 1] ?? {
+        status: "",
+        body: "",
+      };
+      const lineNo = extractLine(c.failure) ?? req?.line ?? null;
+      rows.push(
+        `| ${lineNo ?? "—"} | ${req?.section ?? "(映射失败)"} | ${req ? `${req.method} ${req.path}` : "—"} | ${excerpt(c.failure, 200)} | ${block.status ? excerpt(block.status, 60) : "—"} · ${excerpt(block.body, 200) || "—"} |`,
+      );
+    }
+    beforeResponses += executedInSuite;
+  }
+
+  const executed = suites.reduce(
+    (n, s) => n + s.cases.filter((c) => c.name === "Response").length,
+    0,
+  );
+  const lines = ["# api.http 执行报告", ""];
+  lines.push(
+    `- 结果:**执行 ${executed} / 静态 ${staticCount},失败 ${failedTotal},跳过 ${skippedTotal}**${skippedTotal > 0 ? " ⛔ 跳过≠0(缺 ### 分隔符)" : ""}`,
+  );
+  lines.push(`- 5xx 失败:到后端日志按 path/traceId 查(测试容器日志)。`, "");
+  lines.push(
+    `## 失败清单`,
+    "",
+    `| 行号 | 节名 | 请求 | 断言消息 | 响应 |`,
+    `|---|---|---|---|---|`,
+    ...(rows.length > 0 ? rows : ["(无)"]),
+    "",
+  );
+  const lintEntries = Object.entries(lintByFile).flatMap(([f, l]) =>
+    l.errors.map((e) => `- \`${f}:${e.line}\` ${e.message}`),
+  );
+  if (lintEntries.length > 0) {
+    lines.push(`## 分隔符 lint`, "", ...lintEntries, "");
+  }
+  return {
+    md: lines.join("\n"),
+    summary: {
+      staticCount,
+      executed,
+      failed: failedTotal,
+      skipped: skippedTotal,
+    },
+  };
+}
+
+/** run-api-http.mjs 入口:读 xml/log/各 .http 文件 → 写同名 .md → 返回 summary。 */
+export function generate({ xmlPath, logPath, httpFiles }) {
+  const stem = (p) =>
+    p
+      .replace(/\\/g, "/")
+      .split("/")
+      .pop()
+      .replace(/\.http$/, "");
+  const staticByFile = {};
+  const lintByFile = {};
+  for (const f of httpFiles) {
+    const text = readFileSync(f, "utf8");
+    staticByFile[stem(f)] = parseRequests(text);
+    lintByFile[stem(f)] = lintText(text);
+  }
+  const { md, summary } = buildMarkdown({
+    xml: readFileSync(xmlPath, "utf8"),
+    staticByFile,
+    lintByFile,
+    log: readFileSync(logPath, "utf8"),
+  });
+  const mdPath = logPath.replace(/\.log$/, ".md");
+  writeFileSync(mdPath, md);
+  return { mdPath, summary };
+}
+
+function main(argv) {
+  if (argv.length < 3) {
+    console.log(
+      "用法: node api-http-report.mjs <report.xml> <log> <http 文件...>",
+    );
+    return 2;
+  }
+  const { mdPath, summary } = generate({
+    xmlPath: argv[0],
+    logPath: argv[1],
+    httpFiles: argv.slice(2),
+  });
+  console.log(
+    `${mdPath}: 执行 ${summary.executed}/${summary.staticCount},失败 ${summary.failed},跳过 ${summary.skipped}`,
+  );
+  return summary.failed > 0 || summary.skipped > 0 ? 1 : 0;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  process.exitCode = main(process.argv.slice(2));
+}

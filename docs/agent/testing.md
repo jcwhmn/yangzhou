@@ -35,7 +35,7 @@
 
 ## api.http 与测试环境纪律(2026-11-08 拍板,0113 三轮复盘,详见 docs/planning/2026-11-08-apihttp-0113-复盘.md)
 
-api.http 与 e2e 等自动化只在 test(8082)跑;dev 只做手工 UI 测试,含准真实数据,禁自动清、禁自动化指 dev。 **api.http 与 e2e 共用 `setup-lock`**(spec 0243):CLI 跑 api.http 用 `node backend/script/run-api-http.mjs`(`IJHTTP` 可指二进制,自动持锁);IDEA 里手动跑前确认没有 e2e 全量在跑——e2e 清库与 api.http 登录 CLI 槽会互踩,后到者显式报错。api.http 新增节必须自含(节内自建前置,变量后缀隔离)或文件头声明整文件按序跑;交付用户前先脚本逐请求复刻全绿。**交付前必跑分隔符 lint**(YPJ-375/spec 0242):`cd backend/script && node api-http-lint.mjs --ijhttp-log <日志>`——请求数静态 vs ijhttp `N requests completed` 不等即红(缺 `###` 的请求会被静默跳过);handler 凡以数组消费响应体,首行守 `status===200 && Array.isArray(...)`。用户报错先确认「哪个入口/环境/有无新产物」再归因;e2e 归因纪律见 `troubleshooting.md`。
+api.http 与 e2e 等自动化只在 test(8082)跑;dev 只做手工 UI 测试,含准真实数据,禁自动清、禁自动化指 dev。 **api.http 与 e2e 共用 `setup-lock`**(spec 0243):CLI 跑 api.http 用 `node backend/script/run-api-http.mjs`(`IJHTTP` 可指二进制,自动持锁);IDEA 里手动跑前确认没有 e2e 全量在跑——e2e 清库与 api.http 登录 CLI 槽会互踩,后到者显式报错。api.http 新增节必须自含(节内自建前置,变量后缀隔离)或文件头声明整文件按序跑;交付用户前先脚本逐请求复刻全绿。**交付前必跑分隔符 lint**(YPJ-375/spec 0242):`cd backend/script && node api-http-lint.mjs --ijhttp-log <日志>`——请求数静态 vs ijhttp `N requests completed` 不等即红(缺 `###` 的请求会被静默跳过);handler 凡以数组消费响应体,首行守 `status===200 && Array.isArray(...)`。**CLI 跑完自动出报告**(YPJ-429/spec 0282):`run-api-http.mjs` 把 stdout/stderr tee 到 `backend/script/reports/api-http-<时间戳>.log`(已 gitignore,token 打码后落盘)并生成同名 `.md`——失败清单(行号/节名/断言消息/响应体)、跳过数(≠0 即红退出 1);红例先看报告再查库。用户报错先确认「哪个入口/环境/有无新产物」再归因;e2e 归因纪律见 `troubleshooting.md`。
 
 ## 手工验收
 
