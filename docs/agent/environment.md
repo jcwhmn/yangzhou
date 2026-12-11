@@ -28,6 +28,15 @@
 - **GitHub webhook 入口(2026-12-04 修复,A87)**:funnel 域名 `https://jcw-home1-1.tail33d930.ts.net` 必须指 **prod 8080**(`tailscale funnel --bg http://127.0.0.1:8080` 重设;曾误指 8081/dev 致投递全 403,webhook 自上线起未生效,全靠 scheduler 轮询兜底)。secret 两侧一致:`infra/compose/prod.env` 的 `YANGZHOU_GITHUB_WEBHOOK_SECRET`(gitignored)↔ GitHub hook 702871620 config.secret;改 prod.env 后须 `docker compose -f docker-compose.prod.yaml up -d --force-recreate api`(env_file 内容变更不触发重建)。验证:`gh api repos/jcwhmn/yangzhou/hooks/702871620/deliveries` 看 status_code=202,或带签名直探 funnel URL。
 - **容器出网(GitHub)**:2026-12-04 探针实测 test 容器可直连 `api.github.com`(TLS 200)→ 无需代理配置(spec 0233)。若某天再断(表现为 `api.http` §12 建分支 ReadTimeout、容器内 `bash /dev/tcp/api.github.com/443` 不通),按 A 方案注入 JVM 系统属性即可,**不改代码**:重建 test/dev 容器时给 `JAVA_TOOL_OPTIONS=-Dhttps.proxyHost=host.docker.internal -Dhttps.proxyPort=<宿主代理端口> -Dhttp.proxyHost=host.docker.internal -Dhttp.proxyPort=<宿主代理端口>`(`127.0.0.1` 在容器内是容器自己,必须走 `host.docker.internal`)。`GithubAdapter` 已带 connect 5s / request 15s,再断也是 5s 内回 400 而非挂死。
 
+## dev 演示数据 ACME(截图专用,勿改勿删)
+
+README / 手册对外截图**只用 dev 的 ACME 演示项目**,永不用 prod(8080)真实工作数据——仓库公开,真实项目名/人名进 git 历史即永久公开。
+
+- 重建:`cd backend/script && node dev-seed-acme.mjs`(幂等:删 ACME 重建;`--server` 只接受 `localhost/127.0.0.1:8081`,打 8080/8082 直接拒)。
+- 依赖 dev `yz` 会话(`yz use http://localhost:8081` + `yz login`)。
+- 内容清单与验收见 `docs/spec/0285-YPJ-460-demo-seed.md`;手测见 `docs/testing/manual-cases/2026-12-12-YPJ-460.md`。
+- 该项目的 item / 迭代 / 成员都是虚构演示数据;**不要把它当成手测项目在上面跑流程**(重跑脚本即被整棵删掉)。
+
 ## 进程管理(本机实操)
 
 - **严禁 `taskkill /IM node.exe`**——pi 本体就是 node 进程,按进程名杀会自杀;也慎杀全部 java.exe(gradle daemon 可杀,但用完再起更省)。停开发服务一律**按端口找 PID**:`netstat -ano | findstr :3000` → `taskkill /PID <pid> /F`。
