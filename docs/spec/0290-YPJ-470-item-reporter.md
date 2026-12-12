@@ -148,12 +148,12 @@ NULL 请求体字段(`reporterItemId = null`)→ 400「报告人不能为空」:
 4. 前端:看板「新建」默认报告人 = 自己;选他人建票 → 详情显示他人;popover 改成第三人 → chip 即更新
 5. 代录场景:PM 建票 reporter=客户 → PM 本人改状态 → 查库 `notification` 行 recipient = 客户
 
-## 开放决策清单(请拍板)
+## 开放决策清单(2026-12-13 用户拍板,全部按 spec 建议定稿)
 
-1. **列可空 vs NOT NULL**:本 spec 取可空(见 §数据语义 的复核提示)。
-2. **专用端点 vs PATCH 三态**:本 spec 取 `PUT /items/{id}/reporter`(镜像 assignee);若要 PATCH 三态则前端与 CLI 都得处理 null=不改 vs 清空。
-3. **建票入口覆盖**:只做看板「新建」对话框;backlog 行内快建与子票快建不带选择器(默认自己)。若三处都要,工时 +0.5h。
-4. **活动 kind 命名**:`reported`(与 `assigned`/`unassigned` 同族)。英文 kind 是否中文展示另计(活动渲染表)。
+1. **列可空**:定稿。理由:删号是既有功能,`fk_item_assignee` 房规「人走了,事还在」用 `on delete set null`;NOT NULL 会让删号撞约束(改 restrict 则「当过报告人」变成删号障碍)。业务不变量由 API 守(新建恒写入当前用户)。
+2. **专用端点** `PUT /items/{id}/reporter`:定稿。PATCH 三态在 Kotlin/Jackson 下 `reporterItemId: UUID?` 无法区分「省略」与「显式 null」,要支持得引入 `JsonNullable` 包装;而清空报告人无业务意义。
+3. **建票入口只做看板「新建」对话框**:定稿。backlog 行内快建、子票快建默认自己。
+4. **活动 kind = `reported`**:定稿。
 
 ## 验收清单(对应票面)
 
@@ -163,3 +163,16 @@ NULL 请求体字段(`reporterItemId = null`)→ 400「报告人不能为空」:
 - [ ] 代录场景:reporter=他人 → 状态变更通知发给 reporter 而非代录人
 - [ ] 集成测试:创建/DTO 回读/改人/通知收件人
 - [ ] 迁移后在 entities.puml 同步 domain 图
+## As-built(2026-12-13,实现完成)
+
+- 迁移 `V98__item_reporter.sql`(列/FK `on delete set null`/索引/回填/活动 kind 白名单 `reported`)
+- `ItemService`:create `reporterItemId` 缺省=当前用户;`setReporter`(项目内成员可作业);`ItemDto.reporter/reporterColor`
+- `ItemController`:`PUT /api/items/{itemId}/reporter`
+- `NotificationService.baseRecipients`:`item.reporterObjectId ?: item.createdByObjectId`
+- 测试:`ItemReporterApiTest` 8 条(缺省/指定他人/池外 409/改人+活动留痕/传空 400/池外 409/通知收件人切换/历史空行不阻断);
+  `ItemServiceUnitTest.Reporter` 6 条;`NotificationServiceUnitTest` 2 条(报告人替换创建人 / 空回落 createdBy);
+  `ReporterPopover.test.tsx` 3 条;`BoardHeader.test.tsx` BH3
+- `backend/script/api.http` §8 增「报告人」段(建票指定 / 改人 200 / 传空 400 / 池外 409)
+- `docs/architecture/entities.puml` Item→Member reporter 关系
+- **口径更正**:票面写「虚拟成员除外」,实现按「同 assignee 口径」= 池成员即可(虚拟成员若在池内也可指派);DTO 无 `virtual` 分支,UI 不额外过滤
+- **DTO 回读色值**:`reporterColor` 与 `assigneeColor` 同源(member.color),未设色即 null,**不保证非空**
