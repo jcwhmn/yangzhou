@@ -118,7 +118,11 @@ class MemberController(
     fun setLastProject(
         @PathVariable memberId: UUID,
         @RequestBody request: SetLastProjectRequest,
-    ): MemberService.MemberResponse = memberService.setLastProjectKey(memberId, request.key)
+    ): MemberService.MemberResponse {
+        // spec 0284 §3.2.5(W3):本人 ∨ admin(非池 editor;403 先于存在性检查防探测,同 444)
+        if (memberId != memberService.current().objectId) adminGuard.requireAdmin()
+        return memberService.setLastProjectKey(memberId, request.key)
+    }
 
     /** 矩阵行 4/5(C1):本人恒可;他人 = admin ∨ 池交集 editor(requirePoolEditor)。 */
     @PutMapping("/members/{memberId}/github-username")
