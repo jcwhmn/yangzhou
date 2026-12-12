@@ -999,6 +999,8 @@ class ItemService(
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireMember(item.projectObjectId) // 行 10:字段编辑,项目内成员可作业(同 assignee)
         if (reporterItemId == null) throw BadRequestException("报告人不能为空")
+        // 同值不写、不留痕(对齐 title/description 房规;避免「张三 → 张三」噪声)
+        if (item.reporterObjectId == reporterItemId) return get(item.objectId)
         val member = members.findByObjectId(reporterItemId) ?: throw NotFoundException("成员不存在")
         projectMembers.assertAssignable(item.projectObjectId, member.objectId!!)
         val actorId = memberService.current().objectId!!

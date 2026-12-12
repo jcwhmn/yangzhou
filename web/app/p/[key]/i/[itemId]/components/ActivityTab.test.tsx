@@ -111,6 +111,13 @@ describe("ActivityTab", () => {
             newValue: "DET-3",
             reason: "attach_manual",
           }),
+          // spec 0290(YPJ-470)
+          makeActivity({
+            objectId: "rp",
+            kind: "reported",
+            oldValue: "张三",
+            newValue: "王五",
+          }),
         ]}
         memberNames={new Map()}
       />,
@@ -130,11 +137,12 @@ describe("ActivityTab", () => {
     expect(screen.getAllByText(/→ \(手动移出\)$/)).toHaveLength(2); // 子/父新行尾缀(new=null)
     expect(screen.getByText(/子条目移出/)).toBeTruthy();
     expect(screen.getByText(/子条目挂入/)).toBeTruthy();
+    expect(screen.getByText(/报告人变更: 张三 → 王五/)).toBeTruthy();
     expect(screen.getByText(/\(手动挂入\)/)).toBeTruthy();
     expect(screen.getByText(/升为顶层\(手动移出\)/)).toBeTruthy(); // 存量行:文案在 newValue,无尾缀
     expect(
       screen.queryByText(
-        /deleted|restored|type_changed|priority_changed|checklist_|dependency_|milestone_|release_|parent_promoted|parent_attached|parent_detached/,
+        /deleted|restored|type_changed|priority_changed|checklist_|dependency_|milestone_|release_|parent_promoted|parent_attached|parent_detached|reported/,
       ),
     ).toBeNull();
   });

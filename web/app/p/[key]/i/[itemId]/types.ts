@@ -237,6 +237,9 @@ export const activityLabel: Record<string, string> = {
 
   unassigned: "取消指派",
 
+  // spec 0290(YPJ-470):报告人变更(old → new;同值不写,见 ItemService.setReporter)
+  reported: "报告人变更",
+
   requirement_changed: "需求变更",
 
   github_status_changed: "GitHub 流转",

@@ -1825,6 +1825,17 @@ class ItemServiceUnitTest {
         }
 
         @Test
+        fun `同值改人——不留痕(200 回读)`() {
+            row = row.copy(reporterObjectId = assignee.objectId)
+            every { membersRepo.findByObjectId(assignee.objectId) } returns assignee
+
+            service.setReporter(itemOid, assignee.objectId)
+
+            verify(exactly = 0) { activityRepo.save(match { it.kind == "reported" }) }
+            assertEquals(assignee.objectId, row.reporterObjectId)
+        }
+
+        @Test
         fun `改报告人传空——400(不可清空)`() {
             assertFailsWith<BadRequestException> { service.setReporter(itemOid, null) }
         }
