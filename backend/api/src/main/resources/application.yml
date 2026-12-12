@@ -31,8 +31,9 @@ yangzhou:
     endpoint: ${YANGZHOU_ATTACHMENT_ENDPOINT:http://localhost:9000}
     region: ${YANGZHOU_ATTACHMENT_REGION:us-east-1}
     bucket: ${YANGZHOU_ATTACHMENT_BUCKET:yangzhou}
-    access-key: ${YANGZHOU_ATTACHMENT_ACCESS_KEY:rustfsadmin}
-    secret-key: ${YANGZHOU_ATTACHMENT_SECRET_KEY:rustfsadmin}
+    # spec 0284 §3.7(H12):prod 不再带 rustfsadmin 默认;缺失/内置默认由 AttachmentConfig 启动护栏拒(dev/test 豁免,见两 profile yml)
+    access-key: ${YANGZHOU_ATTACHMENT_ACCESS_KEY:}
+    secret-key: ${YANGZHOU_ATTACHMENT_SECRET_KEY:}
 
 logging:
   level:

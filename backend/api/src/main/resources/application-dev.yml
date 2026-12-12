@@ -4,3 +4,9 @@ spring:
     # YPJ-391:本地一次性 scratch 库,非机密;覆盖 application.yml 的无默认凭据
     username: postgres
     password: postgres
+
+yangzhou:
+  attachment:
+    # 本地 rustfs 固定凭据(spec 0072;infra/compose 同款,dev-infra 一键起);prod 走 env,缺省被启动护栏拒
+    access-key: rustfsadmin
+    secret-key: rustfsadmin
