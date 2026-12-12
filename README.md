@@ -141,6 +141,7 @@ E2E and `backend/script/api.http` both run only against the test environment (80
 - `docs/architecture/` — PlantUML class diagrams
 - `docs/requirement/` — requirement specs (PRD / SRS)
 - `docs/manual/USER-MANUAL.md` — user manual
+- `docs/manual/ADMIN-MANUAL.md` — admin manual (install / accounts / operations)
 - `backend/cli/README.md` — `yz` command reference
 
 ## License
