@@ -27,7 +27,7 @@ test("发邀请 → 新会话注册 → 自动登录进项目 → 池可见新�
     `/api/projects/${key}/invites`,
     {},
   );
-  expect(invite.url).toContain("/register?token=");
+  expect(invite.url).toContain("/register#token=");
   // url 的 origin 按生成请求的 Host 拼(e2e 直打 API → 8082);浏览器侧换前端 baseURL,只取 token
   const inviteToken = invite.url.split("token=")[1];
 
@@ -35,8 +35,8 @@ test("发邀请 → 新会话注册 → 自动登录进项目 → 池可见新�
   await page.goto("/register");
   await expect(page.getByText("缺少邀请 token")).toBeVisible();
 
-  // 被邀人新会话(无既有登录态)走邀请链接
-  await page.goto(`/register?token=${inviteToken}`);
+  // 被邀人新会话(无既有登录态)走邀请链接(fragment 不进 HTTP 请求,spec 0284 §3.4)
+  await page.goto(`/register#token=${inviteToken}`);
   await page.getByLabel(/用户名/).fill(`inv-${key.toLowerCase()}`);
   await page.getByLabel(/密码/).fill("secret123");
   await page.getByLabel("显示名").fill(`新人${key}`);
@@ -51,7 +51,7 @@ test("发邀请 → 新会话注册 → 自动登录进项目 → 池可见新�
   expect(pool.some((m) => m.displayName === `新人${key}`)).toBe(true);
 
   // 同 token 重复注册 → 409 文案就地
-  await page.goto(`/register?token=${inviteToken}`);
+  await page.goto(`/register#token=${inviteToken}`);
   await page.getByLabel(/用户名/).fill(`inv2-${key.toLowerCase()}`);
   await page.getByLabel(/密码/).fill("secret123");
   await page.getByLabel("显示名").fill("第二人");
@@ -74,7 +74,7 @@ test("撤销邀请后链接失效(404 文案)", async ({ page, request }) => {
   );
   await apiCall("DELETE", `/api/projects/${key}/invites/${invite.inviteId}`);
 
-  await page.goto(`/register?token=${invite.url.split("token=")[1]}`);
+  await page.goto(`/register#token=${invite.url.split("token=")[1]}`);
   await page.getByLabel(/用户名/).fill(`rev-${key.toLowerCase()}`);
   await page.getByLabel(/密码/).fill("secret123");
   await page.getByLabel("显示名").fill("撤销者");
@@ -84,4 +84,13 @@ test("撤销邀请后链接失效(404 文案)", async ({ page, request }) => {
   await request.delete(`${config.apiURL}/api/projects/${key}?force=true`, {
     headers: { Authorization: `Bearer ${await apiToken()}` },
   });
+});
+
+// YPJ-449(spec 0284):旧 ?token= 链接不再受理,给明确失效提示 + 提交禁用
+test("旧 ?token= 链接 → 失效提示", async ({ page }) => {
+  await page.goto("/register?token=legacy-query-token");
+  await expect(page.getByText("旧格式链接不再支持")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "注册并加入项目" }),
+  ).toBeDisabled();
 });

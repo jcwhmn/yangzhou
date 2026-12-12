@@ -16,7 +16,7 @@ import java.time.Instant
 import java.util.Base64
 import java.util.UUID
 
-/** YPJ-292(spec 0248):lead 发邀请入池;token 只落 SHA-256,原文仅创建响应返回一次。 */
+/** YPJ-292(spec 0248):lead 发邀请入池;token 只落 SHA-256,原文仅创建响应返回一次。YPJ-449(spec 0284):链接 token 走 URL fragment + TTL 48h。 */
 @Service
 class InviteService(
     private val invites: InviteRepository,
@@ -25,8 +25,8 @@ class InviteService(
     private val clock: Clock,
 ) {
     companion object {
-        /** 开放决策 2:7 天常量写死,不配置。 */
-        val VALIDITY: Duration = Duration.ofDays(7)
+        /** 开放决策 2(spec 0248):常量写死,不配置;7 天缩到 48h 见 spec 0284 §3.4。 */
+        val VALIDITY: Duration = Duration.ofHours(48)
         private val RANDOM = SecureRandom()
     }
 
@@ -60,7 +60,7 @@ class InviteService(
                     expiresAt = Instant.now(clock).plus(VALIDITY),
                 ),
             )
-        return InviteCreated(invite.objectId.toString(), "$origin/register?token=$token", invite.expiresAt)
+        return InviteCreated(invite.objectId.toString(), "$origin/register#token=$token", invite.expiresAt)
     }
 
     fun list(projectKey: String): List<InviteView> {

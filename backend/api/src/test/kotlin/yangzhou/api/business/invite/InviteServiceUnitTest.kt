@@ -55,11 +55,11 @@ class InviteServiceUnitTest {
                         assertEquals(64, it.tokenHash.length)
                         assertTrue(it.tokenHash.none { c -> c == '-' || c == '_' }, "hex 不含 base64url 字符")
                         assertEquals(project.objectId, it.projectObjectId)
-                        assertEquals(fixed.plusSeconds(7 * 24 * 3600), it.expiresAt)
+                        assertEquals(fixed.plusSeconds(48 * 3600), it.expiresAt)
                     },
                 )
             }
-            assertTrue(result.url.startsWith("http://localhost:3000/register?token="))
+            assertTrue(result.url.startsWith("http://localhost:3000/register#token="))
         }
 
         @Test
