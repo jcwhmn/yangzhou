@@ -72,7 +72,7 @@ class ReleaseService(
 
     private val transitions = mapOf("planned" to setOf("released"), "released" to emptySet())
 
-    private fun project(key: String) = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+    private fun project(key: String) = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
 
     private fun find(
         key: String,

@@ -29,10 +29,10 @@ class GithubAdapter(
         http.send(request, HttpResponse.BodyHandlers.ofString())
     } catch (e: IOException) {
         // 含 HttpTimeoutException/HttpConnectTimeoutException;归一 504 走既有「GitHub 错 → 400」
-        throw VcsApiException(NETWORK_ERROR_STATUS, "GitHub 网络超时/不可达:$path")
+        throw VcsApiException(NETWORK_ERROR_STATUS, "GitHub 网络超时/不可达")
     } catch (e: InterruptedException) {
         Thread.currentThread().interrupt()
-        throw VcsApiException(NETWORK_ERROR_STATUS, "GitHub 请求被中断:$path")
+        throw VcsApiException(NETWORK_ERROR_STATUS, "GitHub 请求被中断")
     }
 
     private fun get(

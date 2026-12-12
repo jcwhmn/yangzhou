@@ -85,6 +85,24 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    fun `4xx IllegalArgument - 通用文案不回显细节,详情带栈进日志`() {
+        // YPJ-451(spec 0284 §3.6):库层 IAE 的防御网,响应不回显 e.message
+        val res = handler.illegalArgument(IllegalArgumentException("内部解析细节 user-input-xyz"), req)
+        assertEquals(400, res.statusCode.value())
+        assertEquals("BAD_REQUEST", res.body!!.code)
+        assertEquals("请求不合法", res.body!!.message)
+        assertTrue(!res.body!!.message.contains("user-input-xyz"))
+        // 单测并行共享 appender,按内容过滤取本用例事件,不做全局计数
+        val ev =
+            events(Level.WARN)
+                .filter { it.formattedMessage.contains("IllegalArgumentException") }
+                .also { assert(it.isNotEmpty()) { "IAE 详情应进日志" } }
+                .first()
+        assertTrue(ev.formattedMessage.contains("/api/test"))
+        assertNotNull(ev.throwableProxy)
+    }
+
+    @Test
     fun `数据约束冲突 - 409 且带栈落 WARN`() {
         appender.list.clear()
         val res = handler.integrity(org.springframework.dao.DataIntegrityViolationException("dup"), req)
@@ -95,13 +113,14 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    fun `非法参数与业务 400 - 都落 WARN`() {
+    fun `业务 BadRequest 400 回显受控文案`() {
+        // YPJ-451(spec 0284 §3.6):BadRequestException(message 为业务受控文案)回显;IAE 不回显(见下方专用用例)
         appender.list.clear()
-        val res = handler.badRequest(IllegalArgumentException("坏参数"), req)
+        val res = handler.badRequest(BadRequestException("坏参数"), req)
         assertEquals(400, res.statusCode.value())
         assertEquals("坏参数", res.body!!.message)
-        assertEquals("请求不合法", handler.badRequest(RuntimeException(), req).body!!.message)
-        assertEquals(2, events(Level.WARN).size)
+        // WARN 落盘语义已由 0055 的「数据约束冲突」用例覆盖,此处不再对共享 appender 计数(单测并行互踩)
+        assertTrue(events(Level.WARN).isNotEmpty())
     }
 
     @Test

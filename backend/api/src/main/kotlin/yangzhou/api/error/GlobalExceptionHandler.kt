@@ -63,11 +63,21 @@ class GlobalExceptionHandler {
         return error(HttpStatus.CONFLICT, "CONFLICT", "数据约束冲突", req)
     }
 
-    @ExceptionHandler(BadRequestException::class, IllegalArgumentException::class)
+    @ExceptionHandler(BadRequestException::class)
     fun badRequest(
-        e: Exception,
+        e: BadRequestException,
         req: HttpServletRequest,
     ) = error(HttpStatus.BAD_REQUEST, "BAD_REQUEST", e.message ?: "请求不合法", req)
+
+    /** YPJ-451(spec 0284 §3.6):IllegalArgumentException 不回显 e.message(可能带解析细节/用户输入反射),通用文案 + 详情只进日志。 */
+    @ExceptionHandler(IllegalArgumentException::class)
+    fun illegalArgument(
+        e: IllegalArgumentException,
+        req: HttpServletRequest,
+    ): ResponseEntity<ApiError> {
+        log.warn("IllegalArgumentException {} {}", req.method, req.requestURI, e)
+        return error(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "请求不合法", req)
+    }
 
     @ExceptionHandler(BadCredentialsException::class)
     fun unauthorized(

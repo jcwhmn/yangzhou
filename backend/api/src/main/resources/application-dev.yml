@@ -6,6 +6,8 @@ spring:
     password: postgres
 
 yangzhou:
+  security:
+    docs-public: true # YPJ-451:dev/test 保持文档公开
   attachment:
     # 本地 rustfs 固定凭据(spec 0072;infra/compose 同款,dev-infra 一键起);prod 走 env,缺省被启动护栏拒
     access-key: rustfsadmin

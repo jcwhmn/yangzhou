@@ -79,10 +79,10 @@ class GithubConfigService(
         val project = requireProject(projectKey)
         val trimmed = repo.trim()
         if (!Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").matches(trimmed)) {
-            throw BadRequestException("repo 格式应为 owner/name:$trimmed")
+            throw BadRequestException("repo 格式应为 owner/name")
         }
         if (repos.existsByProjectObjectIdAndRepo(project.objectId!!, trimmed)) {
-            throw ConflictException("仓库已挂载:$trimmed")
+            throw ConflictException("仓库已挂载")
         }
         val saved = repos.save(ProjectRepo(projectObjectId = project.objectId!!, repo = trimmed))
         return RepoDto(saved.objectId, saved.repo)
@@ -150,7 +150,7 @@ class GithubConfigService(
         return listRules(projectKey)
     }
 
-    private fun requireProject(key: String) = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+    private fun requireProject(key: String) = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
 }
 
 data class SetTokenRequest(

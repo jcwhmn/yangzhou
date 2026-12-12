@@ -60,8 +60,8 @@ class GithubBranchService(
         try {
             gateway.createBranch(mount.repo, branch, base, token)
         } catch (e: VcsApiException) {
-            if (e.status == 422) throw ConflictException("分支已存在:$branch")
-            if (e.status == 404) throw BadRequestException("基线分支不存在:$base")
+            if (e.status == 422) throw ConflictException("分支已存在")
+            if (e.status == 404) throw BadRequestException("基线分支不存在")
             throw BadRequestException("GitHub API 错误(${e.status}):检查 PAT/仓库名/网络")
         }
 
@@ -85,7 +85,7 @@ class GithubBranchService(
         // spec 0284 §3.2.4(H13):补挂同理
         projectGuard.requireMember(item.projectObjectId)
         if (!projectRepos.existsByProjectObjectIdAndRepo(item.projectObjectId, repo)) {
-            throw BadRequestException("仓库未挂载到该项目:$repo")
+            throw BadRequestException("仓库未挂载到该项目")
         }
         val branch = requireValidBranch(ref, "分支名")
         val rows = gitRefs.findByRepoAndKindAndRef(repo, "branch", branch)
@@ -95,7 +95,7 @@ class GithubBranchService(
             }
             throw NotFoundException("分支未入册:$repo#$branch(只可补挂 yangzhou 已关联的分支)")
         }
-        if (rows.any { it.itemObjectId == item.objectId }) throw ConflictException("该票已挂此分支:$branch")
+        if (rows.any { it.itemObjectId == item.objectId }) throw ConflictException("该票已挂此分支")
         val anchor = rows.first()
         val saved =
             gitRefs.save(
@@ -126,7 +126,7 @@ class GithubBranchService(
             n.endsWith("/") ||
             n.endsWith(".lock")
         ) {
-            throw BadRequestException("$label 非法:$n")
+            throw BadRequestException("$label 非法")
         }
         return n
     }

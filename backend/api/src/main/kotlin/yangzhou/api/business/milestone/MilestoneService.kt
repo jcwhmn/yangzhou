@@ -95,7 +95,7 @@ class MilestoneService(
 
     private val terminalStatuses = setOf("completed", "cancelled")
 
-    private fun project(key: String) = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+    private fun project(key: String) = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
 
     private fun find(
         key: String,

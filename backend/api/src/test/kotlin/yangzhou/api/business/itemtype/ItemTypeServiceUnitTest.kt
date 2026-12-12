@@ -61,7 +61,7 @@ class ItemTypeServiceUnitTest {
         fun duplicateRejected() {
             every { itemTypes.existsByProjectObjectIdAndTypeKey(pid, "feat") } returns true
             val e = assertFailsWith<ConflictException> { service.create("CHE", ItemTypeService.CreateItemTypeRequest("feat", "Feature")) }
-            assertEquals("item 类型已存在:feat", e.message)
+            assertEquals("item 类型已存在", e.message)
         }
 
         @Test
@@ -104,7 +104,7 @@ class ItemTypeServiceUnitTest {
             every { itemTypes.findByProjectObjectIdAndTypeKey(pid, "feat") } returns t("feat")
             every { items.countByProjectObjectIdAndType(pid, "feat") } returns 3
             val e = assertFailsWith<ConflictException> { service.delete("CHE", "feat") }
-            assertEquals("类型下仍有 3 个 item,请先迁移:feat", e.message)
+            assertEquals("类型下仍有 3 个 item,请先迁移", e.message)
         }
 
         @Test

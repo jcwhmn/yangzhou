@@ -28,7 +28,7 @@ class ExcelExportService(
     private val timeFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
 
     fun export(key: String): ExportFile {
-        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
         val projectObjectId = project.objectId ?: error("no id")
         // YPJ-240:导出=项目 item 清单,必须全量——220 后 gantt 默认 scope=board,漏传会把未上板 item 滤没(回归实锤 2026-11-19)
         val gantt = projectService.gantt(key, scope = "all")

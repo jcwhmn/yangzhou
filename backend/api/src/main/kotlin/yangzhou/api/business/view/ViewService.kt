@@ -126,7 +126,7 @@ class ViewService(
 
     /** 项目存在即可(仓内惯例:项目级端点不做成员校验,单用户产品形态);视图私有性由 creatorObjectId 保证。 */
     private fun requireContext(key: String): Pair<UUID, UUID> {
-        val p = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+        val p = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
         val me = memberService.current()
         val pid = requireNotNull(p.objectId) { "no id" }
         val mid = requireNotNull(me.objectId) { "member no id" }

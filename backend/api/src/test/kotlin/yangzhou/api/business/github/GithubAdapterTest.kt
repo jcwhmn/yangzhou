@@ -237,7 +237,7 @@ class GithubAdapterTest {
 
         val e = assertFailsWith<VcsApiException> { adapter.listBranches("o/r", "t") }
         assertEquals(504, e.status)
-        assertTrue(e.message!!.contains("/branches"))
+        assertTrue(e.message!!.contains("GitHub 网络超时"))
     }
 
     @Test

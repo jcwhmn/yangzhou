@@ -598,7 +598,7 @@ class MetricsService(
 
     /** 沿项目级端点惯例:未知 key → 404(纯 join 查询对未知 key 返回空集,须显式守卫)。 */
     private fun requireProject(key: String) {
-        projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+        projects.findByKey(key) ?: throw NotFoundException("项目不存在")
     }
 
     private fun window(
@@ -615,7 +615,7 @@ class MetricsService(
     private fun parseInstant(s: String): Instant = try {
         Instant.parse(s)
     } catch (e: DateTimeParseException) {
-        throw BadRequestException("时间须为 ISO-8601 Instant:$s")
+        throw BadRequestException("时间须为 ISO-8601 Instant")
     }
 
     /** groupObjectId 限定时的成员 item 内部 id 集;null = 全项目。 */
@@ -653,7 +653,7 @@ class MetricsService(
     private fun findGroup(
         key: String,
         groupObjectId: UUID,
-    ): MetricsGroupRow = repo.groups(key, null).find { it.groupObjectId == groupObjectId } ?: throw NotFoundException("sprint 不存在:$groupObjectId")
+    ): MetricsGroupRow = repo.groups(key, null).find { it.groupObjectId == groupObjectId } ?: throw NotFoundException("sprint 不存在")
 
     /** (group, 各成员加入时刻, 各成员首次完成时刻)。 */
     private fun sprintData(

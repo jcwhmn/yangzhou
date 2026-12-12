@@ -62,7 +62,7 @@ class FeasibilityService(
 
     fun project(projectKey: String): ProjectResultDto {
         projectGuard.requireMember(projectKey)
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val member = domainMember()
         val projectItems = itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!)
         val domainItems = projectItems.map { itemToDomain(it) }
