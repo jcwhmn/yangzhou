@@ -141,6 +141,7 @@ E2E 与 `backend/script/api.http` 都只在 test 环境跑(8082),细节见 `docs
 - `docs/architecture/` — PlantUML 类图
 - `docs/requirement/` — 需求规格(PRD / SRS)
 - `docs/manual/USER-MANUAL.md` — 用户手册
+- `docs/manual/ADMIN-MANUAL.md` — 管理员手册(安装 / 账号 / 运维)
 - `backend/cli/README.md` — yz 命令详解
 
 ## License
