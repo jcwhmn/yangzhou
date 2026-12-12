@@ -282,7 +282,7 @@ test("spec 0185 N3 UI 建号→新号仅见所挂项目;同用户名再建 409 �
 
 // ---- YPJ-307(spec 0186)治理流程;YPJ-315(spec 0194)改行内控件:aria-label = `<列名>:<displayName>` ----
 
-test("spec 0194 N4 治理三连(行内图标/Switch):UI 重置密码→对方会话 401、旧密拒/新密登;禁用→登录「账号已禁用」;复职→可登;删号", async ({
+test("spec 0194 N4 治理三连(行内图标/Switch):UI 重置密码→对方会话 401、旧密拒/新密登;禁用→登录统一文案(YPJ-450);复职→可登;删号", async ({
   page,
   browser,
 }) => {
@@ -331,7 +331,7 @@ test("spec 0194 N4 治理三连(行内图标/Switch):UI 重置密码→对方会
     await uiLoginAs(p2, username, "newpass123");
     await expect(p2).toHaveURL(/\/$/);
 
-    // 禁用:Switch → 确认框 → 对方会话 401 + 登录「账号已禁用」(后端原文透传);受控 Switch 不回弹,重拉后 unchecked
+    // 禁用:Switch → 确认框 → 对方会话 401 + 登录统一文案「用户名或密码错误」(YPJ-450:不泄露状态,后端原文透传);受控 Switch 不回弹,重拉后 unchecked
     await statusSw().click();
     dlg = page.getByRole("dialog");
     await dlg.getByRole("button", { name: "禁用", exact: true }).click();
@@ -340,7 +340,7 @@ test("spec 0194 N4 治理三连(行内图标/Switch):UI 重置密码→对方会
     await p2.reload();
     await expect(p2).toHaveURL(/\/login/);
     await uiLoginAs(p2, username, "newpass123");
-    await expect(p2.getByText("账号已禁用")).toBeVisible();
+    await expect(p2.getByText("用户名或密码错误")).toBeVisible();
     await expect(p2).toHaveURL(/\/login/);
 
     // 复职 → 可登

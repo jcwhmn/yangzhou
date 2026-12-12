@@ -10,6 +10,7 @@ import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.security.crypto.password.PasswordEncoder
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.ConflictException
+import yangzhou.api.error.TooManyRequestsException
 import yangzhou.api.security.ClientType
 import yangzhou.api.security.JwtService
 import yangzhou.persistence.Member
@@ -37,8 +38,9 @@ class AuthServiceUnitTest {
     private val invites = mockk<yangzhou.persistence.repository.InviteRepository>(relaxed = true)
     private val projects = mockk<yangzhou.persistence.repository.ProjectRepository>(relaxed = true)
     private val projectMembers = mockk<yangzhou.persistence.repository.ProjectMemberRepository>(relaxed = true)
+    private val rateLimiter = mockk<LoginRateLimiter>(relaxed = true)
     private val service =
-        AuthService(members, workspaces, workspaceService, encoder, jwt, memberRoles, memberTokens, invites, projects, projectMembers, java.time.Clock.systemUTC())
+        AuthService(members, workspaces, workspaceService, encoder, jwt, memberRoles, memberTokens, invites, projects, projectMembers, rateLimiter, java.time.Clock.systemUTC())
 
     private val me =
         Member(
@@ -52,7 +54,7 @@ class AuthServiceUnitTest {
 
     @BeforeEach
     fun setup() {
-        clearMocks(members, workspaces, workspaceService, encoder, jwt, memberRoles, memberTokens)
+        clearMocks(members, workspaces, workspaceService, encoder, jwt, memberRoles, memberTokens, rateLimiter)
         every { workspaceService.ensureDefault() } returns Workspace(id = 9L)
         every { encoder.encode(any()) } returns "hash"
         every { jwt.generate(any(), any(), any()) } returns "token-xyz"
@@ -105,27 +107,34 @@ class AuthServiceUnitTest {
 
     @Nested
     inner class Login {
+        private val ip = "1.2.3.4"
+
         @Test
         fun wrongPasswordRejected() {
             every { members.findByUsername("me") } returns me
             every { encoder.matches("bad", "hash") } returns false
-            assertFailsWith<BadCredentialsException> { service.login("me", "bad") }
+            assertFailsWith<BadCredentialsException> { service.login("me", "bad", ip) }
+            verify { rateLimiter.recordFailure(ip, "me") }
         }
 
         @Test
-        fun unknownUserRejected() {
+        fun unknownUserStillRunsOneBcryptMatch() {
+            // YPJ-450(spec 0284 §3.5):时序等价由结构保证(存在与否都恒跑一次 matches),不做墙钟断言(集成墙钟=flake 温床)
             every { members.findByUsername("nope") } returns null
-            assertFailsWith<BadCredentialsException> { service.login("nope", "pw") }
+            assertFailsWith<BadCredentialsException> { service.login("nope", "pw", ip) }
+            verify(exactly = 1) { encoder.matches(any(), any()) }
+            verify { rateLimiter.recordFailure(ip, "nope") }
         }
 
         @Test
-        fun disabledAccountRejectedWithDistinctMessage() {
-            // spec §2.3 A 表:密码对了才暴露状态语义,401「账号已禁用」(不与凭据错误混文案)
+        fun disabledAccountRejectedWithGenericMessage() {
+            // YPJ-450(spec 0284 §3.5):disabled 与密码错误统一文案,不泄露账号状态(推翻 spec 0194 §2.3 旧语义)
             val disabled = me.copy(status = MemberStatus.DISABLED)
             every { members.findByUsername("me") } returns disabled
             every { encoder.matches("pw", "hash") } returns true
-            val e = assertFailsWith<BadCredentialsException> { service.login("me", "pw") }
-            assertEquals("账号已禁用", e.message)
+            val e = assertFailsWith<BadCredentialsException> { service.login("me", "pw", ip) }
+            assertEquals("用户名或密码错误", e.message)
+            verify { rateLimiter.recordFailure(ip, "me") }
         }
 
         @Test
@@ -133,24 +142,33 @@ class AuthServiceUnitTest {
             val disabled = me.copy(status = MemberStatus.DISABLED)
             every { members.findByUsername("me") } returns disabled
             every { encoder.matches("bad", "hash") } returns false
-            val e = assertFailsWith<BadCredentialsException> { service.login("me", "bad") }
+            val e = assertFailsWith<BadCredentialsException> { service.login("me", "bad", ip) }
             assertEquals("用户名或密码错误", e.message)
+        }
+
+        @Test
+        fun propagatesRateLimitRejection() {
+            // YPJ-450:限流检查在密码验证前,被 429 拒时吃不到 BCrypt 开销
+            every { rateLimiter.check(ip, "me") } throws TooManyRequestsException("尝试过于频繁,请稍后再试")
+            assertFailsWith<TooManyRequestsException> { service.login("me", "pw", ip) }
+            verify(exactly = 0) { encoder.matches(any(), any()) }
         }
 
         @Test
         fun successIssuesToken() {
             every { members.findByUsername("me") } returns me
             every { encoder.matches("pw", "hash") } returns true
-            val dto = service.login("me", "pw")
+            val dto = service.login("me", "pw", ip)
             assertEquals("token-xyz", dto.token)
             verify { jwt.generate(me.objectId.toString(), ClientType.WEB, any()) }
+            verify { rateLimiter.reset(ip, "me") }
         }
 
         @Test
         fun cliClientTypePassedToToken() {
             every { members.findByUsername("me") } returns me
             every { encoder.matches("pw", "hash") } returns true
-            service.login("me", "pw", ClientType.CLI)
+            service.login("me", "pw", ip, ClientType.CLI)
             verify { jwt.generate(me.objectId.toString(), ClientType.CLI, any()) }
         }
     }

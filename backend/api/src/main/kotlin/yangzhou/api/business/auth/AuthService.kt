@@ -2,6 +2,7 @@ package yangzhou.api.business.auth
 
 import jakarta.validation.constraints.NotBlank
 import org.springframework.security.authentication.BadCredentialsException
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -35,8 +36,15 @@ class AuthService(
     private val invites: yangzhou.persistence.repository.InviteRepository,
     private val projects: yangzhou.persistence.repository.ProjectRepository,
     private val projectMembers: yangzhou.persistence.repository.ProjectMemberRepository,
+    private val rateLimiter: LoginRateLimiter,
     private val clock: java.time.Clock,
 ) {
+    companion object {
+        /** YPJ-450(spec 0284 §3.5):用户名不存在时对固定 dummy hash 跑一次 BCrypt 消除时序差;强度与 SecurityConfig bean 同为默认 10。 */
+        private const val DUMMY_PASSWORD = "yangzhou-login-timing-equalizer"
+        private val DUMMY_HASH: String = BCryptPasswordEncoder().encode(DUMMY_PASSWORD)
+    }
+
     data class TokenResponse(
         val token: String,
         val memberId: String,
@@ -70,15 +78,25 @@ class AuthService(
     fun login(
         username: String,
         password: String,
+        clientIp: String,
         clientType: ClientType = ClientType.WEB,
     ): TokenResponse {
-        val member =
-            members
-                .findByUsername(username)
-                ?.takeIf { encoder.matches(password, it.passwordHash) }
-                ?: throw BadCredentialsException("用户名或密码错误")
-        // 密码对了才暴露状态语义:disabled 账号登录 → 401「账号已禁用」(spec §2.3 A 表,不与凭据错误混文案)
-        if (member.status == MemberStatus.DISABLED) throw BadCredentialsException("账号已禁用")
+        rateLimiter.check(clientIp, username)
+        val member = members.findByUsername(username)
+        // YPJ-450(spec 0284 §3.5):两条路径都恰好跑一次 BCrypt matches(存在=真 hash / 不存在=dummy),结构上消除时序差;
+        // 时序等价不做墙钟断言(集成墙钟=flake 温床),由 AuthServiceUnitTest verify 结构保证
+        val hash = member?.passwordHash ?: DUMMY_HASH
+        // member==null 且 matches 通过仅当 password 恰为 DUMMY_PASSWORD(理论边界),一并归入失败路径
+        if (!encoder.matches(password, hash) || member == null) {
+            rateLimiter.recordFailure(clientIp, username)
+            throw BadCredentialsException("用户名或密码错误")
+        }
+        // YPJ-450:disabled 与密码错误统一文案,不泄露账号状态(推翻 spec 0194 §2.3「密码对才暴露状态」旧语义);disabled 也计失败
+        if (member.status == MemberStatus.DISABLED) {
+            rateLimiter.recordFailure(clientIp, username)
+            throw BadCredentialsException("用户名或密码错误")
+        }
+        rateLimiter.reset(clientIp, username)
         return tokenFor(member, clientType)
     }
 

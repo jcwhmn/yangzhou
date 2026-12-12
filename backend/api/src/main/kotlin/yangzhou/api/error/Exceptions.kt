@@ -20,3 +20,8 @@ class ForbiddenException(
 class GoneException(
     message: String,
 ) : RuntimeException(message)
+
+/** YPJ-450(spec 0284 §3.5):登录限流超限。 */
+class TooManyRequestsException(
+    message: String,
+) : RuntimeException(message)
