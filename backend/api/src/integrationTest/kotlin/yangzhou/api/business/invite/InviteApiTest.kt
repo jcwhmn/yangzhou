@@ -132,6 +132,20 @@ class InviteApiTest : AbstractApiTest() {
             val createdBy = jdbc.queryForObject("select created_by from invite limit 1", UUID::class.java)
             assertEquals(beeId, createdBy.toString())
         }
+
+        @Test
+        fun `should rate limit same lead above 20 invites per hour`() {
+            // YPJ-467:按 lead 的 key 限速,第 21 次 429(计数不跨用例:基类 cleanDatabase 清限流)
+            val admin = bootstrapAndAuth()
+            createProject(admin, "INV")
+            repeat(20) { createInvite(admin, "INV").expectStatus().isCreated() }
+            val body = json.readTree(
+                createInvite(admin, "INV").expectStatus().isEqualTo(429).expectBody(String::class.java).returnResult().responseBody!!,
+            )
+            assertEquals("TOO_MANY_REQUESTS", body["code"].asText())
+            // 被限的请求不落库
+            assertEquals(20, jdbc.queryForObject("select count(*) from invite", Int::class.java))
+        }
     }
 
     @Nested
@@ -150,6 +164,23 @@ class InviteApiTest : AbstractApiTest() {
                 admin.get().uri("/api/projects/INV/members").exchange().expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!,
             )
             assertTrue(pool.toString().contains("新人"), "新人应入池")
+        }
+
+        @Test
+        fun `should rate limit register failures from same ip`() {
+            // YPJ-467:泄露的邀请 token 不能被拿来无限撞用户名——同 IP 10 次失败后 429
+            val admin = bootstrapAndAuth()
+            createProject(admin, "INV")
+            inviteAndRegister(admin, "INV", username = "newbie")
+            val invite = json.readTree(createInvite(admin, "INV").expectStatus().isCreated().expectBody(String::class.java).returnResult().responseBody!!)
+            val token = invite["url"].asText().substringAfter("token=")
+            repeat(10) { register(token, regBody(username = "newbie")).expectStatus().isEqualTo(HttpStatus.CONFLICT) }
+            val body = json.readTree(
+                register(token, regBody(username = "other")).expectStatus().isEqualTo(429)
+                    .expectBody(String::class.java).returnResult().responseBody!!,
+            )
+            assertEquals("TOO_MANY_REQUESTS", body["code"].asText())
+            assertTrue(body["message"].asText().isNotBlank())
         }
 
         @Test

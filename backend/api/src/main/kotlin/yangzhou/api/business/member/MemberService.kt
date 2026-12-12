@@ -5,6 +5,7 @@ import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import yangzhou.api.business.auth.RateLimiter
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
@@ -53,6 +54,7 @@ class MemberService(
     private val projects: ProjectRepository,
     private val adminGuard: AdminGuard,
     private val projectGuard: ProjectGuard,
+    private val rateLimiter: RateLimiter,
 ) {
     data class MemberResponse(
         val memberId: UUID,
@@ -202,6 +204,7 @@ class MemberService(
     /**
      * spec 0177(S1)§4.4:自助改密。验 old(错 → 401);改后黑名单 upsert——
      * 踢所有会话含当前,需重登(R7 拍板「踢」)。≥8 位由 Bean Validation 在请求线上拦。
+     * YPJ-467:旧密码连错按 [RateLimiter.PASSWORD_CHANGE] 计次限流,已登录会话不能无限猜旧密码。
      */
     @Transactional
     fun changeMyPassword(
@@ -209,10 +212,14 @@ class MemberService(
         newPassword: String,
     ) {
         val member = current()
+        val key = "pwchange|${member.objectId}"
+        rateLimiter.check(key, RateLimiter.PASSWORD_CHANGE)
         // 登录账号必有 passwordHash(虚拟成员无法登录至此);防御式兜底同一文案
         if (member.passwordHash == null || !encoder.matches(oldPassword, member.passwordHash)) {
+            rateLimiter.record(key)
             throw BadCredentialsException("原密码错误")
         }
+        rateLimiter.reset(key)
         members.save(member.copy(passwordHash = encoder.encode(newPassword), updatedAt = Instant.now()))
         blacklist.upsert(member.id!!)
     }

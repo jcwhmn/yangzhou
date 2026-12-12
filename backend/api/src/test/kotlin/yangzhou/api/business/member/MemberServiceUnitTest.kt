@@ -62,6 +62,7 @@ class MemberServiceUnitTest {
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val adminGuard = mockk<AdminGuard>(relaxed = true)
     private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
+    private val rateLimiter = mockk<yangzhou.api.business.auth.RateLimiter>(relaxed = true)
     private val service =
         MemberService(
             members,
@@ -82,6 +83,7 @@ class MemberServiceUnitTest {
             projects,
             adminGuard,
             projectGuard,
+            rateLimiter,
         )
 
     private val wsId = UUID(0, 9)
@@ -391,6 +393,20 @@ class MemberServiceUnitTest {
             loginAs()
             every { encoder.matches("wrong", "old-hash") } returns false
             assertFailsWith<BadCredentialsException> { service.changeMyPassword("wrong", "new-pass-123") }
+            // YPJ-467:错旧密码计入本人限流桶
+            verify { rateLimiter.record("pwchange|${me.objectId}") }
+        }
+
+        @Test
+        fun rateLimitedOldPasswordGuessRejected429() {
+            // YPJ-467:限流检查在 BCrypt 之前,被 429 拒时不跑 matches
+            loginAs()
+            every { rateLimiter.check("pwchange|${me.objectId}", yangzhou.api.business.auth.RateLimiter.PASSWORD_CHANGE) } throws
+                yangzhou.api.error.TooManyRequestsException(yangzhou.api.business.auth.RateLimiter.MESSAGE)
+            assertFailsWith<yangzhou.api.error.TooManyRequestsException> {
+                service.changeMyPassword("wrong", "new-pass-123")
+            }
+            verify(exactly = 0) { encoder.matches(any(), any()) }
         }
 
         @Test
@@ -404,6 +420,8 @@ class MemberServiceUnitTest {
             verify {
                 members.save(withArg { assertEquals("new-hash", it.passwordHash) })
                 blacklist.upsert(me.id!!)
+                // YPJ-467:成功一次就清掉旧密码错误计数
+                rateLimiter.reset("pwchange|${me.objectId}")
             }
         }
     }

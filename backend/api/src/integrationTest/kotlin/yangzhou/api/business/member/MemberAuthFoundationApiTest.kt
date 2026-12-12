@@ -149,4 +149,56 @@ class MemberAuthFoundationApiTest : AbstractApiTest() {
         // 密码未被改动(走 CLI 槽:authed 占 WEB 槽,spec 0240/YPJ-373)
         assertNotEquals(null, login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText())
     }
+
+    @Test
+    fun `改密旧密码连错 10 次后 429(通用文案)`() {
+        // YPJ-467:已登录会话不能无限猜旧密码;计数在 BCrypt 之前拒
+        val authed = bootstrapAndAuth()
+        repeat(10) {
+            authed
+                .put()
+                .uri("/api/members/me/password")
+                .body(mapOf("oldPassword" to "wrong-old", "newPassword" to "newpass456"))
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+        }
+        val body =
+            json.readTree(
+                authed
+                    .put()
+                    .uri("/api/members/me/password")
+                    .body(mapOf("oldPassword" to "secret123", "newPassword" to "newpass456"))
+                    .exchange()
+                    .expectStatus()
+                    .isEqualTo(429)
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        assertEquals("TOO_MANY_REQUESTS", body["code"].asText())
+        assertNotEquals(null, login("me", "secret123", mapOf("clientType" to "cli"))["token"].asText(), "限流不应改动密码")
+    }
+
+    @Test
+    fun `改密旧密码错 9 次后正确旧密码仍可用`() {
+        // YPJ-467 验收:超限前正确旧密码照旧改,计数成功后清零
+        val authed = bootstrapAndAuth()
+        repeat(9) {
+            authed
+                .put()
+                .uri("/api/members/me/password")
+                .body(mapOf("oldPassword" to "wrong-old", "newPassword" to "newpass456"))
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+        }
+        authed
+            .put()
+            .uri("/api/members/me/password")
+            .body(mapOf("oldPassword" to "secret123", "newPassword" to "newpass456"))
+            .exchange()
+            .expectStatus()
+            .isNoContent()
+    }
 }

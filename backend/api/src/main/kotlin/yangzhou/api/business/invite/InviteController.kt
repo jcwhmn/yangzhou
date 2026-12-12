@@ -1,5 +1,6 @@
 package yangzhou.api.business.invite
 
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Pattern
@@ -47,11 +48,13 @@ class InviteController(
     @PostMapping("/auth/register")
     fun register(
         @Valid @RequestBody request: RegisterRequest,
+        httpRequest: HttpServletRequest,
     ): yangzhou.api.business.auth.AuthService.TokenResponse = authService.register(
         request.token,
         request.username,
         request.password,
         request.displayName,
+        yangzhou.api.business.auth.clientIpOf(httpRequest),
         ClientType.from(request.clientType),
     )
 }

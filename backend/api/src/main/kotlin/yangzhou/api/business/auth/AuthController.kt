@@ -30,13 +30,8 @@ class AuthController(
         authService.login(
             request.username,
             request.password,
-            clientIp(httpRequest),
+            clientIpOf(httpRequest),
             ClientType.from(request.clientType),
         ),
     )
-
-    /** YPJ-450:IP 取 X-Forwarded-For 首值,无则 remoteAddr——容器 NAT 下全体外部请求同网关 IP,不读 XFF 限流会退化成全局限流;XFF 可伪造,轻量版接受(spec 0284 §3.5)。 */
-    private fun clientIp(req: HttpServletRequest): String = req.getHeader("X-Forwarded-For")
-        ?.split(",")?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-        ?: req.remoteAddr
 }
