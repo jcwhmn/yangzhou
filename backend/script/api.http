@@ -6458,6 +6458,19 @@ Content-Type: application/json
     client.global.set("rg42Id", response.body.projectId);
 %}
 
+### admin 建 sprint 类型(spec 0100:新项目不种子类型,先建后建组;YPJ-442 节首次霜缺致建组 404 静默)
+POST {{host}}/api/projects/{{rg42Key}}/group-types
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "Sprint",
+  "timed": true
+}
+
+> {% client.assert(response.status === 201, "建 sprint 类型应 201,实际 " + response.status); %}
+
 ### admin 建 sprint 组 S1
 POST {{host}}/api/projects/{{rg42Key}}/groups
 Authorization: Bearer {{token}}
@@ -6470,7 +6483,10 @@ Content-Type: application/json
   "endDate": "2026-12-31"
 }
 
-> {% client.global.set("rg42Group", response.body.groupId); %}
+> {%
+    client.assert(response.status === 201, "建组应 201,实际 " + response.status);
+    client.global.set("rg42Group", response.body.groupId);
+%}
 
 ### admin 建 item
 POST {{host}}/api/projects/{{rg42Key}}/items
