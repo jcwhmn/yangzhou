@@ -367,7 +367,7 @@ describe("ProjectMembersPanel", () => {
       [INVITES]: () => [],
       [`${"POST"} ${INVITES}`]: () => ({
         inviteId: "i1",
-        url: "http://x/register?token=abc",
+        url: "http://x/register#token=abc",
         expiresAt: "2026-12-13T00:00:00Z",
       }),
     });
@@ -379,10 +379,10 @@ describe("ProjectMembersPanel", () => {
         name: t.membersPanel.inviteGenerate,
       }),
     );
-    expect(await screen.findByText("http://x/register?token=abc")).toBeTruthy();
+    expect(await screen.findByText("http://x/register#token=abc")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /复制/ }));
     await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith("http://x/register?token=abc"),
+      expect(writeText).toHaveBeenCalledWith("http://x/register#token=abc"),
     );
     expect(screen.getByText(t.membersPanel.inviteCopied)).toBeTruthy();
   });

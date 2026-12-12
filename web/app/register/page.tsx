@@ -17,12 +17,14 @@ import { setMe, type Me } from "@/lib/me-store";
 import { t } from "@/lib/texts";
 
 /**
- * YPJ-292(spec 0248):被邀人自助注册公开页。token 从 URL query;
+ * YPJ-292(spec 0248):被邀人自助注册公开页。YPJ-449(spec 0284):token 改从 URL fragment 读
+ * (fragment 不进 HTTP 请求,避开历史/Referer/代理日志);旧 ?token= 链接给失效提示。
  * 成功 → 响应即 login 形状,落地规则同 login(whoami lastProjectKey 可达 → 直达项目)。
  */
 export default function RegisterPage() {
   const router = useRouter();
   const [token, setTokenState] = useState<string | null>(null);
+  const [staleLink, setStaleLink] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -30,9 +32,13 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const tk = new URLSearchParams(window.location.search).get("token");
+    const tk = new URLSearchParams(window.location.hash.slice(1)).get("token");
     setTokenState(tk);
-    if (!tk) setError(t.register.noToken);
+    if (new URLSearchParams(window.location.search).has("token")) {
+      setStaleLink(true); // 旧 ?token= 链接:明确失效提示,不采纳 query 里的 token
+    } else if (!tk) {
+      setError(t.register.noToken);
+    }
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -117,7 +123,11 @@ export default function RegisterPage() {
             <Button type="submit" variant="contained" disabled={busy || !token}>
               {t.register.submit}
             </Button>
-            {!token && <Alert severity="warning">{t.register.noToken}</Alert>}
+            {!token && (
+              <Alert severity="warning">
+                {staleLink ? t.register.staleToken : t.register.noToken}
+              </Alert>
+            )}
           </Stack>
         </CardContent>
       </Card>
