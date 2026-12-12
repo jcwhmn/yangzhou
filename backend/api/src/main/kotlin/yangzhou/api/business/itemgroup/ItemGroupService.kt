@@ -146,7 +146,7 @@ class ItemGroupService(
         val targetGroupId: String?,
     )
 
-    private fun project(key: String) = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+    private fun project(key: String) = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
 
     private fun ItemGroupType.toDto() = GroupTypeDto(typeKey, name, builtin, level, timed)
 
@@ -179,7 +179,7 @@ class ItemGroupService(
     ): ItemGroupType {
         val p = project(key)
         return types.findByProjectObjectIdAndTypeKey(p.objectId!!, typeKey)
-            ?: throw NotFoundException("group 类型不存在:$typeKey")
+            ?: throw NotFoundException("group 类型不存在")
     }
 
     private fun findGroup(
@@ -221,7 +221,7 @@ class ItemGroupService(
         val name = request.name?.trim().takeUnless { it.isNullOrEmpty() } ?: throw BadRequestException("name 必填")
         val pid = project(key).objectId!!
         if (types.existsByProjectObjectIdAndTypeKey(pid, typeKey)) {
-            throw ConflictException("group 类型已存在:$typeKey")
+            throw ConflictException("group 类型已存在")
         }
         // spec 0100 切片A:「加 level」自底向上 = 最小未占正整数(恰一 level-1;删 level-1 后新类型回落补位);
         // release 等 builtin level=NULL 不参与;并发竞态由 (project_id, level) 唯一索引兜底。
@@ -233,7 +233,7 @@ class ItemGroupService(
             try {
                 types.save(ItemGroupType(projectObjectId = pid, typeKey = typeKey, name = name, level = level, timed = request.timed))
             } catch (_: DataIntegrityViolationException) {
-                throw ConflictException("group 类型层级并发冲突,请重试:$typeKey")
+                throw ConflictException("group 类型层级并发冲突,请重试")
             }
         workflow.seedFor(saved)
         // spec 0117(YPJ-173):S0→有组转换点(首个用户类型必得 level-1)——同事务清全项目标记,票落 backlog(排期归人)
@@ -265,18 +265,18 @@ class ItemGroupService(
         val pid = project(key).objectId!!
         val t =
             types.findByProjectObjectIdAndTypeKey(pid, typeKey)
-                ?: throw NotFoundException("group 类型不存在:$typeKey")
-        if (t.builtin) throw ConflictException("内建类型不可删除:$typeKey")
+                ?: throw NotFoundException("group 类型不存在")
+        if (t.builtin) throw ConflictException("内建类型不可删除")
         // spec 0114:本层为「中间链」(上下层类型都存在)时删除会断开邻接,409;删顶层/底层放行
         val lvlNow = t.level
         if (lvlNow != null) {
             val ls = types.findByProjectObjectIdOrderByCreatedAt(pid).mapNotNull { it.level }
             if (ls.any { it < lvlNow } && ls.any { it > lvlNow }) {
-                throw ConflictException("中间层类型不可删除(上下层类型均在):$typeKey")
+                throw ConflictException("中间层类型不可删除(上下层类型均在)")
             }
         }
         if (groups.findByProjectObjectIdOrderByCreatedAt(pid).any { it.type == typeKey }) {
-            throw ConflictException("类型下仍有组,请先删除:$typeKey")
+            throw ConflictException("类型下仍有组,请先删除")
         }
         types.delete(t)
     }
@@ -547,7 +547,7 @@ class ItemGroupService(
         actorMemberObjectId: UUID? = memberService.current().objectId,
     ) {
         val byName = groupStatuses.findByGroupTypeIdOrderByPosition(t.id!!).associateBy { it.name }
-        val to = byName[toName] ?: error("组状态不存在:$toName") // 名字来自同 workflow,缺失即数据破损(typeOfPid 同口径)
+        val to = byName[toName] ?: error("组状态不存在") // 名字来自同 workflow,缺失即数据破损(typeOfPid 同口径)
         groupStatusHistories.save(
             GroupStatusHistory(
                 groupObjectId = g.objectId!!,
@@ -601,7 +601,7 @@ class ItemGroupService(
                     try {
                         UUID.fromString(raw.trim())
                     } catch (_: IllegalArgumentException) {
-                        throw BadRequestException("parentGroupId 不合法:$raw")
+                        throw BadRequestException("parentGroupId 不合法")
                     }
                 val target = groups.findByProjectObjectIdAndObjectId(pid, id) ?: throw NotFoundException("目标父组不存在")
                 if (typeOfPid(pid, target.type).level != lvl + 1) throw BadRequestException("目标父组类型层级须为 " + (lvl + 1))
@@ -850,7 +850,7 @@ class ItemGroupService(
                     try {
                         UUID.fromString(it)
                     } catch (e: IllegalArgumentException) {
-                        throw BadRequestException("处置行 targetGroupId 不合法:$it")
+                        throw BadRequestException("处置行 targetGroupId 不合法")
                     }
                 }
             // spec 0261(YPJ-403):先处置后 close 后,指向本组不再是 409,而会静默驱出——显式堵死
@@ -1028,7 +1028,7 @@ class ItemGroupService(
                 request.groupType?.trim().takeUnless { it.isNullOrEmpty() }
                     ?: throw BadRequestException("groupType 必填(groupId 为空时)")
         }
-        val t = types.findByProjectObjectIdAndTypeKey(item.projectObjectId, typeKey) ?: throw NotFoundException("group 类型不存在:$typeKey")
+        val t = types.findByProjectObjectIdAndTypeKey(item.projectObjectId, typeKey) ?: throw NotFoundException("group 类型不存在")
         // spec 0114:item 只挂叶层(level-1)组,非叶层由子组并集表达
         if ((t.level ?: 0) > 1) throw ConflictException("父层组不直接挂 item,item 挂叶层组")
         val finalNames = workflow.finalStatusNames(t)

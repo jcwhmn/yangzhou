@@ -53,7 +53,7 @@ class ProjectMemberService(
         memberId: UUID,
     ): MemberDto {
         projectGuard.requireEditor(projectKey)
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val member = members.findByObjectId(memberId) ?: throw NotFoundException("成员不存在")
         if (projectMembers.existsByProjectObjectIdAndMemberObjectId(project.objectId!!, member.objectId!!)) {
             throw ConflictException("该成员已在项目成员中")
@@ -65,7 +65,7 @@ class ProjectMemberService(
     /** 按加入顺序(id 自增即加入序)。行 3a:池列表读门 requireMember(池成员/lead/admin 可读)。 */
     fun list(projectKey: String): List<MemberDto> {
         projectGuard.requireMember(projectKey)
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val adminIds = adminGuard.workspaceAdminMemberIds()
         return projectMembers.findByProjectObjectIdOrderByIdAsc(project.objectId!!).map {
             val member =
@@ -80,7 +80,7 @@ class ProjectMemberService(
         memberId: UUID,
     ) {
         projectGuard.requireEditor(projectKey)
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val member = members.findByObjectId(memberId) ?: throw NotFoundException("成员不存在")
         val row =
             projectMembers.findByProjectObjectIdAndMemberObjectId(project.objectId!!, member.objectId!!)
@@ -103,7 +103,7 @@ class ProjectMemberService(
         if (role != Role.LEAD.value && role != Role.MEMBER.value) {
             throw BadRequestException("role 只能是 lead 或 member")
         }
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val member = members.findByObjectId(memberId) ?: throw NotFoundException("成员不存在")
         projectMembers.findByProjectObjectIdAndMemberObjectId(project.objectId!!, member.objectId!!)
             ?: throw NotFoundException("该成员不在项目成员中")

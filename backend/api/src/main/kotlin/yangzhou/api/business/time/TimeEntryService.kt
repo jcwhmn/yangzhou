@@ -244,7 +244,7 @@ class TimeEntryService(
     }
 
     fun summary(projectKey: String): List<MemberSummary> {
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val projectItems = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!)
         val rows = timeEntries.findByItemObjectIdIn(projectItems.mapNotNull { it.objectId })
         val memberMap = members.findAllByObjectIdIn(rows.map { it.memberObjectId }.toSet()).associateBy { it.objectId }
@@ -270,11 +270,11 @@ class TimeEntryService(
         val from = fromS?.let { parseInstant(it) ?: throw BadRequestException("from 应为 ISO-8601(如 2026-11-14T00:00:00Z)") }
         val to = toS?.let { parseInstant(it) ?: throw BadRequestException("to 应为 ISO-8601") }
         if (from != null && to != null && from.isAfter(to)) throw BadRequestException("from 必须早于 to")
-        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
         val projectItems = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!)
         val rows =
             groupObjectId?.let { gid ->
-                val g = groups.findByProjectObjectIdAndObjectId(project.objectId, gid) ?: throw NotFoundException("组不存在:$gid")
+                val g = groups.findByProjectObjectIdAndObjectId(project.objectId, gid) ?: throw NotFoundException("组不存在")
                 val memberItemIds = groupMembers.findByGroupObjectId(g.objectId).map { it.itemObjectId }.toSet()
                 projectItems.filter { it.objectId in memberItemIds }
             } ?: projectItems

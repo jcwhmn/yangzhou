@@ -1,5 +1,6 @@
 package yangzhou.api.security
 
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
@@ -16,23 +17,33 @@ import yangzhou.api.general.AccessLogFilter
 class SecurityConfig(
     private val jwtAuthFilter: JwtAuthFilter,
     private val accessLogFilter: AccessLogFilter,
+    // YPJ-451(spec 0284 §3.6):API 文档是否公开;prod(默认 yml)关闭,dev/test yml 打开
+    @Value("\${yangzhou.security.docs-public:true}") private val docsPublic: Boolean,
 ) {
+    companion object {
+        /** 公开端点列表;docs 两项仅在 docsPublic 时包含(纯函数便于单测)。 */
+        internal fun permitAllPaths(docsPublic: Boolean): List<String> = buildList {
+            add("/api/auth/bootstrap")
+            add("/api/auth/login")
+            add("/api/auth/register")
+            add("/api/github/webhook")
+            add("/api/version")
+            add("/error")
+            if (docsPublic) {
+                add("/scalar/**")
+                add("/v3/api-docs/**")
+            }
+        }
+    }
+
     @Bean
     fun filterChain(http: HttpSecurity): SecurityFilterChain = http
         .csrf { it.disable() }
         .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
         .authorizeHttpRequests {
             it
-                .requestMatchers(
-                    "/api/auth/bootstrap",
-                    "/api/auth/login",
-                    "/api/auth/register",
-                    "/api/github/webhook",
-                    "/api/version",
-                    "/error",
-                    "/scalar/**",
-                    "/v3/api-docs/**",
-                ).permitAll()
+                .requestMatchers(*permitAllPaths(docsPublic).toTypedArray())
+                .permitAll()
                 .anyRequest()
                 .authenticated()
         }.addFilterBefore(accessLogFilter, org.springframework.security.web.authentication.logout.LogoutFilter::class.java)

@@ -35,7 +35,7 @@ class AttachmentService(
         if (name.isEmpty() || name.length > 255) throw BadRequestException("文件名非法")
         val ext = name.substringAfterLast('.', "").lowercase()
         if (ext.isEmpty() || ext !in props.allowedExtensions) {
-            throw BadRequestException("不允许的文件类型:$ext")
+            throw BadRequestException("不允许的文件类型")
         }
         if (sizeBytes <= 0 || sizeBytes > props.maxSizeMb * 1024 * 1024) {
             throw BadRequestException("文件大小超限(最大 ${props.maxSizeMb}MB)")

@@ -29,7 +29,7 @@ class FavoriteService(
     @Transactional
     fun add(projectKey: String): FavoriteDto {
         projectGuard.requireMember(projectKey) // YPJ-443:非成员不得收藏任意项目
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val meId = memberService.current().objectId!!
         val pid = project.objectId!!
         if (!favorites.existsByMemberObjectIdAndProjectObjectId(meId, pid)) {
@@ -41,7 +41,7 @@ class FavoriteService(
     @Transactional
     fun remove(projectKey: String) {
         val meId = memberService.current().objectId!!
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         favorites.findByMemberObjectIdAndProjectObjectId(meId, project.objectId!!)?.let { favorites.delete(it) }
     }
 

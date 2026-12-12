@@ -35,7 +35,7 @@ class ItemTypeService(
         val name: String?,
     )
 
-    private fun project(key: String) = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+    private fun project(key: String) = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
 
     private fun ItemType.toDto() = ItemTypeDto(typeKey, name)
 
@@ -57,7 +57,7 @@ class ItemTypeService(
         val name = request.name?.trim().takeUnless { it.isNullOrEmpty() } ?: throw BadRequestException("name 必填")
         val pid = project(key).objectId!!
         if (itemTypes.existsByProjectObjectIdAndTypeKey(pid, typeKey)) {
-            throw ConflictException("item 类型已存在:$typeKey")
+            throw ConflictException("item 类型已存在")
         }
         return itemTypes.save(ItemType(projectObjectId = pid, typeKey = typeKey, name = name)).toDto()
     }
@@ -73,7 +73,7 @@ class ItemTypeService(
         val pid = project(key).objectId!!
         val t =
             itemTypes.findByProjectObjectIdAndTypeKey(pid, typeKey)
-                ?: throw NotFoundException("item 类型不存在:$typeKey")
+                ?: throw NotFoundException("item 类型不存在")
         val name = request.name?.trim().takeUnless { it.isNullOrEmpty() } ?: throw BadRequestException("name 必填")
         return itemTypes.save(t.copy(name = name)).toDto()
     }
@@ -88,9 +88,9 @@ class ItemTypeService(
         val pid = project(key).objectId!!
         val t =
             itemTypes.findByProjectObjectIdAndTypeKey(pid, typeKey)
-                ?: throw NotFoundException("item 类型不存在:$typeKey")
+                ?: throw NotFoundException("item 类型不存在")
         val inUse = items.countByProjectObjectIdAndType(pid, typeKey)
-        if (inUse > 0) throw ConflictException("类型下仍有 $inUse 个 item,请先迁移:$typeKey")
+        if (inUse > 0) throw ConflictException("类型下仍有 $inUse 个 item,请先迁移")
         itemTypes.delete(t)
     }
 }

@@ -157,7 +157,7 @@ class ItemService(
         estimateUnit: String? = null,
         container: Boolean = false,
     ): ItemDto {
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         projectGuard.requireMember(project.objectId!!) // 行 7:项目内成员可建(池∪角色∪admin)
         val editor = projectGuard.isEditor(project) // 行 9/R7:viewer 去向强制判定
         // 行 9/R7:viewer 去向强制判定;YPJ-384 带父创建时 sprintId 被忽略,不适用(组籍由后端按父派生)
@@ -170,7 +170,7 @@ class ItemService(
         }
         // YPJ-177(spec 0123):type 校验改查项目级定义(白名单退役,CK 已放开)
         if (itemTypes.findByProjectObjectIdAndTypeKey(project.objectId!!, type) == null) {
-            throw BadRequestException("type 非法:$type")
+            throw BadRequestException("type 取值非法")
         }
         val projectObjectId = project.objectId!!
 
@@ -287,10 +287,10 @@ class ItemService(
         dir: String,
     ): MoveBoardOrderResponse {
         val direction = DisplayEnum.parse<BoardMoveDirection>(dir)
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         projects.lockByObjectId(project.objectId!!) // YPJ-286:并发防护(丢更新竞态),锁序同上
-        val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在:$itemId")
-        if (item.projectObjectId != project.objectId) throw NotFoundException("item 不属于该项目:$itemId")
+        val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        if (item.projectObjectId != project.objectId) throw NotFoundException("item 不属于该项目")
         // 列 = 该 item 当前 status 的看板可见子集;buildCtx 按传入列表取成员关系,不扫全项目
         val column = itemRepo.findByProjectObjectIdAndStatusObjectId(project.objectId!!, item.statusObjectId)
         val ctx = buildCtx(project, column)
@@ -341,7 +341,7 @@ class ItemService(
         projectKey: String,
         rawIds: List<UUID>,
     ): ApplyBoardOrderResponse {
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         projects.lockByObjectId(project.objectId!!) // YPJ-286:并发防护(丢更新竞态),锁序同上
         // 去重:保留末次出现(后序覆盖前序);被覆盖的早期出现进报告
         val lastIndex = HashMap<UUID, Int>()
@@ -467,7 +467,7 @@ class ItemService(
         projectKey: String,
         backlogOnly: Boolean = false,
     ): List<ItemDto> {
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val projectItems = itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!)
         val ctx = buildCtx(project, projectItems)
         val visible =
@@ -561,7 +561,7 @@ class ItemService(
         val actorId = memberService.current().objectId!!
         var autoSprintName: String? = null // YPJ-120 自动挂载的 sprint 名;仅本次 PATCH 触发时非空
         // YPJ-274(spec 0167):理由合法性先校验——非法枚举/非终态带理由(无 statusItemId 时按当前状态判)400
-        if (closeReason != null && closeReason !in CLOSE_REASONS) throw BadRequestException("closeReason 非法:$closeReason")
+        if (closeReason != null && closeReason !in CLOSE_REASONS) throw BadRequestException("closeReason 取值非法")
         if (closeNote != null && closeNote.length > 2000) throw BadRequestException("closeNote 超长(≤2000)")
         val targetStatusForReason =
             if (statusItemId != null) statuses.findByProjectObjectIdAndObjectId(projectObjectId, statusItemId) ?: throw BadRequestException("状态不属于该项目") else null
@@ -718,7 +718,7 @@ class ItemService(
             // YPJ-177(spec 0123):同值跳过不变;异值查项目级定义
             val definition =
                 itemTypes.findByProjectObjectIdAndTypeKey(current.projectObjectId, type)
-                    ?: throw BadRequestException("type 非法:$type")
+                    ?: throw BadRequestException("type 取值非法")
             // spec 0271(YPJ-388):old 用显示名,查不到定义回落 typeKey(与前端兜底回显同口径);空 = 原本无类型
             val oldType = (itemTypes.findByProjectObjectIdAndTypeKey(current.projectObjectId, current.type)?.name ?: current.type).ifBlank { null }
             current = itemRepo.save(current.copy(type = type))
@@ -933,7 +933,7 @@ class ItemService(
 
     /** YPJ-322(spec 0269 b):项目级在用标签(name+count,在用降序、名字升序）。 */
     fun projectLabels(projectKey: String): List<LabelUsageDto> {
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val counts = itemLabels.countByProject(project.objectId!!)
         val names = definitions.findAllByObjectIdIn(counts.map { it.attributeId }).associateBy { it.objectId }
         return counts
@@ -953,7 +953,7 @@ class ItemService(
         val defs = definitions.findByWorkspaceObjectId(workspaceObjectId)
         return names.map { it.trim() }.filter { it.isNotEmpty() }.distinct().map { name ->
             val def = defs.firstOrNull { it.name == name } ?: throw BadRequestException("词表中没有标签:$name(先建标签)")
-            if (def.kind != "label") throw BadRequestException("不是标签类词表:$name")
+            if (def.kind != "label") throw BadRequestException("该词表不是标签类")
             def.objectId!! to def.name
         }.sortedBy { it.second }
     }
@@ -1297,7 +1297,7 @@ class ItemService(
             // spec 0247 D3:负责人才收通知(creator/评论者不惊动;自己点自己完成则跳过)
             notificationService.notifyParentPromoted(saved, actorId, "$projectKey-${parent.number}", "随父完成升为顶层")
         }
-        logActivity(parent.objectId!!, "children_promoted", null, "已升为顶层:$numbers", actorId, reason = "promote_auto")
+        logActivity(parent.objectId!!, "children_promoted", null, "已升为顶层", actorId, reason = "promote_auto")
     }
 
     private fun logActivity(
@@ -1500,7 +1500,7 @@ class ItemService(
                 val def =
                     defs.firstOrNull { it.name == name }
                         ?: throw BadRequestException("词表中没有属性:$name(先建属性)")
-                if (def.kind == "label") throw BadRequestException("标签类词表请走 /items/{id}/labels:$name") // spec 0197:标签≠需求
+                if (def.kind == "label") throw BadRequestException("标签类词表请走 /items/{id}/labels") // spec 0197:标签≠需求
                 def.objectId!! to list.first().minLevel
             }
     }
@@ -1698,10 +1698,10 @@ object EstimateInput {
         val u = unitText?.trim().orEmpty()
         if (v.isEmpty() && u.isEmpty()) return null to null
         if (v.isEmpty() || u.isEmpty()) throw BadRequestException("estimateValue 与 estimateUnit 须成对提供")
-        val value = v.toDoubleOrNull() ?: throw BadRequestException("estimateValue 须为数字:$v")
-        if (value <= 0.0 || value > 999.0) throw BadRequestException("estimateValue 须 (0,999]:$v")
+        val value = v.toDoubleOrNull() ?: throw BadRequestException("estimateValue 须为数字")
+        if (value <= 0.0 || value > 999.0) throw BadRequestException("estimateValue 须在 (0,999] 区间")
         if (u !in yangzhou.api.business.project.EstimateScales.UNITS) {
-            throw BadRequestException("estimateUnit 须为 hour/day/week:$u")
+            throw BadRequestException("estimateUnit 须为 hour/day/week")
         }
         return value to u
     }

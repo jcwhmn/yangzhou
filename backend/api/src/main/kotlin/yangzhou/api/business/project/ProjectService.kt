@@ -191,7 +191,7 @@ class ProjectService(
     }
 
     fun get(key: String): ProjectDto {
-        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
         val statusDtos = statuses.findByProjectObjectIdOrderByPosition(project.objectId!!).map {
             StatusDto(it.objectId, it.name, it.icon, it.statusType, it.position, it.requireCloseReason)
         }
@@ -224,12 +224,12 @@ class ProjectService(
         key: String,
         request: UpdateProjectSettingsRequest,
     ): ProjectDto {
-        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
         // YPJ-208 切片 b + SRS v4 §3.2:工作日历校验(格式 + start<end;全天窗 00:00–24:00 合法;null=不改)
         val ws = request.workdayStart
         val we = request.workdayEnd
-        if (ws != null) runCatching { java.time.LocalTime.parse(ws) }.getOrElse { throw BadRequestException("workdayStart 格式应为 HH:mm:$ws") }
-        if (we != null && we.trim() != "24:00") runCatching { java.time.LocalTime.parse(we) }.getOrElse { throw BadRequestException("workdayEnd 格式应为 HH:mm 或 24:00:$we") }
+        if (ws != null) runCatching { java.time.LocalTime.parse(ws) }.getOrElse { throw BadRequestException("workdayStart 格式应为 HH:mm") }
+        if (we != null && we.trim() != "24:00") runCatching { java.time.LocalTime.parse(we) }.getOrElse { throw BadRequestException("workdayEnd 格式应为 HH:mm 或 24:00") }
         val newWs = ws ?: project.workdayStart
         val newWe = we ?: project.workdayEnd
 
@@ -246,8 +246,8 @@ class ProjectService(
             throw BadRequestException("workdayBreakStart/workdayBreakEnd 必须成对配置")
         }
         if (newBs != null || newBe != null) {
-            val bs = runCatching { java.time.LocalTime.parse(newBs) }.getOrElse { throw BadRequestException("workdayBreakStart 格式应为 HH:mm:$newBs") }
-            val be = runCatching { java.time.LocalTime.parse(newBe) }.getOrElse { throw BadRequestException("workdayBreakEnd 格式应为 HH:mm:$newBe") }
+            val bs = runCatching { java.time.LocalTime.parse(newBs) }.getOrElse { throw BadRequestException("workdayBreakStart 格式应为 HH:mm") }
+            val be = runCatching { java.time.LocalTime.parse(newBe) }.getOrElse { throw BadRequestException("workdayBreakEnd 格式应为 HH:mm") }
             if (bs >= be) throw BadRequestException("workdayBreakStart 必须早于 workdayBreakEnd($newBs >= $newBe)")
             if (fullDay) throw BadRequestException("全天窗(00:00-24:00)不可配置午休")
             val wsM = java.time.LocalTime.parse(newWs).toSecondOfDay() / 60L
@@ -258,14 +258,14 @@ class ProjectService(
         }
         // YPJ-226(spec 0163):制式校验(work/wall);窗口与制式正交——工作制+全天窗 = 只跳周末,合法
         val newMode = request.workMode ?: project.workMode
-        if (newMode !in listOf("work", "wall")) throw BadRequestException("workMode 应为 work 或 wall:$newMode")
+        if (newMode !in listOf("work", "wall")) throw BadRequestException("workMode 应为 work 或 wall")
         // YPJ-216(spec 0164):组拉入缺省(null=不改;value 需 >0 数字,unit 枚举,offset ≥0)
         request.defaultEstimateValue?.let { v ->
-            v.toDoubleOrNull()?.let { if (it <= 0) throw BadRequestException("defaultEstimateValue 应为正数:$v") }
-                ?: throw BadRequestException("defaultEstimateValue 应为正数:$v")
+            v.toDoubleOrNull()?.let { if (it <= 0) throw BadRequestException("defaultEstimateValue 应为正数") }
+                ?: throw BadRequestException("defaultEstimateValue 应为正数")
         }
-        request.defaultEstimateUnit?.let { if (it !in listOf("hour", "day", "week")) throw BadRequestException("defaultEstimateUnit 应为 hour/day/week:$it") }
-        request.defaultStartOffsetMinutes?.let { if (it < 0) throw BadRequestException("defaultStartOffsetMinutes 应 ≥0:$it") }
+        request.defaultEstimateUnit?.let { if (it !in listOf("hour", "day", "week")) throw BadRequestException("defaultEstimateUnit 应为 hour/day/week") }
+        request.defaultStartOffsetMinutes?.let { if (it < 0) throw BadRequestException("defaultStartOffsetMinutes 应 ≥0") }
         val saved =
             projects.save(
                 project.copy(
@@ -293,7 +293,7 @@ class ProjectService(
 
     /** YPJ-60:删除预览——将随项目物理删除的数据量(只读,不动库)。 */
     fun deletionPreview(key: String): DeletionPreviewDto {
-        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
         val pid = project.objectId ?: error("no id")
         val r = deletions.deletionPreview(pid)
         return DeletionPreviewDto(
@@ -323,7 +323,7 @@ class ProjectService(
     @Transactional
     fun delete(key: String) {
         adminGuard.requireAdmin() // C3:删项目仅 admin(spec 0177 行 26)
-        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
         val pid = project.objectId ?: error("no id")
         deletions.purgeRequirements(pid)
         deletions.purgeItemGroupMembers(pid)
@@ -347,7 +347,7 @@ class ProjectService(
         scope: String = "board",
         scopeIds: String? = null,
     ): GanttDto {
-        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在:$key")
+        val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
         val projectId = project.objectId ?: error("no id")
         val all = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectId)
         val matched = resolveScope(key, projectId, scope, scopeIds, all)
@@ -488,7 +488,7 @@ class ProjectService(
             ?.mapNotNull { it.trim().takeIf { s -> s.isNotEmpty() } }
             .orEmpty()
         val uuids = ids.map { id ->
-            runCatching { UUID.fromString(id) }.getOrElse { throw BadRequestException("scopeIds 非法 UUID:$id") }
+            runCatching { UUID.fromString(id) }.getOrElse { throw BadRequestException("scopeIds 含非法 UUID") }
         }
         return when (scope) {
             "all" -> all.map { it.objectId }.toSet()

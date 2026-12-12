@@ -15,6 +15,8 @@ server:
     include-message: never
 
 yangzhou:
+  security:
+    docs-public: false # YPJ-451(spec 0284 §3.6):prod 不公开 API 文档
   jwt:
     secret: ${YANGZHOU_JWT_SECRET:yangzhou-dev-secret-0123456789abcdef0123456789abcdef}
     ttl-hours: 720 # 30 天(2026-11-21 用户拍板):兼容缺省,分键未设时回退;改后需容器 rebuild 生效

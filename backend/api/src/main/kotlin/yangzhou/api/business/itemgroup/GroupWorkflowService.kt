@@ -200,9 +200,9 @@ class GroupWorkflowService(
     fun applyAction(type: ItemGroupType, currentStatus: String, function: String): String {
         val current =
             groupStatuses.findByGroupTypeIdAndName(type.id!!, currentStatus)
-                ?: error("组状态不在类型 workflow 内:$currentStatus")
+                ?: error("组状态不在类型 workflow 内")
         val edge = parseTransitions(current).firstOrNull { it.function == function }
-            ?: throw ConflictException("当前状态无此动作:$function")
+            ?: throw ConflictException("当前状态无此动作")
         val target = groupStatuses.findByGroupTypeIdAndName(type.id!!, edge.target)
             ?: error("出边目标不在类型 workflow 内:${edge.target}")
         GroupActionFn.of(function)?.let { action ->

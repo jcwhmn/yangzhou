@@ -331,7 +331,7 @@ class ItemServiceUnitTest {
         fun `type 非法——400`() {
             val e = assertFailsWith<BadRequestException> { create(type = "epic") }
 
-            assertEquals("type 非法:epic", e.message)
+            assertEquals("type 取值非法", e.message)
         }
 
         @Test
@@ -724,7 +724,7 @@ class ItemServiceUnitTest {
         fun `非终态带理由 400,非法枚举 400,非终态票只改理由 400`() {
             stubTransition(startStatus, targetStatus, doneStatus)
             assertEquals("仅转终态可填关闭理由", assertFailsWith<BadRequestException> { moveTo(targetStatus, reason = "wontfix") }.message)
-            assertEquals("closeReason 非法:nope", assertFailsWith<BadRequestException> { moveTo(doneStatus, reason = "nope") }.message)
+            assertEquals("closeReason 取值非法", assertFailsWith<BadRequestException> { moveTo(doneStatus, reason = "nope") }.message)
             assertEquals("仅终态 item 可设置关闭理由", assertFailsWith<BadRequestException> { service.update(itemOid, null, null, null, null, null, closeReason = "wontfix") }.message)
         }
 
@@ -940,7 +940,7 @@ class ItemServiceUnitTest {
                     service.update(itemOid, title = null, description = null, type = "epic", statusItemId = null, parentItemId = null)
                 }
 
-            assertEquals("type 非法:epic", e.message)
+            assertEquals("type 取值非法", e.message)
         }
 
         @Test
@@ -1674,7 +1674,7 @@ class ItemServiceUnitTest {
             val e =
                 assertFailsWith<BadRequestException> { service.replaceLabels(itemOid, listOf("模块")) }
 
-            assertTrue(e.message!!.startsWith("不是标签类词表"))
+            assertEquals("该词表不是标签类", e.message)
         }
 
         @Test

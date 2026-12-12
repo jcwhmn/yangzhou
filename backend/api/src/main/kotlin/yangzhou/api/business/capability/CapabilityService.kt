@@ -56,7 +56,7 @@ class CapabilityService(
         val memberObjectId = member.objectId!!
         val def =
             definitions.findByWorkspaceObjectIdAndName(workspaceService.required().objectId!!, attribute)
-                ?: throw NotFoundException("词表中没有属性:$attribute(先建属性)")
+                ?: throw NotFoundException("词表中没有该属性(先建属性)")
         val defId = def.objectId!!
         val existing = capabilities.findByMemberObjectIdAndAttributeDefinitionObjectId(memberObjectId, defId)
         val saved =
@@ -83,7 +83,7 @@ class CapabilityService(
     ) {
         val def =
             definitions.findByWorkspaceObjectIdAndName(workspaceService.required().objectId!!, attribute)
-                ?: throw NotFoundException("词表中没有属性:$attribute")
+                ?: throw NotFoundException("词表中没有该属性")
         capabilities
             .findByMemberObjectIdAndAttributeDefinitionObjectId(member.objectId!!, def.objectId!!)
             ?.let { capabilities.delete(it) }

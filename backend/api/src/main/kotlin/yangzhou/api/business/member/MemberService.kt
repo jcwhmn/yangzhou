@@ -155,7 +155,7 @@ class MemberService(
         projectId: UUID,
         memberObjectId: UUID,
     ) {
-        val project = projects.findByObjectId(projectId) ?: throw NotFoundException("项目不存在:$projectId")
+        val project = projects.findByObjectId(projectId) ?: throw NotFoundException("项目不存在")
         if (!projectMembers.existsByProjectObjectIdAndMemberObjectId(project.objectId!!, memberObjectId)) {
             projectMembers.save(ProjectMember(projectObjectId = project.objectId!!, memberObjectId = memberObjectId))
         }
@@ -275,7 +275,7 @@ class MemberService(
         grantEditor: Boolean,
     ): MemberResponse {
         projectGuard.requireEditor(projectKey)
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val saved = create(displayName, username, password, listOf(project.objectId!!))
         if (grantEditor) {
             memberRoles.save(
@@ -300,7 +300,7 @@ class MemberService(
         password: String,
     ): MemberResponse {
         projectGuard.requireEditor(projectKey)
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val member = requireMember(memberId)
         projectMembers.findByProjectObjectIdAndMemberObjectId(project.objectId!!, member.objectId!!)
             ?: throw NotFoundException("该成员不在项目成员中")
@@ -371,7 +371,7 @@ class MemberService(
         val cleaned = githubUsername?.trim()?.ifEmpty { null }
         if (cleaned != null) {
             if (!Regex("^[A-Za-z0-9-]{1,39}$").matches(cleaned)) {
-                throw BadRequestException("GitHub 用户名格式非法:$cleaned")
+                throw BadRequestException("GitHub 用户名格式非法")
             }
             members
                 .findByWorkspaceObjectIdAndGithubUsername(member.workspaceObjectId, cleaned)

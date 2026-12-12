@@ -50,7 +50,7 @@ class WorkflowService(
 
     @Transactional
     fun createStatus(projectKey: String, name: String, icon: String?, statusType: StatusType, position: Int?, requireCloseReason: Boolean): StatusDto {
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         projectGuard.requireEditor(project.objectId!!)
         val projectObjectId = project.objectId!!
         val existing = statuses.findByProjectObjectIdOrderByPosition(projectObjectId)
@@ -112,7 +112,7 @@ class WorkflowService(
     // ---------- Transitions(整表替换;存储内嵌于各 status.transitions JSON) ----------
 
     fun listTransitions(projectKey: String): List<TransitionDto> {
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val projectObjectId = project.objectId!!
         return statuses.findByProjectObjectIdOrderByPosition(projectObjectId).flatMap { status ->
             parseTransitions(status).map { TransitionDto(status.name, it.second, it.first) }
@@ -121,7 +121,7 @@ class WorkflowService(
 
     @Transactional
     fun replaceTransitions(projectKey: String, list: List<TransitionDto>): List<TransitionDto> {
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在:$projectKey")
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         projectGuard.requireEditor(project.objectId!!)
         val projectObjectId = project.objectId!!
         val byName = statuses.findByProjectObjectIdOrderByPosition(projectObjectId).associateBy { it.name }

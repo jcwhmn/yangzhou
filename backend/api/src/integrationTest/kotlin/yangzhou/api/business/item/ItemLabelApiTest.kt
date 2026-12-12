@@ -86,7 +86,7 @@ class ItemLabelApiTest : AbstractApiTest() {
         val notLabel =
             replaceLabels(a, itemId, listOf("Kotlin")).expectStatus().isBadRequest()
                 .expectBody(String::class.java).returnResult().responseBody!!
-        assert(notLabel.contains("不是标签类词表")) { notLabel }
+        assert(notLabel.contains("标签类")) { notLabel } // YPJ-451 文案通用化,兼容断言
 
         val asRequirement =
             a.put().uri("/api/items/$itemId/requirements").body(mapOf("requirements" to listOf(mapOf("attribute" to "performance"))))

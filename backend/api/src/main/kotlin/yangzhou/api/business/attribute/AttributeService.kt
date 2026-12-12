@@ -127,7 +127,7 @@ class AttributeService(
 
     private fun validateKind(kind: String) {
         if (kind !in setOf("skill", "label", "category", "custom")) {
-            throw BadRequestException("kind 只能是 skill、label、category 或 custom:$kind")
+            throw BadRequestException("kind 只能是 skill、label、category 或 custom")
         }
     }
 

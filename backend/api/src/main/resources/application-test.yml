@@ -14,6 +14,8 @@ logging:
     yangzhou.api.access: INFO
 
 yangzhou:
+  security:
+    docs-public: true # YPJ-451:dev/test 保持文档公开
   attachment:
     # 本地/CI rustfs 固定凭据(spec 0072;同 dev);prod 走 env,缺省被启动护栏拒
     access-key: rustfsadmin
