@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Nested
 import yangzhou.api.business.notification.NotificationService
 import yangzhou.api.business.projectmember.ProjectMemberService
 import yangzhou.api.business.time.WorkActivityEventService
+import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.ItemGitRef
@@ -18,7 +19,6 @@ import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectRepo
 import yangzhou.persistence.ProjectWorkflowRule
 import yangzhou.persistence.Status
-import yangzhou.persistence.Workspace
 import yangzhou.persistence.repository.ItemActivityRepository
 import yangzhou.persistence.repository.ItemGitRefRepository
 import yangzhou.persistence.repository.ItemRepository
@@ -28,7 +28,6 @@ import yangzhou.persistence.repository.ProjectRepoRepository
 import yangzhou.persistence.repository.ProjectRepository
 import yangzhou.persistence.repository.ProjectWorkflowRuleRepository
 import yangzhou.persistence.repository.StatusRepository
-import yangzhou.persistence.repository.WorkspaceRepository
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,7 +38,7 @@ import kotlin.test.assertTrue
  * 协作者 mockk(relaxed);泛型 save 显式 firstArg(P0 坑);事件名经 VcsEvent.wire 引用不抄字符串。
  */
 class GithubSyncServiceUnitTest {
-    private val workspaces = mockk<WorkspaceRepository>(relaxed = true)
+    private val workspaceService = mockk<WorkspaceService>()
     private val projectRepos = mockk<ProjectRepoRepository>(relaxed = true)
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val items = mockk<ItemRepository>(relaxed = true)
@@ -56,7 +55,7 @@ class GithubSyncServiceUnitTest {
 
     private val service =
         GithubSyncService(
-            workspaces,
+            workspaceService,
             projectRepos,
             projects,
             items,
@@ -73,7 +72,6 @@ class GithubSyncServiceUnitTest {
         )
 
     private val project = Project(id = 100L, objectId = UUID(0, 100), workspaceObjectId = UUID(0, 1), key = "YPJ", name = "yangzhou")
-    private val ws = Workspace(id = 1L, objectId = UUID(0, 1), githubToken = "tok")
     private val item =
         Item(id = 9L, objectId = UUID(0, 9), projectObjectId = UUID(0, 100), number = 7, title = "任务", statusObjectId = UUID.randomUUID())
 
@@ -87,7 +85,7 @@ class GithubSyncServiceUnitTest {
     @BeforeEach
     fun setup() {
         clearMocks(
-            workspaces,
+            workspaceService,
             projectRepos,
             projects,
             items,
@@ -286,28 +284,28 @@ class GithubSyncServiceUnitTest {
     @Nested
     inner class SyncAll {
         private fun stubMount() {
-            every { workspaces.findAll() } returns listOf(ws)
+            every { workspaceService.plainToken() } returns "tok"
             every { projectRepos.findAll() } returns listOf(ProjectRepo(projectObjectId = UUID(0, 100), repo = "jcwhmn/yangzhou"))
             every { projects.findByObjectId(UUID(0, 100)) } returns (project)
         }
 
         @Test
         fun `无 workspace - 静默`() {
-            every { workspaces.findAll() } returns emptyList()
+            every { workspaceService.plainToken() } returns null
             service.syncAll()
             verify(exactly = 0) { gateway.listBranches(any(), any()) }
         }
 
         @Test
         fun `无 token - 静默`() {
-            every { workspaces.findAll() } returns listOf(ws.copy(githubToken = null))
+            every { workspaceService.plainToken() } returns null
             service.syncAll()
             verify(exactly = 0) { gateway.listBranches(any(), any()) }
         }
 
         @Test
         fun `无挂载 - 静默`() {
-            every { workspaces.findAll() } returns listOf(ws)
+            every { workspaceService.plainToken() } returns "tok"
             every { projectRepos.findAll() } returns emptyList()
             service.syncAll()
             verify(exactly = 0) { gateway.listBranches(any(), any()) }
@@ -315,7 +313,7 @@ class GithubSyncServiceUnitTest {
 
         @Test
         fun `gateway 404 - 单仓库 WARN 不炸,继续后续挂载`() {
-            every { workspaces.findAll() } returns listOf(ws)
+            every { workspaceService.plainToken() } returns "tok"
             every { projectRepos.findAll() } returnsMany
                 listOf(
                     listOf(ProjectRepo(projectObjectId = UUID(0, 100), repo = "octo/r")),

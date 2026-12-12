@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach
 import yangzhou.api.business.notification.NotificationService
 import yangzhou.api.business.projectmember.ProjectMemberService
 import yangzhou.api.business.time.WorkActivityEventService
+import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.BadRequestException
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
@@ -17,7 +18,6 @@ import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectRepo
 import yangzhou.persistence.Status
 import yangzhou.persistence.StatusType
-import yangzhou.persistence.Workspace
 import yangzhou.persistence.repository.ItemActivityRepository
 import yangzhou.persistence.repository.ItemGitRefRepository
 import yangzhou.persistence.repository.ItemRepository
@@ -27,7 +27,6 @@ import yangzhou.persistence.repository.ProjectRepoRepository
 import yangzhou.persistence.repository.ProjectRepository
 import yangzhou.persistence.repository.ProjectWorkflowRuleRepository
 import yangzhou.persistence.repository.StatusRepository
-import yangzhou.persistence.repository.WorkspaceRepository
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,7 +36,7 @@ import kotlin.test.assertEquals
  * 分支段与 applyEvent 规则已由 GithubSyncServiceUnitTest 覆盖;此处只补 PR 循环。
  */
 class GithubSyncPrLoopUnitTest {
-    private val workspaces = mockk<WorkspaceRepository>(relaxed = true)
+    private val workspaceService = mockk<WorkspaceService>()
     private val projectRepos = mockk<ProjectRepoRepository>(relaxed = true)
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val items = mockk<ItemRepository>(relaxed = true)
@@ -54,7 +53,7 @@ class GithubSyncPrLoopUnitTest {
 
     private val service =
         GithubSyncService(
-            workspaces,
+            workspaceService,
             projectRepos,
             projects,
             items,
@@ -73,13 +72,12 @@ class GithubSyncPrLoopUnitTest {
     private val projectObjectId = UUID(0, 100)
     private val project =
         Project(id = 100L, objectId = projectObjectId, workspaceObjectId = UUID(0, 1), key = "YPJ", name = "yangzhou")
-    private val ws = Workspace(id = 1L, objectId = UUID(0, 1), githubToken = "tok")
     private val item =
         Item(id = 9L, objectId = UUID(0, 9), projectObjectId = projectObjectId, number = 7, title = "任务", statusObjectId = UUID(0, 10))
 
     @BeforeEach
     fun setUp() {
-        every { workspaces.findAll() } returns listOf(ws)
+        every { workspaceService.plainToken() } returns "tok"
         every { projectRepos.findAll() } returns listOf(ProjectRepo(projectObjectId = projectObjectId, repo = "octo/r"))
         every { projects.findByObjectId(projectObjectId) } returns project
         every { gateway.listBranches("octo/r", "tok") } returns emptyList()

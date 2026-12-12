@@ -14,8 +14,6 @@ import yangzhou.persistence.repository.ProjectRepoRepository
 import yangzhou.persistence.repository.ProjectRepository
 import yangzhou.persistence.repository.ProjectWorkflowRuleRepository
 import yangzhou.persistence.repository.StatusRepository
-import yangzhou.persistence.repository.WorkspaceRepository
-import java.time.Instant
 import java.util.UUID
 
 /** GitHub 事件类型(V6 四槽;扩展=加枚举值+CHECK)。 */
@@ -28,7 +26,6 @@ val GITHUB_EVENT_TYPES = VcsEvent.entries.map { it.wire }
 @Service
 class GithubConfigService(
     private val projectGuard: ProjectGuard,
-    private val workspaces: WorkspaceRepository,
     private val projects: ProjectRepository,
     private val repos: ProjectRepoRepository,
     private val rules: ProjectWorkflowRuleRepository,
@@ -43,7 +40,7 @@ class GithubConfigService(
     )
 
     fun tokenStatus(): TokenResponse {
-        val token = workspaceService.required().githubToken ?: return TokenResponse(false, null)
+        val token = workspaceService.plainToken() ?: return TokenResponse(false, null)
         return TokenResponse(true, hint(token))
     }
 
@@ -51,15 +48,13 @@ class GithubConfigService(
     fun setToken(token: String): TokenResponse {
         val trimmed = token.trim()
         if (trimmed.isEmpty()) throw BadRequestException("token 不能为空")
-        val ws = workspaceService.required()
-        workspaces.save(ws.copy(githubToken = trimmed, updatedAt = Instant.now()))
+        workspaceService.setPlainToken(trimmed)
         return TokenResponse(configured = true, tokenHint = hint(trimmed))
     }
 
     @Transactional
     fun clearToken() {
-        val ws = workspaceService.required()
-        workspaces.save(ws.copy(githubToken = null, updatedAt = Instant.now()))
+        workspaceService.setPlainToken(null)
     }
 
     private fun hint(token: String) = "…" + token.takeLast(4)

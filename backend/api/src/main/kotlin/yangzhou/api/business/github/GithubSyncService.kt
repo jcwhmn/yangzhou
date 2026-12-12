@@ -14,7 +14,6 @@ import yangzhou.persistence.repository.ProjectRepoRepository
 import yangzhou.persistence.repository.ProjectRepository
 import yangzhou.persistence.repository.ProjectWorkflowRuleRepository
 import yangzhou.persistence.repository.StatusRepository
-import yangzhou.persistence.repository.WorkspaceRepository
 import java.time.Instant
 import java.util.UUID
 
@@ -24,7 +23,7 @@ import java.util.UUID
  */
 @Service
 class GithubSyncService(
-    private val workspaces: WorkspaceRepository,
+    private val workspaceService: yangzhou.api.business.workspace.WorkspaceService,
     private val projectRepos: ProjectRepoRepository,
     private val projects: ProjectRepository,
     private val items: ItemRepository,
@@ -54,8 +53,7 @@ class GithubSyncService(
 
     /** 每轮同步:无 PAT / 无挂载仓库静默跳过;单仓库失败只 WARN,不炸下一轮。 */
     fun syncAll() {
-        val ws = workspaces.findAll().firstOrNull() ?: return
-        val token = ws.githubToken ?: return
+        val token = workspaceService.plainToken() ?: return
         val mounts = projectRepos.findAll().toList()
         if (mounts.isEmpty()) return
         for (mount in mounts) {

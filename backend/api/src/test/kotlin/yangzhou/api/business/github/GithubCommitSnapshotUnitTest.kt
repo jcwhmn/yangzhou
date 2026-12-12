@@ -14,7 +14,6 @@ import yangzhou.persistence.Item
 import yangzhou.persistence.ItemCommitSnapshot
 import yangzhou.persistence.ItemGitRef
 import yangzhou.persistence.ProjectRepo
-import yangzhou.persistence.Workspace
 import yangzhou.persistence.repository.ItemCommitSnapshotRepository
 import yangzhou.persistence.repository.ItemGitRefRepository
 import yangzhou.persistence.repository.ItemRepository
@@ -69,7 +68,7 @@ class GithubCommitSnapshotUnitTest {
         every { items.findByObjectId(itemObjectId) } returns item
         every { projectRepos.findByProjectObjectId(projectObjectId) } returns
             listOf(ProjectRepo(objectId = UUID(0, 9), projectObjectId = projectObjectId, repo = "octo/r"))
-        every { workspaceService.required() } returns Workspace(objectId = UUID(0, 10), githubToken = "tok")
+        every { workspaceService.plainToken() } returns "tok"
         every { gitRefs.findByItemObjectId(itemObjectId) } returns listOf(branchRef)
         every { snapshots.findByItemObjectIdAndRepoAndRef(any(), any(), any()) } returns null
         every { snapshots.save(any()) } answers { firstArg<ItemCommitSnapshot>() }
@@ -88,7 +87,7 @@ class GithubCommitSnapshotUnitTest {
 
         every { projectRepos.findByProjectObjectId(projectObjectId) } returns
             listOf(ProjectRepo(objectId = UUID(0, 9), projectObjectId = projectObjectId, repo = "octo/r"))
-        every { workspaceService.required() } returns Workspace(objectId = UUID(0, 10), githubToken = null)
+        every { workspaceService.plainToken() } returns null
         assertEquals(0 to 0, service.snapshotForItem(itemObjectId, "finalize"))
     }
 
@@ -258,7 +257,7 @@ class GithubCommitSnapshotUnitTest {
 
         every { projectRepos.findByProjectObjectId(projectObjectId) } returns
             listOf(ProjectRepo(objectId = UUID(0, 9), projectObjectId = projectObjectId, repo = "octo/r"))
-        every { workspaceService.required() } returns Workspace(objectId = UUID(0, 10), githubToken = null)
+        every { workspaceService.plainToken() } returns null
         assertFailsWith<BadRequestException> { service.commitsForItem(itemObjectId) }
     }
 

@@ -52,7 +52,7 @@ class GithubBranchService(
         if (mount.projectObjectId != item.projectObjectId) throw BadRequestException("仓库不属于该项目")
 
         val token =
-            workspaceService.required().githubToken
+            workspaceService.plainToken()
                 ?: throw BadRequestException("未配置 workspace GitHub PAT")
         val branch = requireValidBranch(name, "分支名")
         val base = requireValidBranch(baseBranch, "基线分支名")
