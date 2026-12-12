@@ -17,6 +17,7 @@ data class Workspace(
     val objectId: UUID = UUID.randomUUID(),
     val name: String = "default",
     val githubToken: String? = null,
+    val patKeyVersion: Int? = null,
     @CreatedDate
     var createdAt: Instant = Instant.now(),
     @LastModifiedDate

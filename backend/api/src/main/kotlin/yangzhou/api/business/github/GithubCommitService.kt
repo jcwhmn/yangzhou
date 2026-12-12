@@ -59,7 +59,7 @@ class GithubCommitService(
         val mounts = projectRepos.findByProjectObjectId(item.projectObjectId)
         if (mounts.isEmpty()) throw BadRequestException("项目未挂载 GitHub 仓库(设置 → GitHub)")
         val token =
-            workspaceService.required().githubToken
+            workspaceService.plainToken()
                 ?: throw BadRequestException("未配置 workspace GitHub PAT(设置 → GitHub)")
 
         val branchRefs = gitRefs.findByItemObjectId(item.objectId!!).filter { it.kind == "branch" }
@@ -90,7 +90,7 @@ class GithubCommitService(
     ): Pair<Int, Int> {
         val item = items.findByObjectId(itemObjectId) ?: return 0 to 0
         if (projectRepos.findByProjectObjectId(item.projectObjectId).isEmpty()) return 0 to 0
-        val token = workspaceService.required().githubToken ?: return 0 to 0
+        val token = workspaceService.plainToken() ?: return 0 to 0
         var ok = 0
         var failed = 0
         for (ref in gitRefs.findByItemObjectId(item.objectId!!).filter { it.kind == "branch" }) {

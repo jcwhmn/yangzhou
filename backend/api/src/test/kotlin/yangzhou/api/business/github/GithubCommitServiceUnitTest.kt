@@ -15,7 +15,6 @@ import yangzhou.persistence.Item
 import yangzhou.persistence.ItemCommitSnapshot
 import yangzhou.persistence.ItemGitRef
 import yangzhou.persistence.ProjectRepo
-import yangzhou.persistence.Workspace
 import yangzhou.persistence.repository.ItemCommitSnapshotRepository
 import yangzhou.persistence.repository.ItemGitRefRepository
 import yangzhou.persistence.repository.ItemRepository
@@ -66,7 +65,7 @@ class GithubCommitServiceUnitTest {
         every { items.findByObjectId(itemObjectId) } returns item
         every { projectRepos.findByProjectObjectId(item.projectObjectId) } returns
             listOf(ProjectRepo(id = 3L, objectId = UUID(0, 9), projectObjectId = item.projectObjectId, repo = "octo/r"))
-        every { workspaceService.required() } returns Workspace(id = 4L, objectId = UUID(0, 10), githubToken = "tok")
+        every { workspaceService.plainToken() } returns "tok"
         every { gitRefs.findByItemObjectId(itemObjectId) } returns listOf(gitRef)
         // 台账 #16:relaxed 也须显式 stub nullable 返回
         every { snapshots.findByItemObjectIdAndRepoAndRef(any(), any(), any()) } returns null

@@ -6,11 +6,10 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import tools.jackson.databind.ObjectMapper
+import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.persistence.ProjectRepo
-import yangzhou.persistence.Workspace
 import yangzhou.persistence.repository.ProjectRepoRepository
 import yangzhou.persistence.repository.ProjectRepository
-import yangzhou.persistence.repository.WorkspaceRepository
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -23,25 +22,25 @@ import kotlin.test.assertTrue
  * 签名校验路径用真实 HMAC(WebhookSignature 本身就是被测面之一);同步走后台单线程池,用 latch 等。
  */
 class GithubWebhookControllerUnitTest {
-    private val workspaces = mockk<WorkspaceRepository>(relaxed = true)
+    private val workspaceService = mockk<WorkspaceService>()
     private val projectRepos = mockk<ProjectRepoRepository>(relaxed = true)
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val sync = mockk<GithubSyncService>(relaxed = true)
     private val mapper = ObjectMapper()
     private val secret = "s3cret"
 
-    private val controller = GithubWebhookController(workspaces, projectRepos, projects, sync, mapper, secret)
+    private val controller = GithubWebhookController(workspaceService, projectRepos, projects, sync, mapper, secret)
 
     private val project = yangzhou.persistence.Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "YPJ", name = "YPJ")
     private val body = """{"repository":{"full_name":"jcwhmn/yangzhou"}}"""
 
     @BeforeEach
     fun setup() {
-        clearMocks(workspaces, projectRepos, projects, sync)
+        clearMocks(workspaceService, projectRepos, projects, sync)
         every { projectRepos.findByRepo("jcwhmn/yangzhou") } returns
             listOf(ProjectRepo(id = 1L, objectId = UUID(0, 2), projectObjectId = project.objectId!!, repo = "jcwhmn/yangzhou"))
         every { projects.findByObjectId(project.objectId!!) } returns project
-        every { workspaces.findAll() } returns listOf(Workspace(id = 1L, objectId = UUID(0, 9), githubToken = "pat"))
+        every { workspaceService.plainToken() } returns "pat"
     }
 
     private fun sig(
@@ -55,7 +54,7 @@ class GithubWebhookControllerUnitTest {
 
     @Test
     fun `secret 未配置——403`() {
-        val open = GithubWebhookController(workspaces, projectRepos, projects, sync, mapper, "")
+        val open = GithubWebhookController(workspaceService, projectRepos, projects, sync, mapper, "")
         val res = open.receive(sig(), "push", body)
         assertEquals(403, res.statusCode.value())
         assertEquals("forbidden", res.body!!["status"])
@@ -101,7 +100,7 @@ class GithubWebhookControllerUnitTest {
 
     @Test
     fun `workspace 无 PAT——202 accepted 且不同步`() {
-        every { workspaces.findAll() } returns listOf(Workspace(id = 1L, objectId = UUID(0, 9), githubToken = null))
+        every { workspaceService.plainToken() } returns null
         val res = controller.receive(sig(), "push", body)
         assertEquals(202, res.statusCode.value())
         assertEquals("accepted", res.body!!["status"])

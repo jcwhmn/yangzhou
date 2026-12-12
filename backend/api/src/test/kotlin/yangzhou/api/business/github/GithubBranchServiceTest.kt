@@ -17,7 +17,6 @@ import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.ItemGitRef
 import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectRepo
-import yangzhou.persistence.Workspace
 import yangzhou.persistence.repository.ItemActivityRepository
 import yangzhou.persistence.repository.ItemGitRefRepository
 import yangzhou.persistence.repository.ItemRepository
@@ -57,7 +56,7 @@ class GithubBranchServiceTest {
         every { items.findByObjectId(itemObjectId) } returns item
         every { projects.findByObjectId(projectObjectId) } returns project
         every { projectRepos.findByObjectId(repoId) } returns mount
-        every { workspaceService.required() } returns Workspace(objectId = UUID(0, 1), githubToken = "tok")
+        every { workspaceService.plainToken() } returns "tok"
         every { gitRefs.save(any()) } answers { firstArg<ItemGitRef>().copy(id = 1L) }
         every { activityRepo.save(any()) } answers { firstArg<ItemActivity>() }
         every { gateway.createBranch(any(), any(), any(), any()) } just Runs
@@ -112,10 +111,10 @@ class GithubBranchServiceTest {
 
     @Test
     fun `未配置 PAT 或仓库不属本项目 400_不存在 404`() {
-        every { workspaceService.required() } returns Workspace(objectId = UUID(0, 1), githubToken = null)
+        every { workspaceService.plainToken() } returns null
         assertFailsWith<BadRequestException> { service.createBranch(itemObjectId, repoId, "main", "x") }
 
-        every { workspaceService.required() } returns Workspace(objectId = UUID(0, 1), githubToken = "tok")
+        every { workspaceService.plainToken() } returns "tok"
         every { items.findByObjectId(UUID(0, 99)) } returns null
         assertFailsWith<NotFoundException> { service.createBranch(UUID(0, 99), repoId, "main", "x") }
 

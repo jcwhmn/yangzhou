@@ -1,6 +1,8 @@
 package yangzhou.api.business.github
 
+import io.mockk.Runs
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
@@ -15,12 +17,10 @@ import yangzhou.persistence.ProjectRepo
 import yangzhou.persistence.ProjectWorkflowRule
 import yangzhou.persistence.Status
 import yangzhou.persistence.StatusType
-import yangzhou.persistence.Workspace
 import yangzhou.persistence.repository.ProjectRepoRepository
 import yangzhou.persistence.repository.ProjectRepository
 import yangzhou.persistence.repository.ProjectWorkflowRuleRepository
 import yangzhou.persistence.repository.StatusRepository
-import yangzhou.persistence.repository.WorkspaceRepository
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,26 +31,25 @@ import kotlin.test.assertTrue
 /** YPJ-333(spec 0207):配置面——PAT 尾 4 位、仓库挂载校验、事件→状态槽位。 */
 class GithubConfigServiceTest {
     private val guard = mockk<ProjectGuard>(relaxed = true)
-    private val workspaces = mockk<WorkspaceRepository>(relaxed = true)
     private val projects = mockk<ProjectRepository>()
     private val repos = mockk<ProjectRepoRepository>(relaxed = true)
     private val rules = mockk<ProjectWorkflowRuleRepository>(relaxed = true)
     private val statuses = mockk<StatusRepository>()
     private val workspaceService = mockk<WorkspaceService>()
 
-    private val service = GithubConfigService(guard, workspaces, projects, repos, rules, statuses, workspaceService)
+    private val service = GithubConfigService(guard, projects, repos, rules, statuses, workspaceService)
 
     private val projectObjectId = UUID(0, 100)
     private val project =
         Project(objectId = projectObjectId, workspaceObjectId = UUID(0, 1), key = "YPJ", name = "yangzhou")
-    private val workspace = Workspace(objectId = UUID(0, 1), name = "ws")
     private val todo = Status(objectId = UUID(0, 10), projectObjectId = projectObjectId, name = "To Do", statusType = StatusType.START, position = 1)
     private val done = Status(objectId = UUID(0, 30), projectObjectId = projectObjectId, name = "Done", statusType = StatusType.FINAL, position = 3)
 
     @BeforeEach
     fun setUp() {
         every { projects.findByKey("YPJ") } returns project
-        every { workspaceService.required() } returns workspace
+        every { workspaceService.plainToken() } returns null
+        every { workspaceService.setPlainToken(any()) } just Runs
         every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(todo, done)
     }
 
@@ -65,7 +64,7 @@ class GithubConfigServiceTest {
 
     @Test
     fun `tokenStatus 已配置只回尾 4 位`() {
-        every { workspaceService.required() } returns workspace.copy(githubToken = "ghp_abcdefgh1234")
+        every { workspaceService.plainToken() } returns "ghp_abcdefgh1234"
 
         val res = service.tokenStatus()
 
@@ -74,25 +73,19 @@ class GithubConfigServiceTest {
     }
 
     @Test
-    fun `setToken 去空格后落库并回 hint_空 token 400`() {
-        val saved = slot<Workspace>()
-        every { workspaces.save(capture(saved)) } answers { firstArg() }
-
+    fun `setToken 去空格后交单缝落库并回 hint_空 token 400`() {
         val res = service.setToken("  ghp_token9999  ")
 
         assertEquals("…9999", res.tokenHint)
-        assertEquals("ghp_token9999", saved.captured.githubToken)
+        verify { workspaceService.setPlainToken("ghp_token9999") }
         assertFailsWith<BadRequestException> { service.setToken("   ") }
     }
 
     @Test
     fun `clearToken 置空`() {
-        val saved = slot<Workspace>()
-        every { workspaces.save(capture(saved)) } answers { firstArg() }
-
         service.clearToken()
 
-        assertNull(saved.captured.githubToken)
+        verify { workspaceService.setPlainToken(null) }
     }
 
     // ---------- 仓库挂载 ----------

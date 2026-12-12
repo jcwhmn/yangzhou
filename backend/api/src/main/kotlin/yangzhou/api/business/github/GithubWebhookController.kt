@@ -12,14 +12,13 @@ import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.ObjectMapper
 import yangzhou.persistence.repository.ProjectRepoRepository
 import yangzhou.persistence.repository.ProjectRepository
-import yangzhou.persistence.repository.WorkspaceRepository
 import java.util.concurrent.Executors
 
 /** YPJ-85:GitHub webhook 匿名回调,秒级触发既有同步;签名不符/secret 未配置一律 403 全拒。 */
 @RestController
 @RequestMapping("/api")
 class GithubWebhookController(
-    private val workspaces: WorkspaceRepository,
+    private val workspaceService: yangzhou.api.business.workspace.WorkspaceService,
     private val projectRepos: ProjectRepoRepository,
     private val projects: ProjectRepository,
     private val syncService: GithubSyncService,
@@ -47,7 +46,7 @@ class GithubWebhookController(
         if (repo.isNullOrEmpty()) return ResponseEntity.ok(mapOf("status" to "ignored"))
         val mounts = projectRepos.findByRepo(repo)
         if (mounts.isEmpty()) return ResponseEntity.ok(mapOf("status" to "ignored"))
-        val token = workspaces.findAll().firstOrNull()?.githubToken
+        val token = workspaceService.plainToken()
         if (token == null) {
             log.warn("webhook 命中挂载 {} 但 workspace 未配置 PAT,跳过同步", repo)
             return ResponseEntity.accepted().body(mapOf("status" to "accepted"))

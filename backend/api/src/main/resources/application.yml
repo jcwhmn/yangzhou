@@ -25,6 +25,9 @@ yangzhou:
     # (yz log / item 详情提交历史)不依赖此开关。关闭:poll-enabled: false。
     poll-enabled: true
     webhook-secret: ${YANGZHOU_GITHUB_WEBHOOK_SECRET:}
+  pat:
+    # YPJ-448(spec 0284 §3.3):PAT 加密密钥(AES-256-GCM,SHA-256 派生);prod 必填 env,缺失/内置默认被 PatCipher 启动护栏拒(test/dev 豁免)
+    encryption-key: ${YANGZHOU_PAT_ENCRYPTION_KEY:yangzhou-dev-pat-key-0123456789abcdef}
     poll-interval-ms: 300000 # 默认 5 分钟:兜底频度,勿调过密(GitHub API 限额)
   attachment:
     enabled: ${YANGZHOU_ATTACHMENT_ENABLED:true}
