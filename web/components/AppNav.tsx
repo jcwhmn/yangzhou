@@ -16,6 +16,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { api } from "@/lib/api";
+import { selectionStartFor } from "@/lib/jumpSelection";
 import { clearMe, useMe } from "@/lib/me-store";
 import { subscribeUnread } from "@/lib/notifications-store";
 import { t } from "@/lib/texts";
@@ -181,6 +182,17 @@ export function AppNav() {
         value={jump}
         onChange={(e) => setJump(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && doJump()}
+        onFocus={(e) => {
+          // YPJ-471:再聚焦只选编号段,保留 "KEY-" 前缀(全选会让直接输数字校验失败)。
+          // 鼠标点击会随后续 mouseup 把程序化选区塌回点击点,故推迟到手势结束后再选
+          const el = e.currentTarget;
+          const value = el.value;
+          const start = selectionStartFor(value);
+          setTimeout(() => {
+            if (document.activeElement === el)
+              el.setSelectionRange(start, value.length);
+          }, 0);
+        }}
         error={jumpErr}
         helperText={jumpErr ? t.nav.jump_hint : undefined}
         sx={{

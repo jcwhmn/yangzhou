@@ -46,6 +46,37 @@ test("负例——非法格式就地提示;未知编号未找到", async ({ page
   await expect(page.getByText("未找到该编号的 item")).toBeVisible();
 });
 
+test("再聚焦只选编号段——前缀保留,直接输数字即替换(YPJ-471)", async ({
+  page,
+  projectKey,
+}) => {
+  await apiCreateItem(projectKey, "E2E 聚焦 item 1");
+  await apiCreateItem(projectKey, "E2E 聚焦 item 2");
+  await page.goto(`/p/${projectKey}`);
+  const box = page.getByPlaceholder("编号跳转,如 YPJ-59");
+  await box.click();
+  await page.keyboard.type("1");
+  await box.press("Enter");
+  await expect(box).toHaveValue(`${projectKey}-1`);
+  // 失焦后再聚焦:选区应只覆盖编号段(前缀字长之后到末尾)
+  await page.getByLabel("标题", { exact: true }).click();
+  await box.click();
+  const sel = await box.evaluate((el: HTMLInputElement) => [
+    el.selectionStart,
+    el.selectionEnd,
+    el.value.length,
+  ]);
+  expect(sel[0]).toBe(projectKey.length + 1);
+  expect(sel[1]).toBe(sel[2]);
+  // 直接输数字 → 前缀保留、编号被替换
+  await page.keyboard.type("2");
+  await expect(box).toHaveValue(`${projectKey}-2`);
+  await box.press("Enter");
+  await expect(page.getByLabel("标题", { exact: true })).toHaveValue(
+    "E2E 聚焦 item 2",
+  );
+});
+
 test("项目上下文预填 KEY-——只输编号直达;全号跨项目仍可用", async ({
   page,
   projectKey,
