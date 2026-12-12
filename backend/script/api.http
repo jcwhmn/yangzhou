@@ -6771,3 +6771,148 @@ Authorization: Bearer {{rgCatToken}}
     if (response.status !== 200 || !Array.isArray(response.body)) throw new Error("期望 200+数组,实际 " + response.status);
     client.assert(!JSON.stringify(response.body).includes(client.global.get("rg42Key")), "池外 shortfall 不应含 RG42");
 %}
+
+### ============ 445. YPJ-445 GitHub 治理面门(spec 0284 §3.2.4;节内自含;不触真 GitHub:建分支负例在门处即挡) ============
+### 验证:workspace PAT 三端点仅 admin(H14,含 401 匿名);items branches/git-refs 项目成员门(H13);不存在 item 404 先于 403。
+
+### 节首自登录(admin)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "me",
+  "password": "secret123"
+}
+
+> {% client.global.set("token", response.body.token); %}
+
+### admin 建目标项目 GV45
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "GV45{{run}}",
+  "name": "YPJ-445 治理面"
+}
+
+> {%
+    client.global.set("gv45Key", response.body.key);
+    client.global.set("gv45Id", response.body.projectId);
+%}
+
+### admin 建 item
+POST {{host}}/api/projects/{{gv45Key}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "治理门票" }
+
+> {% client.global.set("gv45Item", response.body.itemId); %}
+
+### admin 建第二项目 GV46(池外账号挂靠)
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "GV46{{run}}",
+  "name": "YPJ-445 池外挂靠"
+}
+
+> {% client.global.set("gv46Id", response.body.projectId); %}
+
+### admin 建池外账号 gvcat(只挂 GV46)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "GVcat{{run}}",
+  "username": "gvcat{{run}}",
+  "password": "secret123",
+  "projectIds": ["{{gv46Id}}"]
+}
+
+### gvcat 自登录
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "gvcat{{run}}",
+  "password": "secret123"
+}
+
+> {% client.global.set("gvCatToken", response.body.token); %}
+
+### [正例] admin 读 PAT 状态 200
+GET {{host}}/api/workspace/github-token
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 200, "admin tokenStatus 应 200,实际 " + response.status); %}
+
+### [负例] 池外读 PAT 状态 403(H14)
+GET {{host}}/api/workspace/github-token
+Authorization: Bearer {{gvCatToken}}
+
+> {% client.assert(response.status === 403, "池外 tokenStatus 应 403,实际 " + response.status); %}
+
+### [负例] 池外覆盖 PAT 403(门处挡住,真 PAT 不被触碰)
+PUT {{host}}/api/workspace/github-token
+Authorization: Bearer {{gvCatToken}}
+Content-Type: application/json
+
+{
+  "token": "attacker-token"
+}
+
+> {% client.assert(response.status === 403, "池外 setToken 应 403,实际 " + response.status); %}
+
+### [负例] 池外清空 PAT 403(H14 集成 DoS 面)
+DELETE {{host}}/api/workspace/github-token
+Authorization: Bearer {{gvCatToken}}
+
+> {% client.assert(response.status === 403, "池外 clearToken 应 403,实际 " + response.status); %}
+
+### [负例] 匿名读 PAT 状态 401
+GET {{host}}/api/workspace/github-token
+
+> {% client.assert(response.status === 401, "匿名 tokenStatus 应 401,实际 " + response.status); %}
+
+### [负例] 池外建分支 403(H13;门处挡住,不触 GitHub)
+POST {{host}}/api/items/{{gv45Item}}/branches
+Authorization: Bearer {{gvCatToken}}
+Content-Type: application/json
+
+{
+  "repoId": "00000000-0000-0000-0000-000000000000",
+  "baseBranch": "main",
+  "name": "pwn"
+}
+
+> {% client.assert(response.status === 403, "池外建分支应 403,实际 " + response.status); %}
+
+### [负例] 池外补挂 git-ref 403(H13)
+POST {{host}}/api/items/{{gv45Item}}/git-refs
+Authorization: Bearer {{gvCatToken}}
+Content-Type: application/json
+
+{
+  "repo": "octo/r",
+  "ref": "main"
+}
+
+> {% client.assert(response.status === 403, "池外补挂应 403,实际 " + response.status); %}
+
+### [负例] 池外对不存在 item 建分支 404(404 先于 403,不泄露 item 存在性)
+POST {{host}}/api/items/00000000-0000-0000-0000-000000000000/branches
+Authorization: Bearer {{gvCatToken}}
+Content-Type: application/json
+
+{
+  "repoId": "00000000-0000-0000-0000-000000000000",
+  "baseBranch": "main",
+  "name": "pwn"
+}
+
+> {% client.assert(response.status === 404, "不存在 item 建分支应 404,实际 " + response.status); %}
