@@ -1,6 +1,9 @@
 package yangzhou.api.business.attachment
 
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Nested
+import org.springframework.core.env.Environment
 import yangzhou.api.config.AttachmentProperties
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
@@ -32,6 +35,19 @@ class AttachmentCredentialsGuardTest {
             requireExplicitAttachmentCredentials(listOf("dev"), props(accessKey = "rustfsadmin", secretKey = "rustfsadmin"))
             requireExplicitAttachmentCredentials(listOf("test"), props()) // 缺省在 test 豁免
             requireExplicitAttachmentCredentials(listOf("prod"), props(enabled = false)) // disabled 不校验
+        }
+    }
+
+    /** 调用点断言:bean 方法必须真调护栏——删调用不会让上面两例变红(安全护栏不容静默失效)。 */
+    @Nested
+    inner class s3ObjectStorage {
+        private fun env(vararg profiles: String): Environment =
+            mockk { every { activeProfiles } returns profiles }
+
+        @Test
+        fun `should reject prod and build dev when wired via config`() {
+            assertFailsWith<IllegalStateException> { AttachmentConfig().s3ObjectStorage(props(), env("prod")) }
+            AttachmentConfig().s3ObjectStorage(props(accessKey = "rustfsadmin", secretKey = "rustfsadmin"), env("dev"))
         }
     }
 }
