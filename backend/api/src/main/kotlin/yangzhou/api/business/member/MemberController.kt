@@ -135,7 +135,11 @@ class MemberController(
     @GetMapping("/members/{memberId}/capabilities")
     fun listCapabilities(
         @PathVariable memberId: UUID,
-    ): List<CapabilityService.CapabilityDto> = capabilityService.listFor(memberService.requireMember(memberId))
+    ): List<CapabilityService.CapabilityDto> {
+        // YPJ-444(spec 0284 §3.2.3):能力读门与写门同规 —— 本人 ∨ admin ∨ 池交集 editor
+        requireSelfOrPoolEditor(memberId)
+        return capabilityService.listFor(memberService.requireMember(memberId))
+    }
 
     @PutMapping("/members/{memberId}/capabilities")
     fun upsertCapability(
