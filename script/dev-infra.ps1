@@ -16,7 +16,7 @@ switch ($Action) {
     "up" {
         docker compose -f $composeFile up -d
         if ($LASTEXITCODE -eq 0) {
-            Write-Host "`n已启动:rustfs(S3 API localhost:9000 / 控制台 localhost:9001,凭据 rustfsadmin/rustfsadmin)" -ForegroundColor Green
+            Write-Host "`n已启动:rustfs(S3 API localhost:9000 / 控制台 localhost:9001,凭据默认 rustfsadmin/rustfsadmin,可经 YANGZHOU_ATTACHMENT_* env 覆盖)" -ForegroundColor Green
         }
     }
     "down" {

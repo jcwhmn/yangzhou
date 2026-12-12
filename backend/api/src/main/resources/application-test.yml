@@ -12,3 +12,9 @@ spring:
 logging:
   level:
     yangzhou.api.access: INFO
+
+yangzhou:
+  attachment:
+    # 本地/CI rustfs 固定凭据(spec 0072;同 dev);prod 走 env,缺省被启动护栏拒
+    access-key: rustfsadmin
+    secret-key: rustfsadmin
