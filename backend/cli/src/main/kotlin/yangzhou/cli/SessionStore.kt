@@ -3,6 +3,17 @@ package yangzhou.cli
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.io.File
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.AclEntry
+import java.nio.file.attribute.AclEntryPermission
+import java.nio.file.attribute.AclEntryType
+import java.nio.file.attribute.AclFileAttributeView
+import java.nio.file.attribute.FileAttribute
+import java.nio.file.attribute.PosixFilePermissions
+import java.nio.file.attribute.UserPrincipal
 
 /** 会话:server + token。 */
 data class Session(
@@ -44,7 +55,20 @@ class SessionStore(
 
     fun save(session: Session) {
         sessionsDir.mkdirs()
-        File(sessionsDir, "${slug(session.server)}.json").writeText(mapper.writeValueAsString(session))
+        if (posixSupported()) {
+            Files.setPosixFilePermissions(sessionsDir.toPath(), PosixFilePermissions.fromString("rwx------"))
+        }
+        val path = File(sessionsDir, "${slug(session.server)}.json").toPath()
+        // 建档即带权限再写:无「明文落盘后补 chmod」的可读窗口(YPJ-453);重登覆盖旧文件时先收紧再覆写
+        try {
+            Files.createFile(path, *privateAttrs())
+        } catch (e: FileAlreadyExistsException) {
+            if (posixSupported()) {
+                Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"))
+            }
+        }
+        Files.writeString(path, mapper.writeValueAsString(session))
+        restrictAclBestEffort(path)
         setCurrent(session.server)
     }
 
@@ -64,6 +88,36 @@ class SessionStore(
         currentFile.parentFile.mkdirs()
         currentFile.writeText(server)
     }
+
+    private fun posixSupported(): Boolean = FileSystems.getDefault().supportedFileAttributeViews().contains("posix")
+
+    /** 建档即带权限:POSIX rw-------;非 POSIX 传空(Windows 走 ACL 尽力而为)。 */
+    private fun privateAttrs(): Array<FileAttribute<*>> = if (posixSupported()) {
+        arrayOf(PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+    } else {
+        emptyArray()
+    }
+
+    /** Windows 尽力而为:DACL 收紧到仅 owner+SYSTEM;失败静默,残余风险见 backend/cli/README.md 威胁模型。 */
+    private fun restrictAclBestEffort(path: Path) {
+        if (posixSupported()) return
+        runCatching {
+            val view = Files.getFileAttributeView(path, AclFileAttributeView::class.java) ?: return
+            val acl = buildList {
+                add(fullAllow(view.owner))
+                runCatching {
+                    add(fullAllow(FileSystems.getDefault().userPrincipalLookupService.lookupPrincipalByName("SYSTEM")))
+                }
+            }
+            view.setAcl(acl)
+        }
+    }
+
+    private fun fullAllow(principal: UserPrincipal): AclEntry = AclEntry.newBuilder()
+        .setPrincipal(principal)
+        .setType(AclEntryType.ALLOW)
+        .setPermissions(AclEntryPermission.values().toSet())
+        .build()
 
     /** 旧单文件一次性迁移(幂等:current 已存在即跳过;迁移后旧文件保留作备份)。 */
     private fun migrateLegacy() {
