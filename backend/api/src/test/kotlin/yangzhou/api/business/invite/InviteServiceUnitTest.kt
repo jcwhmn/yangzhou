@@ -4,6 +4,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Nested
+import yangzhou.api.business.auth.RateLimiter
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
@@ -26,9 +27,10 @@ class InviteServiceUnitTest {
     private val invites = mockk<InviteRepository>(relaxed = true)
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val guard = mockk<ProjectGuard>(relaxed = true)
+    private val rateLimiter = mockk<RateLimiter>(relaxed = true)
     private val fixed = Instant.parse("2026-12-06T00:00:00Z")
     private val service =
-        InviteService(invites, projects, guard, Clock.fixed(fixed, ZoneOffset.UTC))
+        InviteService(invites, projects, guard, rateLimiter, Clock.fixed(fixed, ZoneOffset.UTC))
 
     private val project = Project(id = 1L, objectId = UUID(0, 2), key = "INV", name = "邀请", workspaceObjectId = UUID(0, 9))
 
@@ -60,6 +62,21 @@ class InviteServiceUnitTest {
                 )
             }
             assertTrue(result.url.startsWith("http://localhost:3000/register#token="))
+            // YPJ-467:每个 lead 的邀请创建独立计数
+            verify {
+                rateLimiter.check("invite|${UUID(0, 1)}", RateLimiter.INVITE_CREATE)
+                rateLimiter.record("invite|${UUID(0, 1)}")
+            }
+        }
+
+        @Test
+        fun `should reject with 429 when lead hits quota`() {
+            // YPJ-467:20 次/小时用尽后,在落库/生成 token 之前就拒
+            asLead()
+            every { rateLimiter.check("invite|${UUID(0, 1)}", RateLimiter.INVITE_CREATE) } throws
+                yangzhou.api.error.TooManyRequestsException(RateLimiter.MESSAGE)
+            assertFailsWith<yangzhou.api.error.TooManyRequestsException> { service.create("INV", "http://x") }
+            verify(exactly = 0) { invites.save(any()) }
         }
 
         @Test

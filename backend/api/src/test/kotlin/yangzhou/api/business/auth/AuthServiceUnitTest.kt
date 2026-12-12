@@ -38,7 +38,7 @@ class AuthServiceUnitTest {
     private val invites = mockk<yangzhou.persistence.repository.InviteRepository>(relaxed = true)
     private val projects = mockk<yangzhou.persistence.repository.ProjectRepository>(relaxed = true)
     private val projectMembers = mockk<yangzhou.persistence.repository.ProjectMemberRepository>(relaxed = true)
-    private val rateLimiter = mockk<LoginRateLimiter>(relaxed = true)
+    private val rateLimiter = mockk<RateLimiter>(relaxed = true)
     private val service =
         AuthService(members, workspaces, workspaceService, encoder, jwt, memberRoles, memberTokens, invites, projects, projectMembers, rateLimiter, java.time.Clock.systemUTC())
 
@@ -114,7 +114,7 @@ class AuthServiceUnitTest {
             every { members.findByUsername("me") } returns me
             every { encoder.matches("bad", "hash") } returns false
             assertFailsWith<BadCredentialsException> { service.login("me", "bad", ip) }
-            verify { rateLimiter.recordFailure(ip, "me") }
+            verify { rateLimiter.record("login|$ip|me") }
         }
 
         @Test
@@ -123,7 +123,7 @@ class AuthServiceUnitTest {
             every { members.findByUsername("nope") } returns null
             assertFailsWith<BadCredentialsException> { service.login("nope", "pw", ip) }
             verify(exactly = 1) { encoder.matches(any(), any()) }
-            verify { rateLimiter.recordFailure(ip, "nope") }
+            verify { rateLimiter.record("login|$ip|nope") }
         }
 
         @Test
@@ -134,7 +134,7 @@ class AuthServiceUnitTest {
             every { encoder.matches("pw", "hash") } returns true
             val e = assertFailsWith<BadCredentialsException> { service.login("me", "pw", ip) }
             assertEquals("用户名或密码错误", e.message)
-            verify { rateLimiter.recordFailure(ip, "me") }
+            verify { rateLimiter.record("login|$ip|me") }
         }
 
         @Test
@@ -149,7 +149,7 @@ class AuthServiceUnitTest {
         @Test
         fun propagatesRateLimitRejection() {
             // YPJ-450:限流检查在密码验证前,被 429 拒时吃不到 BCrypt 开销
-            every { rateLimiter.check(ip, "me") } throws TooManyRequestsException("尝试过于频繁,请稍后再试")
+            every { rateLimiter.check("login|$ip|me", RateLimiter.LOGIN) } throws TooManyRequestsException("尝试过于频繁,请稍后再试")
             assertFailsWith<TooManyRequestsException> { service.login("me", "pw", ip) }
             verify(exactly = 0) { encoder.matches(any(), any()) }
         }
@@ -161,7 +161,7 @@ class AuthServiceUnitTest {
             val dto = service.login("me", "pw", ip)
             assertEquals("token-xyz", dto.token)
             verify { jwt.generate(me.objectId.toString(), ClientType.WEB, any()) }
-            verify { rateLimiter.reset(ip, "me") }
+            verify { rateLimiter.reset("login|$ip|me") }
         }
 
         @Test
@@ -175,6 +175,7 @@ class AuthServiceUnitTest {
 
     @Nested
     inner class Register {
+        private val ip = "10.0.0.1"
         private val project = yangzhou.persistence.Project(id = 1L, objectId = UUID(0, 2), key = "INV", name = "P", workspaceObjectId = UUID(0, 9))
 
         private fun invite(usedAt: java.time.Instant? = null, expiresAt: java.time.Instant = java.time.Instant.parse("2027-01-01T00:00:00Z")) = yangzhou.persistence.Invite(
@@ -203,7 +204,7 @@ class AuthServiceUnitTest {
         @Test
         fun happyPathCreatesMemberPoolRowAndMarksUsed() {
             setup(invite())
-            val dto = service.register("tok", "newbie", "pw123456", "新人")
+            val dto = service.register("tok", "newbie", "pw123456", "新人", ip)
             assertEquals("token-xyz", dto.token)
             verify {
                 members.save(withArg { assertEquals("newbie", it.username) })
@@ -213,45 +214,64 @@ class AuthServiceUnitTest {
                     },
                 )
                 invites.markUsed(tokenHash, any(), any())
+                rateLimiter.check("register|$ip", RateLimiter.REGISTER)
             }
+            // YPJ-467:成功注册不烧失败额度
+            verify(exactly = 0) { rateLimiter.record(any()) }
+        }
+
+        @Test
+        fun rateLimitRejectsBeforeTokenLookup() {
+            // YPJ-467:429 发生在查邀请/BCrypt 之前
+            every { rateLimiter.check("register|$ip", RateLimiter.REGISTER) } throws TooManyRequestsException(RateLimiter.MESSAGE)
+            assertFailsWith<TooManyRequestsException> { service.register("tok", "newbie", "pw123456", "新人", ip) }
+            verify(exactly = 0) { invites.findByTokenHash(any()) }
+        }
+
+        @Test
+        fun everyRejectionCountsAsRegisterFailure() {
+            // YPJ-467:邀请无效/已用/过期/占用都计入同 IP 失败次数
+            every { invites.findByTokenHash(any()) } returns null
+            assertFailsWith<yangzhou.api.error.NotFoundException> { service.register("tok", "newbie", "pw123456", "新人", ip) }
+            verify { rateLimiter.record("register|$ip") }
         }
 
         @Test
         fun unknownTokenRejected404() {
             every { invites.findByTokenHash(any()) } returns null
-            assertFailsWith<yangzhou.api.error.NotFoundException> { service.register("tok", "newbie", "pw123456", "新人") }
+            assertFailsWith<yangzhou.api.error.NotFoundException> { service.register("tok", "newbie", "pw123456", "新人", ip) }
         }
 
         @Test
         fun usedTokenRejected409() {
             setup(invite(usedAt = java.time.Instant.now()))
-            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "新人") }
+            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "新人", ip) }
         }
 
         @Test
         fun expiredTokenRejected410() {
             setup(invite(expiresAt = java.time.Instant.parse("2020-01-01T00:00:00Z")))
-            assertFailsWith<yangzhou.api.error.GoneException> { service.register("tok", "newbie", "pw123456", "新人") }
+            assertFailsWith<yangzhou.api.error.GoneException> { service.register("tok", "newbie", "pw123456", "新人", ip) }
         }
 
         @Test
         fun collidingUsernameRejected409() {
             setup(invite())
             every { members.findByUsername("newbie") } returns me
-            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "新人") }
+            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "新人", ip) }
         }
 
         @Test
         fun collidingDisplayNameRejected409() {
             setup(invite())
-            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "me") }
+            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "me", ip) }
         }
 
         @Test
         fun concurrentLoserWhenMarkUsedAffectsZeroRows() {
             setup(invite())
             every { invites.markUsed(tokenHash, any(), any()) } returns 0
-            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "新人") }
+            assertFailsWith<ConflictException> { service.register("tok", "newbie", "pw123456", "新人", ip) }
         }
     }
 }

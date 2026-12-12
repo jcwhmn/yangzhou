@@ -2,6 +2,7 @@ package yangzhou.api.business.invite
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import yangzhou.api.business.auth.RateLimiter
 import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
 import yangzhou.api.guard.ProjectGuard
@@ -22,6 +23,7 @@ class InviteService(
     private val invites: InviteRepository,
     private val projects: ProjectRepository,
     private val projectGuard: ProjectGuard,
+    private val rateLimiter: RateLimiter,
     private val clock: Clock,
 ) {
     companion object {
@@ -49,6 +51,9 @@ class InviteService(
         origin: String,
     ): InviteCreated {
         projectGuard.requireEditor(projectKey)
+        // YPJ-467:按 lead 限速 20 次/小时(被劫持的编辑器会话不能批量刷邀请);只计成功创建,失败不烧额度
+        val leadKey = "invite|${currentMemberObjectId()}"
+        rateLimiter.check(leadKey, RateLimiter.INVITE_CREATE)
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(RANDOM::nextBytes))
         val invite =
@@ -60,6 +65,7 @@ class InviteService(
                     expiresAt = Instant.now(clock).plus(VALIDITY),
                 ),
             )
+        rateLimiter.record(leadKey)
         return InviteCreated(invite.objectId.toString(), "$origin/register#token=$token", invite.expiresAt)
     }
 

@@ -36,7 +36,7 @@ class AuthService(
     private val invites: yangzhou.persistence.repository.InviteRepository,
     private val projects: yangzhou.persistence.repository.ProjectRepository,
     private val projectMembers: yangzhou.persistence.repository.ProjectMemberRepository,
-    private val rateLimiter: LoginRateLimiter,
+    private val rateLimiter: RateLimiter,
     private val clock: java.time.Clock,
 ) {
     companion object {
@@ -81,45 +81,56 @@ class AuthService(
         clientIp: String,
         clientType: ClientType = ClientType.WEB,
     ): TokenResponse {
-        rateLimiter.check(clientIp, username)
+        val key = "login|$clientIp|$username"
+        rateLimiter.check(key, RateLimiter.LOGIN)
         val member = members.findByUsername(username)
         // YPJ-450(spec 0284 §3.5):两条路径都恰好跑一次 BCrypt matches(存在=真 hash / 不存在=dummy),结构上消除时序差;
         // 时序等价不做墙钟断言(集成墙钟=flake 温床),由 AuthServiceUnitTest verify 结构保证
         val hash = member?.passwordHash ?: DUMMY_HASH
         // member==null 且 matches 通过仅当 password 恰为 DUMMY_PASSWORD(理论边界),一并归入失败路径
         if (!encoder.matches(password, hash) || member == null) {
-            rateLimiter.recordFailure(clientIp, username)
+            rateLimiter.record(key)
             throw BadCredentialsException("用户名或密码错误")
         }
         // YPJ-450:disabled 与密码错误统一文案,不泄露账号状态(推翻 spec 0194 §2.3「密码对才暴露状态」旧语义);disabled 也计失败
         if (member.status == MemberStatus.DISABLED) {
-            rateLimiter.recordFailure(clientIp, username)
+            rateLimiter.record(key)
             throw BadCredentialsException("用户名或密码错误")
         }
-        rateLimiter.reset(clientIp, username)
+        rateLimiter.reset(key)
         return tokenFor(member, clientType)
     }
 
-    /** YPJ-292(spec 0248):邀请注册。先验 token 再校字段;used_at 原子置位防并发双注册。 */
+    /**
+     * YPJ-292(spec 0248):邀请注册。先验 token 再校字段;used_at 原子置位防并发双注册。
+     * YPJ-467:同 IP 失败(邀请无效/过期/占用)按 [RateLimiter.REGISTER] 限流——泄露的邀请 token 不能被拿来无限撞用户名。
+     */
     @Transactional
     fun register(
         inviteToken: String,
         username: String,
         password: String,
         displayName: String,
+        clientIp: String,
         clientType: ClientType = ClientType.WEB,
     ): TokenResponse {
+        val key = "register|$clientIp"
+        rateLimiter.check(key, RateLimiter.REGISTER)
+        fun reject(e: RuntimeException): Nothing {
+            rateLimiter.record(key)
+            throw e
+        }
         val tokenHash =
             MessageDigest.getInstance("SHA-256").digest(inviteToken.toByteArray()).joinToString("") { "%02x".format(it) }
-        val invite = invites.findByTokenHash(tokenHash) ?: throw NotFoundException("邀请无效")
-        if (invite.usedAt != null) throw ConflictException("邀请已使用")
-        if (invite.expiresAt.isBefore(clock.instant())) throw yangzhou.api.error.GoneException("邀请已过期")
-        if (members.findByUsername(username) != null) throw ConflictException("用户名已被占用,请联系 lead/admin")
-        val project = projects.findByObjectId(invite.projectObjectId) ?: throw NotFoundException("邀请无效")
+        val invite = invites.findByTokenHash(tokenHash) ?: reject(NotFoundException("邀请无效"))
+        if (invite.usedAt != null) reject(ConflictException("邀请已使用"))
+        if (invite.expiresAt.isBefore(clock.instant())) reject(yangzhou.api.error.GoneException("邀请已过期"))
+        if (members.findByUsername(username) != null) reject(ConflictException("用户名已被占用,请联系 lead/admin"))
+        val project = projects.findByObjectId(invite.projectObjectId) ?: reject(NotFoundException("邀请无效"))
         // displayName 工作区内唯一(同 MemberService.create 口径,含虚拟成员名)
         members.findByWorkspaceObjectId(project.workspaceObjectId)
             .firstOrNull { it.displayName == displayName }
-            ?.let { throw ConflictException("成员已存在:$displayName") }
+            ?.let { reject(ConflictException("成员已存在:$displayName")) }
         val member =
             members.save(
                 Member(
@@ -131,7 +142,7 @@ class AuthService(
             )
         projectMembers.save(ProjectMember(projectObjectId = invite.projectObjectId, memberObjectId = member.objectId))
         if (invites.markUsed(tokenHash, clock.instant(), member.objectId) == 0) {
-            throw ConflictException("邀请已使用")
+            reject(ConflictException("邀请已使用"))
         }
         return tokenFor(member, clientType)
     }

@@ -40,6 +40,10 @@ abstract class AbstractApiTest {
     @Autowired
     protected lateinit var jdbc: JdbcTemplate
 
+    /** YPJ-467:限流计数是进程级内存,跨用例会串味(同 IP 的 register 尤其)——每测试清空。 */
+    @Autowired
+    protected lateinit var rateLimiter: yangzhou.api.business.auth.RateLimiter
+
     // Boot 4 = Jackson 3(tools.jackson);测试自读响应用独立的 Jackson 2 mapper,不依赖容器
     protected val json: ObjectMapper = ObjectMapper()
 
@@ -127,6 +131,7 @@ abstract class AbstractApiTest {
             "member",
             "workspace",
         ).forEach { jdbc.execute("delete from $it") }
+        rateLimiter.clear()
         rest = RestTestClient.bindToServer().baseUrl("http://localhost:$port").build()
     }
 
