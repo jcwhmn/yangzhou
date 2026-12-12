@@ -32,7 +32,7 @@ private fun usage() {
         yz — yangzhou 命令行
         用法:yz <命令> [参数] [选项]
 
-          login [-u 用户名] [-p 密码] [--server URL]      登录(默认 8080;PM 日常实例用 http://localhost:8081;同端新登录会踢掉旧会话)
+          login [-u 用户名] [-p 密码] [--server URL]      登录(默认 http://localhost:8080 = prod/PM 日常;dev 仅手工测试,用 --server http://localhost:8081;同端新登录会踢掉旧会话)
           use [<serverURL>]                            切换当前 server(会话分存,免重登;不带参数=列出已存会话)
           attrs create <属性> [--kind skill|label|category|custom] [--leveled] [--parent <分类>]  建词表属性
           members add <显示名>                         建虚拟成员(无凭据,不登录)
@@ -319,7 +319,7 @@ private fun run(args: List<String>) {
             val keys = client.json("GET", "/api/projects").values().map { it["key"].asString() }
             println("实例项目:" + keys.joinToString("、"))
             if ("YPJ" !in keys) {
-                println("⚠ 该实例没有 YPJ 项目;若要操作 PM 数据,重登:yz login --server http://localhost:8081 -u <用户名> -p <密码>")
+                println("⚠ 该实例没有 YPJ 项目;若要操作 PM 数据,重登:yz login --server http://localhost:8080 -u <用户名> -p <密码>")
             }
         }
 
