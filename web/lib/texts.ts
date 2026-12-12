@@ -59,6 +59,8 @@ export const t = {
     displayName: "显示名",
     submit: "注册并加入项目",
     noToken: "缺少邀请 token——请通过邀请人发给你的链接打开本页",
+    // YPJ-449(spec 0284):token 改走 URL fragment,旧 ?token= 链接不再受理
+    staleToken: "邀请链接已失效——旧格式链接不再支持,请向邀请人索取新链接",
     failed: "注册失败",
   },
   // spec 0183 §2.2 自助改密(YPJ-304)

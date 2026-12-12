@@ -98,7 +98,7 @@ class InviteApiTest : AbstractApiTest() {
             createProject(admin, "INV")
             val result = createInvite(admin, "INV").expectStatus().isCreated().expectBody(String::class.java).returnResult()
             val body = json.readTree(result.responseBody!!)
-            assertTrue(body["url"].asText().contains("/register?token="))
+            assertTrue(body["url"].asText().contains("/register#token="))
             assertTrue(body["url"].asText().substringAfter("token=").length >= 40, "token 应 ≥256bit base64url")
             assertTrue(body.has("expiresAt"))
         }
