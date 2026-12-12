@@ -29,7 +29,7 @@ cd backend && ./gradlew :cli:jar        # Windows: gradlew.bat :cli:jar
 
 前置:API 已启动(任一实例:prod 8080 / dev 8081 / test 8082)。下列用例会建项目与属性,建议用 test 或 dev,会话文件已删(模拟首登)。
 
-- [ ] `login --server <URL> -u me -p secret` → `已登录:<URL>`;再跑一次(server 已初始化)→ 仍成功(自动 login)
+- [ ] `login --server <URL> -u me -p <密码>` → `已登录:<URL>`;再跑一次(server 已初始化)→ 仍成功(自动 login)
 - [ ] `attrs create Java` → `属性 Java(skill/分级)已创建`;`attrs create 后端 --kind label` → 类型 label 不分级
 - [ ] `attrs list` → 表格含上述属性;`--json` → JSON 数组
 - [ ] `caps set Java 4` → `已设置:Java = 4`;`caps set 架构`(无数字)→ `未评级`;`caps set Java 9` → 错误:等级只能是 1-4
@@ -57,6 +57,10 @@ cd backend && ./gradlew :cli:jar        # Windows: gradlew.bat :cli:jar
 - [ ] `yz assign CHE-1 小李` → `已指派:CHE-1 → 小李`;不存在成员 → 错误并列出可用名单
 - [ ] `yz assign CHE-1 --clear` → `已取消指派:CHE-1`
 - [ ] KEY-N 解析:`CHE-1` 等项目编号自动换 itemId
+
+## 凭据存储与威胁模型
+
+token 明文存 `~/.yangzhou/sessions/<server>.json`:POSIX 下文件 600 / 目录 700;Windows 尽力而为收紧 ACL(依赖 NTFS 用户目录默认权限,不做 DPAPI 加密)。防线与 gh/aws 等主流 CLI 同级:防其他低权限本地用户偷读,不防同机管理员 / root / 物理接触——任何明文文件方案(含 600)对此无效;DPAPI 属可选增强,未做。跨机打包目录时勿带上 sessions。
 
 ## 与 API 的关系
 

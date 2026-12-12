@@ -92,7 +92,7 @@ BACKEND_URL=http://localhost:8081 pnpm run dev
 
 # 4) CLI (an empty database auto-bootstraps the first login; password must be at least 8 characters)
 cd ..
-backend/script/yz login --server http://localhost:8081 -u me -p secret123
+backend/script/yz login --server http://localhost:8081 -u me -p <your-password>
 backend/script/yz items list YPJ
 backend/script/yz feasibility YPJ          # feasibility / skill gap
 ```

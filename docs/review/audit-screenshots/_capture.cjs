@@ -43,6 +43,8 @@ async function computedColors(page) {
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
+  const password = process.env.YZ_CAPTURE_PASSWORD;
+  if (!password) throw new Error("缺 YZ_CAPTURE_PASSWORD(目标实例真实密码,不入库不设默认)");
   const browser = await chromium.launch();
 
   // 0) 未登录 login 页 + 经前端代理拿 token(与实际接线后端匹配)
@@ -56,7 +58,7 @@ async function computedColors(page) {
   await p0.setViewportSize(DESKTOP);
   console.log("ok  _login");
   const login = await p0.request.post(BASE + "/api/auth/login", {
-    data: { username: "me", password: "secret" },
+    data: { username: "me", password },
   });
   if (!login.ok()) throw new Error("login failed " + login.status());
   const { token } = await login.json();
