@@ -335,7 +335,7 @@ class TimeEntryService(
                         ref = row.ref,
                         capturedAt = row.capturedAt,
                         capturedBy = row.capturedBy,
-                        commits = objectMapper.readTree(row.commitsJson).map { n ->
+                        commits = objectMapper.readTree(row.commitsJson).values().map { n ->
                             GithubCommitService.CommitDto(
                                 sha = n.get("sha").asText(),
                                 message = n.get("message").asText(),

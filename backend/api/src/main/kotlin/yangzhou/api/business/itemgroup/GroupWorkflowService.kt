@@ -217,7 +217,7 @@ class GroupWorkflowService(
     }
 
     private fun parseTransitions(status: GroupStatus): List<Edge> = try {
-        mapper.readTree(status.transitions).map { node ->
+        mapper.readTree(status.transitions).values().map { node ->
             Edge(
                 function = node["function"]?.asString() ?: "switch",
                 target = node["target"]?.asString() ?: "",
