@@ -5,6 +5,7 @@ import yangzhou.api.business.itemgroup.ItemGroupService
 import yangzhou.api.business.milestone.MilestoneService
 import yangzhou.api.business.standup.StandupDto
 import yangzhou.api.business.standup.StandupService
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.repository.ProjectRepository
 import java.util.UUID
 
@@ -42,11 +43,19 @@ class DashboardService(
     private val standupService: StandupService,
     private val groups: ItemGroupService,
     private val milestoneService: MilestoneService,
+    private val projectGuard: ProjectGuard,
 ) {
     fun dashboard(): DashboardDto {
+        // YPJ-443(spec 0284 §3.2.2):live 只聚合可见项目
+        val visible = projectGuard.visibleProjectObjectIds()
+        val candidates =
+            if (visible == null) {
+                projects.findAll()
+            } else {
+                projects.findAllByObjectIdIn(visible)
+            }
         val live =
-            projects
-                .findAll()
+            candidates
                 .filter { it.archivedAt == null }
                 // YPJ-402:并发删项目时「枚举→按键重查」会 404(e2e 8 workers 实锤);该行丢弃,不拖垮整端点
                 .mapNotNull { p ->

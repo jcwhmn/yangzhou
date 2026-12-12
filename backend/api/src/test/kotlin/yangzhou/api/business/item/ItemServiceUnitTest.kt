@@ -1981,6 +1981,8 @@ class ItemServiceUnitTest {
 
             every { itemRepo.findByObjectIdIn(any()) } returns listOf(root) // Q4:批量取父(spec 0052)
 
+            every { projectGuard.visibleProjectObjectIds() } returns null // YPJ-443:单测默认可见全量
+
             val dtos = service.recycleBin()
 
             // root(parent=null)与 orphan(parent=null)是根;child 父已删 → 随父不单列

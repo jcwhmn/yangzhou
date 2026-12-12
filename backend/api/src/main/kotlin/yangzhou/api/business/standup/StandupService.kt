@@ -3,7 +3,9 @@ package yangzhou.api.business.standup
 import org.springframework.stereotype.Service
 import yangzhou.api.business.dependency.DependencyService
 import yangzhou.api.business.member.MemberService
+import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.AdminGuard
 import yangzhou.persistence.repository.ItemActivityRepository
 import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.MemberRepository
@@ -28,11 +30,17 @@ class StandupService(
     private val activities: ItemActivityRepository,
     private val dependencyService: DependencyService,
     private val memberService: MemberService,
+    private val adminGuard: AdminGuard,
 ) {
     fun standup(memberObjectId: UUID?): StandupDto {
+        // YPJ-443(spec 0284 §3.2.2):站会仅本人 ∨ admin;未认证他人的 member 参数统一 403,不泄露成员存在性
+        val me = memberService.current()
+        if (memberObjectId != null && memberObjectId != me.objectId && !adminGuard.isAdmin()) {
+            throw ForbiddenException("仅可查看本人站会")
+        }
         val member =
             memberObjectId?.let { members.findByObjectId(it) ?: throw NotFoundException("成员不存在") }
-                ?: memberService.current()
+                ?: me
         val memberObjectId = member.objectId!!
 
         val zone = ZoneId.systemDefault()
