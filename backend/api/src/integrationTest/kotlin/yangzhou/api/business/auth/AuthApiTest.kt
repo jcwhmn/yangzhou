@@ -98,7 +98,8 @@ class AuthApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `disabled 账号登录返回 401 账号已禁用`() {
+    fun `disabled 账号登录 401 统一文案不泄露状态`() {
+        // YPJ-450(spec 0284 §3.5):disabled 与密码错误统一文案(推翻 spec 0194 §2.3 旧语义)
         bootstrapAndAuth()
         jdbc.execute("update member set status = 'DISABLED' where username = 'me'")
 
@@ -113,7 +114,39 @@ class AuthApiTest : AbstractApiTest() {
                 .expectBody(String::class.java)
                 .returnResult()
                 .responseBody!!
-        assertTrue(json.readTree(response)["message"].asText().contains("账号已禁用"))
+        val message = json.readTree(response)["message"].asText()
+        assertTrue(message.contains("用户名或密码错误"), "应统一为凭据错误文案,实际: $message")
+        assertTrue(!message.contains("禁用"), "不应泄露账号状态,实际: $message")
+    }
+
+    @Test
+    fun `连续失败登录限流 429`() {
+        // YPJ-450(spec 0284 §3.5):同 IP+用户名 10 次失败后 429;独特 username 防跨用例计数残留(limiter 内存跨用例存活)
+        bootstrapAndAuth()
+        val target = "ratelimit-" + UUID.randomUUID()
+        repeat(10) {
+            rest
+                .post()
+                .uri("/api/auth/login")
+                .body(mapOf("username" to target, "password" to "wrong-pass"))
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+        }
+        val response =
+            rest
+                .post()
+                .uri("/api/auth/login")
+                .body(mapOf("username" to target, "password" to "wrong-pass"))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(429)
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!
+        val body = json.readTree(response)
+        assertEquals("TOO_MANY_REQUESTS", body["code"].asText())
+        assertTrue(body["message"].asText().isNotBlank())
     }
 
     @Test

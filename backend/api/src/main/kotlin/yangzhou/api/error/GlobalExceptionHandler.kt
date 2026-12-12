@@ -75,6 +75,13 @@ class GlobalExceptionHandler {
         req: HttpServletRequest,
     ) = error(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", e.message ?: "认证失败", req)
 
+    /** YPJ-450(spec 0284 §3.5):登录限流 429。 */
+    @ExceptionHandler(TooManyRequestsException::class)
+    fun tooManyRequests(
+        e: TooManyRequestsException,
+        req: HttpServletRequest,
+    ) = error(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_REQUESTS", e.message ?: "请求过于频繁", req)
+
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun validation(
         e: MethodArgumentNotValidException,

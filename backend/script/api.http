@@ -4195,7 +4195,7 @@ Authorization: Bearer {{s2Token}}
 
 > {% client.assert(response.status === 401, "被禁账号 token 应 401,实际 " + response.status); %}
 
-### [负例] 被禁账号登录 401「账号已禁用」
+### [负例] 被禁账号登录 401(YPJ-450:统一文案「用户名或密码错误」,不泄露状态;仅断言状态码)
 POST {{host}}/api/auth/login
 Content-Type: application/json
 
