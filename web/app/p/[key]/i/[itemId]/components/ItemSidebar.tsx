@@ -15,6 +15,7 @@ import { Dropdown } from "@/components/Dropdown";
 import { DateInput } from "@/components/DateInput";
 import { EstimateField } from "@/components/EstimateField";
 import { AssignPopover } from "@/components/AssignPopover";
+import { ReporterPopover } from "@/components/ReporterPopover";
 import { BlockedChip } from "@/components/BlockedChip";
 import { SignalChip } from "@/components/Verdict";
 import { LabelsSection } from "./LabelsSection";
@@ -208,6 +209,29 @@ export function ItemSidebar({
             )}
           </AssignPopover>
         )}
+      </Stack>
+
+      {/* spec 0290(YPJ-470):报告人(业务归属,独立于负责人);未记录仅见于历史行 */}
+      <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 1 }}>
+        <Typography variant="caption" color="text.secondary">
+          {t.reporter.label}
+        </Typography>
+        <ReporterPopover
+          projectKey={projectKey}
+          itemId={itemId}
+          reporter={item.reporter ?? null}
+          onChanged={onLoad}
+        >
+          {(onClick) => (
+            <Chip
+              size="small"
+              variant={item.reporter ? "filled" : "outlined"}
+              label={item.reporter ?? t.reporter.unrecorded}
+              onClick={onClick}
+              sx={item.reporter ? undefined : { opacity: 0.55 }}
+            />
+          )}
+        </ReporterPopover>
       </Stack>
 
       {/* 计划起止(YPJ-218:父持子时间线 → 四框禁用;DateInput 段宽固定+双图标≥188px,280 栏内竖排各占满宽) */}

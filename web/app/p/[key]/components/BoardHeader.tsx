@@ -13,6 +13,7 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import { createPortal } from "react-dom";
 import { useProjectToolbarSlot } from "@/components/ProjectToolbar";
 import { EstimateField } from "@/components/EstimateField";
+import { Dropdown } from "@/components/Dropdown";
 import { t } from "@/lib/texts";
 import type { EstimateScale } from "@/lib/estimate";
 
@@ -29,6 +30,9 @@ export default function BoardHeader({
   onEstChange,
   container,
   onContainerChange,
+  reporter,
+  reporterOptions,
+  onReporterChange,
   onAddItem,
   onRefresh,
 }: {
@@ -43,6 +47,10 @@ export default function BoardHeader({
   onEstChange: (value: string, unit: string) => void;
   container: boolean; // spec 0276(YPJ-421)
   onContainerChange: (v: boolean) => void;
+  // spec 0290(YPJ-470):建票报告人(默认当前用户)
+  reporter: string;
+  reporterOptions: { value: string; label: string }[];
+  onReporterChange: (v: string) => void;
   onAddItem: (e: React.FormEvent) => void;
   onRefresh: () => void;
 }) {
@@ -89,6 +97,15 @@ export default function BoardHeader({
                 sx={{ typography: "caption" }}
               />
             )}
+            <Dropdown
+              placeholder={t.reporter.label}
+              ariaLabel={t.reporter.label}
+              size="small"
+              value={reporter}
+              onChange={onReporterChange}
+              options={reporterOptions}
+              sx={{ width: 140 }}
+            />
             <Button
               type="submit"
               variant="outlined"

@@ -104,6 +104,9 @@ class ItemService(
         val type: String,
         val status: String,
         val assignee: String?,
+        /** spec 0290(YPJ-470):报告人显示名;null=未记录(历史空行/报告人被删) */
+        val reporter: String? = null,
+        val reporterColor: String? = null,
         val parentItemId: UUID?,
         val parentNumber: String? = null,
         val externalRef: String?,
@@ -156,6 +159,7 @@ class ItemService(
         estimateValue: String? = null,
         estimateUnit: String? = null,
         container: Boolean = false,
+        reporterItemId: UUID? = null,
     ): ItemDto {
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         projectGuard.requireMember(project.objectId!!) // 行 7:项目内成员可建(池∪角色∪admin)
@@ -173,6 +177,14 @@ class ItemService(
             throw BadRequestException("type 取值非法")
         }
         val projectObjectId = project.objectId!!
+
+        // spec 0290(YPJ-470):报告人——缺省=当前用户(代录时显式传他人);虚拟/池外成员同 assignee 口径拒绝
+        val reporterObjectId =
+            reporterItemId?.let { mid ->
+                val member = members.findByObjectId(mid) ?: throw NotFoundException("成员不存在")
+                projectMembers.assertAssignable(projectObjectId, member.objectId!!)
+                member.objectId!!
+            } ?: memberService.current().objectId!!
 
         // YPJ-128:nextNumber 的 UPDATE project 即本事务第一把锁——锁序统一 project→item(spec 0096)
         val number = numbering.nextNumber(projectObjectId) // 原子取号,行锁防并发重号
@@ -219,6 +231,7 @@ class ItemService(
                     statusObjectId = status.objectId,
                     estimateValue = estimate?.first,
                     estimateUnit = estimate?.second,
+                    reporterObjectId = reporterObjectId,
                     createdByObjectId = memberService.current().objectId!!,
                 ),
             )
@@ -977,6 +990,24 @@ class ItemService(
         }
     }
 
+    /** spec 0290(YPJ-470):改报告人(专用端点,镜像 assign);项目内成员可作业;不接受 null(报告人不可清空)。 */
+    @Transactional
+    fun setReporter(
+        itemId: UUID,
+        reporterItemId: UUID?,
+    ): ItemDto {
+        val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 10:字段编辑,项目内成员可作业(同 assignee)
+        if (reporterItemId == null) throw BadRequestException("报告人不能为空")
+        val member = members.findByObjectId(reporterItemId) ?: throw NotFoundException("成员不存在")
+        projectMembers.assertAssignable(item.projectObjectId, member.objectId!!)
+        val actorId = memberService.current().objectId!!
+        val oldName = item.reporterObjectId?.let { oid -> members.findByObjectId(oid)?.displayName }
+        itemRepo.save(item.copy(reporterObjectId = reporterItemId))
+        logActivity(item.objectId!!, "reported", oldName, member.displayName, actorId)
+        return get(item.objectId)
+    }
+
     /** 指派/取消(assigneeItemObjectId=null 取消);成员不存在 404;池外指派 409(0047:空池=无人可指派)。 */
     @Transactional
     fun assign(
@@ -1469,6 +1500,9 @@ class ItemService(
             blocked = item.objectId in blockedIds,
             assignee = item.assigneeObjectId?.let { memberNames[it] },
             assigneeColor = item.assigneeObjectId?.let { memberMap[it]?.color },
+            // spec 0290(YPJ-470):报告人(名字 + 色,同 assignee 形态)
+            reporter = item.reporterObjectId?.let { memberNames[it] },
+            reporterColor = item.reporterObjectId?.let { memberMap[it]?.color },
             // YPJ-311(spec 0191):负责人停用标记(前端三处 chip;复职即消失)
             assigneeDisabled = item.assigneeObjectId?.let { memberMap[it]?.status == MemberStatus.DISABLED } ?: false,
             dueSoon = isDueSoon(item.dueDate, LocalDateTime.now(clock)),
@@ -1523,6 +1557,11 @@ data class CreateItemRequest(
     val estimateValue: String? = null, // YPJ-186(spec 0128):预估三态,与 priority/日期同式
     val estimateUnit: String? = null,
     val container: Boolean = false, // spec 0276(YPJ-421):声明父票——仅作建票预估豁免,不落库
+    val reporterItemId: UUID? = null, // spec 0290(YPJ-470):报告人,缺省=当前用户
+)
+
+data class ReporterRequest(
+    val reporterItemId: UUID? = null,
 )
 
 data class AssigneeRequest(

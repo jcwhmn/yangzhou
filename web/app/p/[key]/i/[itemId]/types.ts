@@ -31,6 +31,9 @@ export type Item = {
   assignee: string | null;
   /** YPJ-311(spec 0191):负责人为停用成员 */
   assigneeDisabled?: boolean;
+  /** spec 0290(YPJ-470):报告人显示名(null = 未记录) */
+  reporter?: string | null;
+  reporterColor?: string | null;
 
   parentItemId: string | null;
 

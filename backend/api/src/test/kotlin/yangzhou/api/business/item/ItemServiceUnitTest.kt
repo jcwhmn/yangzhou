@@ -1797,6 +1797,71 @@ class ItemServiceUnitTest {
         }
     }
 
+    // ---------- 报告人(spec 0290/YPJ-470) ----------
+
+    @Nested
+    inner class Reporter {
+        private val assignee =
+            Member(
+                id = 7,
+                objectId = UUID(0, 7),
+                workspaceObjectId = workspaceObjectId,
+                username = null,
+                passwordHash = null,
+                displayName = "小王",
+            )
+
+        @Test
+        fun `改报告人——reported 活动 + 落库回读`() {
+            every { membersRepo.findByObjectId(assignee.objectId) } returns assignee
+
+            service.setReporter(itemOid, assignee.objectId)
+
+            assertEquals(assignee.objectId, row.reporterObjectId)
+            val act = slot<ItemActivity>()
+            verify { activityRepo.save(capture(act)) }
+            assertEquals("reported", act.captured.kind)
+            assertEquals("小王", act.captured.newValue)
+        }
+
+        @Test
+        fun `改报告人传空——400(不可清空)`() {
+            assertFailsWith<BadRequestException> { service.setReporter(itemOid, null) }
+        }
+
+        @Test
+        fun `改报告人成员不存在——404`() {
+            every { membersRepo.findByObjectId(any()) } returns null
+            assertFailsWith<NotFoundException> { service.setReporter(itemOid, UUID.randomUUID()) }
+        }
+
+        @Test
+        fun `改报告人池外——透传 409`() {
+            every { membersRepo.findByObjectId(assignee.objectId) } returns assignee
+            every { projectMembers.assertAssignable(projectObjectId, UUID(0, 7)) } throws ConflictException("不在指派池")
+            assertFailsWith<ConflictException> { service.setReporter(itemOid, assignee.objectId) }
+        }
+
+        @Test
+        fun `建票带报告人——缺省不再取当前用户`() {
+            every { membersRepo.findByObjectId(assignee.objectId) } returns assignee
+
+            service.create("CHE", "代录", null, "task", null, null, emptyList(), reporterItemId = assignee.objectId)
+
+            // DTO 名回读由集成测试覆盖(此处 memberMap 为 relaxed 空表)
+            assertEquals(assignee.objectId, row.reporterObjectId)
+        }
+
+        @Test
+        fun `建票报告人池外——409`() {
+            every { membersRepo.findByObjectId(assignee.objectId) } returns assignee
+            every { projectMembers.assertAssignable(projectObjectId, UUID(0, 7)) } throws ConflictException("不在指派池")
+            assertFailsWith<ConflictException> {
+                service.create("CHE", "代录", null, "task", null, null, emptyList(), reporterItemId = assignee.objectId)
+            }
+        }
+    }
+
     // ---------- delete / restore / purge / recycleBin ----------
 
     @Nested

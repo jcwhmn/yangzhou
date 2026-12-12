@@ -105,6 +105,27 @@ class NotificationServiceUnitTest {
         }
 
         @Test
+        fun reporterReplacesCreator() {
+            // spec 0290(YPJ-470):报告人优先,创建人不再因 createdBy 收通知(代录场景)
+            val reporterId = UUID(0, 8)
+            val withReporter = item.copy(assigneeObjectId = null, reporterObjectId = reporterId)
+            service.notifyStatusChange(withReporter, actorMemberObjectId = creatorObjectId, "To Do", "Done")
+            val slots = mutableListOf<Notification>()
+            verify { notifications.save(capture(slots)) }
+            assertEquals(listOf(reporterId), slots.map { it.recipientMemberObjectId })
+        }
+
+        @Test
+        fun reporterMissingFallsBackToCreator() {
+            // spec 0290:报告人空(历史行/成员被删)→ 回落到 createdBy
+            val noReporter = item.copy(assigneeObjectId = null, reporterObjectId = null)
+            service.notifyStatusChange(noReporter, actorMemberObjectId = UUID(0, 5), "To Do", "Done") // 第三方操作,避开自减
+            val slots = mutableListOf<Notification>()
+            verify { notifications.save(capture(slots)) }
+            assertEquals(listOf(creatorObjectId), slots.map { it.recipientMemberObjectId })
+        }
+
+        @Test
         fun commentersDedupedWithAssignee() {
             val commenter =
                 Member(
