@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import yangzhou.api.business.item.ItemService
+import yangzhou.api.guard.LoginOnly
 import java.util.UUID
 
 /** V9-S6 回收站:软删 item 的恢复与物理删。 */
@@ -17,6 +18,7 @@ import java.util.UUID
 class RecycleBinController(
     private val itemService: ItemService,
 ) {
+    @LoginOnly
     @GetMapping
     fun list(): List<ItemService.RecycleItemDto> = itemService.recycleBin()
 

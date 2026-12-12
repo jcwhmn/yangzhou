@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import yangzhou.api.guard.LoginOnly
 
 @RestController
 @RequestMapping("/api")
@@ -31,6 +32,7 @@ class ProjectController(
         return service.create(request.key.trim(), request.name.trim())
     }
 
+    @LoginOnly
     @GetMapping("/projects")
     fun list(): List<ProjectService.ProjectDto> = service.list()
 
