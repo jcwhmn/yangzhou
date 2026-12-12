@@ -1,6 +1,6 @@
 # ADMIN-MANUAL — 安装与运维手册
 
-> **这本手册给谁**:把 yangzhou 部署起来、并对它日常负责的人(自托管 / 运维 / QA)。想看「页面上怎么点」→ [USER-MANUAL](USER-MANUAL.md);想查「命令的参数细节」→ [backend/cli/README.md](../../backend/cli/README.md)。
+> **这本手册给谁**:把 yangzhou 部署起来、并对它日常负责的人(自托管 / 运维 / QA)。想看「页面上怎么点」→ [USER-MANUAL](USER-MANUAL.md);想查「命令的参数细节」→ [CLI-MANUAL](CLI-MANUAL.md)。
 >
 > **怎么用这本手册**:按你要解决的问题找节,不按产品模块。容器细节的真相源是 [`docs/deploy/docker-compose.md`](../deploy/docker-compose.md)——本手册只给主线与日常动作,与其冲突时以它和脚本为准。
 
@@ -164,4 +164,4 @@ backend/script/yz feasibility <项目KEY>     # 可行性 / 技能差距
 
 ### 4.3 完整命令参考
 
-[`backend/cli/README.md`](../../backend/cli/README.md)——安装、认证与会话、全部命令参考、JSON 与脚本化、导入导出、排障(该文件正按 YPJ-458 全面重写,以其为准)。
+[CLI-MANUAL](CLI-MANUAL.md)——五分钟上手、「我要……」场景速查、认证与会话、全部命令参考、JSON 与脚本化、导入导出、排障(安装与构建见 [backend/cli/README.md](../../backend/cli/README.md))。
