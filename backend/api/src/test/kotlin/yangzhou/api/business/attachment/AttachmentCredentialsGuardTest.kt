@@ -41,8 +41,7 @@ class AttachmentCredentialsGuardTest {
     /** 调用点断言:bean 方法必须真调护栏——删调用不会让上面两例变红(安全护栏不容静默失效)。 */
     @Nested
     inner class s3ObjectStorage {
-        private fun env(vararg profiles: String): Environment =
-            mockk { every { activeProfiles } returns profiles }
+        private fun env(vararg profiles: String): Environment = mockk { every { activeProfiles } returns profiles }
 
         @Test
         fun `should reject prod and build dev when wired via config`() {
