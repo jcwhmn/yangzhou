@@ -62,4 +62,12 @@
 
 ## As-built
 
-(完工后补)
+> 2026-12-12 完工(dev 8081 实测,种子重跑后当日截图)。
+
+- 五张全部替换,尺寸与旧图**逐张完全一致**:05-flow 1264×1772、06-gantt 1264×983、08-time 1264×983、17-standup 1264×625、18-recycle-bin 1264×625。
+- `docs/manual/assets/README.md` 新增(光源/种子重建/1264 宽/五图入口与必备内容/已知噪音)。
+- USER-MANUAL 22 个唯一文件引用 + README 10 个,死链 0;两文件正文零改动(文件名未变,README 对这五张零引用,spec ② 预判成立)。
+- 与 spec 偏差一处:**甘特需展开「已完成(1)」再截**(spec 只写截图,实操发现默认折叠,已补进 README 步骤表)。
+- agent-browser 对 MUI Select/甘特折叠钮的合成点击不触发 React onChange(信任事件缺 handler 命中),改用 DOM `el.click()`;此坑记入本会话经验,不进 repo(与产品无关)。
+- 已知噪音(README「已知噪音」节留痕):站会 workspace 级混入 dev 手测残留票(ROL116/DEMO1107/T104Z/WTEST,含一条键为 YPJ 的 dev 测试项目残留,易被误读为 prod——实为 dev 库 V25 期狗粮测试项目,非 prod 数据);回收站混入 DEMO1107-8 旧删除。清理 dev 残留属数据变更,不在本票范围,另立票决策。
+- 验收清单逐条:五图有数据 ✓ / 尺寸一致 ✓ / 死链 0 ✓ / 无 prod 数据(仅 dev 手测残留,见上)✓ / 步骤文档落档 ✓。
