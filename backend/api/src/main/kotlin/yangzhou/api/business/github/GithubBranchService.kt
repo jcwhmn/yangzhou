@@ -8,6 +8,7 @@ import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.ItemGitRef
 import yangzhou.persistence.repository.ItemActivityRepository
@@ -28,6 +29,7 @@ class GithubBranchService(
     private val workspaceService: WorkspaceService,
     private val syncService: GithubSyncService,
     private val gateway: VcsGateway,
+    private val projectGuard: ProjectGuard,
 ) {
     data class BranchDto(
         val repo: String,
@@ -43,6 +45,8 @@ class GithubBranchService(
         name: String,
     ): BranchDto {
         val item = items.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        // spec 0284 §3.2.4(H13):建分支 = 项目成员门(admin 兜底在 guard 内)
+        projectGuard.requireMember(item.projectObjectId)
         val project = projects.findByObjectId(item.projectObjectId) ?: throw NotFoundException("项目不存在")
         val mount = projectRepos.findByObjectId(repoId) ?: throw NotFoundException("仓库挂载不存在")
         if (mount.projectObjectId != item.projectObjectId) throw BadRequestException("仓库不属于该项目")
@@ -78,6 +82,8 @@ class GithubBranchService(
         ref: String,
     ): BranchDto {
         val item = items.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
+        // spec 0284 §3.2.4(H13):补挂同理
+        projectGuard.requireMember(item.projectObjectId)
         if (!projectRepos.existsByProjectObjectIdAndRepo(item.projectObjectId, repo)) {
             throw BadRequestException("仓库未挂载到该项目:$repo")
         }

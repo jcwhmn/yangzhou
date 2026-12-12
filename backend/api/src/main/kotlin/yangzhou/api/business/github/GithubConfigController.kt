@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import yangzhou.api.guard.AdminGuard
 import yangzhou.api.guard.ProjectGuard
 import java.util.UUID
 
@@ -19,20 +20,30 @@ import java.util.UUID
 class GithubConfigController(
     private val service: GithubConfigService,
     private val projectGuard: ProjectGuard,
+    private val adminGuard: AdminGuard,
 ) {
     // ---------- workspace PAT ----------
 
     @GetMapping("/workspace/github-token")
-    fun tokenStatus(): GithubConfigService.TokenResponse = service.tokenStatus()
+    fun tokenStatus(): GithubConfigService.TokenResponse {
+        adminGuard.requireAdmin() // spec 0284 §3.2.4(H14)
+        return service.tokenStatus()
+    }
 
     @PutMapping("/workspace/github-token")
     fun setToken(
         @Valid @RequestBody request: SetTokenRequest,
-    ): GithubConfigService.TokenResponse = service.setToken(request.token)
+    ): GithubConfigService.TokenResponse {
+        adminGuard.requireAdmin() // spec 0284 §3.2.4(H14)
+        return service.setToken(request.token)
+    }
 
     @DeleteMapping("/workspace/github-token")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun clearToken() = service.clearToken()
+    fun clearToken() {
+        adminGuard.requireAdmin() // spec 0284 §3.2.4(H14)
+        service.clearToken()
+    }
 
     // ---------- 项目仓库 ----------
 

@@ -11,6 +11,7 @@ import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.ItemGitRef
@@ -38,9 +39,10 @@ class GithubBranchServiceTest {
     private val workspaceService = mockk<WorkspaceService>()
     private val syncService = mockk<GithubSyncService>(relaxed = true)
     private val gateway = mockk<VcsGateway>()
+    private val projectGuard = mockk<ProjectGuard>(relaxed = true)
 
     private val service =
-        GithubBranchService(items, projects, projectRepos, gitRefs, activityRepo, workspaceService, syncService, gateway)
+        GithubBranchService(items, projects, projectRepos, gitRefs, activityRepo, workspaceService, syncService, gateway, projectGuard)
 
     private val projectObjectId = UUID(0, 100)
     private val itemObjectId = UUID(0, 7)
