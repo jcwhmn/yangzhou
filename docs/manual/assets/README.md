@@ -6,7 +6,7 @@
 
 - **实例**:dev 常驻环境(web 3001 + api 8081)。未跑先起:`script/app-infra.ps1 up dev`(起停细则见 `docs/agent/environment.md`)。
 - **数据**:ACME 演示项目(`示例产品 ACME`),由 `backend/script/dev-seed-acme.mjs` 生成,覆盖看板/Overview/迭代/甘特/工时/站会/回收站/详情判定等全部展示视图。**永不用 prod(3000/8080)真实数据**——仓库公开,真实项目名/人名进 git 历史即永久公开。
-- **登录**:dev 引导账号 `me` / `secret123`(本地 scratch 凭据,同 `backend/script/api.http`)。
+- **登录**:dev 引导账号 `me`(密码自设,≥8 位;首登自动 bootstrap)。测试凭据一律不入库:api.http 用 `http-client.private.env.json`,截图采集用 `YZ_CAPTURE_PASSWORD`。
 
 ## 步骤
 

@@ -13,6 +13,7 @@
 # test 库随时会被 e2e globalSetup 清空——无妨,本文件每轮自建全新项目,不依赖库内历史数据。
 # 文件末尾「负例区」的红色(409)是预期行为,故意演示约束生效。
 # 提示:注释里不写双花括号变量引用——IDEA 会对注释也做变量替换,未替换就报「请求无效」。
+# 密码用变量 password 引用:值在 http-client.private.env.json(gitignore,从 .example 复制),须与 e2e 种子一致(E2E_PASSWORD,缺省见 e2e/config.ts);private env 缺该变量时登录 401。
 
 ### ============ 0. Bootstrap(仅首次部署跑一次;之后再跑会 409 已初始化,同样绿) ============
 
@@ -21,7 +22,7 @@ Content-Type: application/json
 
 {
   "username": "me",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.assert(response.status === 201 || response.status === 409, "bootstrap 应 201 或 409(已初始化),实际 " + response.status); %}
@@ -34,7 +35,7 @@ Content-Type: application/json
 
 {
   "username": "me",
-  "password": "secret123",
+  "password": "{{password}}",
   "clientType": "cli"
 }
 
@@ -383,7 +384,7 @@ Content-Type: application/json
 {
   "displayName": "禁用示例{{run}}",
   "username": "dis{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{disabledProjId}}"]
 }
 
@@ -465,7 +466,7 @@ Content-Type: application/json
 {
   "displayName": "池管理员{{run}}",
   "username": "pa317{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{poolProjId}}"]
 }
 
@@ -3898,7 +3899,7 @@ Content-Type: application/json
 
 {
   "username": "me",
-  "password": "secret123",
+  "password": "{{password}}",
   "clientType": "cli"
 }
 
@@ -3916,7 +3917,7 @@ Content-Type: application/json
 
 > {% client.global.set("pwProjectId", response.body.projectId); %}
 
-### 建一次性账号(挂上述项目;凭据 secret123)
+### 建一次性账号(挂上述项目;密码同 private env 的 test.password)
 POST {{host}}/api/members
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -3924,7 +3925,7 @@ Content-Type: application/json
 {
   "displayName": "改密实验{{run}}",
   "username": "pw177{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{pwProjectId}}"]
 }
 
@@ -3936,7 +3937,7 @@ Content-Type: application/json
 
 {
   "username": "pw177{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "clientType": "cli"
 }
 
@@ -3951,7 +3952,7 @@ Authorization: Bearer {{pwToken}}
 Content-Type: application/json
 
 {
-  "oldPassword": "secret123",
+  "oldPassword": "{{password}}",
   "newPassword": "short"
 }
 
@@ -3969,7 +3970,7 @@ Authorization: Bearer {{pwToken}}
 Content-Type: application/json
 
 {
-  "oldPassword": "secret123",
+  "oldPassword": "{{password}}",
   "newPassword": "spec177-pass"
 }
 
@@ -4012,7 +4013,7 @@ Content-Type: application/json
 
 {
   "username": "pw177{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.assert(response.status === 401, "旧密码应 401,实际 " + response.status); %}
@@ -4029,7 +4030,7 @@ Content-Type: application/json
 
 {
   "username": "me",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {%
@@ -4070,7 +4071,7 @@ Content-Type: application/json
 {
   "displayName": "S2账号dev2{{run}}",
   "username": "s2dev2{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{s2ProjectId}}"]
 }
 
@@ -4087,7 +4088,7 @@ Content-Type: application/json
 {
   "displayName": "S2账号dev2{{run}}",
   "username": "s2dev2x{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{s2ProjectId}}"]
 }
 
@@ -4101,7 +4102,7 @@ Content-Type: application/json
 {
   "displayName": "S2账号别人{{run}}",
   "username": "s2dev2{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{s2ProjectId}}"]
 }
 
@@ -4115,7 +4116,7 @@ Content-Type: application/json
 {
   "displayName": "S2无项目{{run}}",
   "username": "s2noproj{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.assert(response.status === 400, "缺项目应 400,实际 " + response.status); %}
@@ -4140,7 +4141,7 @@ Content-Type: application/json
 
 {
   "username": "s2dev2{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("s2Token", response.body.token); %}
@@ -4284,7 +4285,7 @@ Content-Type: application/json
 
 {
   "username": "me",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("token", response.body.token); %}
@@ -4312,7 +4313,7 @@ Content-Type: application/json
 {
   "displayName": "S3bee{{run}}",
   "username": "s3bee{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{s3AId}}"]
 }
 
@@ -4336,7 +4337,7 @@ Content-Type: application/json
 
 {
   "username": "s3bee{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("s3BeeToken", response.body.token); %}
@@ -4375,7 +4376,7 @@ Content-Type: application/json
 {
   "displayName": "S3cat{{run}}",
   "username": "s3cat{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{s3AId}}"]
 }
 
@@ -4387,7 +4388,7 @@ Content-Type: application/json
 
 {
   "username": "s3cat{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("s3CatToken", response.body.token); %}
@@ -4545,7 +4546,7 @@ Content-Type: application/json
 
 {
   "username": "me",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("token", response.body.token); %}
@@ -4573,7 +4574,7 @@ Content-Type: application/json
 {
   "displayName": "S3c编辑{{run}}",
   "username": "s3ceditor{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{s3cProjectId}}"]
 }
 
@@ -4594,7 +4595,7 @@ Content-Type: application/json
 
 {
   "username": "s3ceditor{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("s3cEditorToken", response.body.token); %}
@@ -4607,7 +4608,7 @@ Content-Type: application/json
 {
   "displayName": "S3c小李{{run}}",
   "username": "s3cli{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "grantEditor": true
 }
 
@@ -4622,7 +4623,7 @@ Content-Type: application/json
 
 {
   "username": "s3cli{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("s3cLiToken", response.body.token); %}
@@ -4645,7 +4646,7 @@ Content-Type: application/json
 {
   "displayName": "S3c小王{{run}}",
   "username": "s3cwang{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("s3cWangId", response.body.memberId); %}
@@ -4656,7 +4657,7 @@ Content-Type: application/json
 
 {
   "username": "s3cwang{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("s3cWangToken", response.body.token); %}
@@ -4681,7 +4682,7 @@ Content-Type: application/json
 {
   "displayName": "S3c赵六{{run}}",
   "username": "s3czhao{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.assert(response.status === 403, "纯池成员建号应 403,实际 " + response.status); %}
@@ -4693,7 +4694,7 @@ Content-Type: application/json
 
 {
   "displayName": "S3c赵六{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.assert(response.status === 400, "缺 username 应 400,实际 " + response.status); %}
@@ -4719,7 +4720,7 @@ Content-Type: application/json
 {
   "displayName": "S3c赵六{{run}}",
   "username": "s3cli{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.assert(response.status === 409, "username 占用应 409,实际 " + response.status); %}
@@ -4732,7 +4733,7 @@ Content-Type: application/json
 {
   "displayName": "S3c小李{{run}}",
   "username": "s3czhao{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.assert(response.status === 409, "重名应 409,实际 " + response.status); %}
@@ -4745,7 +4746,7 @@ Content-Type: application/json
 {
   "displayName": "S3c赵六{{run}}",
   "username": "s3czhao{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.assert(response.status === 404, "未知项目应 404,实际 " + response.status); %}
@@ -4786,7 +4787,7 @@ Content-Type: application/json
 {
   "displayName": "S3cCat{{run}}",
   "username": "s3ccat{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{s3cProjectId}}"]
 }
 
@@ -4855,7 +4856,7 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.assert(response.status === 200, "admin 兜底重置应 200,实际 " + response.status); %}
@@ -4895,7 +4896,7 @@ Content-Type: application/json
 
 {
   "username": "me",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("token", response.body.token); %}
@@ -4979,7 +4980,7 @@ Content-Type: application/json
 {
   "displayName": "S4编辑{{run}}",
   "username": "s4xeditor{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{s4xProjectId}}", "{{s4yProjectId}}"]
 }
 
@@ -4993,7 +4994,7 @@ Content-Type: application/json
 {
   "displayName": "S4视图{{run}}",
   "username": "s4xviewer{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{s4xProjectId}}", "{{s4yProjectId}}"]
 }
 
@@ -5007,7 +5008,7 @@ Content-Type: application/json
 {
   "displayName": "S4池外{{run}}",
   "username": "s4xout{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{s4yProjectId}}"]
 }
 
@@ -5037,7 +5038,7 @@ Content-Type: application/json
 
 {
   "username": "s4xeditor{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("s4xEditorToken", response.body.token); %}
@@ -5048,7 +5049,7 @@ Content-Type: application/json
 
 {
   "username": "s4xviewer{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("s4xViewerToken", response.body.token); %}
@@ -5059,7 +5060,7 @@ Content-Type: application/json
 
 {
   "username": "s4xout{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("s4xOutToken", response.body.token); %}
@@ -5919,13 +5920,13 @@ Authorization: Bearer {{token}}
 POST {{host}}/api/auth/register
 Content-Type: application/json
 
-{"token": "{{inviteToken}}", "username": "i-newbie{{run}}", "password": "secret123", "displayName": "新人292{{run}}"}
+{"token": "{{inviteToken}}", "username": "i-newbie{{run}}", "password": "{{password}}", "displayName": "新人292{{run}}"}
 
 ### 重复用同一 token(应 409 邀请已使用)
 POST {{host}}/api/auth/register
 Content-Type: application/json
 
-{"token": "{{inviteToken}}", "username": "i-second{{run}}", "password": "secret123", "displayName": "第二人"}
+{"token": "{{inviteToken}}", "username": "i-second{{run}}", "password": "{{password}}", "displayName": "第二人"}
 
 > {%
     client.assert(response.status === 409, "应 409,实际 " + response.status);
@@ -5957,7 +5958,7 @@ Authorization: Bearer {{token}}
 POST {{host}}/api/auth/register
 Content-Type: application/json
 
-{"token": "{{inviteToken2}}", "username": "i-third{{run}}", "password": "secret123", "displayName": "第三人"}
+{"token": "{{inviteToken2}}", "username": "i-third{{run}}", "password": "{{password}}", "displayName": "第三人"}
 
 > {%
     client.assert(response.status === 404, "应 404,实际 " + response.status);
@@ -6438,7 +6439,7 @@ Content-Type: application/json
 
 {
   "username": "me",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("token", response.body.token); %}
@@ -6538,7 +6539,7 @@ Content-Type: application/json
 {
   "displayName": "RGbee{{run}}",
   "username": "rgbee{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{rg42Id}}"]
 }
 
@@ -6564,7 +6565,7 @@ Content-Type: application/json
 {
   "displayName": "RGcat{{run}}",
   "username": "rgcat{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{rg43Id}}"]
 }
 
@@ -6574,7 +6575,7 @@ Content-Type: application/json
 
 {
   "username": "rgbee{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("rgBeeToken", response.body.token); %}
@@ -6585,7 +6586,7 @@ Content-Type: application/json
 
 {
   "username": "rgcat{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("rgCatToken", response.body.token); %}
@@ -6797,7 +6798,7 @@ Content-Type: application/json
 
 {
   "username": "me",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("token", response.body.token); %}
@@ -6846,7 +6847,7 @@ Content-Type: application/json
 {
   "displayName": "GVcat{{run}}",
   "username": "gvcat{{run}}",
-  "password": "secret123",
+  "password": "{{password}}",
   "projectIds": ["{{gv46Id}}"]
 }
 
@@ -6856,7 +6857,7 @@ Content-Type: application/json
 
 {
   "username": "gvcat{{run}}",
-  "password": "secret123"
+  "password": "{{password}}"
 }
 
 > {% client.global.set("gvCatToken", response.body.token); %}

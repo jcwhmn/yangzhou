@@ -1,7 +1,11 @@
 package yangzhou.cli
 
 import java.io.File
+import java.nio.file.FileSystems
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE
+import java.nio.file.attribute.PosixFilePermission.OWNER_READ
+import java.nio.file.attribute.PosixFilePermission.OWNER_WRITE
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -78,5 +82,17 @@ class SessionStoreTest {
     @Test
     fun `无任何会话 loadCurrent 为 null`() {
         assertEquals(null, SessionStore(home).loadCurrent())
+    }
+
+    @Test
+    fun `建档即 600 目录 700(POSIX 专属,Windows 主机跳过)`() {
+        if (!FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) return // Windows ACL 段尽办而为,往返断言已覆盖
+        SessionStore(home).save(Session(dev, "tok-dev"))
+
+        val dir = File(home, ".yangzhou/sessions").toPath()
+        val file = dir.resolve("localhost-8081.json")
+        assertEquals(setOf(OWNER_READ, OWNER_WRITE), Files.getPosixFilePermissions(file))
+        assertEquals(setOf(OWNER_READ, OWNER_WRITE, OWNER_EXECUTE), Files.getPosixFilePermissions(dir))
+        assertEquals("tok-dev", SessionStore(home).load(dev)?.token) // 收紧后仍可读回
     }
 }

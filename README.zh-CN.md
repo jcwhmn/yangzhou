@@ -92,7 +92,7 @@ BACKEND_URL=http://localhost:8081 pnpm run dev
 
 # 4) CLI(空库首登自动 bootstrap,密码不少于 8 位)
 cd ..
-backend/script/yz login --server http://localhost:8081 -u me -p secret123
+backend/script/yz login --server http://localhost:8081 -u me -p <你的密码>
 backend/script/yz items list YPJ
 backend/script/yz feasibility YPJ          # 可行性 / 技能差距
 ```
