@@ -48,7 +48,10 @@ class ProjectController(
     fun updateSettings(
         @PathVariable key: String,
         @RequestBody request: UpdateProjectSettingsRequest,
-    ): ProjectService.ProjectDto = service.updateSettings(key, request)
+    ): ProjectService.ProjectDto {
+        projectGuard.requireEditor(key) // spec 0284 §3.2.5(W1)
+        return service.updateSettings(key, request)
+    }
 
     @GetMapping("/projects/{key}/deletion-preview")
     fun deletionPreview(
