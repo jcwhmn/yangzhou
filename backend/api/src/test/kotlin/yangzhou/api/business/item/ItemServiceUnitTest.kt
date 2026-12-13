@@ -777,22 +777,27 @@ class ItemServiceUnitTest {
         }
 
         @Test
-        fun `开工须有主——未指派离开起点态 409`() {
+        fun `隐式认领——未指派离开起点态自动认领给操作人（spec 0291）`() {
             every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, targetStatus.objectId) } returns targetStatus
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(startStatus, targetStatus)
+            every { boardOrders.findByProjectObjectIdAndItemObjectId(any(), any()) } returns null
 
-            val e =
-                assertFailsWith<ConflictException> {
-                    service.update(
-                        itemOid,
-                        title = null,
-                        description = null,
-                        type = null,
-                        statusItemId = targetStatus.objectId,
-                        parentItemId = null,
-                    )
-                }
+            val dto =
+                service.update(
+                    itemOid,
+                    title = null,
+                    description = null,
+                    type = null,
+                    statusItemId = targetStatus.objectId,
+                    parentItemId = null,
+                )
 
-            assertEquals("开工前请先指派负责人", e.message)
+            assertEquals(me.objectId, row.assigneeObjectId) // 隐式认领
+
+            val acts = mutableListOf<ItemActivity>()
+            verify { activityRepo.save(capture(acts)) }
+            assertTrue(acts.any { it.kind == "claimed" && it.newValue == "me" })
+            verify { notificationService.notifyClaimed(any(), me.objectId, "me") }
         }
 
         @Test
@@ -1794,6 +1799,129 @@ class ItemServiceUnitTest {
             every { projectMembers.assertAssignable(projectObjectId, UUID(0, 7)) } throws ConflictException("不在指派池")
 
             assertFailsWith<ConflictException> { service.assign(itemOid, assignee.objectId) }
+        }
+
+        // ---------- spec 0291(YPJ-473)真值表 ----------
+
+        private fun stubOnDuty(onDuty: Boolean) {
+            every { membersRepo.findByObjectId(assignee.objectId) } returns assignee
+            every { projectMembers.isInPool(projectObjectId, assignee.objectId!!) } returns onDuty
+        }
+
+        @Test
+        fun `空票认领自己——claimed 活动并通知 actor`() {
+            service.assign(itemOid, me.objectId)
+
+            assertEquals(me.objectId, row.assigneeObjectId)
+            verify { activityRepo.save(match<ItemActivity> { it.kind == "claimed" }) }
+            verify { notificationService.notifyClaimed(any(), me.objectId, "me") }
+        }
+
+        @Test
+        fun `重复认领自己——幂等无活动`() {
+            row = row.copy(assigneeObjectId = me.objectId)
+
+            service.assign(itemOid, me.objectId)
+
+            verify(exactly = 0) { activityRepo.save(any()) }
+            verify(exactly = 0) { notificationService.notifyClaimed(any(), any(), any()) }
+        }
+
+        @Test
+        fun `在岗他人已认领——认领 409`() {
+            row = row.copy(assigneeObjectId = assignee.objectId)
+            stubOnDuty(onDuty = true)
+
+            val e = assertFailsWith<ConflictException> { service.assign(itemOid, me.objectId) }
+
+            assertEquals("已被 小王 认领", e.message)
+        }
+
+        @Test
+        fun `失效 assignee（离池）——认领接管放行`() {
+            row = row.copy(assigneeObjectId = assignee.objectId)
+            stubOnDuty(onDuty = false)
+
+            service.assign(itemOid, me.objectId)
+
+            assertEquals(me.objectId, row.assigneeObjectId)
+            verify { activityRepo.save(match<ItemActivity> { it.kind == "claimed" && it.oldValue == "小王" }) }
+        }
+
+        @Test
+        fun `失效 assignee（停用）——认领接管放行`() {
+            row = row.copy(assigneeObjectId = assignee.objectId)
+            every { membersRepo.findByObjectId(assignee.objectId) } returns assignee.copy(status = yangzhou.persistence.MemberStatus.DISABLED)
+            every { projectMembers.isInPool(projectObjectId, assignee.objectId!!) } returns true
+
+            service.assign(itemOid, me.objectId)
+
+            assertEquals(me.objectId, row.assigneeObjectId)
+        }
+
+        @Test
+        fun `lead force 改派在岗票给自己——reassigned 活动 + 双通知`() {
+            row = row.copy(assigneeObjectId = assignee.objectId)
+            stubOnDuty(onDuty = true)
+
+            service.assign(itemOid, me.objectId, force = true)
+
+            assertEquals(me.objectId, row.assigneeObjectId)
+            verify { activityRepo.save(match<ItemActivity> { it.kind == "reassigned" }) }
+            verify { notificationService.notifyReassigned(any(), me.objectId, assignee.objectId!!, "小王", "me") }
+            verify { notificationService.notifyClaimed(any(), me.objectId, "me") }
+        }
+
+        @Test
+        fun `普通成员 force 无效——仍 409`() {
+            row = row.copy(assigneeObjectId = assignee.objectId)
+            stubOnDuty(onDuty = true)
+            every { projectGuard.isEditor(any()) } returns false
+
+            assertFailsWith<ConflictException> { service.assign(itemOid, me.objectId, force = true) }
+        }
+
+        @Test
+        fun `普通成员指派他人——403`() {
+            every { membersRepo.findByObjectId(assignee.objectId) } returns assignee
+            every { projectGuard.isEditor(any()) } returns false
+
+            val e = assertFailsWith<ForbiddenException> { service.assign(itemOid, assignee.objectId) }
+
+            assertEquals("仅 lead 可指派他人", e.message)
+        }
+
+        @Test
+        fun `普通成员取消他人指派——403`() {
+            row = row.copy(assigneeObjectId = assignee.objectId)
+            every { membersRepo.findByObjectId(assignee.objectId) } returns assignee
+            every { projectGuard.isEditor(any()) } returns false
+
+            assertFailsWith<ForbiddenException> { service.assign(itemOid, null) }
+        }
+
+        @Test
+        fun `lead 改派在岗票给他人——reassigned 活动 + 原,assignee 通知`() {
+            row = row.copy(assigneeObjectId = assignee.objectId)
+            stubOnDuty(onDuty = true)
+            val other = assignee.copy(id = 8, objectId = UUID(0, 8), displayName = "小李")
+            every { membersRepo.findByObjectId(UUID(0, 8)) } returns other
+            every { projectMembers.isInPool(projectObjectId, UUID(0, 8)) } returns true
+
+            service.assign(itemOid, UUID(0, 8))
+
+            assertEquals(UUID(0, 8), row.assigneeObjectId)
+            verify { activityRepo.save(match<ItemActivity> { it.kind == "reassigned" && it.oldValue == "小王" && it.newValue == "小李" }) }
+            verify { notificationService.notifyReassigned(any(), me.objectId, assignee.objectId!!, "小王", "小李") }
+        }
+
+        @Test
+        fun `分配他人成功——同时通知 actor（用户拍板）`() {
+            every { membersRepo.findByObjectId(assignee.objectId) } returns assignee
+
+            service.assign(itemOid, assignee.objectId)
+
+            verify { notificationService.notifyActor(any(), me.objectId, "me", "小王") }
         }
     }
 
