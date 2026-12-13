@@ -41,8 +41,7 @@ class ItemClaimApiTest : AbstractApiTest() {
         uri: String,
     ): String = authed.get().uri(uri).exchange().expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!
 
-    private fun activityKinds(itemId: String): List<String> =
-        jdbc.queryForList("select kind from item_activity where item_object_id = ?::uuid order by id", String::class.java, itemId)
+    private fun activityKinds(itemId: String): List<String> = jdbc.queryForList("select kind from item_activity where item_object_id = ?::uuid order by id", String::class.java, itemId)
 
     /** invite→register 造一个项目内普通成员(非 lead),返回其已认证 client 与 memberId。 */
     private fun memberClient(

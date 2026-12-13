@@ -7,6 +7,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ItemsApiTest : AbstractApiTest() {
@@ -219,7 +220,7 @@ class ItemsApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `开工须有主——未指派离开起点 409,已指派放行,起点内移动放行`() {
+    fun `隐式认领——未指派离开起点自动 assign 给操作人,起点内移动不认领(spec 0291)`() {
         val authed = bootstrapAndAuth()
         createProject(authed, "CHE")
         val project =
@@ -238,38 +239,29 @@ class ItemsApiTest : AbstractApiTest() {
         val dev = project["statuses"][1]["statusId"].asText()
         val item = createItem(authed, "CHE", "无主 item") // 未指派
 
+        // 起点内移动:不认领
         authed
             .patch()
             .uri("/api/items/${item["itemId"].asText()}")
-            .body(mapOf("statusItemId" to dev))
+            .body(mapOf("statusItemId" to toDo))
             .exchange()
             .expectStatus()
-            .isEqualTo(409)
+            .isOk()
+        val dtoInStart =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/items/${item["itemId"].asText()}")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        assertNull(dtoInStart["assignee"].textValue())
 
-        // 指派后放行
-        authed
-            .put()
-            .uri("/api/items/${item["itemId"].asText()}/assignee")
-            .body(
-                mapOf(
-                    "assigneeItemId" to
-                        json
-                            .readTree(
-                                authed
-                                    .get()
-                                    .uri("/api/members")
-                                    .exchange()
-                                    .expectStatus()
-                                    .isOk()
-                                    .expectBody(String::class.java)
-                                    .returnResult()
-                                    .responseBody!!,
-                            ).first { it["displayName"].asText() == "me" }["memberId"]
-                            .asText(),
-                ),
-            ).exchange()
-            .expectStatus()
-            .isOk()
+        // 离开起点去进行态:隐式认领 assignee=操作人(spec 0291 替代原 409)
         authed
             .patch()
             .uri("/api/items/${item["itemId"].asText()}")
@@ -277,6 +269,19 @@ class ItemsApiTest : AbstractApiTest() {
             .exchange()
             .expectStatus()
             .isOk()
+        val dtoActive =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/items/${item["itemId"].asText()}")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        assertEquals("me", dtoActive["assignee"].asText())
     }
 
     @Test

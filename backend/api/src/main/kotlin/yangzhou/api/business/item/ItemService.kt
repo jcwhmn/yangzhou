@@ -1014,10 +1014,10 @@ class ItemService(
         return get(item.objectId)
     }
 
-/** 指派/认领/取消(assigneeItemObjectId=null 取消)。spec 0291(YPJ-473):单端点分叉语义——
- *  target=操作人即「认领」(冲突 409/失效接管/幂等),target=他人即「分配」(lead 专属)。
- *  force 仅供 lead 从 409 弹层「仍要改派」进入改派路径。
- *  shortcut: 无并发保护,升级时机 = 出现真实双写竞态(条件 UPDATE 版本号)(spec 0291 §7-8)。 */
+    /** 指派/认领/取消(assigneeItemObjectId=null 取消)。spec 0291(YPJ-473):单端点分叉语义——
+     *  target=操作人即「认领」(冲突 409/失效接管/幂等),target=他人即「分配」(lead 专属)。
+     *  force 仅供 lead 从 409 弹层「仍要改派」进入改派路径。
+     *  shortcut: 无并发保护,升级时机 = 出现真实双写竞态(条件 UPDATE 版本号)(spec 0291 §7-8)。 */
     @Transactional
     fun assign(
         itemId: UUID,

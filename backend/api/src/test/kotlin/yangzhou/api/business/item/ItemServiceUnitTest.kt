@@ -1916,6 +1916,57 @@ class ItemServiceUnitTest {
         }
 
         @Test
+        fun `指派他人已是现 assignee——幂等无活动`() {
+            row = row.copy(assigneeObjectId = assignee.objectId)
+            every { membersRepo.findByObjectId(assignee.objectId) } returns assignee
+
+            service.assign(itemOid, assignee.objectId)
+
+            verify(exactly = 0) { activityRepo.save(any()) }
+        }
+
+        @Test
+        fun `空票取消——直接放行写 unassigned(无守卫分支)`() {
+            service.assign(itemOid, null)
+
+            verify { activityRepo.save(match<ItemActivity> { it.kind == "unassigned" }) }
+            verify(exactly = 0) { notificationService.notifyReassigned(any(), any(), any(), any(), any()) }
+        }
+
+        @Test
+        fun `负责人本人取消(非 lead)——守卫短路放行`() {
+            row = row.copy(assigneeObjectId = me.objectId)
+            every { projectGuard.isEditor(any()) } returns false
+
+            service.assign(itemOid, null)
+
+            assertEquals(null, row.assigneeObjectId)
+            verify { activityRepo.save(match<ItemActivity> { it.kind == "unassigned" }) }
+        }
+
+        @Test
+        fun `失效判定——现 assignee 成员不存在,认领接管`() {
+            row = row.copy(assigneeObjectId = UUID(0, 77))
+            every { membersRepo.findByObjectId(UUID(0, 77)) } returns null
+
+            service.assign(itemOid, me.objectId)
+
+            assertEquals(me.objectId, row.assigneeObjectId)
+        }
+
+        @Test
+        fun `改派给他人而原 assignee 是操作人自己——不通知原 assignee`() {
+            row = row.copy(assigneeObjectId = me.objectId)
+            val other = assignee.copy(id = 8, objectId = UUID(0, 8), displayName = "小李")
+            every { membersRepo.findByObjectId(UUID(0, 8)) } returns other
+
+            service.assign(itemOid, UUID(0, 8))
+
+            assertEquals(UUID(0, 8), row.assigneeObjectId)
+            verify(exactly = 0) { notificationService.notifyReassigned(any(), any(), any(), any(), any()) }
+        }
+
+        @Test
         fun `分配他人成功——同时通知 actor（用户拍板）`() {
             every { membersRepo.findByObjectId(assignee.objectId) } returns assignee
 

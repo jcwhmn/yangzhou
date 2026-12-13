@@ -6980,3 +6980,69 @@ Content-Type: application/json
 }
 
 > {% client.assert(response.status === 404, "不存在 item 建分支应 404,实际 " + response.status); %}
+
+### ============ 认领原子性(spec 0291/YPJ-473) ============
+
+### [正例] 认领给自己(空票 → 200,assignee=自己,activity=claimed)
+PUT {{host}}/api/items/{{itemId}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{meMemberId}}"
+}
+
+### [正例] 重复认领自己(幂等 200,不写重复 activity)
+PUT {{host}}/api/items/{{itemId}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{meMemberId}}"
+}
+
+### [负例] 认领已被在岗他人认领的票 → 409「已被 X 认领」
+PUT {{host}}/api/items/{{itemId}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{meMemberId}}"
+}
+
+### [正例] lead 仍要改派(force=true,撞人 409 后走改派 → 200 + activity=reassigned + 原 assignee 通知)
+PUT {{host}}/api/items/{{itemId}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{meMemberId}}",
+  "force": true
+}
+
+### [负例] 普通成员指派他人 → 403(仅 lead 可指派他人;用成员 token 发)
+PUT {{host}}/api/items/{{itemId}}/assignee
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{memberId2}}"
+}
+
+### [负例] 普通成员取消他人指派 → 403
+PUT {{host}}/api/items/{{itemId}}/assignee
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": null
+}
+
+### [正例] 隐式认领:空票 PATCH 到非始非终态 → assignee 自动=操作人(先 GET /api/projects/{{pkey}} 取 statusId)
+PATCH {{host}}/api/items/{{itemId}}
+Authorization: Bearer {{memberToken}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{activeStatusId}}"
+}

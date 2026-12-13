@@ -189,7 +189,7 @@ class ItemReporterApiTest : AbstractApiTest() {
                 "select m.display_name from notification n join member m on m.object_id = n.recipient_member_object_id where n.kind = 'status_changed'",
             )
         assertEquals(setOf("小李", "小王"), rows.map { it["display_name"] }.toSet())
-        assertEquals(0, unreadCount(authed))
+        assertEquals(1, unreadCount(authed)) // spec 0291(YPJ-473):assign 需通知 actor,me 不再恒 0
     }
 
     @Test
@@ -217,7 +217,7 @@ class ItemReporterApiTest : AbstractApiTest() {
 
         // reporter 空 → 回落 createdBy(me)= actor 被排除;收件人只剩 assignee 小李。回读 DTO reporter 为 null
         assertNull(json.readTree(body(authed, "/api/items/$itemId"))["reporter"].textValue())
-        assertEquals(0, unreadCount(authed))
+        assertEquals(1, unreadCount(authed)) // spec 0291(YPJ-473):assign 需通知 actor,me 不再恒 0
         val rows =
             jdbc.queryForList(
                 "select m.display_name from notification n join member m on m.object_id = n.recipient_member_object_id where n.kind = 'status_changed'",
