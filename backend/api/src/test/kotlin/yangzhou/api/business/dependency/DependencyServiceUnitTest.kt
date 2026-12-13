@@ -239,4 +239,106 @@ class DependencyServiceUnitTest {
             assertEquals(1, anchors.size)
         }
     }
+
+    @Nested
+    inner class BlockedByMap {
+        // YPJ-472(spec 0290 §2.2):item → 未完成前置编号;终态前置/不在项目的前置跳过
+
+        @Test
+        fun `混合前置——只留未终态编号,终态与缺失目标跳过`() {
+            val open = status("Open", position = 0)
+            val done = status("Done", final = true, position = 1)
+            val a = item(1, 1, status = open)
+            val b = item(2, 2, status = done)
+            val c = item(3, 3, status = open)
+            every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projA) } returns listOf(a, b, c)
+            every { statuses.findByProjectObjectIdOrderByPosition(projA) } returns listOf(open, done)
+            every { dependencies.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = UUID(0, 3)), // 未终态 → CHE-3
+                    ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = UUID(0, 2)), // 终态 → 跳过
+                    ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = UUID(0, 99)), // 目标缺失 → 跳过
+                    ItemDependency(itemObjectId = UUID(0, 3), dependsOnItemObjectId = UUID(0, 2)), // c 依赖终态 → 空
+                )
+            val map = service.blockedByMap(projA)
+            assertEquals(listOf("CHE-3"), map[UUID(0, 1)])
+            assertFalse(map.containsKey(UUID(0, 3)))
+        }
+
+        @Test
+        fun `项目缺失返回空 map`() {
+            every { projects.findByObjectId(projA) } returns null
+            assertTrue(service.blockedByMap(projA).isEmpty())
+        }
+    }
+
+    @Nested
+    inner class UnfinishedBlockerNumbers {
+        // YPJ-472(spec 0290 §3.2):单票版;空依赖早返,项目缺失返空
+
+        @Test
+        fun `无依赖行早返空列表——不查库`() {
+            val a = item(1, 1, status = status("Open"))
+            every { dependencies.findByItemObjectId(a.objectId!!) } returns emptyList()
+            assertTrue(service.unfinishedBlockerNumbers(a).isEmpty())
+        }
+
+        @Test
+        fun `有依赖——未终态前置返回编号,已终态过滤`() {
+            val open = status("Open", position = 0)
+            val done = status("Done", final = true, position = 1)
+            val a = item(1, 1, status = open)
+            val b = item(2, 2, status = done)
+            val c = item(3, 3, status = open)
+            every { dependencies.findByItemObjectId(a.objectId!!) } returns
+                listOf(
+                    ItemDependency(itemObjectId = a.objectId!!, dependsOnItemObjectId = c.objectId!!),
+                    ItemDependency(itemObjectId = a.objectId!!, dependsOnItemObjectId = b.objectId!!),
+                )
+            every { items.findAllByObjectIdIn(any()) } returns listOf(b, c)
+            every { statuses.findByProjectObjectIdOrderByPosition(projA) } returns listOf(open, done)
+            assertEquals(listOf("CHE-3"), service.unfinishedBlockerNumbers(a))
+        }
+
+        @Test
+        fun `项目缺失返回空列表`() {
+            val a = item(1, 1, status = status("Open"))
+            every { dependencies.findByItemObjectId(a.objectId!!) } returns
+                listOf(ItemDependency(itemObjectId = a.objectId!!, dependsOnItemObjectId = UUID(0, 9)))
+            every { projects.findByObjectId(projA) } returns null
+            assertTrue(service.unfinishedBlockerNumbers(a).isEmpty())
+        }
+
+        @Test
+        fun `目标缺失行跳过`() {
+            val a = item(1, 1, status = status("Open"))
+            every { dependencies.findByItemObjectId(a.objectId!!) } returns
+                listOf(ItemDependency(itemObjectId = a.objectId!!, dependsOnItemObjectId = UUID(0, 99)))
+            every { items.findAllByObjectIdIn(any()) } returns emptyList()
+            assertTrue(service.unfinishedBlockerNumbers(a).isEmpty())
+        }
+    }
+
+    @Nested
+    inner class AssertNotBlocked {
+        @Test
+        fun `无阻塞放行`() {
+            val a = item(1, 1, status = status("Open"))
+            every { dependencies.findByItemObjectId(a.objectId!!) } returns emptyList()
+            service.assertNotBlocked(a) // 不抛
+        }
+
+        @Test
+        fun `有未终态前置抛 409 且 message 含编号`() {
+            val open = status("Open", position = 0)
+            val a = item(1, 1, status = open)
+            val b = item(2, 2, status = open)
+            every { dependencies.findByItemObjectId(a.objectId!!) } returns
+                listOf(ItemDependency(itemObjectId = a.objectId!!, dependsOnItemObjectId = b.objectId!!))
+            every { items.findAllByObjectIdIn(any()) } returns listOf(b)
+            every { statuses.findByProjectObjectIdOrderByPosition(projA) } returns listOf(open)
+            val ex = assertFailsWith<ConflictException> { service.assertNotBlocked(a) }
+            assertTrue(ex.message!!.contains("CHE-2"))
+        }
+    }
 }

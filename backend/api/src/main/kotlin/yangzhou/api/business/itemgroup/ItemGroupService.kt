@@ -57,6 +57,7 @@ class ItemGroupService(
     private val groupActivities: GroupActivityRepository,
     private val members: MemberRepository,
     private val memberService: MemberService,
+    private val dependencyService: yangzhou.api.business.dependency.DependencyService, // YPJ-472(spec 0290 §3.2):拉入门禁
     private val clock: Clock,
 ) {
     data class GroupTypeDto(
@@ -1109,6 +1110,8 @@ class ItemGroupService(
         val item = itemRepo.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
         val l1 = level1Key(item.projectObjectId)
         if (request.onBoard) {
+            // YPJ-472(spec 0290 §2.3):窄口径拉入门禁——存在未完成前置禁拉入;退板(onBoard=false)豁免
+            dependencyService.assertNotBlocked(item)
             if (l1 == null) {
                 // S0(无组项目):标记即进板唯一通道(现状)
                 itemRepo.save(item.copy(onBoard = true))
