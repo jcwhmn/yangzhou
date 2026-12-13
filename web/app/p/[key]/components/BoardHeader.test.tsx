@@ -24,6 +24,12 @@ const base = {
   onEstChange: vi.fn(),
   container: false,
   onContainerChange: vi.fn(),
+  reporter: "",
+  reporterOptions: [
+    { value: "m-me", label: "me" },
+    { value: "m-li", label: "小李" },
+  ],
+  onReporterChange: vi.fn(),
   onAddItem: vi.fn((e: React.FormEvent) => e.preventDefault()),
   onRefresh: vi.fn(),
 };
@@ -46,6 +52,14 @@ describe("BoardHeader", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(false);
+  });
+
+  it("BH3:报告人下拉在表单内,选中回传 memberId(spec 0290)", () => {
+    setup();
+    const combo = screen.getByRole("combobox", { name: t.reporter.label });
+    fireEvent.click(combo);
+    fireEvent.click(screen.getByRole("option", { name: "小李" }));
+    expect(base.onReporterChange).toHaveBeenCalledWith("m-li");
   });
 
   it("BH2:required 项目空预估禁提交,勾「父票」放行", () => {

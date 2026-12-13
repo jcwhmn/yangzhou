@@ -359,6 +359,8 @@ data class Item(
     val type: String = "task",
     val parentObjectId: UUID? = null,
     val assigneeObjectId: UUID? = null,
+    /** spec 0290(YPJ-470):报告人——业务上提需求/问题的人(可改),与 created_by 审计列区分;NULL=未记录(历史空行/报告人被删)。 */
+    val reporterObjectId: UUID? = null,
     val externalRef: String? = null,
     val statusObjectId: UUID,
     val startDate: LocalDateTime? = null,

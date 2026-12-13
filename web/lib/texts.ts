@@ -380,6 +380,12 @@ export const t = {
     delta: (n: number) => `共差 ${n} 级`,
     unrated: (n: number) => `未评级 ${n}`,
   },
+  // spec 0290(YPJ-470):item 报告人(reporter)——业务上提需求/问题的人
+  reporter: {
+    label: "报告人",
+    pick: "选择报告人(项目成员)",
+    unrecorded: "报告人未记录",
+  },
   assign: {
     open: "分配",
     none: "未指派",

@@ -106,7 +106,8 @@ class NotificationService(
     private fun baseRecipients(item: Item): Set<UUID> {
         val ids = mutableSetOf<UUID>()
         item.assigneeObjectId?.let { members.findByObjectId(it)?.objectId?.let(ids::add) }
-        item.createdByObjectId?.let(ids::add)
+        // spec 0290(YPJ-470):报告人优先、创建人兜底——代录场景(PM 替客户录票)通知发给真正关心的人
+        (item.reporterObjectId ?: item.createdByObjectId)?.let(ids::add)
         comments.findByItemObjectId(item.objectId!!).forEach { ids.add(it.authorMemberObjectId) }
         return ids
     }
