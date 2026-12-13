@@ -148,10 +148,14 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   }
   const sha = await headSha(cfg.repoRoot);
   log(`分支就绪 ${row.branch}@${sha}`);
-  const inst = await run(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["install", "--frozen-lockfile"], {
-    cwd: path.join(cfg.repoRoot, "web"),
-    timeoutMs: cfg.timeouts.install,
-  });
+  // pnpm 是 .cmd:Windows 直接 spawn 会 EINVAL;经 cmd.exe 显式调(参数为常量,无注入面)
+  const inst = await run(
+    process.platform === "win32" ? "cmd.exe" : "pnpm",
+    process.platform === "win32"
+      ? ["/d", "/s", "/c", "pnpm install --frozen-lockfile"]
+      : ["install", "--frozen-lockfile"],
+    { cwd: path.join(cfg.repoRoot, "web"), timeoutMs: cfg.timeouts.install },
+  );
   if (inst.code !== 0) {
     await alertEnv(api, cfg, row, me, "pnpm install 失败", inst.stderr || inst.stdout);
     return;

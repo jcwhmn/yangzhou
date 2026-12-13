@@ -4,7 +4,6 @@ import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { run } from "./proc.mjs";
 
-const PNPM = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 
 /* ——— 纯解析(单测覆盖) ——— */
 
@@ -61,7 +60,8 @@ export async function runE2e({ repoRoot, spec, frontPort, outDir, timeoutMs }) {
   mkdirSync(dir, { recursive: true });
   const jsonOut = path.join(dir, "report.json");
   const args = ["exec", "playwright", "test", ...(spec && spec !== "all" ? [spec] : []), "--reporter=json"];
-  const r = await run(PNPM, args, {
+  // 直呼 node + playwright cli(.bin 的 .cmd shim 在没有 shell 时会被 Node 拒:EINVAL)
+  const r = await run(process.execPath, [path.join(repoRoot, "web", "node_modules", "@playwright", "test", "cli.js"), ...args], {
     cwd: path.join(repoRoot, "web"),
     timeoutMs,
     env: {
