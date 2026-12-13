@@ -20,19 +20,33 @@ function ps(scriptPath, args, { cwd, timeoutMs }) {
  * 新建 worktree 必然缺 → 空凭据 → S3 bean 起不来 → 容器反复退出。
  * QA worktree 缺该文件时从主 checkout 复制(同机同 rustfs,凭据同源)。
  */
-export function ensureComposeEnv(repoRoot, mainRepoRoot, log = () => {}) {
-  const target = path.join(repoRoot, "infra", "compose", ".env");
-  if (existsSync(target)) return true;
-  const source = path.join(mainRepoRoot, "infra", "compose", ".env");
-  if (!existsSync(source)) return false;
-  copyFileSync(source, target);
-  log(`已从主 checkout 复制 infra/compose/.env(${source})`);
-  return true;
+const LOCAL_FILES = [
+  "infra/compose/.env", // rustfs 附件凭据(compose 插值)
+  "backend/script/http-client.private.env.json", // api.http 登录凭据
+];
+
+export function ensureLocalFiles(repoRoot, mainRepoRoot, log = () => {}) {
+  const missing = [];
+  for (const rel of LOCAL_FILES) {
+    const target = path.join(repoRoot, rel);
+    if (existsSync(target)) continue;
+    const source = path.join(mainRepoRoot, rel);
+    if (!existsSync(source)) {
+      missing.push(rel); // 主 checkout 也没有 → 由调用方判为环境故障
+      continue;
+    }
+    copyFileSync(source, target);
+    log(`已从主 checkout 复制 ${rel}`);
+  }
+  return missing;
 }
 
 /** C2/C4/C5:先 build(bootJar + 镜像)再 up;失败按「构建/环境」分。 */
 export async function rebuildTest({ repoRoot, mainRepoRoot, timeouts, log = () => {} }) {
-  ensureComposeEnv(repoRoot, mainRepoRoot, log);
+  const missing = ensureLocalFiles(repoRoot, mainRepoRoot, log);
+  if (missing.length > 0) {
+    return { ok: false, faultClass: "env", detail: `缺本机配置文件(主 checkout 也没有):${missing.join(", ")}` };
+  }
   const script = path.join(repoRoot, "script", "app-infra.ps1");
   log("app-infra build test(含 bootJar + 镜像)…");
   const build = await ps(script, ["build", "test"], { cwd: repoRoot, timeoutMs: timeouts.compose });

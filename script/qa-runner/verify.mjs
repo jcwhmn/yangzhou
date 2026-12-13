@@ -59,7 +59,7 @@ export async function runE2e({ repoRoot, spec, frontPort, outDir, timeoutMs }) {
   const dir = path.join(outDir, "e2e");
   mkdirSync(dir, { recursive: true });
   const jsonOut = path.join(dir, "report.json");
-  const args = ["exec", "playwright", "test", ...(spec && spec !== "all" ? [spec] : []), "--reporter=json"];
+  const args = ["test", ...(spec && spec !== "all" ? [spec] : []), "--reporter=json"];
   // 直呼 node + playwright cli(.bin 的 .cmd shim 在没有 shell 时会被 Node 拒:EINVAL)
   const r = await run(process.execPath, [path.join(repoRoot, "web", "node_modules", "@playwright", "test", "cli.js"), ...args], {
     cwd: path.join(repoRoot, "web"),

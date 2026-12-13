@@ -226,6 +226,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   if (action === ACTION.returnDev) {
     await api.comment(row.itemId, failureComment({
       number: row.number, branch: row.branch, sha, verdict: "return-dev", e2e, apiHttp, runRelDir: relDir,
+      extra: e2e?.ok === false ? e2e.stderr || e2e.raw : apiHttp?.ok === false ? apiHttp.stderr : null,
     }));
     await sendBack(api, cfg, row, IN_PROGRESS);
     return done("return-dev");
