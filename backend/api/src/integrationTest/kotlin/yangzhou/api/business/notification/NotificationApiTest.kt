@@ -68,8 +68,8 @@ class NotificationApiTest : AbstractApiTest() {
             .expectStatus()
             .isOk()
 
-        // 我的未读 = 0(被排除);小李落一条 status_changed
-        assertEquals(0, unreadCount(authed))
+        // 我的未读 = 1:状态变更仍排除操作者,但 assign 已按 spec 0291 通知 actor;小李落一条 status_changed
+        assertEquals(1, unreadCount(authed))
         val rows =
             jdbc.queryForList(
                 "select n.kind, m.display_name from notification n join member m on m.object_id = n.recipient_member_object_id where n.kind = 'status_changed'",

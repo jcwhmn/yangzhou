@@ -6980,3 +6980,213 @@ Content-Type: application/json
 }
 
 > {% client.assert(response.status === 404, "不存在 item 建分支应 404,实际 " + response.status); %}
+### ============ 认领原子性(spec 0291/YPJ-473;自建新票,不依赖上文状态) ============
+
+### 建本节专用票(空票,未指派)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "认领原子性{{run}}"
+}
+
+> {% client.global.set("claimItemId", response.body.itemId); %}
+
+### 当前用户 memberId(认领目标)
+GET {{host}}/api/members/me
+Authorization: Bearer {{token}}
+
+> {% client.global.set("meMemberId", response.body.memberId); %}
+
+### [正例] 认领给自己 → 200,assignee=自己,activity=claimed
+PUT {{host}}/api/items/{{claimItemId}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{meMemberId}}"
+}
+
+> {% client.assert(response.status === 200, "空票认领应 200,实际 " + response.status); %}
+
+### [正例] 重复认领自己 → 幂等 200,不写重复 activity
+PUT {{host}}/api/items/{{claimItemId}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{meMemberId}}"
+}
+
+> {% client.assert(response.status === 200, "重复认领应幂等 200,实际 " + response.status); %}
+
+### 建在岗成员小王{{run}}(后续冲突样本)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "小王认领{{run}}"
+}
+
+> {% client.global.set("claimOtherId", response.body.memberId); %}
+
+### 小王入池
+POST {{host}}/api/projects/{{pkey}}/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "memberId": "{{claimOtherId}}"
+}
+
+> {% client.assert(response.status === 201, "入池应 201,实际 " + response.status); %}
+
+### lead 指派小王(在岗他人 → 冲突样本)
+PUT {{host}}/api/items/{{claimItemId}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{claimOtherId}}"
+}
+
+> {% client.assert(response.status === 200, "lead 指派小王应 200,实际 " + response.status); %}
+
+### [负例] 认领已被在岗他人认领的票 → 409「已被 小王 认领」
+PUT {{host}}/api/items/{{claimItemId}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{meMemberId}}"
+}
+
+> {% client.assert(response.status === 409, "认领撞人应 409,实际 " + response.status); %}
+
+### [正例] lead 仍要改派(force=true)→ 200 + activity=reassigned + 原 assignee 通知
+PUT {{host}}/api/items/{{claimItemId}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{meMemberId}}",
+  "force": true
+}
+
+> {% client.assert(response.status === 200, "force 改派应 200,实际 " + response.status); %}
+
+### lead 发本节邀请(造真人普通成员 claimer)
+POST {{host}}/api/projects/{{pkey}}/invites
+Authorization: Bearer {{token}}
+
+> {% client.global.set("claimInviteToken", response.body.url.split("token=")[1]); %}
+
+### 注册认领人{{run}}(邀请注册即入池,非 lead)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "token": "{{claimInviteToken}}",
+  "username": "claimer{{run}}",
+  "password": "{{password}}",
+  "displayName": "认领人{{run}}"
+}
+
+> {% client.assert(response.status === 200, "注册应 200,实际 " + response.status); %}
+
+### 认领人登录(存 claimToken 供 403 负例与隐式认领)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "claimer{{run}}",
+  "password": "{{password}}"
+}
+
+> {% client.global.set("claimToken", response.body.token); %}
+
+### 认领人 memberId
+GET {{host}}/api/members/me
+Authorization: Bearer {{claimToken}}
+
+> {% client.global.set("claimMeId", response.body.memberId); %}
+
+### [正例] 普通成员认领空票(lead 已 force 改派给自己 → 再建一票)→ 200
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "认领人票{{run}}"
+}
+
+> {% client.global.set("claimItemId2", response.body.itemId); %}
+
+### [正例] 普通成员认领空票 → 200
+PUT {{host}}/api/items/{{claimItemId2}}/assignee
+Authorization: Bearer {{claimToken}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{claimMeId}}"
+}
+
+> {% client.assert(response.status === 200, "普通成员认领空票应 200,实际 " + response.status); %}
+
+### [负例] 普通成员指派他人 → 403(仅 lead 可指派他人)
+PUT {{host}}/api/items/{{claimItemId2}}/assignee
+Authorization: Bearer {{claimToken}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{meMemberId}}"
+}
+
+> {% client.assert(response.status === 403, "普通成员指派他人应 403,实际 " + response.status); %}
+
+### [负例] 普通成员取消**他人**指派 → 403(认领人取消 lead 持有的 claimItemId)
+PUT {{host}}/api/items/{{claimItemId}}/assignee
+Authorization: Bearer {{claimToken}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": null
+}
+
+> {% client.assert(response.status === 403, "普通成员取消他人指派应 403,实际 " + response.status); %}
+
+### 取状态 id(To Do / ACTIVE;隐式认领用)
+GET {{host}}/api/projects/{{pkey}}
+Authorization: Bearer {{claimToken}}
+
+> {% client.global.set("claimActiveStatusId", response.body.statuses[1].statusId); %}
+
+### [正例] 隐式认领:lead 建第三张空票,认领人直接 PATCH 到非始非终 → assignee 自动=认领人
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "隐式认领票{{run}}"
+}
+
+> {% client.global.set("claimItemId3", response.body.itemId); %}
+
+### [正例] 隐式认领:认领人直接 PATCH 空票到非始非终 → 200 且 assignee 自动=认领人
+PATCH {{host}}/api/items/{{claimItemId3}}
+Authorization: Bearer {{claimToken}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{claimActiveStatusId}}"
+}
+
+> {% client.assert(response.status === 200, "隐式认领开工应 200,实际 " + response.status); %}
+
+### 回读验证 assignee=认领人
+GET {{host}}/api/items/{{claimItemId3}}
+Authorization: Bearer {{claimToken}}
+
+> {% client.assert(response.body.assignee.startsWith("认领人"), "assignee 应为认领人,实际 " + response.body.assignee); %}

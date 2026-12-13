@@ -1,9 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-// router/api mock:BoardCard 用 useRouter 跳详情页
+// router/api mock:BoardCard 用 useRouter 跳详情页;AssignPopover(473)用 usePathname
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/p/YPJ",
 }));
 vi.mock("@/lib/api", () => ({ api: vi.fn() }));
 

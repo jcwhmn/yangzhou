@@ -572,7 +572,8 @@ class ItemService(
         var current = item
 
         val projectObjectId = project.objectId ?: error("no id")
-        val actorId = memberService.current().objectId!!
+        val actor = memberService.current()
+        val actorId = actor.objectId!!
         var autoSprintName: String? = null // YPJ-120 自动挂载的 sprint 名;仅本次 PATCH 触发时非空
         // YPJ-274(spec 0167):理由合法性先校验——非法枚举/非终态带理由(无 statusItemId 时按当前状态判)400
         if (closeReason != null && closeReason !in CLOSE_REASONS) throw BadRequestException("closeReason 取值非法")
@@ -604,13 +605,16 @@ class ItemService(
             }
             // 开工须有主:离开起点状态去进行态前必须已指派(V4-S3);
             // 直迁终态豁免(2026-11-25 用户拍板:决定不做/放弃的票不该被强制先指派)
+            // spec 0291(YPJ-473):隐式认领替代原「开工须有主」409——空票移入非始非终态即认领给操作人
             if (
                 current.assigneeObjectId == null &&
                 oldStatus?.statusType == StatusType.START &&
                 status.statusType != StatusType.START &&
                 status.statusType != StatusType.FINAL
             ) {
-                throw ConflictException("开工前请先指派负责人")
+                current = itemRepo.save(current.copy(assigneeObjectId = actorId))
+                logActivity(current.objectId!!, "claimed", null, actor.displayName, actorId)
+                notificationService.notifyClaimed(current, actorId, actor.displayName)
             }
             // YPJ-311(spec 0191):负责人停用禁启动(→ACTIVE 拒;回起点/终态不限,复职即解)
             val assigneeObjectId = current.assigneeObjectId
@@ -1015,27 +1019,81 @@ class ItemService(
         return get(item.objectId)
     }
 
-    /** 指派/取消(assigneeItemObjectId=null 取消);成员不存在 404;池外指派 409(0047:空池=无人可指派)。 */
+    /** 指派/认领/取消(assigneeItemObjectId=null 取消)。spec 0291(YPJ-473):单端点分叉语义——
+     *  target=操作人即「认领」(冲突 409/失效接管/幂等),target=他人即「分配」(lead 专属)。
+     *  force 仅供 lead 从 409 弹层「仍要改派」进入改派路径。
+     *  shortcut: 无并发保护,升级时机 = 出现真实双写竞态(条件 UPDATE 版本号)(spec 0291 §7-8)。 */
     @Transactional
     fun assign(
         itemId: UUID,
         assigneeItemObjectId: UUID?,
+        force: Boolean = false,
     ): ItemDto {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
-        projectGuard.requireMember(item.projectObjectId) // 行 10:指派=字段编辑,项目内成员可作业
-        val actorId = memberService.current().objectId!!
-        val oldName = item.assigneeObjectId?.let { oid -> members.findByObjectId(oid)?.displayName }
-        if (assigneeItemObjectId != null) {
-            val member = members.findByObjectId(assigneeItemObjectId) ?: throw NotFoundException("成员不存在")
-            projectMembers.assertAssignable(item.projectObjectId, member.objectId!!)
-            itemRepo.save(item.copy(assigneeObjectId = assigneeItemObjectId))
-            logActivity(item.objectId!!, "assigned", oldName, member.displayName, actorId)
-            notificationService.notifyAssigned(item, actorId, member.objectId!!, member.displayName)
-        } else {
+        projectGuard.requireMember(item.projectObjectId)
+        val actor = memberService.current()
+        val actorId = actor.objectId!!
+        val project = projectOf(item.projectObjectId)
+        val oldAssigneeId = item.assigneeObjectId
+        val oldName = oldAssigneeId?.let { oid -> members.findByObjectId(oid)?.displayName }
+
+        if (assigneeItemObjectId == null) {
+            // spec 0291 真值表行 9/10:取消指派 = 负责人本人或 lead
+            if (oldAssigneeId != null && oldAssigneeId != actorId && !projectGuard.isEditor(project)) {
+                throw ForbiddenException("仅负责人本人或 lead 可取消指派")
+            }
             itemRepo.save(item.copy(assigneeObjectId = null))
             logActivity(item.objectId!!, "unassigned", oldName, null, actorId)
+            if (oldAssigneeId != null && oldAssigneeId != actorId && onDuty(project, oldAssigneeId)) {
+                notificationService.notifyReassigned(item, actorId, oldAssigneeId, oldName, null)
+            }
+            return get(item.objectId)
+        }
+
+        val target = members.findByObjectId(assigneeItemObjectId) ?: throw NotFoundException("成员不存在")
+        val self = assigneeItemObjectId == actorId
+        if (!self) {
+            // spec 0291 真值表行 6/8:分配给他人 = lead/admin 专属
+            if (!projectGuard.isEditor(project)) throw ForbiddenException("仅 lead 可指派他人")
+            projectMembers.assertAssignable(item.projectObjectId, target.objectId!!)
+        }
+        if (oldAssigneeId != null && oldAssigneeId == assigneeItemObjectId) return get(item.objectId) // 幂等
+
+        if (self) {
+            if (oldAssigneeId != null) {
+                // 认领已有人票:失效 assignee 放行接管(行 4);在岗他人 → 409(行 3),lead 可 force 改派
+                if (onDuty(project, oldAssigneeId)) {
+                    if (!force || !projectGuard.isEditor(project)) {
+                        throw ConflictException("已被 $oldName 认领")
+                    }
+                    itemRepo.save(item.copy(assigneeObjectId = actorId))
+                    logActivity(item.objectId!!, "reassigned", oldName, actor.displayName, actorId)
+                    notificationService.notifyReassigned(item, actorId, oldAssigneeId, oldName, actor.displayName)
+                    notificationService.notifyClaimed(item, actorId, actor.displayName)
+                    return get(item.objectId)
+                }
+            }
+            itemRepo.save(item.copy(assigneeObjectId = actorId))
+            logActivity(item.objectId!!, "claimed", oldName, actor.displayName, actorId)
+            notificationService.notifyClaimed(item, actorId, actor.displayName)
+        } else {
+            itemRepo.save(item.copy(assigneeObjectId = assigneeItemObjectId))
+            val verb = if (oldAssigneeId == null) "assigned" else "reassigned"
+            logActivity(item.objectId!!, verb, oldName, target.displayName, actorId)
+            notificationService.notifyAssigned(item, actorId, target.objectId!!, target.displayName)
+            notificationService.notifyActor(item, actorId, actor.displayName, target.displayName)
+            if (oldAssigneeId != null && oldAssigneeId != actorId && onDuty(project, oldAssigneeId)) {
+                notificationService.notifyReassigned(item, actorId, oldAssigneeId, oldName, target.displayName)
+            }
         }
         return get(item.objectId)
+    }
+
+    /** spec 0291:在岗 = 未停用 ∧ 仍在项目成员池。失效(任一不满足)可被认领直接接管。 */
+    private fun onDuty(project: yangzhou.persistence.Project, memberObjectId: UUID): Boolean {
+        val member = members.findByObjectId(memberObjectId) ?: return false
+        if (member.status == MemberStatus.DISABLED) return false
+        return projectMembers.isInPool(project.objectId!!, member.objectId!!)
     }
 
     /** YPJ-216(spec 0164):sprint 拉入排期守卫——三条拉入路径(create 直挂 / replaceMembership / boardMembership)共用。
@@ -1576,6 +1634,8 @@ data class ReporterRequest(
 
 data class AssigneeRequest(
     val assigneeItemId: UUID? = null,
+    /** spec 0291:lead 从 409 弹层「仍要改派」进入;普通成员无效。 */
+    val force: Boolean = false,
 )
 
 data class ReplaceRequirementsRequest(

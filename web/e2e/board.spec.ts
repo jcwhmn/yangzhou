@@ -30,10 +30,8 @@ test("建 item → 详情 → 评论 → 指派 → 状态 QA → 活动日志 @
   await page.getByText("分配", { exact: true }).click();
   const pop = page.locator(".MuiPopover-paper");
   await expect(pop).toBeVisible();
-  await pop
-    .locator("[data-testid=cand-row]", { hasText: "me" })
-    .getByRole("button", { name: "指派", exact: true })
-    .click();
+  // spec 0291(YPJ-473):认领 = 「分配给我」置顶按钮,自己已从候选列表排除
+  await pop.getByRole("button", { name: "分配给我" }).click();
   await expect(pop).toBeHidden();
   await expect(page.getByText("👤 me").first()).toBeVisible();
 
@@ -283,23 +281,19 @@ test("看板刷新按钮可用", async ({ page, projectKey }) => {
   ).toBeVisible();
 });
 
-test("V13-S4 详情切状态 409——补指派弹窗浮出,取消后状态不变(YPJ-280)", async ({
+test("隐式认领——空票开工自动 assign 给操作人(spec 0291,替代 V13-S4 开工门禁)", async ({
   page,
   projectKey,
 }) => {
   const itemId = await apiCreateItem(projectKey, "E2E 无主 item");
   await page.goto(`/p/${projectKey}/i/${itemId}`);
   await page.getByRole("combobox", { name: "item 状态" }).click();
-  // D7(spec 0167):直迁终态豁免开工门禁 → 409 样本改用 START→ACTIVE(仍须有主)
+  // spec 0291(YPJ-473):空票 START→ACTIVE 不再 409,隐式认领 assignee=操作人
   await page.getByRole("option", { name: "In Progress" }).click();
-  // V4-S3 规则:开工须有主;YPJ-280:409 → 补指派弹窗而非报错条
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("请先指派负责人");
-  await page.keyboard.press("Escape"); // 取消 = 无副作用
   await expect(page.getByRole("combobox", { name: "item 状态" })).toHaveValue(
-    "To Do",
+    "In Progress",
   );
+  await expect(page.getByText("👤 me").first()).toBeVisible();
 });
 
 test("board——根页=看板(无 active 显示补集);开始 sprint 后收窄", async ({

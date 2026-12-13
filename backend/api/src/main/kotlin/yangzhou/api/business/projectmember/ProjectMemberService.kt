@@ -134,6 +134,9 @@ class ProjectMemberService(
         if (memberId !in restrictedPool(projectObjectId)) throw ConflictException("该成员不在项目成员中")
     }
 
+    /** spec 0291(YPJ-473):失效 assignee 判定用——仍在项目池?非断言查询。 */
+    fun isInPool(projectObjectId: UUID, memberId: UUID): Boolean = memberId in restrictedPool(projectObjectId)
+
     private fun poolRoleOf(projectId: Long, memberId: Long): String = memberRoles.findByMemberIdAndProjectId(memberId, projectId)
         .firstOrNull { it.role == Role.LEAD.value }?.role ?: Role.MEMBER.value
 

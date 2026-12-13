@@ -125,7 +125,7 @@ class ItemController(
     fun assign(
         @PathVariable itemId: UUID,
         @RequestBody request: AssigneeRequest,
-    ): ItemService.ItemDto = service.assign(itemId, request.assigneeItemId)
+    ): ItemService.ItemDto = service.assign(itemId, request.assigneeItemId, request.force)
 
     /** spec 0290(YPJ-470):改报告人(专用端点,镜像 assignee;null/缺字段 → 400)。 */
     @PutMapping("/items/{itemId}/reporter")

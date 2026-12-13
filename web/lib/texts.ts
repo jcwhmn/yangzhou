@@ -402,6 +402,12 @@ export const t = {
     confirmTitle: "存在未满足项",
     cancel: "取消",
     virtualSuffix: "(虚拟)",
+    // spec 0291(YPJ-473):认领/冲突/lead 闸文案
+    assignToMe: "分配给我",
+    leadOnly: "仅 lead 可指派他人",
+    conflictTitle: "已被认领",
+    reassignAnyway: "仍要改派",
+    close: "关闭",
     gapSummary: (missing: number, delta: number) =>
       `缺门${missing}·差${delta}级`,
   },
