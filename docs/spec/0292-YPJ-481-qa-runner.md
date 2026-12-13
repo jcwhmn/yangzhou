@@ -1,9 +1,9 @@
-# spec 0292 — YPJ-481 QA Runner:确定性验证应用(Rust)
+# spec 0292 — YPJ-481 QA Runner:确定性验证应用(Node)
 
 > 来源:2026-12-14 用户拍板,**推翻**「QA = AI agent / 编排器插件」方案(MIANYANG-14/15/16 已作废)。
 > 核心认知修正:QA **不需要智能**——规则固定(重建 test 容器 → 跑 e2e → 跑 api.http → 按结果回写),所以它是一个普通应用,不是 agent、不需要 LLM、不需要 pi/SDK/RPC。
 > 相关:workflow v2(`docs/agent/workflow.md`,YPJ-478)、QA/Manual Test 两列(YPJ-479)、QA 账号与 worktree(YPJ-480)、人 WIP(YPJ-474/spec 0291)。
-> 状态:设计方案待用户过目。技术栈由用户指定 Rust。
+> 状态:设计方案待用户过目。**技术栈:Node(纯 .mjs,零运行时依赖)**,理由见 §7.1。
 
 ---
 
@@ -63,7 +63,7 @@
 | 状态流转 | `PATCH /api/items/{itemId}` | `{statusItemId}`;QA/Manual Test/In Progress 三列的 id 取自 `GET /api/projects/YPJ` |
 | 指派 | `PUT /api/items/{itemId}/assignee` | `{assigneeItemId}`;QA 账号有 editor 行 → 可指派他人(spec 0291 行 6/8) |
 
-**不做**:调用 `yz` CLI 解析输出。CLI 无 JSON 输出模式(中文文本 + 控制台编码坑),解析脆弱;API-first 直接走 REST。
+**不做**:让 `yz` CLI 承担程序化读写。虽然 CLI 多数读命令**确带 `--json`**(`items list`/`items show`/`projects list`/`members list` 等,实锤 usage),但它额外引入「已安装 yz 二进制 + 其会话存储(24h 过期)」两个外部依赖,程序本身还要处理中文编码/控制台页;直连 REST 用 Node 内置 `fetch`,零依赖、单一契约来源。日常人工排查仍可用 CLI。
 **注意**:`assign` 走单端点分叉语义(0291):给他人 = 需 editor(QA 满足);认领自己 = 冲突 409。
 
 ---
@@ -192,37 +192,44 @@
 
 ---
 
-## 7. 模块与代码结构
+## 7. 模块与代码结构与技术栈
+
+### 7.1 为什么是 Node(而不是 Rust / Python)
+
+| 候选 | 判据 |
+|---|---|
+| **Node(.mjs)** ✅ | 仓库已有同形态工具链:`backend/script/*.mjs`(api.http/报告/覆盖率)+ `node --test` 三套单测 + CI `unit.yml` 已跑这套;`web/e2e/setup-lock.mjs` 可直接 import **同一份锁实现**(零重复);Node 内置 `fetch`/`node:test`/`child_process`,**零运行时依赖、零新增工具链**;本地 Node v26,`web` 镜像 Node 22 |
+| Rust ❌ | 要新建 cargo 工具链 + reqwest/tokio/serde 依赖树;与既有脚本无法复用锁;为「跑子进程 + 发 HTTP」引入重型构建链不划算 |
+| Python ❌ | 仓库无 Python 工具约定;requests/httpx 需依赖;Windows 子进程/路径处理另写一套;锁要重写 |
+
+落位 `script/qa-runner/`(顶层 `script/` 已是工具区:`app-infra.ps1`/`dev-infra.ps1`,见 §10)。
 
 ```
-qa-runner/                 # 顶层 crate(见 §10 架构影响)
-├── Cargo.toml
-├── src/
-│   ├── main.rs            # 启动:读配置 → 循环 poll→run→sleep;单实例守卫
-│   ├── config.rs          # 配置(env/TOML):base_url、票项目、端口、超时、路径、通知
-│   ├── api.rs             # REST 客户端(id 与 DTO 一一映射;401 重登录;错误面 anyhow context)
-│   ├── queue.rs           # 取票/排序/QA 入口时刻/返工计数/原开发者反查(纯函数,可单测)
-│   ├── checklist.rs       # 「## 验证清单」解析 → VerificationPlan(纯函数,可单测)
-│   ├── git.rs             # fetch/switch/分支存在性(query remote)
-│   ├── build.rs           # bootJar/compose/健康探针/端口预检
-│   ├── verify.rs          # e2e / api.http 执行 + 结果解析(playwright json / api.http 摘要)
-│   ├── verdict.rs         # 真值表 §5 F 段实现(纯函数:输入三类故障标记 → 输出 Action)
-│   ├── writeback.rs       # comment/patch/assign/gh pr create
-│   ├── notify.rs          # Slack webhook(POST)+ Windows toast(PowerShell 内嵌 WinRT)
-│   ├── state.rs           # `.qa-runs/state.json` 原子写(临时文件 + rename)
-│   └── lock.rs            # setup-lock 协议(与 web/e2e/setup-lock.mjs 同语义)
-└── tests/                 # 单测为主:queue/checklist/verdict/摘要解析
+script/qa-runner/
+├── main.mjs            # 入口:--once / --dry-run / --interval;主循环 + 单实例守卫
+├── config.mjs          # 配置:env + 可选 qa-runner.json(默认值内置)
+├── api.mjs             # REST 客户端(node fetch;401 重登录;错误带上下文)
+├── queue.mjs           # 取票/排序/QA 入口时刻/返工计数/原开发者反查(纯函数)
+├── checklist.mjs       # 「## 验证清单」解析 → VerificationPlan(纯函数)
+├── git.mjs             # fetch / switch --detach / 远端分支存在性
+├── build.mjs           # app-infra.ps1 build|up test + 健康探针 + 端口预检
+├── verify.mjs          # e2e(--reporter=json)/ api.http(stdout 摘要)执行与解析
+├── verdict.mjs         # §5 F 段真值表(纯函数:故障标记 → Action)
+├── writeback.mjs       # comment / PATCH 状态 / PUT 指派 / gh pr create --body-file
+├── notify.mjs          # Slack webhook(fetch POST)+ Windows toast(PowerShell WinRT)
+├── state.mjs           # .qa-runs/state.json 原子写(临时文件 + rename)
+└── lock.mjs            # 薄封装:import "../../web/e2e/setup-lock.mjs"(同一份协议)
 ```
+
+测试:`script/qa-runner/*.test.mjs`,跑法 `node --test script/qa-runner/`,进 CI `unit.yml`(与其它三套并列,纯函数不需 8082)。
 
 实现原则:
 
-- **判定全部纯函数化**(queue / checklist / verdict):分支真值表逐行断言,不依赖真实环境。
-- **副作用集中**在 build/verify/writeback/notify,每步返回结构化 `StepOutcome{ok, class, summary, artifacts}`。
-- `--dry-run`:只算「取哪张票、跑哪些项、将走哪条分支」,不执行(联调与排障入口)。
-- `--once`:跑一轮就退(CI/手工)。
-- 依赖最小化:`tokio`(current_thread)、`reqwest`、`serde`/`serde_json`、`anyhow`、`tracing`、`time`。不引异步 web 框架、不引 LLM 相关。
-
----
+- **判定全部纯函数化**(queue / checklist / verdict):真值表 A–G 逐行断言,不碰真实环境。
+- **副作用集中**在 build/verify/writeback/notify;每步返回结构化 `{ok, class, summary, artifacts}`。
+- `--dry-run`:只算「取哪张票、跑哪些项、将走哪条分支」,不执行(联调/排障入口)。
+- **零运行时依赖**:不引 axios/exec 库/状态库;用 `fetch`、`node:child_process`、`node:fs/promises`。
+- 不引 TypeScript:仓库无 TS 构建链给脚本用(web 的 TS 绑在 Next 上),`.mjs` + JSDoc 足够。
 
 ## 8. 配置
 
@@ -264,14 +271,13 @@ qa-runner/                 # 顶层 crate(见 §10 架构影响)
 
 ---
 
-## 10. ⚠ 架构影响(必须显要标注)
+## 10. 架构影响
 
-1. **新增 Rust 顶层模块 `qa-runner/`** — **偏离 ADR-0004 的 monorepo 布局**(该 ADR 只约定 `backend/`(Kotlin)· `web/`(TS)· `docs/`)。需同回合补 ADR-0004 修订小节(或新 ADR):Rust 工具链、格式化(`cargo fmt`)、CI 装配位置。**这是我方主动偏离,不是既成事实。**
-2. **不新增任何 yangzhou 后端契约**:全部消费既有 REST;无 migration、无 schema 变更。
-3. **复用而非重造**:容器重建走 `script/app-infra.ps1`(契约单点)、api.http 走 `run-api-http.mjs`(报告/锁/打码单点)、锁协议与 `web/e2e/setup-lock.mjs` 一致。
-4. **已建成的资产继续用**:QA / Manual Test 两列(YPJ-479)、QA 账号 + `D:/code/yangzhou-qa`(YPJ-480)。被推翻的只有「智能编排器」这一层。
-
----
+1. **不新增顶层模块、不偏离 ADR-0004**:落 `script/qa-runner/`,与既有 `script/app-infra.ps1`、`script/dev-infra.ps1` 同为顶层工具区(ADR-0004 约定的 `backend/`·`web/`·`docs/` 是产品代码布局,`script/` 一直是运维/工具落点)。故**无需 ADR 修订**。
+2. **不新增工具链**:Node 已是仓库既有依赖(e2e/playwright、`backend/script/*.mjs`、CI unit.yml);**零运行时依赖**(无 package.json 依赖项、无 npm install 步骤)。
+3. **不新增任何 yangzhou 后端契约**:全部消费既有 REST;无 migration、无 schema 变更。
+4. **复用而非重造**:容器重建走 `script/app-infra.ps1`(契约单点)、api.http 走 `run-api-http.mjs`(报告/锁/打码单点)、锁直接 import `web/e2e/setup-lock.mjs`。
+5. **已建成资产继续用**:QA / Manual Test 两列(YPJ-479)、QA 账号 + `D:/code/yangzhou-qa`(YPJ-480)。被推翻的只有「智能编排器」这一层。
 
 ## 11. 验收标准
 
@@ -282,7 +288,7 @@ qa-runner/                 # 顶层 crate(见 §10 架构影响)
 5. 真实失败路径:人为制造一条 e2e 红 → item 回 In Progress + 指派原开发者 + comment 含失败用例与报告路径。
 6. 环境故障路径:停掉 docker → 票留 QA、不改指派、通知用户。
 7. 全程只打 8082,prod(8080/3000)与 dev(8081/3001)数据零变化(跑前后 `GET /api/projects/YPJ/items` 数量与状态快照对比)。
-8. `cargo fmt --check` + `cargo clippy` 干净。
+8. `node --test script/qa-runner/` 全绿,且已并列进 CI `unit.yml`(纯函数单测不需 8082)。
 
 ---
 
@@ -290,10 +296,10 @@ qa-runner/                 # 顶层 crate(见 §10 架构影响)
 
 | # | 问题 | 建议 |
 |---|---|---|
-| OD1 | 代码落位:`qa-runner/`(yangzhou 单仓)vs 独立仓库 | **单仓**(与票务/脚本同源,jar 契约与脚本就近;需 ADR-0004 修订) |
+| OD1 | ~~代码落位~~ | **已定**:`script/qa-runner/`(Node,零依赖,无需 ADR 修订) |
 | OD2 | 验证清单段落缺失 | **回派要求补**(不猜);可选配置 `default_run_all` |
 | OD3 | e2e 红后是否仍跑 api.http | **都跑**(一次 comment 给全貌,省一轮往返) |
-| OD4 | Windows toast 实现 | 内嵌 WinRT toast XML(零依赖),不用第三方模块 |
+| OD4 | Windows toast 实现 | `notify.mjs` 起 PowerShell 跑内嵌 WinRT toast XML(零依赖,不加模块) |
 | OD5 | PR 用谁的 GitHub 身份 | 复用本机 `gh` 已登录账号(PR 作者=用户);若要独立身份需单独 PAT |
 | OD6 | Slack webhook URL | 用户提供 incoming webhook,存环境变量 |
 | OD7 | 环境故障时是否自动重试 3 次 | **是**(指数退避 1/3/9 分钟) |
@@ -304,9 +310,9 @@ qa-runner/                 # 顶层 crate(见 §10 架构影响)
 
 | 切片 | 内容 | 验证绿点 |
 |---|---|---|
-| S1 | queue + checklist + verdict 纯函数 + `--dry-run` | 单测全绿;对真实 QA 票输出正确计划 |
-| S2 | git/build/锁/健康 + 端口预检 | 手工 `--once` 能把某票分支重建到 8082 并通过健康探针 |
-| S3 | verify(e2e/api.http 结果解析)+ writeback(comment/assign/patch) | 真实失败路径跑通(§11-5、§11-6) |
-| S4 | PR 创建 + Manual Test 交接 + Slack/toast + state/恢复 | 真实主路径 1/2 跑通(§11-3、§11-4) |
+| S1 | `queue.mjs`/`checklist.mjs`/`verdict.mjs` 纯函数 + `--dry-run` | 单测全绿;对真实 QA 票输出正确计划 |
+| S2 | `git.mjs`/`build.mjs`/`lock.mjs` + 健康探针与端口预检 | 手工 `--once` 能把某票分支重建到 8082 并通过健康探针 |
+| S3 | `verify.mjs`(e2e/api.http 结果解析)+ `writeback.mjs`(comment/assign/patch) | 真实失败路径跑通(§11-5、§11-6) |
+| S4 | PR 创建 + Manual Test 交接 + `notify.mjs` + `state.mjs`/恢复 | 真实主路径 1/2 跑通(§11-3、§11-4) |
 
 每切片单独 PR、各自验证绿;不带跨切片「半成品门禁」。
