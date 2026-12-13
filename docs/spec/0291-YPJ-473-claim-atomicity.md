@@ -139,3 +139,11 @@
 - 状态移入路径:空票 + 非始非终 → 复用认领逻辑(隐式认领)
 - `api.http`:正负例
 - 测试:§4.1 全行 + §4.2 行 2/3/4 单测;前端 Popover 组件测试
+
+## 10. As-built(实现后回填,2026-12-13)
+
+1. **契约微增量:`force` 入参**。spec §4.1 行 3 的「lead 仍要改派」需要第二次调用绕过 409——落在同一 `PUT /assignee` 端点,`AssigneeRequest` 增加 `force: Boolean=false`(普通成员传了也无效,service 内二次校验 isEditor)。api.http 已补正负例。
+2. **通知形状**:认领/分配/改派通知统一复用 `KIND_ASSIGNED`(前端通知列表零改动),原 assignee 的改派通知以 oldValue/newValue 承载前后人。`NotificationService` 新增 `notifyClaimed` / `notifyReassigned` / `notifyActor`。
+3. **activity 白名单**:V99 迁移扩 `ck_item_activity_kind`(38 → 40,新增 claimed/reassigned)。
+4. **存量测试适配 3 处**(行为语义变化非破坏):ItemsApiTest「开工须有主 409」→「隐式认领」;ItemReporterApiTest / NotificationApiTest 的 actor 未读数 0 → 1(actor 现在收到自己的 assign 通知,用户拍板 §7-5)。
+5. **验证**:backend build + 全量 integrationTest 531 绿;web vitest 927 绿 + ratio 14.22 PASS;e2e item-assign 17 绿。
