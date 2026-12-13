@@ -208,6 +208,19 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
       await alertEnv(api, cfg, row, me, "api.http 抢锁冲突", apiHttp.stderr || apiHttp.raw);
       return;
     }
+    // 单点网络/RearTimeout 抖动常见(冒烟实锤:/api/shortfall ReadTimeoutException 但响应 200)
+    // → 红则整跑一次,仍红才判失败;避免把基础设施抖动记到开发账上。
+    if (!apiHttp.ok) {
+      log("api.http 红 → 重跑一次(排除抖动)");
+      const retry = await runApiHttp({ repoRoot: cfg.repoRoot, timeoutMs: cfg.timeouts.apiHttp });
+      writeFileSync(path.join(runDir, "api-http.retry.log"), retry.raw + "\n" + retry.stderr);
+      if (retry.ok) {
+        apiHttp = retry;
+        log("api.http 重跑绿");
+      } else {
+        log("api.http 重跑仍红");
+      }
+    }
     log(`api.http ${apiHttp.ok ? "绿" : "红"}`);
   }
 
