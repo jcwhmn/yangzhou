@@ -1385,6 +1385,66 @@ class ItemServiceUnitTest {
         }
     }
 
+    // ---------- YPJ-474(spec 0291):人 WIP——进入 ACTIVE 的计数分支(单测覆盖边缘分支,主路径归集成) ----------
+
+    @Nested
+    inner class PersonWip {
+        private val activeStatus = Status(id = 150, projectObjectId = projectObjectId, name = "In Progress", statusType = yangzhou.persistence.StatusType.ACTIVE, position = 2)
+
+        private fun moveTo(status: Status) = service.update(
+            itemOid,
+            title = null,
+            description = null,
+            type = null,
+            statusItemId = status.objectId,
+            parentItemId = null,
+        )
+
+        private fun stubTransition(vararg chain: Status) {
+            every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, any()) } answers { chain.firstOrNull { it.objectId == secondArg<UUID>() } }
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns chain.toList()
+            every { boardOrders.findByProjectObjectIdAndItemObjectId(any(), any()) } returns null
+            row = row.copy(assigneeObjectId = me.objectId)
+        }
+
+        @Test
+        fun `项目内ACTIVE计数达上限即拒`() {
+            stubTransition(startStatus, activeStatus)
+            val other1 = newItem().copy(objectId = UUID(1, 1), assigneeObjectId = me.objectId, statusObjectId = activeStatus.objectId)
+            val other2 = newItem().copy(objectId = UUID(1, 2), assigneeObjectId = me.objectId, statusObjectId = activeStatus.objectId)
+            every { itemRepo.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId) } returns listOf(row, other1, other2)
+
+            val ex = assertFailsWith<ConflictException> { moveTo(activeStatus) }
+            assertTrue(ex.message!!.contains("每人并行上限:2"))
+        }
+
+        @Test
+        fun `跨项目票不计入——额度按项目独立`() {
+            stubTransition(startStatus, activeStatus)
+            val otherProject = UUID(9, 9)
+            val cross = newItem().copy(objectId = UUID(1, 1), projectObjectId = otherProject, assigneeObjectId = me.objectId, statusObjectId = activeStatus.objectId)
+            every { itemRepo.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId) } returns listOf(row, cross)
+
+            moveTo(activeStatus) // 不抛
+        }
+
+        @Test
+        fun `当前票自己已在ACTIVE——列间挪动不计自己`() {
+            stubTransition(activeStatus, activeStatus)
+            every { itemRepo.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId) } returns listOf(row)
+
+            moveTo(activeStatus) // 不抛
+        }
+
+        @Test
+        fun `START旧态进入ACTIVE且额度内放行`() {
+            stubTransition(startStatus, activeStatus)
+            every { itemRepo.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId) } returns listOf(row)
+
+            moveTo(activeStatus) // 不抛
+        }
+    }
+
     // ---------- YPJ-380:applySprintPullSchedule 的 nextWorkMoment 分支(拉入起点决策) ----------
 
     @Nested

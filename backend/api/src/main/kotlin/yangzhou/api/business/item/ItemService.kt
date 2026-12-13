@@ -78,6 +78,10 @@ class ItemService(
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
     private val clock: Clock,
 ) {
+    companion object {
+        /** YPJ-474(spec 0291):每人并行上限(v1 固定 2,项目级不可配;票面拍板)。 */
+        private const val PERSON_WIP_LIMIT = 2
+    }
     data class RequirementDto(
         val attribute: String,
         val minLevel: Int?,
@@ -620,6 +624,25 @@ class ItemService(
                 members.findByObjectId(assigneeObjectId)?.status == MemberStatus.DISABLED
             ) {
                 throw ConflictException("负责人已停用,请先改派后再启动")
+            }
+            // YPJ-474(spec 0291 §2.2):人 WIP——进入 ACTIVE 时,该 assignee 项目内进行中票数达上限即拒;
+            // 当前票已在 ACTIVE(列间挪动)不计;assign/终态/回 START 豁免。跨项目不累计(额度按项目独立)。
+            if (
+                status.statusType == StatusType.ACTIVE &&
+                assigneeObjectId != null &&
+                oldStatus?.statusType != StatusType.ACTIVE
+            ) {
+                val activeCount = itemRepo
+                    .findByAssigneeObjectIdAndDeletedAtIsNull(assigneeObjectId)
+                    .count {
+                        it.projectObjectId == projectObjectId &&
+                            it.objectId != current.objectId &&
+                            statuses.findByProjectObjectIdOrderByPosition(projectObjectId)
+                                .find { s -> s.objectId == it.statusObjectId }?.statusType == StatusType.ACTIVE
+                    }
+                if (activeCount >= PERSON_WIP_LIMIT) {
+                    throw ConflictException("已达每人并行上限:$PERSON_WIP_LIMIT;完成一张后可再开工")
+                }
             }
             // WIP 限制:目标列已有 item 数 >= 上限 → 409(V5-W1)
             val limit = status.wipLimit
