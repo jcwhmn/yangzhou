@@ -37,7 +37,9 @@ export function run(cmd, args, { cwd, timeoutMs, env, shell = false, onLine } = 
       if (timer) clearTimeout(timer);
       resolve({ code: -1, stdout, stderr: stderr + String(e.message), timedOut });
     });
-    child.on("close", (code) => {
+    // 用 exit 而非 close:docker/powershell 可能把管道留给孙进程,
+    // close 会一直等 stdio 关闭 → 整轮假卡死(冒烟实锤)。
+    child.on("exit", (code) => {
       if (timer) clearTimeout(timer);
       if (onLine && buf) onLine(buf);
       resolve({ code, stdout, stderr, timedOut });
