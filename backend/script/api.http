@@ -658,7 +658,7 @@ Content-Type: application/json
 
 > {%
     client.global.set("reporterItem", response.body.itemId);
-    client.assert(response.body.reporter === "小李" + "{{run}}", "报告人应回显小李,实际 " + response.body.reporter);
+    client.assert(response.body.reporter === "小李" + client.global.get("run"), "报告人应回显小李,实际 " + response.body.reporter); // handler 内模板不替换,仓规用 client.global.get
     client.assert(!!response.body.reporterColor, "报告人应带色值");
 %}
 
