@@ -61,7 +61,8 @@ export default defineConfig({
   },
   webServer: {
     // 双 profile 并存(YPJ-3):日常 3000→8081;E2E 可用 E2E_FRONT_PORT 另起临时前端(配 E2E_BASE_URL + BACKEND_URL 指 test profile)
-    command: `npx next build && npx next start -p ${process.env.E2E_FRONT_PORT ?? 3000}`,
+    // YPJ-476:默认端口与 config.baseURL 同源(3003),防复用 3000 prod 容器
+    command: `npx next build && npx next start -p ${process.env.E2E_FRONT_PORT ?? 3003}`,
     // BACKEND_URL 固化 127.0.0.1:localhost 的 ::1 回环对 docker 端口发布间歇 ECONNREFUSED(YPJ-118 实证)
     env: {
       ...process.env,
