@@ -7,6 +7,7 @@ const DEFAULTS = {
   baseUrl: "http://localhost:8080", // prod(票务真相);不碰 dev
   project: "YPJ",
   repoRoot: "D:/code/yangzhou-qa", // QA worktree(main 归老二 worktree)
+  mainRepoRoot: "D:/code/yangzhou", // 主 checkout:仅用于取 compose .env 等被 gitignore 的本机配置
   credentialsFile: path.join(os.homedir(), ".yangzhou", "qa-agent.json"),
   pollIntervalMs: 60_000,
   apiUrl: "http://127.0.0.1:8082", // 唯一允许的自动化目标
@@ -43,6 +44,7 @@ export function loadConfig(env = process.env) {
     baseUrl: env.YZ_QA_BASE_URL ?? cred.server ?? DEFAULTS.baseUrl,
     project: env.YZ_QA_PROJECT ?? DEFAULTS.project,
     repoRoot: env.YZ_QA_REPO ?? DEFAULTS.repoRoot,
+    mainRepoRoot: env.YZ_QA_MAIN_REPO ?? DEFAULTS.mainRepoRoot,
     credentialsFile: file,
     username: cred.username,
     password: cred.password,

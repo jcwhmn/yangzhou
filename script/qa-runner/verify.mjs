@@ -4,6 +4,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { run } from "./proc.mjs";
 
+const PNPM = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+
 /* ——— 纯解析(单测覆盖) ——— */
 
 /** playwright json 报告 → {total, passed, failed:[{file,title,line,error}]} */
@@ -59,9 +61,8 @@ export async function runE2e({ repoRoot, spec, frontPort, outDir, timeoutMs }) {
   mkdirSync(dir, { recursive: true });
   const jsonOut = path.join(dir, "report.json");
   const args = ["exec", "playwright", "test", ...(spec && spec !== "all" ? [spec] : []), "--reporter=json"];
-  const r = await run("pnpm", args, {
+  const r = await run(PNPM, args, {
     cwd: path.join(repoRoot, "web"),
-    shell: true, // pnpm 是 .cmd
     timeoutMs,
     env: {
       E2E_FRONT_PORT: String(frontPort),

@@ -1,5 +1,6 @@
 // YPJ-481(spec 0292 §5 C / §6):重建 test 容器 + 健康探针 + 端口预检。
 // 容器重建**只走** script/app-infra.ps1(内含 bootJar + 复制 backend/app.jar + compose build,契约单点)。
+import { copyFileSync, existsSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { run } from "./proc.mjs";
@@ -14,8 +15,24 @@ function ps(scriptPath, args, { cwd, timeoutMs }) {
   );
 }
 
-/** C2/C4/C5:先 build(bootJar + 镜像)再 up(bootRun 起容器);失败按「构建/环境」分。 */
-export async function rebuildTest({ repoRoot, timeouts, log = () => {} }) {
+/**
+ * compose 的 ${YANGZHOU_ATTACHMENT_ACCESS_KEY} 来自 infra/compose/.env(被 gitignore),
+ * 新建 worktree 必然缺 → 空凭据 → S3 bean 起不来 → 容器反复退出。
+ * QA worktree 缺该文件时从主 checkout 复制(同机同 rustfs,凭据同源)。
+ */
+export function ensureComposeEnv(repoRoot, mainRepoRoot, log = () => {}) {
+  const target = path.join(repoRoot, "infra", "compose", ".env");
+  if (existsSync(target)) return true;
+  const source = path.join(mainRepoRoot, "infra", "compose", ".env");
+  if (!existsSync(source)) return false;
+  copyFileSync(source, target);
+  log(`已从主 checkout 复制 infra/compose/.env(${source})`);
+  return true;
+}
+
+/** C2/C4/C5:先 build(bootJar + 镜像)再 up;失败按「构建/环境」分。 */
+export async function rebuildTest({ repoRoot, mainRepoRoot, timeouts, log = () => {} }) {
+  ensureComposeEnv(repoRoot, mainRepoRoot, log);
   const script = path.join(repoRoot, "script", "app-infra.ps1");
   log("app-infra build test(含 bootJar + 镜像)…");
   const build = await ps(script, ["build", "test"], { cwd: repoRoot, timeoutMs: timeouts.compose });
@@ -36,16 +53,17 @@ export async function rebuildTest({ repoRoot, timeouts, log = () => {} }) {
   return { ok: true };
 }
 
-/** C5:拿到任意 HTTP 响应即算起(401 未认证属正常,说明应用在跑)。 */
-export async function waitHealthy(timeoutMs, url = "http://127.0.0.1:8082/actuator/health") {
+/** C5:/api/version 是 permitAll 的轻端点 → 必须 200 才算「应用真在跑」(单纯 TCP 有响应可能是半死)。 */
+export async function waitHealthy(timeoutMs, url = "http://127.0.0.1:8082/api/version") {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
-      await fetch(url, { signal: AbortSignal.timeout(5_000) });
-      return true;
+      const r = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+      if (r.status === 200) return true;
     } catch {
-      await new Promise((r) => setTimeout(r, 3_000));
+      /* 未起 */
     }
+    await new Promise((r) => setTimeout(r, 3_000));
   }
   return false;
 }

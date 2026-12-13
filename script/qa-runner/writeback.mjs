@@ -39,7 +39,7 @@ export function successComment({ number, branch, sha, plan, e2e, apiHttp, prUrl,
     apiHttp?.summary ? `- api.http:全绿(执行 ${apiHttp.summary.executed})` : "- api.http:未要求",
     plan?.manualTests?.length ? `- manual test:${plan.manualTests.length} 项(转人工)` : null,
     prUrl ? `- PR:${prUrl}` : null,
-    runRelDir ? `- 运行记录:${runRelDir}/` : "",
+    runRelDir ? `- 运行记录:${runRelDir}/` : null,
   ]
     .filter((l) => l !== null)
     .join("\n");

@@ -53,7 +53,7 @@ async function main() {
       continue;
     }
     try {
-      await runOne({ api, cfg, state, row, me });
+      await runOne({ api, cfg, state, row, me, statusId });
     } catch (e) {
       console.error(`[qa] ${row.number} 运行异常:${e.message}`);
     }
@@ -90,7 +90,7 @@ async function pickNext(api, cfg, state, selfName, attempted) {
   return rows.find((r) => !alreadyDone(state, r) && !attempted.has(r.itemId)) ?? null;
 }
 
-async function runOne({ api, cfg, state, row, me }) {
+async function runOne({ api, cfg, state, row, me, statusId }) {
   const runDir = path.join(cfg.runsDir, `${stamp()}-${row.number}`);
   mkdirSync(runDir, { recursive: true });
   const relDir = path.relative(cfg.repoRoot, runDir).replace(/\\/g, "/");
@@ -148,16 +148,15 @@ async function runOne({ api, cfg, state, row, me }) {
   }
   const sha = await headSha(cfg.repoRoot);
   log(`分支就绪 ${row.branch}@${sha}`);
-  const inst = await run("pnpm", ["install", "--frozen-lockfile"], {
+  const inst = await run(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["install", "--frozen-lockfile"], {
     cwd: path.join(cfg.repoRoot, "web"),
-    shell: true,
     timeoutMs: cfg.timeouts.install,
   });
   if (inst.code !== 0) {
     await alertEnv(api, cfg, row, me, "pnpm install 失败", inst.stderr || inst.stdout);
     return;
   }
-  const build = await rebuildTest({ repoRoot: cfg.repoRoot, timeouts: cfg.timeouts, log });
+  const build = await rebuildTest({ repoRoot: cfg.repoRoot, mainRepoRoot: cfg.mainRepoRoot, timeouts: cfg.timeouts, log });
   if (!build.ok) {
     if (build.faultClass === "build") {
       await api.comment(row.itemId, failureComment({

@@ -49,5 +49,3 @@ export function killTree(pid) {
   if (!pid) return;
   spawn("taskkill", ["/T", "/F", "/PID", String(pid)], { windowsHide: true }).on("error", () => {});
 }
-
-export const ok = (r) => r.code === 0 && !r.timedOut;

@@ -179,10 +179,11 @@
 |---|---|---|
 | 切分支 | `git fetch origin --prune` → `git switch --detach -f origin/<branch>` | `-f` 丢弃 tracked 改动;不动 untracked(node_modules 保留) |
 | 依赖 | `cd web && pnpm install --frozen-lockfile` | 仅当 `pnpm-lock.yaml` 哈希变化时跑(省 20s) |
+| compose .env | QA worktree 缺 `infra/compose/.env`(被 gitignore)时,从主 checkout `D:/code/yangzhou` 复制 | 缺它 → 附件凭据为空 → S3 bean 起不来 → 容器反复退出(冒烟实锤) |
 | 后端镜像 | `powershell -File script/app-infra.ps1 build test` | 脚本内已含 `bootJar` + 复制 `backend/app.jar` + `docker compose build`(**勿自己拼**,该契约易漏);会顺带构建 web 镜像,多 ~15s 可接受 |
 | 起容器 | `powershell -File script/app-infra.ps1 up test` | 自带端口占用预检 |
-| 健康 | `GET http://127.0.0.1:8082/actuator/health` 拿到**任意 HTTP 响应**即算起(响应体是 401 未认证属正常,说明应用在跑) | 180s 上限 |
-| e2e | `cd web && E2E_FRONT_PORT=3004 E2E_BASE_URL=http://127.0.0.1:3004 PLAYWRIGHT_JSON_OUTPUT_NAME=<run>/e2e.json pnpm exec playwright test [<file>] --reporter=json` | 前端由 playwright webServer 自建(`next build && next start`);**用 3004 专用端口**,避免复用人工 3003 的旧构建(假绿) |
+| 健康 | `GET http://127.0.0.1:8082/api/version` 必须 **200**(permitAll 轻端点);只求「有 HTTP 响应」不够——容器半死也会回 401 | 180s 上限 |
+| e2e | `cd web && pnpm.cmd exec playwright test …`(Windows 直呼 `.cmd`,不用 shell:true) | E2E_BASE_URL=http://127.0.0.1:3004 PLAYWRIGHT_JSON_OUTPUT_NAME=<run>/e2e.json pnpm exec playwright test [<file>] --reporter=json` | 前端由 playwright webServer 自建(`next build && next start`);**用 3004 专用端口**,避免复用人工 3003 的旧构建(假绿) |
 | api.http | `cd backend/script && IJHTTP=C:/installed/ijhttp/ijhttp.bat node run-api-http.mjs` | 自带 setup-lock、token 打码、生成 `.md` 报告;退出 1 = 失败/跳过 ≠0;stdout 末行摘要解析「执行 X/N,失败 Y,跳过 Z」 |
 | 锁 | `%TEMP%\yangzhou-e2e-setup.lock`,内容 `{"pid":…,"at":…}`,`wx` 建、pid 探活判死锁 | 与 `web/e2e/setup-lock.mjs` 同协议(跨 worktree 全局) |
 
@@ -307,6 +308,8 @@ script/qa-runner/
 ---
 
 ## 13. 实施切片(按可独立验证的垂直切片,不按层)
+
+> 切法是**验证点**而非多个 PR:仓库规矩 `workflow.md §复杂票拆解` 明确「不做同票多切片连续 PR」,故整票一个 PR,切片只作为实现顺序与 commit/验证绿点。
 
 | 切片 | 内容 | 验证绿点 |
 |---|---|---|
