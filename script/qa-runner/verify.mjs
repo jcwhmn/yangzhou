@@ -90,6 +90,21 @@ export async function runE2e({ repoRoot, spec, frontPort, outDir, timeoutMs }) {
   };
 }
 
+/**
+ * api.http 前置:清测试库 + 补种 me/secret123(复用 web/e2e/reset-db.mjs 的 CLI 入口)。
+ * 必要性(冒烟实锤):e2e 清库后留下大量夹具,接着跑 api.http 会让 /api/shortfall 超时变红——
+ * 顺序耦合不是真失败;两个入口各自都要求「干净基线」。
+ */
+export async function resetTestDb({ repoRoot, timeoutMs }) {
+  const r = await run(process.execPath, [path.join("e2e", "reset-db.mjs")], {
+    cwd: path.join(repoRoot, "web"),
+    timeoutMs,
+  });
+  return { ok: r.code === 0, detail: tail(r.stderr || r.stdout) };
+}
+
+const tail = (s, n = 20) => String(s ?? "").trim().split(/\r?\n/).slice(-n).join("\n");
+
 /** E4/E5:exit 1 = 失败或跳过 ≠0(既有语义)。 */
 export async function runApiHttp({ repoRoot, timeoutMs }) {
   const r = await run("node", ["run-api-http.mjs"], {

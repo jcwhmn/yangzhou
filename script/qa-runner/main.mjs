@@ -13,7 +13,7 @@ import { notify } from "./notify.mjs";
 import { run } from "./proc.mjs";
 import { alreadyDone, buildQueue } from "./queue.mjs";
 import { loadState, markDone, saveState } from "./state.mjs";
-import { runApiHttp, runE2e } from "./verify.mjs";
+import { resetTestDb, runApiHttp, runE2e } from "./verify.mjs";
 import { ACTION, decide } from "./verdict.mjs";
 import { createPr, failureComment, prBody, successComment } from "./writeback.mjs";
 
@@ -201,7 +201,12 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
     log(`e2e ${e2e.ok ? "绿" : "红"}:通过 ${e2e.passed}/${e2e.total}`);
   }
   if (plan.apiHttp) {
-    log("跑 api.http");
+    const reset = await resetTestDb({ repoRoot: cfg.repoRoot, timeoutMs: cfg.timeouts.install });
+    if (!reset.ok) {
+      await alertEnv(api, cfg, row, me, "清测试库失败", reset.detail);
+      return;
+    }
+    log("跑 api.http(已清库补种)");
     apiHttp = await runApiHttp({ repoRoot: cfg.repoRoot, timeoutMs: cfg.timeouts.apiHttp });
     writeFileSync(path.join(runDir, "api-http.stdout.log"), apiHttp.raw + "\n" + apiHttp.stderr);
     if (apiHttp.lockConflict) {
