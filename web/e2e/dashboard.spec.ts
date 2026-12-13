@@ -46,7 +46,12 @@ test("驾驶舱聚合——我的 items、活跃 sprint、进行中 milestone @s
   await expect(page.locator(HYDRATED)).toHaveCount(1);
   // 满载下 dev server 首次编译 "/" 可能超 10s(spec 0235 同款宽限)
   await expect(page.getByText("今日名下")).toBeVisible({ timeout: 30000 });
-  await expect(page.getByText(`${projectKey}-1驾驶舱聚合任务`)).toBeVisible();
+  // 473 起认领产生通知,同名 item 也出现在「最近动态」→ 断言限定今日名下卡片内
+  await expect(
+    page
+      .locator(".MuiCard-root", { hasText: "今日名下" })
+      .getByText(`${projectKey}-1驾驶舱聚合任务`),
+  ).toBeVisible();
   await expect(page.getByText(`驾驶舱冲刺 ${projectKey}`)).toBeVisible();
   await expect(page.getByText(`驾驶舱里程碑 ${projectKey}`)).toBeVisible();
 });
