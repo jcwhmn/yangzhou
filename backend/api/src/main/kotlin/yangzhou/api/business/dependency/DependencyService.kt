@@ -108,6 +108,48 @@ class DependencyService(
         if (number != null) activityLogger.log(item.objectId!!, "dependency_removed", number, null, memberService.current().objectId!!)
     }
 
+    /** YPJ-472(spec 0290 §2.2):项目内 item → 未完成前置编号列表(看板卡片「等 YPJ-XX」用);无阻塞 = 空列表。 */
+    fun blockedByMap(projectObjectId: UUID): Map<UUID, List<String>> {
+        val project = projects.findByObjectId(projectObjectId)
+        val key = project?.key ?: return emptyMap()
+        val projectItems = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectObjectId)
+        val itemById = projectItems.associateBy { it.objectId }
+        val finalByObjectId =
+            statuses
+                .findByProjectObjectIdOrderByPosition(projectObjectId)
+                .associate { it.objectId to (it.statusType == yangzhou.persistence.StatusType.FINAL) }
+        return dependencies
+            .findByItemObjectIdIn(projectItems.mapNotNull { it.objectId })
+            .mapNotNull { row ->
+                val target = itemById[row.dependsOnItemObjectId] ?: return@mapNotNull null
+                if (finalByObjectId[target.statusObjectId] == true) return@mapNotNull null
+                row.itemObjectId to "$key-${target.number}"
+            }.groupBy({ it.first }, { it.second })
+    }
+
+    /** YPJ-472(spec 0290 §3.2):窄口径开工闸——blocked 票禁拉入/禁迁非终态;终态与整理动作豁免(调用方判)。 */
+    fun assertNotBlocked(item: yangzhou.persistence.Item) {
+        val blockers = unfinishedBlockerNumbers(item)
+        if (blockers.isNotEmpty()) throw ConflictException("存在未完成前置:${blockers.joinToString("、")};完成后自动解锁")
+    }
+
+    /** 单票版未完成前置编号(依赖行本身查,不扫全项目)。 */
+    fun unfinishedBlockerNumbers(item: yangzhou.persistence.Item): List<String> {
+        val rows = dependencies.findByItemObjectId(item.objectId!!)
+        if (rows.isEmpty()) return emptyList()
+        val project = projects.findByObjectId(item.projectObjectId) ?: return emptyList()
+        val targets = items.findAllByObjectIdIn(rows.map { it.dependsOnItemObjectId })
+        val finalByObjectId =
+            statuses
+                .findByProjectObjectIdOrderByPosition(item.projectObjectId)
+                .associate { it.objectId to (it.statusType == yangzhou.persistence.StatusType.FINAL) }
+        return rows.mapNotNull { row ->
+            val target = targets.firstOrNull { it.objectId == row.dependsOnItemObjectId } ?: return@mapNotNull null
+            if (finalByObjectId[target.statusObjectId] == true) return@mapNotNull null
+            "${project.key}-${target.number}"
+        }.sorted()
+    }
+
     /** 项目内被阻塞 item 的内部 id 集合(看板列表用;依赖未终态即阻塞,终态自身不算阻塞他人)。 */
     fun blockedItemObjectIds(projectObjectId: UUID): Set<UUID> {
         val projectItems = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectObjectId)

@@ -29,6 +29,7 @@ export type Item = {
   boardOrder: number | null; // YPJ-238(spec 0166):看板排序记忆(null=未排过,沉底按编号)
   estimateUnit: string | null;
   blocked: boolean;
+  blockedBy?: string[]; // YPJ-472(spec 0290 §2.2):未完成前置编号(卡片「等 YPJ-XX」);旧响应缺省 undefined
   sprintName: string | null;
   closeReason: string | null; // YPJ-275:终态票恒非空(后端回填 done);非终态 null
   closeNote: string | null;

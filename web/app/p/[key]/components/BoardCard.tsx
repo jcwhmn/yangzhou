@@ -113,6 +113,14 @@ export default function BoardCard({
               />
             )}
             {it.blocked && <BlockedChip variant="outlined" />}
+            {it.blocked && (it.blockedBy?.length ?? 0) > 0 && (
+              /* YPJ-472(spec 0290 §3.3):卡片标出等谁,不用翻依赖 */
+              <Chip
+                size="small"
+                variant="outlined"
+                label={`等 ${it.blockedBy!.join("、")}`}
+              />
+            )}
             {it.sprintName && (
               <Chip size="small" variant="outlined" label={it.sprintName} />
             )}

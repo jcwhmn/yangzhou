@@ -123,6 +123,7 @@ class ItemService(
         val overdue: Boolean = false,
         val feasSignal: String? = null,
         val blocked: Boolean = false,
+        val blockedBy: List<String> = emptyList(), // YPJ-472(spec 0290 §2.2):未完成前置编号(看板卡片「等 YPJ-XX」);仅批量端点填
         val priority: String? = null,
         val estimateValue: Double? = null, // YPJ-186(spec 0128):预估快照
         val estimateUnit: String? = null,
@@ -596,6 +597,10 @@ class ItemService(
                     .firstOrNull { it.objectId == current.statusObjectId }
             if (oldStatus != null) {
                 workflow.assertTransitionAllowed(projectObjectId, oldStatus.objectId!!, status.objectId!!)
+            }
+            // YPJ-472(spec 0290 §2.3):窄口径开工闸——存在未完成前置时禁迁非终态;迁终态/整理豁免
+            if (status.statusType != StatusType.FINAL) {
+                dependencyService.assertNotBlocked(current)
             }
             // 开工须有主:离开起点状态去进行态前必须已指派(V4-S3);
             // 直迁终态豁免(2026-11-25 用户拍板:决定不做/放弃的票不该被强制先指派)
@@ -1428,6 +1433,7 @@ class ItemService(
         val projectObjectId = project.objectId!!
         val statusById = statuses.findByProjectObjectIdOrderByPosition(projectObjectId).associateBy { it.objectId }
         val blockedIds = dependencyService.blockedItemObjectIds(projectObjectId)
+        val blockedBy = dependencyService.blockedByMap(projectObjectId) // YPJ-472(spec 0290 §2.2)
         val attrNames = definitions.findByWorkspaceObjectId(project.workspaceObjectId).associate { it.objectId!! to it.name }
         val memberMap = members.findByWorkspaceObjectId(project.workspaceObjectId).associateBy { it.objectId }
         val itemObjectIds = projectItems.mapNotNull { it.objectId }
@@ -1462,7 +1468,7 @@ class ItemService(
                     groupById[m.groupObjectId]?.takeIf { it.type == level1Key(projectObjectId) }?.let { m.itemObjectId to it }
                 }.groupBy({ it.first }) { it.second }
                 .mapValues { (_, gs) -> gs.firstOrNull { it.status != "completed" } ?: gs.maxBy { it.createdAt } }
-        return ItemCtx(project, statusById, blockedIds, attrNames, memberMap, reqs, currentSprint, latestSprint, labelsByItem, containerIds)
+        return ItemCtx(project, statusById, blockedIds, attrNames, memberMap, reqs, currentSprint, latestSprint, labelsByItem, containerIds, blockedBy)
     }
 
     private inner class ItemCtx(
@@ -1476,6 +1482,7 @@ class ItemService(
         val latestSprint: Map<UUID, yangzhou.persistence.ItemGroup>,
         val labelsByItem: Map<UUID, List<String>> = emptyMap(),
         val containerIds: Set<UUID> = emptySet(), // spec 0276(YPJ-421)
+        val blockedByMap: Map<UUID, List<String>> = emptyMap(), // YPJ-472(spec 0290 §2.2)
     ) {
         val finalIds: Set<UUID> = statusById.filterValues { it.statusType == StatusType.FINAL }.keys
         val startIds: Set<UUID> = statusById.filterValues { it.statusType == StatusType.START }.keys // YPJ-132 生命周期派生用
@@ -1500,6 +1507,7 @@ class ItemService(
             estimateUnit = item.estimateUnit,
             container = item.objectId in containerIds,
             blocked = item.objectId in blockedIds,
+            blockedBy = blockedByMap[item.objectId] ?: emptyList(), // YPJ-472(spec 0290 §2.2)
             assignee = item.assigneeObjectId?.let { memberNames[it] },
             assigneeColor = item.assigneeObjectId?.let { memberMap[it]?.color },
             // spec 0290(YPJ-470):报告人(名字 + 色,同 assignee 形态)
