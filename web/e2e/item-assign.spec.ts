@@ -88,14 +88,12 @@ test("展开面板——按 rank 排序,分色:绿/浅橙(delta=1)/红", async (
 
   const pop = page.locator(".MuiPopover-paper");
   const rows = pop.locator("[data-testid=cand-row]");
-  // 排序 = 缺门少优先 → 总差距小优先:me(0,0) → 小张(0,1) → 小王(1,0)
-  await expect(rows.nth(0)).toContainText("缺门0·差0级");
-  await expect(rows.nth(1)).toContainText("缺门0·差1级");
-  await expect(rows.nth(2)).toContainText("缺门1·差0级");
-  // 分色:绿 / 橙 #ed6c02(V65 勉强与有差距同档)/ 红
-  await expect(rows.nth(0)).toHaveCSS("border-left-color", "rgb(46, 125, 50)");
-  await expect(rows.nth(1)).toHaveCSS("border-left-color", "rgb(237, 108, 2)");
-  await expect(rows.nth(2)).toHaveCSS("border-left-color", "rgb(198, 40, 40)");
+  // spec 0291:me 已从候选行排除 → 排序断言只剩他人:小张(0,1) → 小王(1,0)
+  // (me 的 GREEN 判定随「分配给我」入口化,不再占行;分色断言保留橙/红两档)
+  await expect(rows.nth(0)).toContainText("缺门0·差1级");
+  await expect(rows.nth(1)).toContainText("缺门1·差0级");
+  await expect(rows.nth(0)).toHaveCSS("border-left-color", "rgb(237, 108, 2)");
+  await expect(rows.nth(1)).toHaveCSS("border-left-color", "rgb(198, 40, 40)");
 });
 
 test("详情页指派——无未足项直接执行不弹确认", async ({ page, projectKey }) => {
@@ -104,10 +102,8 @@ test("详情页指派——无未足项直接执行不弹确认", async ({ page,
   await page.getByText("分配", { exact: true }).click();
   const pop = page.locator(".MuiPopover-paper");
   await expect(pop).toBeVisible();
-  await pop
-    .locator("[data-testid=cand-row]", { hasText: "me" })
-    .getByRole("button", { name: "指派", exact: true })
-    .click();
+  // spec 0291(YPJ-473):认领 = 「分配给我」置顶按钮(自己已从候选行排除)
+  await pop.getByRole("button", { name: "分配给我" }).click();
   await expect(page.getByText("存在未满足项")).toHaveCount(0); // 不弹确认
   await expect(page.getByText(/^👤 me/).first()).toBeVisible();
 });
@@ -125,20 +121,10 @@ test("详情页指派——有未足项先确认:取消维持现状,确认后指
   await page.goto(`/p/${projectKey}/i/${itemId}`);
 
   const pop = page.locator(".MuiPopover-paper");
-  const dialog = page.getByRole("dialog");
-  const meRow = pop.locator("[data-testid=cand-row]", { hasText: "me" });
-  // 第一次:指派 me → 弹确认 → 取消 → 未指派(Popover 保持开着可继续选)
+  // spec 0291(YPJ-473):认领给自己不走未足确认(缺门确认只对「指派他人」生效,见下方缺门候选用例)
   await page.getByText("分配", { exact: true }).click();
-  await meRow.getByRole("button", { name: "指派", exact: true }).click();
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "取消" }).click();
-  await expect(dialog).toBeHidden(); // MUI 淡出期会吞下层交互,先等消失
-  await expect(page.getByText(/^👤 me/)).toHaveCount(0);
-  // 第二次:仍然指派 → 成功
-  await meRow.getByRole("button", { name: "指派", exact: true }).click();
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "仍然指派" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
+  await pop.getByRole("button", { name: "分配给我" }).click();
+  await expect(page.getByText("存在未满足项")).toHaveCount(0);
   await expect(page.getByText(/^👤 me/).first()).toBeVisible();
 });
 
@@ -178,6 +164,15 @@ test("看板卡片指派入口——Popover 弹出/Esc 收起/指派成功且不
   page,
   projectKey,
 }) => {
+  // spec 0291:自己已从候选行排除 → 池内需有他人,first cand-row 才存在
+  await apiCreateMember("小王卡片");
+  const cardWangId = (
+    await apiCall<{ memberId: string; displayName: string }[]>(
+      "GET",
+      "/api/members",
+    )
+  ).find((m) => m.displayName === "小王卡片")!.memberId;
+  await apiAddPoolMember(projectKey, cardWangId);
   const itemId = await apiCreateItem(projectKey, "AP 卡片指派", {
     estimate: true,
   });
@@ -216,7 +211,18 @@ test("重分配——候选列表标注当前负责人", async ({ page, projectK
   const itemId = await apiCreateItem(projectKey, "AP 当前标注", {
     estimate: true,
   }); // 挂 active sprint,守卫需预估
-  await apiAssignMe(itemId);
+  // spec 0291:自己已不在候选行 → 改指派虚拟小王,断言其行标「当前」
+  await apiCreateMember("小王重派");
+  const wangId = (
+    await apiCall<{ memberId: string; displayName: string }[]>(
+      "GET",
+      "/api/members",
+    )
+  ).find((m) => m.displayName === "小王重派")!.memberId;
+  await apiAddPoolMember(projectKey, wangId);
+  await apiCall("PUT", `/api/items/${itemId}/assignee`, {
+    assigneeItemId: wangId,
+  });
   // 看板卡仅在有 active sprint 时承载(方案A):API 造 active sprint + 成员
   const sprintId = await apiCreateSprint(projectKey, "AP Sprint");
   await apiCall("PUT", `/api/items/${itemId}/group-membership`, {
@@ -234,7 +240,7 @@ test("重分配——候选列表标注当前负责人", async ({ page, projectK
   const pop = page.locator(".MuiPopover-paper");
   await expect(pop).toBeVisible();
   await expect(
-    pop.locator("[data-testid=cand-row]", { hasText: "me" }),
+    pop.locator("[data-testid=cand-row]", { hasText: "小王重派" }),
   ).toContainText("当前");
 });
 
@@ -250,10 +256,7 @@ test("取消指派——chip × 与 Popover 内取消指派", async ({ page, pro
   await page.getByText("分配", { exact: true }).click();
   const pop = page.locator(".MuiPopover-paper");
   await expect(pop).toBeVisible();
-  await pop
-    .locator("[data-testid=cand-row]", { hasText: "me" })
-    .getByRole("button", { name: "指派", exact: true })
-    .click();
+  await pop.getByRole("button", { name: "分配给我" }).click();
   await expect(page.getByText(/^👤 me/).first()).toBeVisible();
   await page
     .getByText(/^👤 me/)

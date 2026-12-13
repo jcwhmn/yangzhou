@@ -130,6 +130,7 @@ export function AssignPopover({
   }
 
   const others = cands?.filter((c) => c.memberId !== me?.memberId) ?? null;
+  // spec 0291:me 已知才做「排除自己」;whoami 慢/失败时退化为全量渲染(闪烁窗口极小,好过死等)
 
   return (
     <>

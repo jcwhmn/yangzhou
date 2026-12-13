@@ -44,7 +44,8 @@ test("驾驶舱聚合——我的 items、活跃 sprint、进行中 milestone @s
   await page.goto("/");
   // spec 0272:水合基线——信号没了,其余 spec 的导航等待会静默退化
   await expect(page.locator(HYDRATED)).toHaveCount(1);
-  await expect(page.getByText("今日名下")).toBeVisible();
+  // 满载下 dev server 首次编译 "/" 可能超 10s(spec 0235 同款宽限)
+  await expect(page.getByText("今日名下")).toBeVisible({ timeout: 30000 });
   await expect(page.getByText(`${projectKey}-1驾驶舱聚合任务`)).toBeVisible();
   await expect(page.getByText(`驾驶舱冲刺 ${projectKey}`)).toBeVisible();
   await expect(page.getByText(`驾驶舱里程碑 ${projectKey}`)).toBeVisible();
