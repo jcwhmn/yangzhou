@@ -1,0 +1,291 @@
+#!/usr/bin/env node
+// YPJ-481(spec 0292):QA Runner 主循环。确定性:轮询 QA 票 → 切分支 → 重建 test → 跑清单 → 回写。
+// 用法:node script/qa-runner/main.mjs [--once] [--dry-run] [--interval <ms>]
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { YzApi } from "./api.mjs";
+import { portBusy, rebuildTest } from "./build.mjs";
+import { parseChecklist } from "./checklist.mjs";
+import { loadConfig } from "./config.mjs";
+import { checkoutDetached, diffStat, fetchPrune, hasOpenPr, headSha, remoteBranchExists } from "./git.mjs";
+import { waitUnlocked } from "./lock.mjs";
+import { notify } from "./notify.mjs";
+import { run } from "./proc.mjs";
+import { alreadyDone, buildQueue } from "./queue.mjs";
+import { loadState, markDone, saveState } from "./state.mjs";
+import { runApiHttp, runE2e } from "./verify.mjs";
+import { ACTION, decide } from "./verdict.mjs";
+import { createPr, failureComment, prBody, successComment } from "./writeback.mjs";
+
+const QA = "QA";
+const MANUAL = "Manual Test";
+const IN_PROGRESS = "In Progress";
+
+const argv = process.argv.slice(2);
+const once = argv.includes("--once");
+const dryRun = argv.includes("--dry-run");
+const intervalArg = argv.indexOf("--interval");
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const stamp = () => new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+
+async function main() {
+  const cfg = loadConfig();
+  if (intervalArg > -1) cfg.pollIntervalMs = Number(argv[intervalArg + 1]);
+  const api = new YzApi(cfg);
+  const state = loadState(cfg.runsDir);
+  const attempted = new Set(); // 环境故障下一轮可重试,但同进程内不空转
+
+  const me = await api.request("GET", "/api/members/me");
+  const project = await api.project(cfg.project);
+  const statusId = (name) => {
+    const hit = project.statuses.find((s) => s.name === name);
+    if (!hit) throw new Error(`项目 ${cfg.project} 无状态列「${name}」`);
+    return hit.statusId;
+  };
+  console.log(`[qa] 账号 ${me.displayName} · 项目 ${cfg.project} · ${cfg.baseUrl}${dryRun ? " · DRY-RUN" : ""}`);
+
+  for (;;) {
+    const row = await pickNext(api, cfg, state, me.displayName, attempted);
+    if (!row) {
+      if (once) break;
+      await sleep(cfg.pollIntervalMs);
+      continue;
+    }
+    try {
+      await runOne({ api, cfg, state, row, me });
+    } catch (e) {
+      console.error(`[qa] ${row.number} 运行异常:${e.message}`);
+    }
+    if (once) break;
+  }
+  saveState(cfg.runsDir, state);
+}
+
+/** A1–A4 + A3 已处理后自增;dry-run 只列队列不取执行。 */
+async function pickNext(api, cfg, state, selfName, attempted) {
+  const items = await api.listItems(cfg.project);
+  const qaItems = items.filter((i) => i.status === QA);
+  if (qaItems.length === 0) return null;
+  const members = await api.members(cfg.project);
+  const entries = [];
+  for (const item of qaItems) {
+    entries.push({
+      item,
+      detail: await api.item(item.itemId),
+      activities: await api.activity(item.itemId),
+    });
+  }
+  const rows = buildQueue({ entries, members, qaMemberName: selfName, qaStatusName: QA });
+  if (dryRun) {
+    for (const r of rows) {
+      const plan = parseChecklist(entries.find((e) => e.item.itemId === r.itemId).item.description);
+      console.log(
+        `[dry-run] ${r.number} 返工=${r.rework} entry=${r.entryAt} branch=${r.branch} dev=${r.developer?.name ?? "?"} ` +
+          `plan=${JSON.stringify(plan)} 已完成=${alreadyDone(state, r)}`,
+      );
+    }
+    return null;
+  }
+  return rows.find((r) => !alreadyDone(state, r) && !attempted.has(r.itemId)) ?? null;
+}
+
+async function runOne({ api, cfg, state, row, me }) {
+  const runDir = path.join(cfg.runsDir, `${stamp()}-${row.number}`);
+  mkdirSync(runDir, { recursive: true });
+  const relDir = path.relative(cfg.repoRoot, runDir).replace(/\\/g, "/");
+  const log = (msg) => {
+    console.log(`[qa] ${row.number} ${msg}`);
+    appendFileSync(path.join(runDir, "run.log"), `${new Date().toISOString()} ${msg}\n`);
+  };
+  const done = (action) => {
+    markDone(state, { itemId: row.itemId, entryAt: row.entryAt, runDir: relDir, action });
+    saveState(cfg.runsDir, state);
+  };
+
+  log(`开始(返工=${row.rework} branch=${row.branch ?? "无"})`);
+
+  // B1/B2:分支缺失 → 异常回派
+  if (!row.branch) {
+    await api.comment(row.itemId, "[QA Runner] 缺分支引用:未用 `yz items branch` 建分支?请建分支后重新移入 QA。");
+    await sendBack(api, cfg, row, IN_PROGRESS);
+    return done("anomaly-nobranch");
+  }
+  const fetched = await fetchPrune(cfg.repoRoot);
+  if (!fetched.ok) {
+    await alertEnv(api, cfg, row, me, "git fetch 失败", fetched.detail);
+    return;
+  }
+  if (!(await remoteBranchExists(cfg.repoRoot, row.branch))) {
+    await api.comment(row.itemId, `[QA Runner] 远端分支不存在:${row.branch}。请 push 分支后重新移入 QA。`);
+    await sendBack(api, cfg, row, IN_PROGRESS);
+    return done("anomaly-nobranch");
+  }
+
+  // B3:执行前再确认仍在 QA
+  const fresh = await api.item(row.itemId);
+  if (fresh.status !== QA) {
+    await api.comment(row.itemId, `[QA Runner] 票已离开 QA(${fresh.status}),运行中止。`);
+    log("票已离开 QA,中止");
+    return;
+  }
+
+  // E1:人工可能正在跑 8082 → 等锁;E7:专用前端端口被占 → 环境故障
+  if (!(await waitUnlocked(cfg.timeouts.lock))) {
+    await alertEnv(api, cfg, row, me, "setup-lock 超时(人工套件占用 8082)", "等待 10min 仍未释放");
+    return;
+  }
+  if (await portBusy(cfg.e2eFrontPort)) {
+    await alertEnv(api, cfg, row, me, `前端端口 ${cfg.e2eFrontPort} 被占用`, "不复用未知前端(防假绿),请人工确认后释放");
+    return;
+  }
+
+  // C:切分支 + 依赖 + 重建
+  const co = await checkoutDetached(cfg.repoRoot, row.branch);
+  if (!co.ok) {
+    await alertEnv(api, cfg, row, me, "切分支失败", co.detail);
+    return;
+  }
+  const sha = await headSha(cfg.repoRoot);
+  log(`分支就绪 ${row.branch}@${sha}`);
+  const inst = await run("pnpm", ["install", "--frozen-lockfile"], {
+    cwd: path.join(cfg.repoRoot, "web"),
+    shell: true,
+    timeoutMs: cfg.timeouts.install,
+  });
+  if (inst.code !== 0) {
+    await alertEnv(api, cfg, row, me, "pnpm install 失败", inst.stderr || inst.stdout);
+    return;
+  }
+  const build = await rebuildTest({ repoRoot: cfg.repoRoot, timeouts: cfg.timeouts, log });
+  if (!build.ok) {
+    if (build.faultClass === "build") {
+      await api.comment(row.itemId, failureComment({
+        number: row.number, branch: row.branch, sha, verdict: "return-dev", e2e: null, apiHttp: null,
+        runRelDir: relDir, extra: build.detail,
+      }));
+      await sendBack(api, cfg, row, IN_PROGRESS);
+      return done("build-fault");
+    }
+    await alertEnv(api, cfg, row, me, "重建 test 容器失败", build.detail);
+    return;
+  }
+  writeFileSync(path.join(runDir, "build.log"), "ok");
+
+  // D:验证清单
+  const plan = parseChecklist(fresh.description);
+  if (!plan.hasSection) {
+    await api.comment(row.itemId, "[QA Runner] 缺「## 验证清单」段落,无法判定跑什么。请补清单后重新移入 QA。");
+    await sendBack(api, cfg, row, IN_PROGRESS);
+    return done("anomaly-noplan");
+  }
+  log(`清单 ${JSON.stringify(plan)}`);
+
+  // E:执行(e2e 与 api.http 独立,任红仍跑另一项以聚合信息)
+  let e2e = null;
+  let apiHttp = null;
+  if (plan.e2e) {
+    log(`跑 e2e(${plan.e2e})`);
+    e2e = await runE2e({
+      repoRoot: cfg.repoRoot, spec: plan.e2e, frontPort: cfg.e2eFrontPort,
+      outDir: runDir, timeoutMs: cfg.timeouts.e2e,
+    });
+    writeFileSync(path.join(runDir, "e2e.stdout.log"), e2e.raw + "\n" + e2e.stderr);
+    if (e2e.lockConflict) {
+      await alertEnv(api, cfg, row, me, "e2e 抢锁冲突", e2e.stderr || e2e.raw);
+      return;
+    }
+    log(`e2e ${e2e.ok ? "绿" : "红"}:通过 ${e2e.passed}/${e2e.total}`);
+  }
+  if (plan.apiHttp) {
+    log("跑 api.http");
+    apiHttp = await runApiHttp({ repoRoot: cfg.repoRoot, timeoutMs: cfg.timeouts.apiHttp });
+    writeFileSync(path.join(runDir, "api-http.stdout.log"), apiHttp.raw + "\n" + apiHttp.stderr);
+    if (apiHttp.lockConflict) {
+      await alertEnv(api, cfg, row, me, "api.http 抢锁冲突", apiHttp.stderr || apiHttp.raw);
+      return;
+    }
+    log(`api.http ${apiHttp.ok ? "绿" : "红"}`);
+  }
+
+  // F:判定
+  const action = decide({
+    plan,
+    faultClass: "ok",
+    e2eOk: e2e ? e2e.ok : true,
+    apiHttpOk: apiHttp ? apiHttp.ok : true,
+    hasOpenPr: false,
+    hasDeveloper: row.developer !== null,
+  });
+  writeFileSync(path.join(runDir, "verdict.json"), JSON.stringify({ action, plan, row }, null, 1));
+  log(`判定 ${action}`);
+
+  if (action === ACTION.returnDev) {
+    await api.comment(row.itemId, failureComment({
+      number: row.number, branch: row.branch, sha, verdict: "return-dev", e2e, apiHttp, runRelDir: relDir,
+    }));
+    await sendBack(api, cfg, row, IN_PROGRESS);
+    return done("return-dev");
+  }
+
+  if (action === ACTION.manualTest) {
+    await api.setStatus(row.itemId, statusId(MANUAL));
+    await assignTo(api, cfg, row, cfg.notifyMember, "user");
+    await api.comment(row.itemId, successComment({ number: row.number, branch: row.branch, sha, plan, e2e, apiHttp, runRelDir: relDir }));
+    await notify(cfg, {
+      title: `${row.number} 待手工测试`,
+      lines: [row.title, ...plan.manualTests.map((t) => `· ${t}`)],
+    }).catch(() => {});
+    return done("manual-test");
+  }
+
+  // createPr:已有 open PR 则不重复建(F6)
+  const existing = await hasOpenPr(cfg.repoRoot, row.branch);
+  const prUrl = existing?.url ?? (await createPr({
+    api, itemId: row.itemId, number: row.number, title: row.title, branch: row.branch, sha,
+    body: prBody({
+      number: row.number, title: row.title, branch: row.branch, sha, plan, e2e, apiHttp,
+      diffStat: await diffStat(cfg.repoRoot), runRelDir: relDir,
+    }),
+    cwd: cfg.repoRoot,
+  }));
+  if (e2e || apiHttp) {
+    await api.comment(row.itemId, successComment({ number: row.number, branch: row.branch, sha, plan, e2e, apiHttp, prUrl, runRelDir: relDir }));
+  }
+  return done("create-pr");
+}
+
+/** F7:回派原开发者;开发者未知则只改状态并告警(B5)。 */
+async function sendBack(api, cfg, row, statusName) {
+  const project = await api.project(cfg.project);
+  const sid = project.statuses.find((s) => s.name === statusName)?.statusId;
+  if (sid) await api.setStatus(row.itemId, sid);
+  if (row.developer?.memberId) await api.assign(row.itemId, row.developer.memberId);
+  else await notify(cfg, { title: `${row.number} 原开发者未知`, lines: ["需人工指派回开发"] }).catch(() => {});
+}
+
+async function assignTo(api, cfg, row, target, label) {
+  try {
+    const members = await api.members(cfg.project);
+    const hit = members.find((m) => m.memberId === target || m.displayName === target);
+    if (!hit) throw new Error(`找不到成员 ${target}`);
+    await api.assign(row.itemId, hit.memberId);
+  } catch (e) {
+    await notify(cfg, { title: `${row.number} 指派失败(${label})`, lines: [e.message] }).catch(() => {});
+  }
+}
+
+/** F5:环境故障——comment + 不改状态不改指派 + 通知用户。 */
+async function alertEnv(api, cfg, row, me, title, detail) {
+  await api.comment(row.itemId, failureComment({
+    number: row.number, branch: row.branch, sha: "", verdict: "alert-env", e2e: null, apiHttp: null,
+    runRelDir: "", extra: `${title}\n${detail ?? ""}`,
+  }));
+  await notify(cfg, { title: `${row.number} QA 环境故障`, lines: [title] }).catch(() => {});
+  console.error(`[qa] ${row.number} 环境故障:${title}`);
+}
+
+main().catch((e) => {
+  console.error(`[qa] 致命:${e.stack ?? e.message}`);
+  process.exit(1);
+});

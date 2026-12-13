@@ -5,9 +5,9 @@ name: unit
 on:
   push:
     branches: [main] # 分支推送由 pull_request 事件跑,避免同 commit 双跑(YPJ-346)
-    paths: [backend/**, web/**, .github/workflows/unit.yml]
+    paths: [backend/**, web/**, script/**, .github/workflows/unit.yml] # YPJ-481:script/ 新增 QA Runner 单测
   pull_request:
-    paths: [backend/**, web/**, .github/workflows/unit.yml]
+    paths: [backend/**, web/**, script/**, .github/workflows/unit.yml]
 
 jobs:
   backend:
@@ -73,6 +73,9 @@ jobs:
         working-directory: .
       # YPJ-434:视觉令牌守卫(裸色值/裸字号);测试内含「真实代码库 0 违规」基线断言
       - run: node --test scripts/visual-lint.test.mjs
+      # YPJ-481(spec 0292):QA Runner 纯函数单测(取票/清单/判定/结果解析;不需 8082)
+      - run: node --test script/qa-runner/*.test.mjs
+        working-directory: .
       - if: always()
         uses: actions/upload-artifact@v4
         with:
