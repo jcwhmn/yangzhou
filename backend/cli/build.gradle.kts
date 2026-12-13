@@ -10,10 +10,10 @@ kotlin {
     jvmToolchain(25)
 }
 
-val jackson3 = "3.2.2"
+val jackson3 = "3.2.4"
 
 dependencies {
-    implementation("tools.jackson.core:jackson-databind:3.0.2")
+    implementation("tools.jackson.core:jackson-databind:$jackson3")
     implementation("tools.jackson.module:jackson-module-kotlin:$jackson3")
     testImplementation(kotlin("test"))
 }

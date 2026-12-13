@@ -18,7 +18,7 @@ class GithubAdapterPrParseTest {
               {"number":3,"state":"closed","merged_at":null,"head":{"ref":"CHE-1-c"},"html_url":"https://github.com/o/r/pull/3"}
             ]
             """.trimIndent()
-        val prs = mapper.readTree(payload).map { GithubAdapter.toRepoPr(it) }
+        val prs = mapper.readTree(payload).values().map { GithubAdapter.toRepoPr(it) }
         assertEquals("open", prs[0].state)
         assertEquals("merged", prs[1].state)
         assertEquals("closed", prs[2].state)

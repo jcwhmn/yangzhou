@@ -39,7 +39,7 @@ object EstimateScales {
         return try {
             val node = mapper.readTree(json)
             if (!node.isArray) return DEFAULT
-            node.map { EstimateScaleDto(it["key"].asText(), it["label"].asText(), it["value"].asDouble(), it["unit"].asText()) }
+            node.values().map { EstimateScaleDto(it["key"].asText(), it["label"].asText(), it["value"].asDouble(), it["unit"].asText()) }
         } catch (e: Exception) {
             log.warn("estimate_scales 解析失败,降级默认:{}", e.message)
             DEFAULT

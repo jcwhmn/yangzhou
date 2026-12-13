@@ -60,6 +60,7 @@ class GithubAdapter(
         token: String,
     ): List<String> = mapper
         .readTree(get(repo, "/branches?per_page=100", token))
+        .values()
         .map { it.get("name").asString() }
 
     override fun listPullRequests(
@@ -67,6 +68,7 @@ class GithubAdapter(
         token: String,
     ): List<RepoPr> = mapper
         .readTree(get(repo, "/pulls?state=all&sort=updated&direction=desc&per_page=50", token))
+        .values()
         .map { toRepoPr(it) }
 
     // head=owner:branch 平台侧过滤,不受首页窗口限制(老 PR 也能回溯,YPJ-52)
@@ -78,6 +80,7 @@ class GithubAdapter(
         val owner = repo.substringBefore('/')
         return mapper
             .readTree(get(repo, "/pulls?state=all&head=$owner:$headRef&per_page=1", token))
+            .values()
             .map { toRepoPr(it) }
             .firstOrNull()
     }
@@ -92,6 +95,7 @@ class GithubAdapter(
         val sinceQ = if (since != null) "&since=" + DateTimeFormatter.ISO_INSTANT.format(since) else ""
         mapper
             .readTree(get(repo, "/commits?sha=$sha$sinceQ&per_page=20", token))
+            .values()
             .map { parseCommit(it) }
     } catch (e: VcsApiException) {
         if (e.status == 404) emptyList() else throw e // ref 已删 → 视为无提交
@@ -105,6 +109,7 @@ class GithubAdapter(
     ): List<RepoCommit> = try {
         mapper
             .readTree(get(repo, "/pulls/$number/commits?per_page=100", token))
+            .values()
             .map { parseCommit(it) }
     } catch (e: VcsApiException) {
         if (e.status == 404) emptyList() else throw e

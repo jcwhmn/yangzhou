@@ -20,6 +20,8 @@ import { t } from "@/lib/texts";
  * YPJ-292(spec 0248):被邀人自助注册公开页。YPJ-449(spec 0284):token 改从 URL fragment 读
  * (fragment 不进 HTTP 请求,避开历史/Referer/代理日志);旧 ?token= 链接给失效提示。
  * 成功 → 响应即 login 形状,落地规则同 login(whoami lastProjectKey 可达 → 直达项目)。
+ * YPJ-475:mount + hashchange 都解析——`/register` → `/register#token=…` 是同文档跳转不重挂载,
+ * 否则表单永远 disabled、就只能看到「缺少邀请 token」。
  */
 export default function RegisterPage() {
   const router = useRouter();
@@ -32,13 +34,24 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const tk = new URLSearchParams(window.location.hash.slice(1)).get("token");
-    setTokenState(tk);
-    if (new URLSearchParams(window.location.search).has("token")) {
-      setStaleLink(true); // 旧 ?token= 链接:明确失效提示,不采纳 query 里的 token
-    } else if (!tk) {
-      setError(t.register.noToken);
-    }
+    const readHash = () => {
+      const tk = new URLSearchParams(window.location.hash.slice(1)).get(
+        "token",
+      );
+      setTokenState(tk);
+      if (new URLSearchParams(window.location.search).has("token")) {
+        setStaleLink(true); // 旧 ?token= 链接:明确失效提示,不采纳 query 里的 token
+      } else if (!tk) {
+        setStaleLink(false);
+        setError(t.register.noToken);
+      } else {
+        setStaleLink(false);
+        setError(""); // 同一个 tab 换上新链接:清掉上一轮的「缺少 token」
+      }
+    };
+    readHash();
+    window.addEventListener("hashchange", readHash);
+    return () => window.removeEventListener("hashchange", readHash);
   }, []);
 
   async function submit(e: React.FormEvent) {
