@@ -12,8 +12,11 @@ import {
 import { config } from "../config";
 
 function pathTokenFile(apiURL: string): string {
-  const host = new URL(apiURL).host.replace(/[^a-zA-Z0-9.-]+/g, "-");
-  return path.join(tmpdir(), `yangzhou-e2e-api-token-${host}.json`);
+  // YPJ-476:键归一(与 e2e/token-file.mjs 同公式)——localhost ≡ 127.0.0.1,同一后端同一 token 域
+  const url = new URL(apiURL);
+  const host = url.hostname === "localhost" ? "127.0.0.1" : url.hostname;
+  const key = `${host}:${url.port}`.replace(/[^a-zA-Z0-9.-]+/g, "-");
+  return path.join(tmpdir(), `yangzhou-e2e-api-token-${key}.json`);
 }
 
 let cachedToken: string | null = null;
