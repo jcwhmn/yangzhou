@@ -201,30 +201,23 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
     log(`e2e ${e2e.ok ? "绿" : "红"}:通过 ${e2e.passed}/${e2e.total}`);
   }
   if (plan.apiHttp) {
-    const reset = await resetTestDb({ repoRoot: cfg.repoRoot, timeoutMs: cfg.timeouts.install });
-    if (!reset.ok) {
-      await alertEnv(api, cfg, row, me, "清测试库失败", reset.detail);
-      return;
-    }
-    log("跑 api.http(已清库补种)");
-    apiHttp = await runApiHttp({ repoRoot: cfg.repoRoot, timeoutMs: cfg.timeouts.apiHttp });
-    writeFileSync(path.join(runDir, "api-http.stdout.log"), apiHttp.raw + "\n" + apiHttp.stderr);
-    if (apiHttp.lockConflict) {
-      await alertEnv(api, cfg, row, me, "api.http 抢锁冲突", apiHttp.stderr || apiHttp.raw);
-      return;
-    }
-    // 单点网络/RearTimeout 抖动常见(冒烟实锤:/api/shortfall ReadTimeoutException 但响应 200)
-    // → 红则整跑一次,仍红才判失败;避免把基础设施抖动记到开发账上。
-    if (!apiHttp.ok) {
-      log("api.http 红 → 重跑一次(排除抖动)");
-      const retry = await runApiHttp({ repoRoot: cfg.repoRoot, timeoutMs: cfg.timeouts.apiHttp });
-      writeFileSync(path.join(runDir, "api-http.retry.log"), retry.raw + "\n" + retry.stderr);
-      if (retry.ok) {
-        apiHttp = retry;
-        log("api.http 重跑绿");
-      } else {
-        log("api.http 重跑仍红");
+    // api.http 非幂等(实锤:同库连跑两次,第二次固定 8 处红) → 每次尝试都必须先清库补种,
+    // 否则"重跑一次"只是在脏库上再红一遍,白费 3 分钟。
+    for (let attempt = 1; attempt <= 2 && !apiHttp?.ok; attempt++) {
+      const reset = await resetTestDb({ repoRoot: cfg.repoRoot, timeoutMs: cfg.timeouts.install });
+      if (!reset.ok) {
+        await alertEnv(api, cfg, row, me, "清测试库失败", reset.detail);
+        return;
       }
+      log(`跑 api.http(第 ${attempt} 次,已清库补种)`);
+      const r = await runApiHttp({ repoRoot: cfg.repoRoot, timeoutMs: cfg.timeouts.apiHttp });
+      writeFileSync(path.join(runDir, `api-http.attempt${attempt}.log`), r.raw + "\n" + r.stderr);
+      if (r.lockConflict) {
+        await alertEnv(api, cfg, row, me, "api.http 抢锁冲突", r.stderr || r.raw);
+        return;
+      }
+      apiHttp = r;
+      if (!r.ok) log(`api.http 第 ${attempt} 次红${attempt === 1 ? ",清库重跑一次" : ""}`);
     }
     log(`api.http ${apiHttp.ok ? "绿" : "红"}`);
   }
