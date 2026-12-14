@@ -37,13 +37,18 @@ export function run(cmd, args, { cwd, timeoutMs, env, shell = false, onLine } = 
       if (timer) clearTimeout(timer);
       resolve({ code: -1, stdout, stderr: stderr + String(e.message), timedOut });
     });
-    // 用 exit 而非 close:docker/powershell 可能把管道留给孙进程,
-    // close 会一直等 stdio 关闭 → 整轮假卡死(冒烟实锤)。
-    child.on("exit", (code) => {
+    // exit 立刻返回会丢掉最后一段 stdout(冒烟实锤:api.http 全绿却解析不到摘要行 → 假红);
+    // close 又会被「孙进程持有管道」拖住假卡死。折中:close 优先,exit 后给 800ms 冲刷窗口。
+    let settled = false;
+    const finish = (code) => {
+      if (settled) return;
+      settled = true;
       if (timer) clearTimeout(timer);
       if (onLine && buf) onLine(buf);
       resolve({ code, stdout, stderr, timedOut });
-    });
+    };
+    child.on("close", (code) => finish(code));
+    child.on("exit", (code) => setTimeout(() => finish(code), 800));
   });
 }
 
