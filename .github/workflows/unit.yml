@@ -16,23 +16,23 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - run: gradle check
       # YPJ-332(spec 0206):覆盖率报告工件(失败也上传便于诊断);YPJ-336(spec 0210):`gradle check` 内含 jacocoTestCoverageVerification 硬门禁(LINE ≥95%)
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: jacoco-reports
           path: backend/*/build/reports/jacoco/test/
           retention-days: 14
       # YPJ-339(spec 0214):单测用例数 XML(integrationTest 路径不同,不在 glob 内)
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-test-results
           path: backend/*/build/test-results/test/
@@ -44,12 +44,12 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # YPJ-346(spec 0236):npm → pnpm,pnpm 版本单一真相源 = web/package.json packageManager 字段
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           package_json_file: web/package.json # uses 步 cwd=仓库根,不继承 job 级 working-directory,须显式指包文件
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -77,7 +77,7 @@ jobs:
       - run: node --test script/qa-runner/*.test.mjs
         working-directory: .
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vitest-coverage
           path: web/coverage/
@@ -88,12 +88,12 @@ jobs:
     needs: [backend, web]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: backend-test-results
           path: ratio/backend
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: vitest-coverage
           path: ratio/web
