@@ -12,6 +12,7 @@ const DEFAULTS = {
   pollIntervalMs: 60_000,
   apiUrl: "http://127.0.0.1:8082", // 唯一允许的自动化目标
   e2eFrontPort: 3004, // 专用端口:防复用人工 3003 的旧构建(假绿)
+  e2eWorkers: 2, // 与 CI 同档;本机 8 worker 在门禁场景偶发抖红
   notifyMember: "me", // Manual Test / 环境告警接收人(显示名或 memberId)
   toast: true,
   runsDir: ".qa-runs",
@@ -51,6 +52,7 @@ export function loadConfig(env = process.env) {
     pollIntervalMs: num(env.YZ_QA_POLL_MS, DEFAULTS.pollIntervalMs),
     apiUrl: env.YZ_QA_API_URL ?? DEFAULTS.apiUrl,
     e2eFrontPort: num(env.YZ_QA_E2E_FRONT_PORT, DEFAULTS.e2eFrontPort),
+    e2eWorkers: num(env.YZ_QA_E2E_WORKERS, DEFAULTS.e2eWorkers),
     notifyMember: env.YZ_QA_NOTIFY_MEMBER ?? DEFAULTS.notifyMember,
     slackWebhookUrl: env.YZ_QA_SLACK_WEBHOOK ?? "",
     toast: env.YZ_QA_TOAST !== "0",

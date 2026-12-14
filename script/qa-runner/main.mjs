@@ -191,7 +191,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
     log(`跑 e2e(${plan.e2e})`);
     e2e = await runE2e({
       repoRoot: cfg.repoRoot, spec: plan.e2e, frontPort: cfg.e2eFrontPort,
-      outDir: runDir, timeoutMs: cfg.timeouts.e2e,
+      outDir: runDir, timeoutMs: cfg.timeouts.e2e, workers: cfg.e2eWorkers,
     });
     writeFileSync(path.join(runDir, "e2e.stdout.log"), e2e.raw + "\n" + e2e.stderr);
     if (e2e.lockConflict) {

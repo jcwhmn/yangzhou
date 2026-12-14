@@ -60,12 +60,18 @@ export function parseApiHttpSummary(stdout) {
 /* ——— 执行(副作用) ——— */
 
 /** E2/E3:任一红都算失败;超时也算(调用方按 env 归类)。 */
-export async function runE2e({ repoRoot, spec, frontPort, outDir, timeoutMs }) {
+export async function runE2e({ repoRoot, spec, frontPort, outDir, timeoutMs, workers }) {
   const dir = path.join(outDir, "e2e");
   mkdirSync(dir, { recursive: true });
   const jsonOut = path.join(dir, "report.json");
   // --retries=1 与 CI 同档:单次 30s 超时类抖动不算真红(冒烟实锤 item-prev-next 偶发超时)
-  const args = ["test", ...(spec && spec !== "all" ? [spec] : []), "--reporter=json", "--retries=1"];
+  const args = [
+    "test",
+    ...(spec && spec !== "all" ? [spec] : []),
+    "--reporter=json",
+    "--retries=1",
+    ...(workers ? [`--workers=${workers}`] : []),
+  ];
   // 直呼 node + playwright cli(.bin 的 .cmd shim 在没有 shell 时会被 Node 拒:EINVAL)
   const r = await run(process.execPath, [path.join(repoRoot, "web", "node_modules", "@playwright", "test", "cli.js"), ...args], {
     cwd: path.join(repoRoot, "web"),
