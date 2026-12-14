@@ -16,11 +16,13 @@ import { GroupTypesPanel } from "@/components/GroupTypesPanel";
 import { ItemTypePanel } from "@/components/ItemTypePanel";
 import { ProjectMembersPanel } from "@/components/ProjectMembersPanel";
 import { ProjectSettingsPanel } from "@/components/ProjectSettingsPanel";
+import { ProjectTimePanel } from "@/components/ProjectTimePanel";
 import { WorkflowEditor } from "@/components/WorkflowEditor";
 import { t } from "@/lib/texts";
 
 const SECTIONS = [
   { id: "basic", label: t.settings.title },
+  { id: "time", label: t.settings.timeSection },
   { id: "workflow", label: t.wf.title },
   { id: "members", label: t.membersPanel.title },
   { id: "itemTypes", label: t.itemTypes.title },
@@ -91,6 +93,15 @@ export function ProjectSettingsDialog({
               open={open}
               onClose={onClose}
               onChanged={onFlagsChanged}
+            />
+          )}
+          {section === "time" && (
+            <ProjectTimePanel
+              embedded
+              projectKey={projectKey}
+              open={open}
+              onClose={onClose}
+              onChanged={onProjectChanged}
             />
           )}
           {section === "workflow" && (
