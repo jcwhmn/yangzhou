@@ -1,7 +1,9 @@
 // YPJ-481(spec 0292):QA Runner 配置。env 优先,默认值对齐本机拓扑;凭据来自 QA 账号文件。
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+const SLACK_WEBHOOK_FILE = "D:/data/mianyang/slack-webhook.txt";
 
 const DEFAULTS = {
   baseUrl: "http://localhost:8080", // prod(票务真相);不碰 dev
@@ -54,7 +56,10 @@ export function loadConfig(env = process.env) {
     e2eFrontPort: num(env.YZ_QA_E2E_FRONT_PORT, DEFAULTS.e2eFrontPort),
     e2eWorkers: num(env.YZ_QA_E2E_WORKERS, DEFAULTS.e2eWorkers),
     notifyMember: env.YZ_QA_NOTIFY_MEMBER ?? DEFAULTS.notifyMember,
-    slackWebhookUrl: env.YZ_QA_SLACK_WEBHOOK ?? "",
+    slackWebhookUrl:
+      env.YZ_QA_SLACK_WEBHOOK ??
+      // 用户的 Slack 出口已建好(mianyang 项目,URL 落盘不进 git):文件存在即读
+      (existsSync(SLACK_WEBHOOK_FILE) ? readFileSync(SLACK_WEBHOOK_FILE, "utf8").trim() : ""),
     toast: env.YZ_QA_TOAST !== "0",
     runsDir: path.resolve(DEFAULTS.repoRoot, DEFAULTS.runsDir),
   };
