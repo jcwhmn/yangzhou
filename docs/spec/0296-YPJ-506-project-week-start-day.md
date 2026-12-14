@@ -43,7 +43,7 @@
 
 ### 2.1 迁移 `backend/persistence/src/main/resources/db/migration/V100__project_week_start_day.sql`
 ```sql
--- YPJ-506(spec 0294):项目周起始日 1=周一…7=周日(对齐 ISO DayOfWeek.value);缺省 1,存量行为不变
+-- YPJ-506(spec 0296):项目周起始日 1=周一…7=周日(对齐 ISO DayOfWeek.value);缺省 1,存量行为不变
 ALTER TABLE project
     ADD COLUMN week_start_day INT NOT NULL DEFAULT 1,
     ADD CONSTRAINT ck_project_week_start_day CHECK (week_start_day BETWEEN 1 AND 7);
@@ -52,7 +52,7 @@ ALTER TABLE project
 ### 2.2 实体 `backend/persistence/src/main/kotlin/yangzhou/persistence/Entities.kt`
 `data class Project` 在 `workdayEnd` 附近增:
 ```kotlin
-/** YPJ-506(spec 0294):周起始日 1=周一…7=周日(Calendar 轴;与 ISO DayOfWeek.value 同号)。 */
+/** YPJ-506(spec 0296):周起始日 1=周一…7=周日(Calendar 轴;与 ISO DayOfWeek.value 同号)。 */
 val weekStartDay: Int = 1,
 ```
 

@@ -3211,7 +3211,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
 
-### 周起始日(YPJ-506/spec 0294):1=周一…7=周日;PATCH 后 GET 回显
+### 周起始日(YPJ-506/spec 0296):1=周一…7=周日;PATCH 后 GET 回显
 PATCH {{host}}/api/projects/{{pkey}}/settings
 Authorization: Bearer {{token}}
 Content-Type: application/json

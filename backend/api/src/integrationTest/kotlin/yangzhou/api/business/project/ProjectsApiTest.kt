@@ -236,7 +236,7 @@ class ProjectsApiTest : AbstractApiTest() {
             .isBadRequest()
     }
 
-    // YPJ-506(spec 0294):周起始日 1..7 读写;越界 400;缺省 1
+    // YPJ-506(spec 0296):周起始日 1..7 读写;越界 400;缺省 1
     @Test
     fun `项目周起始日读写与校验`() {
         val authed = bootstrapAndAuth()
