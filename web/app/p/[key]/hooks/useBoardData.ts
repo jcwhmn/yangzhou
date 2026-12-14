@@ -39,10 +39,18 @@ export default function useBoardData(key: string) {
       setEstRequired(project.estimateRequired ?? false);
       // V9-S1:item 列表自带 feasSignal 冗余,不再单 feasibility 调用
       // YPJ-29:看板数据范围由后端决定(active sprint 的 items;无 active → 全量)
-      const board = await api<{ activeGroups: SprintLite[]; items: Item[] }>(
-        `/api/projects/${key}/board`,
-      );
-      setActiveSprints(board.activeGroups ?? []);
+      const board = await api<{
+        activeGroups: {
+          groupId: string;
+          name: string;
+          status: string;
+          parentGroupId: string | null;
+        }[];
+        items: Item[];
+      }>(`/api/projects/${key}/board`);
+      setActiveSprints(
+        (board.activeGroups ?? []).map((g) => ({ ...g, sprintId: g.groupId })),
+      ); // YPJ-498:board 回 groupId,这里才映射成 sprintId
       setItems(board.items);
       setSprints(await listSprints(key));
     } catch (e) {

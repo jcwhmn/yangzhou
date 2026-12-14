@@ -50,7 +50,8 @@ const groupDto = (id: string) => ({
 });
 
 const boardPayload = {
-  activeGroups: [sprintLite("G1")],
+  // YPJ-498:board 真实响应是 GroupDto(groupId),不是 sprintId——夹具勿再虚构
+  activeGroups: [groupDto("G1")],
   items: [boardItem("I1"), boardItem("I2")],
 };
 
@@ -78,6 +79,10 @@ describe("useBoardData", () => {
     await waitFor(() => expect(result.current.items).toHaveLength(2));
     expect(result.current.statuses.map((s) => s.name)).toEqual(["To Do"]);
     expect(result.current.activeSprints.map((s) => s.sprintId)).toEqual(["G1"]);
+    // YPJ-498:映射缺了会得到 [undefined] → 双 active 选组后票落 Backlog
+    expect(result.current.activeSprints.map((s) => typeof s.sprintId)).toEqual([
+      "string",
+    ]);
     expect(result.current.sprints.map((s) => s.sprintId)).toEqual(["G1"]);
     expect(result.current.estScales).toHaveLength(1);
     expect(result.current.estRequired).toBe(true);
