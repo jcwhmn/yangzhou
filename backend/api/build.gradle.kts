@@ -51,21 +51,21 @@ dependencies {
 
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-scalar:3.2.1")
     implementation("org.apache.poi:poi-ooxml:6.0.0")
-    implementation("software.amazon.awssdk:s3:2.57.0") {
+    implementation("software.amazon.awssdk:s3:2.60.4") {
         exclude(group = "software.amazon.awssdk", module = "apache-client")
         exclude(group = "software.amazon.awssdk", module = "apache5-client")
         exclude(group = "org.apache.httpcomponents.client5", module = "httpclient5")
     }
-    implementation("software.amazon.awssdk:url-connection-client:2.57.0")
+    implementation("software.amazon.awssdk:url-connection-client:2.60.4")
 
-    implementation("io.jsonwebtoken:jjwt-api:0.12.6")
-    runtimeOnly("io.jsonwebtoken:jjwt-impl:0.12.6")
-    runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.12.6")
+    implementation("io.jsonwebtoken:jjwt-api:0.13.0")
+    runtimeOnly("io.jsonwebtoken:jjwt-impl:0.13.0")
+    runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.13.0")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation(kotlin("test"))
-    testImplementation("org.testcontainers:postgresql:1.21.3")
-    testImplementation("io.mockk:mockk:1.13.13") // YPJ-43:service 单测(mockk 计划 P0)
+    testImplementation("org.testcontainers:postgresql:1.21.4")
+    testImplementation("io.mockk:mockk:1.14.13") // YPJ-43:service 单测(mockk 计划 P0)
 }
 
 tasks.withType<Test> {
