@@ -61,7 +61,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
    - 全绿 + 清单有 manual test → `yz items move YPJ-{N} "Manual Test"`,assign 给用户,并发通知(编排器出口)
    - 任一失败 → 票面留 comment 写清失败项与原始输出摘要,assign 回**原开发 agent**(473 活动记录可查),状态回 In Progress
 7. **手工测试**(用户执行):按清单 case 实测 → **结果写 comment**(通过项 / 失败项 + 复现步骤)→ **不改状态**,`yz assign YPJ-{N} <原开发 agent>`
-8. **原开发者验证手工测试结果**:通过则建 PR(同 §6 无 manual test 分支);不通过则按 comment 修复,回 §3
+8. **原开发者验证手工测试结果**:通过则建 PR(同 §6 无 manual test 分支);不通过则按 comment 修复,回 §3。**搬回 In Progress 时一律置顶**(`POST /projects/{key}/board-order/apply`,与 runner 自动打回同规则,2026-12-14 决策 2)
 9. **PR 开出后停**,等用户审阅合并
 10. **合并后同回合完成**:`git checkout main && git pull --ff-only` → 删远程分支(`git push origin --delete <branch>`;**本地分支永久保留不删**,2026-11-01 定,过程考古走 `git log <本地分支>`;`gh pr merge --delete-branch` 连本地一起删,**禁用**;GitHub 侧 refs/pull/N/head 仍可回溯,YPJ-69)→ **等 webhook 推 Done**(合并秒级触发 pr_merged 规则直推 Done,**不再手动 move**)→ 约 1 分钟后 `yz items show` 核对已 Done;**webhook 未推才手动兜底** `yz items move YPJ-{N} "Done"`,并查 `gh api repos/jcwhmn/yangzhou/hooks/702871620/deliveries`(403 = secret/funnel 链路,见 environment.md webhook 节)→ 扫父 item:子票全 Done 则父票 Done,否则 In Progress。PR 已合而 item 停 In Progress = 流程破损态。
 

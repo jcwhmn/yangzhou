@@ -69,6 +69,10 @@ export class YzApi {
   members(key) {
     return this.request("GET", `/api/projects/${key}/members`);
   }
+  /** 看板列(spec 0166/0169):active sprint 成员平铺,带 status + boardOrder(打回置顶用)。 */
+  board(key) {
+    return this.request("GET", `/api/projects/${key}/board`);
+  }
 
   // —— 业务写 ——
   comment(itemId, body) {
@@ -79,6 +83,10 @@ export class YzApi {
   }
   assign(itemId, memberId) {
     return this.request("PUT", `/api/items/${itemId}/assignee`, { assigneeItemId: memberId });
+  }
+  /** 整列重排(spec 0169 宽容语义):同列列出项在前、未列入按原序接后;跨列逐列独立。 */
+  applyBoardOrder(key, itemIds) {
+    return this.request("POST", `/api/projects/${key}/board-order/apply`, { itemIds });
   }
 }
 

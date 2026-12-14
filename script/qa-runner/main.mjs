@@ -108,7 +108,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   // B1/B2:分支缺失 → 异常回派
   if (!row.branch) {
     await api.comment(row.itemId, "[QA Runner] 缺分支引用:未用 `yz items branch` 建分支?请建分支后重新移入 QA。");
-    await sendBack(api, cfg, row, IN_PROGRESS);
+    await sendBack(api, cfg, row, IN_PROGRESS, "缺分支引用");
     return done("anomaly-nobranch");
   }
   const fetched = await fetchPrune(cfg.repoRoot);
@@ -118,7 +118,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   }
   if (!(await remoteBranchExists(cfg.repoRoot, row.branch))) {
     await api.comment(row.itemId, `[QA Runner] 远端分支不存在:${row.branch}。请 push 分支后重新移入 QA。`);
-    await sendBack(api, cfg, row, IN_PROGRESS);
+    await sendBack(api, cfg, row, IN_PROGRESS, `远端分支不存在:${row.branch}`);
     return done("anomaly-nobranch");
   }
 
@@ -167,7 +167,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
         number: row.number, branch: row.branch, sha, verdict: "return-dev", e2e: null, apiHttp: null,
         runRelDir: relDir, extra: build.detail,
       }));
-      await sendBack(api, cfg, row, IN_PROGRESS);
+      await sendBack(api, cfg, row, IN_PROGRESS, "编译/构建错");
       return done("build-fault");
     }
     await alertEnv(api, cfg, row, me, "重建 test 容器失败", build.detail);
@@ -179,7 +179,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   const plan = parseChecklist(fresh.description);
   if (!plan.hasSection) {
     await api.comment(row.itemId, "[QA Runner] 缺「## 验证清单」段落,无法判定跑什么。请补清单后重新移入 QA。");
-    await sendBack(api, cfg, row, IN_PROGRESS);
+    await sendBack(api, cfg, row, IN_PROGRESS, "缺「## 验证清单」段落");
     return done("anomaly-noplan");
   }
   log(`清单 ${JSON.stringify(plan)}`);
@@ -239,7 +239,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
       number: row.number, branch: row.branch, sha, verdict: "return-dev", e2e, apiHttp, runRelDir: relDir,
       extra: e2e?.ok === false ? e2e.stderr || e2e.raw : apiHttp?.ok === false ? apiHttp.stderr : null,
     }));
-    await sendBack(api, cfg, row, IN_PROGRESS);
+    await sendBack(api, cfg, row, IN_PROGRESS, e2e?.ok === false ? `e2e 红:通过 ${e2e.passed}/${e2e.total}` : `api.http 红`);
     return done("return-dev");
   }
 
@@ -267,16 +267,40 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   if (e2e || apiHttp) {
     await api.comment(row.itemId, successComment({ number: row.number, branch: row.branch, sha, plan, e2e, apiHttp, prUrl, runRelDir: relDir }));
   }
+  // 路径出口通知(YPJ-483):PR 已建/已存在 → 下一动作在用户(审阅合并)
+  await notify(cfg, {
+    title: `${row.number} PR 已建,待审阅`,
+    lines: [row.title, prUrl],
+  }).catch(() => {});
   return done("create-pr");
 }
 
-/** F7:回派原开发者;开发者未知则只改状态并告警(B5)。 */
-async function sendBack(api, cfg, row, statusName) {
+/** F7:回派原开发者 + 通知用户 + 列顶(YPJ-483:决策 1/2)。置顶失败不阻断——状态迁移优先。 */
+async function sendBack(api, cfg, row, statusName, reason) {
   const project = await api.project(cfg.project);
   const sid = project.statuses.find((s) => s.name === statusName)?.statusId;
   if (sid) await api.setStatus(row.itemId, sid);
   if (row.developer?.memberId) await api.assign(row.itemId, row.developer.memberId);
   else await notify(cfg, { title: `${row.number} 原开发者未知`, lines: ["需人工指派回开发"] }).catch(() => {});
+  await notify(cfg, {
+    title: `${row.number} QA 退回`,
+    lines: [row.title, reason, `已回 ${statusName}(置顶)`],
+  }).catch(() => {});
+  await pinTop(api, cfg, row, statusName);
+}
+
+/** 打回票列顶:board → 同列剔除本票按 boardOrder 升序 → apply [本票, ...余序](spec 0169 宽容语义)。 */
+async function pinTop(api, cfg, row, statusName) {
+  try {
+    const b = await api.board(cfg.project);
+    const rest = b.items
+      .filter((i) => i.status === statusName && i.itemId !== row.itemId)
+      .sort((a, b2) => (a.boardOrder ?? Number.MAX_SAFE_INTEGER) - (b2.boardOrder ?? Number.MAX_SAFE_INTEGER))
+      .map((i) => i.itemId);
+    await api.applyBoardOrder(cfg.project, [row.itemId, ...rest]);
+  } catch (e) {
+    console.log(`[qa] ${row.number} 置顶失败(不阻断):${e.message}`);
+  }
 }
 
 async function assignTo(api, cfg, row, target, label) {
