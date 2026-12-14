@@ -100,3 +100,12 @@ runner 单测只覆盖纯函数(queue/verdict/checklist);本次全部为 wiring(
 
 ## 4. 开放决策
 无(三决策 2026-12-14 已拍板;置顶失败语义=不阻断,采纳模块既有「通知失败绝不阻断」同款原则)。
+
+## 5. As-built(合并后回填,2026-12-15)
+
+1. **实现落点与 spec 一致**:`api.mjs` +`board`/`applyBoardOrder`;`main.mjs` `sendBack(+reason)` 一处收口(5 个调用点:缺分支/远端分支缺失/编译错/缺清单/验证红)+ `pinTop`;`createPr` 后通知。后端零改动。
+2. **验收实锤只有 C1**:YPJ-489(测试票,误落 QA)因「缺分支引用」被 runner 打回——用户亲眼确认 In Progress + 列顶 + assign 回开发。**C2(PR 已建通知)/ C3(老出口不回归)未单独复验**,用户在票面 comment 以「通过」整体确认(PR #451 body 已逐条标注,未打包宣称)。
+3. **运行面实锤**:483 自身经 QA Runner 跑过 3 轮——第 1 轮因票面段落误写 `## 验收清单` 被打回(规则正确,票面错);第 2/3 轮清单解析出 3 条 manual test → 转 Manual Test + 通知,与设计一致。
+4. **附带产出**:`docs/agent/workflow-flow.puml`(生命周期状态机 + Runner 全部出口,2 图,本地 jar 编译通过;PNG 不入库),workflow.md 加指针。
+5. **验证**:`node --test script/qa-runner` 27 例绿(无新增纯函数,spec §2.5 口径不加单测);`node --check` 两文件通过。
+6. **未做(如实记)**:main.mjs 工作副本 CRLF → LF 归正(仓库 `.gitattributes` eol=lf),非语义改动。
