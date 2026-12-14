@@ -39,14 +39,19 @@ function walk(suites, trail, failed, file) {
   }
 }
 
-/** run-api-http.mjs 末行摘要 → {reportPath, executed, total, failed, skipped};解析不到返回 null。 */
+/**
+ * run-api-http.mjs 的两行输出(实锤,别照抄 generate() 的单行格式):
+ *   报告:<path>.md
+ *   汇总:执行 749/静态 749,通过 749,失败 0,跳过 0
+ */
 export function parseApiHttpSummary(stdout) {
-  const m = /^(.*\.md):\s*执行\s*(\d+)\/(\d+),失败\s*(\d+),跳过\s*(\d+)/m.exec(stdout);
+  const m = /^汇总:\s*执行\s*(\d+)\/静态\s*(\d+),通过\s*(\d+),失败\s*(\d+),跳过\s*(\d+)/m.exec(stdout);
   if (!m) return null;
   return {
-    reportPath: m[1].trim(),
-    executed: Number(m[2]),
-    total: Number(m[3]),
+    reportPath: (/^报告:\s*(.+)$/m.exec(stdout)?.[1] ?? "").trim(),
+    executed: Number(m[1]),
+    total: Number(m[2]),
+    passed: Number(m[3]),
     failed: Number(m[4]),
     skipped: Number(m[5]),
   };

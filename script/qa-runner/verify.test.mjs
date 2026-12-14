@@ -45,21 +45,23 @@ test("playwright:嵌套 suites 里的失败用例被逐条收集(带 file/line/�
   assert.match(r.failed[0].error, /409/);
 });
 
-test("api.http:解析 run-api-http.mjs 末行摘要", () => {
-  const out = "…若干行…\nC:/x/reports/api-http-2026-12-14T10-00-00.md: 执行 96/96,失败 0,跳过 0\n";
+test("api.http:解析 run-api-http.mjs 的「报告:」+「汇总:」两行(真实格式)", () => {
+  const out = "…逐请求行…\n报告:D:\\r\\reports\\api-http-2026-12-14T10-00-00.md\n汇总:执行 749/静态 749,通过 749,失败 0,跳过 0\n";
   assert.deepEqual(parseApiHttpSummary(out), {
-    reportPath: "C:/x/reports/api-http-2026-12-14T10-00-00.md",
-    executed: 96,
-    total: 96,
+    reportPath: "D:\\r\\reports\\api-http-2026-12-14T10-00-00.md",
+    executed: 749,
+    total: 749,
+    passed: 749,
     failed: 0,
     skipped: 0,
   });
 });
 
 test("api.http:失败/跳过也解析出数字(判定交给 ok 标记)", () => {
-  const r = parseApiHttpSummary("D:/r/api-http-2026-12-14T10-00-00.md: 执行 90/96,失败 4,跳过 2");
+  const r = parseApiHttpSummary("报告:D:/r/x.md\n汇总:执行 90/静态 96,通过 84,失败 4,跳过 2");
   assert.equal(r.failed, 4);
   assert.equal(r.skipped, 2);
+  assert.equal(r.passed, 84);
 });
 
 test("api.http:无摘要行 → null(调用方按未产出报告处理)", () => {
