@@ -3211,6 +3211,57 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
 
+### 周起始日(YPJ-506/spec 0294):1=周一…7=周日;PATCH 后 GET 回显
+PATCH {{host}}/api/projects/{{pkey}}/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "weekStartDay": 2
+}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.weekStartDay === 2, "预期 2,实际 " + response.body.weekStartDay);
+    client.global.set("weekStartBackup", 1);
+%}
+
+### [预期 400] 周起始日越界(8)
+PATCH {{host}}/api/projects/{{pkey}}/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "weekStartDay": 8
+}
+
+> {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
+
+### [预期 400] 周起始日越界(0)
+PATCH {{host}}/api/projects/{{pkey}}/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "weekStartDay": 0
+}
+
+> {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
+
+### 周起始日复位为周一(不污染后续用例)
+PATCH {{host}}/api/projects/{{pkey}}/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "weekStartDay": 1
+}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.weekStartDay === 1, "预期 1,实际 " + response.body.weekStartDay);
+%}
+
 ### item 排期计入午休(spec 0259):工作窗 08:00-18:00 + 午休 12:00-14:00 → 日净 8h
 POST {{host}}/api/projects/{{pkey}}/items
 Authorization: Bearer {{token}}

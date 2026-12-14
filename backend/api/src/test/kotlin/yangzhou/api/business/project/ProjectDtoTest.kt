@@ -86,6 +86,7 @@ class ProjectDtoTest {
             workdayEnd = "s",
             workdayBreakStart = null,
             workdayBreakEnd = null,
+            weekStartDay = 1,
             workMode = "s",
             defaultEstimateValue = "s",
             defaultEstimateUnit = "s",
@@ -104,6 +105,7 @@ class ProjectDtoTest {
         assertEquals(true, x.estimateScalesIsDefault)
         assertEquals("s", x.workdayStart)
         assertEquals("s", x.workdayEnd)
+        assertEquals(1, x.weekStartDay)
         assertEquals("s", x.workMode)
         assertEquals("s", x.defaultEstimateValue)
         assertEquals("s", x.defaultEstimateUnit)
@@ -270,6 +272,7 @@ class ProjectDtoTest {
         assertNull(x.estimateRequired)
         assertNull(x.workdayStart)
         assertNull(x.workdayEnd)
+        assertNull(x.weekStartDay)
         assertNull(x.workMode)
         assertNull(x.defaultEstimateValue)
         assertNull(x.defaultEstimateUnit)
@@ -285,6 +288,7 @@ class ProjectDtoTest {
             estimateRequired = true,
             workdayStart = "s",
             workdayEnd = "s",
+            weekStartDay = 3,
             workMode = "s",
             defaultEstimateValue = "s",
             defaultEstimateUnit = "s",
@@ -296,6 +300,7 @@ class ProjectDtoTest {
         assertEquals(true, x.estimateRequired)
         assertEquals("s", x.workdayStart)
         assertEquals("s", x.workdayEnd)
+        assertEquals(3, x.weekStartDay)
         assertEquals("s", x.workMode)
         assertEquals("s", x.defaultEstimateValue)
         assertEquals("s", x.defaultEstimateUnit)

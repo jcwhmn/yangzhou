@@ -235,4 +235,29 @@ class ProjectsApiTest : AbstractApiTest() {
             .expectStatus()
             .isBadRequest()
     }
+
+    // YPJ-506(spec 0294):周起始日 1..7 读写;越界 400;缺省 1
+    @Test
+    fun `项目周起始日读写与校验`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "WKS")
+
+        fun getWeekStart(key: String): Int = json.readTree(
+            authed.get().uri("/api/projects/$key").exchange().expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!,
+        )["weekStartDay"].asInt()
+
+        assertEquals(1, getWeekStart("WKS")) // 迁移/建项目缺省周一
+
+        authed.patch().uri("/api/projects/WKS/settings").body(mapOf("weekStartDay" to 7)).exchange().expectStatus().isOk()
+        assertEquals(7, getWeekStart("WKS"))
+
+        // null=不改:只改别的字段不影响周起始日
+        authed.patch().uri("/api/projects/WKS/settings").body(mapOf("releaseEnabled" to false)).exchange().expectStatus().isOk()
+        assertEquals(7, getWeekStart("WKS"))
+
+        listOf(0, 8, -1).forEach {
+            authed.patch().uri("/api/projects/WKS/settings").body(mapOf("weekStartDay" to it)).exchange().expectStatus().isBadRequest()
+        }
+        assertEquals(7, getWeekStart("WKS")) // 400 不落库
+    }
 }
