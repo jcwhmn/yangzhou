@@ -64,7 +64,8 @@ export async function runE2e({ repoRoot, spec, frontPort, outDir, timeoutMs }) {
   const dir = path.join(outDir, "e2e");
   mkdirSync(dir, { recursive: true });
   const jsonOut = path.join(dir, "report.json");
-  const args = ["test", ...(spec && spec !== "all" ? [spec] : []), "--reporter=json"];
+  // --retries=1 与 CI 同档:单次 30s 超时类抖动不算真红(冒烟实锤 item-prev-next 偶发超时)
+  const args = ["test", ...(spec && spec !== "all" ? [spec] : []), "--reporter=json", "--retries=1"];
   // 直呼 node + playwright cli(.bin 的 .cmd shim 在没有 shell 时会被 Node 拒:EINVAL)
   const r = await run(process.execPath, [path.join(repoRoot, "web", "node_modules", "@playwright", "test", "cli.js"), ...args], {
     cwd: path.join(repoRoot, "web"),
