@@ -27,6 +27,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 
 - **Manual Test 为可选段**:验证清单里有 manual test 条目才走。
 - **In Review / Done 仍由 webhook 驱动**:`pr_opened` → In Review,`pr_merged` → Done(2026-12-04 定,见 §收尾)。
+- **CI check 红(PR 已开、票在 In Review)= 球回 dev(YPJ-484,spec 0294)**:webhook 收 `check_suite` 失败 → 票面 comment(失败 check 名+链接)+ assign 回原开发 + 站内通知,**状态不动**;状态回退/置顶归 YPJ-485。前置:GitHub 仓库 webhook 需勾 **Check suites** 事件。
 - **QA / Manual Test 两列 statusType 归 IN_PROGRESS 型**,计入 474 人 WIP(默认 2):QA 一次最多挂 2 张,与 8082 串行现实吻合,不需另设规则。列由 YPJ-479 配置落地。
 
 ## 验证清单(票面固定段落,2026-12-13 拍板)

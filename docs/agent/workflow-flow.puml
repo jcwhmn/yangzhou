@@ -33,9 +33,9 @@ InReview --> Done : 用户审阅合并 → webhook pr_merged
 
 Done --> InProgress : 重开(reopen)
 
-InReview --> InProgress : CI check 失败(head 红)\n【Slack + comment + assign dev】484(状态不动)\n【状态回退+列顶】485
+InReview --> InReview : CI check 失败(head 红)\n**状态不动**;comment(失败 check 名+链接)\nassign 回原开发 + 站内通知 484\n(无原开发 → 只通知不动指派)
 
-InProgress --> InReview : CI 修复后\n改源码 → 进 QA 重验(已开 PR 不重建)\n不改源码(flaky/infra)→ 重跑 check 绿 485
+InReview --> InProgress : check 红且需回退【置顶 + 转绿回 In Review】485\n(485 未落地前:dev 手工改源码 → 走 QA 重验;不改源码 → 重跑 check)
 
 note right of QA
   QA 队列排序(YPJ-481 已实现):

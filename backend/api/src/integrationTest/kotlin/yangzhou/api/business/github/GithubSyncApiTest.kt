@@ -58,6 +58,19 @@ class FakeGithubGateway : VcsGateway {
         number: Int,
         token: String,
     ): List<RepoCommit> = emptyList()
+
+    /** YPJ-484:失败 check 名由用例给定;checkRunsError 模拟接口报错(降级路径)。 */
+    var checkRuns: List<RepoCheckRun> = emptyList()
+    var checkRunsError: Exception? = null
+
+    override fun listCheckRuns(
+        repo: String,
+        suiteId: Long?,
+        token: String,
+    ): List<RepoCheckRun> {
+        checkRunsError?.let { throw it }
+        return checkRuns
+    }
 }
 
 @TestConfiguration(proxyBeanMethods = false)

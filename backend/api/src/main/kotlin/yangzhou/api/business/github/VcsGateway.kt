@@ -46,6 +46,16 @@ interface VcsGateway {
         number: Int,
         token: String,
     ): List<RepoCommit>
+
+    /**
+     * YPJ-484(spec 0294):check_suite 内失败的 check(名 + 详情链接)。
+     * 默认空表 = 降级(未实现/无权限/无 suite id),调用方写 suite 级文案。
+     */
+    fun listCheckRuns(
+        repo: String,
+        suiteId: Long?,
+        token: String,
+    ): List<RepoCheckRun> = emptyList()
 }
 
 /** state ∈ open|merged|closed(GitHub 的 merged=closed+merged,在此归一)。 */
@@ -57,6 +67,12 @@ data class RepoPr(
     val authorLogin: String? = null,
     /** YPJ-376 topic map:标题内的票号(KEY-N)参与 item 关联;作者须映射成员才采信。 */
     val title: String? = null,
+)
+
+/** YPJ-484(spec 0294):一个失败的 check run(`conclusion=failure`)。 */
+data class RepoCheckRun(
+    val name: String,
+    val detailsUrl: String? = null,
 )
 
 /** message 只留首行(列表语义);author 优先 login,无则 commit.author.name。 */
