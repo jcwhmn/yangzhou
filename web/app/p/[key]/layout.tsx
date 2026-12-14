@@ -517,6 +517,14 @@ export default function ProjectLayout({
             </ListItemButton>
             <ListItemButton
               component={Link}
+              href={`/p/${key}/calendar`}
+              selected={pathname === `/p/${key}/calendar`}
+              sx={itemSx}
+            >
+              <ListItemText primary={t.projectNav.calendar} />
+            </ListItemButton>
+            <ListItemButton
+              component={Link}
               href={`/p/${key}/table`}
               selected={pathname === `/p/${key}/table`}
               sx={itemSx}

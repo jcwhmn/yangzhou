@@ -1,0 +1,141 @@
+"use client";
+
+// YPJ-410(spec 0295 §2.3):月格渲染。纯展示 —— 数据归一在 utils/monthGrid.ts,取数在 hooks。
+import { useState } from "react";
+import { Box, Button, Menu, MenuItem, Typography } from "@mui/material";
+import { t } from "@/lib/texts";
+import {
+  buildMonthGrid,
+  cellLayout,
+  dayKey,
+  placeRows,
+  type CalendarRow,
+} from "../utils/monthGrid";
+
+export function MonthGrid({
+  year,
+  month,
+  rows,
+}: {
+  year: number;
+  month: number;
+  rows: CalendarRow[];
+}) {
+  const grid = buildMonthGrid(year, month);
+  const placed = placeRows(rows);
+  const todayKey = dayKey(new Date());
+  // 「+N」弹出的锚点(每格一个 Menu 太重,共用一个)
+  const [more, setMore] = useState<{
+    anchor: HTMLElement;
+    day: string;
+    rows: CalendarRow[];
+  } | null>(null);
+
+  return (
+    <Box>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: "repeat(7, 1fr)",
+          borderTop: 1,
+          borderLeft: 1,
+          borderColor: "divider",
+        }}
+      >
+        {t.calendar.weekdays.map((d) => (
+          <Box
+            key={d}
+            sx={{
+              p: 1,
+              borderRight: 1,
+              borderBottom: 1,
+              borderColor: "divider",
+            }}
+          >
+            <Typography variant="caption" color="text.secondary">
+              {d}
+            </Typography>
+          </Box>
+        ))}
+        {grid.map((cell) => {
+          const key = dayKey(cell.date);
+          const { visible, overflow } = cellLayout(placed.get(key) ?? []);
+          return (
+            <Box
+              key={key}
+              data-day={key}
+              data-out={cell.inMonth ? "0" : "1"}
+              sx={{
+                minHeight: 108,
+                p: 0.75,
+                borderRight: 1,
+                borderBottom: 1,
+                borderColor: "divider",
+                opacity: cell.inMonth ? 1 : 0.45, // 残日置灰(SRS §5.2)
+                bgcolor: key === todayKey ? "action.hover" : undefined, // 今日(SRS §5.9)
+              }}
+            >
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                fontWeight={key === todayKey ? 700 : 400}
+              >
+                {cell.date.getDate()}
+              </Typography>
+              {visible.map((row) => (
+                <Typography
+                  key={`${row.itemId}-${key}`}
+                  variant="caption"
+                  noWrap
+                  title={`${row.number} ${row.title}`}
+                  sx={{
+                    display: "block",
+                    mt: 0.5,
+                    px: 0.5,
+                    bgcolor: "action.selected",
+                    borderRadius: 0.5,
+                    fontSize: 11,
+                  }}
+                >
+                  {row.number} {row.title}
+                </Typography>
+              ))}
+              {overflow.length > 0 && (
+                <Button
+                  size="small"
+                  sx={{ mt: 0.25, px: 0.5, minWidth: 0, fontSize: 11 }}
+                  onClick={(e) =>
+                    // 列全(spec 0295 §2.3):可见 3 条 + 溢出,N = 溢出的数量
+                    setMore({
+                      anchor: e.currentTarget,
+                      day: key,
+                      rows: [...visible, ...overflow],
+                    })
+                  }
+                >
+                  {t.calendar.more(overflow.length)}
+                </Button>
+              )}
+            </Box>
+          );
+        })}
+      </Box>
+      <Menu
+        open={more !== null}
+        anchorEl={more?.anchor ?? null}
+        onClose={() => setMore(null)}
+      >
+        <MenuItem disabled sx={{ opacity: 1 }}>
+          <Typography variant="caption" color="text.secondary">
+            {more ? `${more.day} · ${t.calendar.moreTitle}` : ""}
+          </Typography>
+        </MenuItem>
+        {(more?.rows ?? []).map((row) => (
+          <MenuItem key={row.itemId} onClick={() => setMore(null)}>
+            {row.number} {row.title}
+          </MenuItem>
+        ))}
+      </Menu>
+    </Box>
+  );
+}
