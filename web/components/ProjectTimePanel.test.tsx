@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
 import { ProjectTimePanel } from "./ProjectTimePanel";
 
-/** YPJ-508(spec 0295):时间分区——读取/保存体/前端校验/后端 400 展示。 */
+/** YPJ-508(spec 0297):时间分区——读取/保存体/前端校验/后端 400 展示。 */
 vi.mock("@/lib/api", () => ({ api: vi.fn() }));
 const apiMock = vi.mocked(api);
 afterEach(() => apiMock.mockReset());
