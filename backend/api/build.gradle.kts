@@ -49,8 +49,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-flyway")
     runtimeOnly("org.postgresql:postgresql")
 
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-scalar:2.8.13")
-    implementation("org.apache.poi:poi-ooxml:5.5.1")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-scalar:3.2.1")
+    implementation("org.apache.poi:poi-ooxml:6.0.0")
     implementation("software.amazon.awssdk:s3:2.57.0") {
         exclude(group = "software.amazon.awssdk", module = "apache-client")
         exclude(group = "software.amazon.awssdk", module = "apache5-client")

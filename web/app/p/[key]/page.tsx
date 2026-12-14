@@ -12,6 +12,7 @@ import { useParams } from "next/navigation";
 import { useEffect } from "react";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
+import { useMe } from "@/lib/me-store";
 import { t } from "@/lib/texts";
 import {
   sprintAction,
@@ -45,6 +46,28 @@ export default function BoardPage() {
     load,
   } = useBoardData(key);
   const [newTitle, setNewTitle] = useState("");
+  // spec 0290(YPJ-470):建票报告人——默认当前用户(me),可换池内成员
+  const me = useMe();
+  const [reporter, setReporter] = useState("");
+  const [poolMembers, setPoolMembers] = useState<
+    { memberId: string; displayName: string }[]
+  >([]);
+  useEffect(() => {
+    api<{ memberId: string; displayName: string }[]>(
+      `/api/projects/${key}/members`,
+    )
+      .then(setPoolMembers)
+      .catch(() => {
+        /* 池列表失败不阻断建票(缺省=自己,服务端兜底) */
+      });
+  }, [key]);
+  useEffect(() => {
+    if (!reporter && me?.memberId) setReporter(me.memberId);
+  }, [me, reporter]);
+  const reporterOptions = poolMembers.map((m) => ({
+    value: m.memberId,
+    label: m.displayName,
+  }));
   const [newEstValue, setNewEstValue] = useState(""); // YPJ-186 预估表单态(成对空串=未填)
   const [newEstUnit, setNewEstUnit] = useState("");
   // YPJ-255(spec 0159 拍板):缺 Estimate 占位——快创建预选「中」档(key=m,自定义刻度无 m 取排序中位);
@@ -220,6 +243,7 @@ export default function BoardPage() {
           estimateValue: est?.value || null,
           estimateUnit: est?.unit || null,
           container,
+          reporterItemId: reporter || null,
         }),
       });
       setNewTitle("");
@@ -249,6 +273,7 @@ export default function BoardPage() {
             estimateValue: est?.value || null,
             estimateUnit: est?.unit || null,
             container,
+            reporterItemId: reporter || null,
           }),
         },
       );
@@ -473,6 +498,9 @@ export default function BoardPage() {
         }}
         container={newContainer}
         onContainerChange={setNewContainer}
+        reporter={reporter}
+        reporterOptions={reporterOptions}
+        onReporterChange={setReporter}
         onAddItem={addItem}
         onRefresh={() => load()}
       />

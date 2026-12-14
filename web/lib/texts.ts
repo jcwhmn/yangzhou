@@ -380,6 +380,12 @@ export const t = {
     delta: (n: number) => `共差 ${n} 级`,
     unrated: (n: number) => `未评级 ${n}`,
   },
+  // spec 0290(YPJ-470):item 报告人(reporter)——业务上提需求/问题的人
+  reporter: {
+    label: "报告人",
+    pick: "选择报告人(项目成员)",
+    unrecorded: "报告人未记录",
+  },
   assign: {
     open: "分配",
     none: "未指派",
@@ -396,6 +402,12 @@ export const t = {
     confirmTitle: "存在未满足项",
     cancel: "取消",
     virtualSuffix: "(虚拟)",
+    // spec 0291(YPJ-473):认领/冲突/lead 闸文案
+    assignToMe: "分配给我",
+    leadOnly: "仅 lead 可指派他人",
+    conflictTitle: "已被认领",
+    reassignAnyway: "仍要改派",
+    close: "关闭",
     gapSummary: (missing: number, delta: number) =>
       `缺门${missing}·差${delta}级`,
   },

@@ -54,6 +54,33 @@ class NotificationService(
         save(assigneeMemberObjectId, item, KIND_ASSIGNED, actorMemberObjectId, null, assigneeName)
     }
 
+    /** spec 0291(YPJ-473):认领成功通知操作人本人(原 notifyAssigned 跳过自指派,认领需要反向告知)。 */
+    fun notifyClaimed(
+        item: Item,
+        actorMemberObjectId: UUID,
+        actorName: String?,
+    ) = save(actorMemberObjectId, item, KIND_ASSIGNED, actorMemberObjectId, null, actorName)
+
+    /** spec 0291(YPJ-473):改派/取消时告知原 assignee(被换下的人必须知道);自己操作自己不通知。 */
+    fun notifyReassigned(
+        item: Item,
+        actorMemberObjectId: UUID,
+        previousAssigneeObjectId: UUID,
+        previousName: String?,
+        newName: String?,
+    ) {
+        if (actorMemberObjectId == previousAssigneeObjectId) return
+        save(previousAssigneeObjectId, item, KIND_ASSIGNED, actorMemberObjectId, previousName, newName)
+    }
+
+    /** spec 0291(YPJ-473):分配给他人时同时告知操作人(用户拍板:actor 与 assignee 都要收到)。 */
+    fun notifyActor(
+        item: Item,
+        actorMemberObjectId: UUID,
+        actorName: String?,
+        assigneeName: String?,
+    ) = save(actorMemberObjectId, item, KIND_ASSIGNED, actorMemberObjectId, null, assigneeName)
+
     fun notifyComment(
         item: Item,
         actorMemberObjectId: UUID,
@@ -106,7 +133,8 @@ class NotificationService(
     private fun baseRecipients(item: Item): Set<UUID> {
         val ids = mutableSetOf<UUID>()
         item.assigneeObjectId?.let { members.findByObjectId(it)?.objectId?.let(ids::add) }
-        item.createdByObjectId?.let(ids::add)
+        // spec 0290(YPJ-470):报告人优先、创建人兜底——代录场景(PM 替客户录票)通知发给真正关心的人
+        (item.reporterObjectId ?: item.createdByObjectId)?.let(ids::add)
         comments.findByItemObjectId(item.objectId!!).forEach { ids.add(it.authorMemberObjectId) }
         return ids
     }

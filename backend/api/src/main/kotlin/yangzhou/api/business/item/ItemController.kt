@@ -40,6 +40,7 @@ class ItemController(
             estimateValue = request.estimateValue,
             estimateUnit = request.estimateUnit,
             container = request.container,
+            reporterItemId = request.reporterItemId,
             requirements = request.requirements.map { ItemService.RequirementDto(it.attribute.trim(), it.minLevel) },
         )
     }
@@ -124,7 +125,14 @@ class ItemController(
     fun assign(
         @PathVariable itemId: UUID,
         @RequestBody request: AssigneeRequest,
-    ): ItemService.ItemDto = service.assign(itemId, request.assigneeItemId)
+    ): ItemService.ItemDto = service.assign(itemId, request.assigneeItemId, request.force)
+
+    /** spec 0290(YPJ-470):改报告人(专用端点,镜像 assignee;null/缺字段 → 400)。 */
+    @PutMapping("/items/{itemId}/reporter")
+    fun setReporter(
+        @PathVariable itemId: UUID,
+        @RequestBody request: ReporterRequest,
+    ): ItemService.ItemDto = service.setReporter(itemId, request.reporterItemId)
 
     @GetMapping("/items/{itemId}/activity")
     fun activity(

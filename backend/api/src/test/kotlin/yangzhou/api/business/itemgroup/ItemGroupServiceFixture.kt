@@ -73,6 +73,7 @@ abstract class ItemGroupServiceFixture {
             groupActivities,
             members,
             memberService,
+            mockk<yangzhou.api.business.dependency.DependencyService>(relaxed = true), // YPJ-472 拉入门禁(单测不涉依赖场景)
             clock,
         )
 

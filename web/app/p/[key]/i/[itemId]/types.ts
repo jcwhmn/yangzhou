@@ -31,6 +31,9 @@ export type Item = {
   assignee: string | null;
   /** YPJ-311(spec 0191):负责人为停用成员 */
   assigneeDisabled?: boolean;
+  /** spec 0290(YPJ-470):报告人显示名(null = 未记录) */
+  reporter?: string | null;
+  reporterColor?: string | null;
 
   parentItemId: string | null;
 
@@ -233,6 +236,9 @@ export const activityLabel: Record<string, string> = {
   assigned: "指派",
 
   unassigned: "取消指派",
+
+  // spec 0290(YPJ-470):报告人变更(old → new;同值不写,见 ItemService.setReporter)
+  reported: "报告人变更",
 
   requirement_changed: "需求变更",
 

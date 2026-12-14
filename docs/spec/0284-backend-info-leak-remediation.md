@@ -158,6 +158,37 @@
 - 其余端点断言 controller 方法或 service 调用链出现 guard;失败输出未守卫端点清单。
 - 纳入 `gradle check`。
 
+### 3.9 已知语义(非缺陷,防误读;YPJ-469)
+
+体检新发现 S3:**附件 presign 匿名可读**。这是 presign 模式的固有语义,不是越权缺陷——固化为书面语义,防止未来按「漏授权」误修。
+
+**语义**
+
+- 权限门只在**签发 URL** 这一步:`AttachmentService.downloadUrl` 先 `projectGuard.requireMember(item.projectObjectId)`(行 6/7:项目内成员可读),通过后才 `storage.presignGet(row.objectKey)`。
+- 签发结果是带签名的 S3 URL。**S3 侧只验签名,不看登录态/Authorization 头**——TTL 内任何人(含未登录、匿名、第三方)持有该 URL 即可下载。
+- 因此「拿到 URL 后的传播」不受我们控制;安全边界 = URL 的保密性 + TTL 长度。
+
+**TTL 当前值与约束**
+
+| 项 | 当前值 | 代码位置 |
+|---|---|---|
+| presign TTL(PUT 与 GET 共用) | **10 分钟** | `S3ObjectStorage.SIGN_TTL = Duration.ofMinutes(10)` |
+| 对象 key 不可猜性 | `attachments/{uuid}/{filename}` | `AttachmentService.upload` 生成 |
+
+- **TTL 即泄露窗口**:URL 若经日志/剪贴板/分享外泄,可下载时长 = TTL。
+- **上限约束(建议,待复核)**:single-line 变更不得超出**60 分钟**;需更长必须走票评审。依据 = 上传/下载失败的重取成本仅是「重开一次详情页」,没有需要长 TTL 的正当场景。
+- ⚠️ 该 60 分钟上限是本次文档化的**建议值,未经用户拍板**;当前实现 10 分钟远低于此,变更前请人复核。
+- 缓解组合:bucket 保持私有 + 短 TTL + key 含 UUID(不可枚举)。三者任一失守才构成实际泄露路径。
+
+**不要这样修**
+
+- 不要给 presign GET 再套后端代理转发(字节经后端)——违背 YPJ-50「字节不经后端」的直传直取设计,且放大后端带宽/内存面。
+- 不要在 URL 上加登录校验参数——presign 签名已固定,TTL 再校验无意义;要收紧就缩 TTL。
+
+### 3.10 引用:单点会话兼容期
+
+体检 S5「单点会话兼容期」的语义与结束后注记写在 spec **0240 §4**(YPJ-469 补记),不在本 spec 重复。
+
 ---
 
 ## 4. 分支真值表

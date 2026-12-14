@@ -48,7 +48,7 @@ class ItemGroupServiceUnitTest {
     private val memberService = mockk<yangzhou.api.business.member.MemberService>(relaxed = true)
 
     private val service =
-        ItemGroupService(projectGuard, projects, types, workflow, groups, memberships, itemRepo, itemService, memberHistory, groupStatuses, groupStatusHistories, itemStatusHistories, statuses, groupActivities, members, memberService, Clock.systemUTC())
+        ItemGroupService(projectGuard, projects, types, workflow, groups, memberships, itemRepo, itemService, memberHistory, groupStatuses, groupStatusHistories, itemStatusHistories, statuses, groupActivities, members, memberService, mockk<yangzhou.api.business.dependency.DependencyService>(relaxed = true), Clock.systemUTC())
 
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
     private val sprintType = ItemGroupType(id = 1L, objectId = UUID(0, 2), projectObjectId = UUID(0, 1), typeKey = "sprint", name = "Sprint", level = 1, timed = true, builtin = false)

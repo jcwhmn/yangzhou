@@ -49,6 +49,32 @@ filter 链三路径放行(宁可用兼容换可用,不误杀存量会话):
 
 新 token(V79 起)三值齐备,三路径仅存量为触发;按 CLI TTL 30d 内自然消亡。cutover(按 iat 阈值强拒存量)评估见 spec 0245 §四,拍板前不实现。
 
+### 兼容期结束注记(YPJ-469 文档化,2026-12-13)
+
+**现状:兼容期尚未结束,风险仍在递减期。**
+
+- V79(`member_token` 表 + `jti` claim)落地于 **2026-12-05**(commit `28000b07`,PR #342)。
+- 存量无 `jti` token 的最长寿命 = CLI TTL **720h(30d)**(`application.yml: yangzhou.jwt.ttl-hours-cli`)——web 槽仅 8h,可忽略。
+- 因此**最迟 2027-01-04** 仍可能有合法无 `jti` token 在有效期内;此前 fail-open 三路径的触发者只是**递减**,不是归零。
+- 精确截止计算:token 最长生命 = V79 部署时刻 + 30d。代码/入库均未记录部署时刻,故取 commit 日 2026-12-05 作保守上界,对应 2027-01-04。时区/部署延迟最多再抹 1–2 天。
+
+**代码意图确认(非遗漏)**
+
+- `JwtAuthFilter#singleSessionOk` 的 `?: return true` 三处是**有意保留**的部署兼容,不是待补 TODO。改 fail-closed 属行为变更,须单独开票。
+
+**收紧为 fail-closed 的触发条件(任一满足即开票)**
+
+1. **时间** → 2027-01-05 起(上界过完、库内不可能再有合法无 `jti` token),此时收紧零误杀。
+2. **合规/审计要求** → 需要「强制全局会话唯一性」书面结论(如等保测评、外部渗透报告要求),则不等待期,直接按下面步骤配合强制重登。
+3. **spec 0245 §四 cutover 拍板** → 按 iat 阈值强拒的评估落地。
+
+**收紧方式(供后续票参考,不在 YPJ-469 实施)**
+
+- `singleSessionOk` 删三处 `return true`,改为无 `jti` / 无 `clientType` / 无注册行一律 `false`。
+- 配套:前端收到 `SESSION_REPLACED` / 401 后跳 `/login?reason=...` 已有链路(YPJ-369),无需新增 UI。
+- 影响面:极少数「V79 前签发且一直未重登」的 CLI 长活会话会失效,代价 = 重登一次。
+- 验证:改现有单测断言(fail-open 三例改为 fail-closed),并补一条「无 jti token 断言 401」。
+
 ## 5. 验收
 
 - [ ] 同一 client_type 二次登录后,旧 token 立即 401,新 token 200。
