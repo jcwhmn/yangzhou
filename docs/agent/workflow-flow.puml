@@ -1,0 +1,117 @@
+@startuml yangzhou-item-lifecycle
+title YPJ item 生命周期(2026-12-14 实况:含 QA 回退 / CI 回退;【】= 通知出口)
+
+skinparam state {
+  BackgroundColor #F7F7F5
+  BorderColor #555
+}
+
+state "To Do" as ToDo
+state "In Progress" as InProgress
+state "QA\n(专职,串行 8082)" as QA
+state "Manual Test\n(用户)" as ManualTest
+state "In Review" as InReview
+state "Done" as Done
+
+[*] --> ToDo : 建票(CLI/发现即建 → 默认 Backlog)
+
+ToDo --> InProgress : dev agent 开工\n先 assign 再 move(无主 409)
+
+InProgress --> QA : dev 门禁全绿(build+itest+test)\n票面追加 ## 验证清单\nassign QA Agent
+
+QA --> InReview : runner 全绿 + 清单无 manual\n建 PR → webhook pr_opened\n【Slack: PR 已建,待审阅】483
+
+QA --> ManualTest : runner 全绿 + 清单有 manual\nassign 用户\n【Slack: YPJ-N 待手工测试】
+
+QA --> InProgress : runner 红 / 异常(缺分支/缺清单/编译错)\ncomment(失败项+输出摘要)+ assign 原 dev + **列顶**\n【Slack: QA 退回】483
+
+ManualTest --> InReview : 用户 pass(comment + assign 原 dev)\ndev 建 PR → webhook
+
+ManualTest --> InProgress : 用户 fail(comment: 失败项+复现)\n用户 assign 原 dev → dev 搬回并**列顶**\n(用户不改状态)
+
+InReview --> Done : 用户审阅合并 → webhook pr_merged
+
+Done --> InProgress : 重开(reopen)
+
+InReview --> InProgress : CI check 失败(head 红)\n【Slack + comment + assign dev】484(状态不动)\n【状态回退+列顶】485
+
+InProgress --> InReview : CI 修复后\n改源码 → 进 QA 重验(已开 PR 不重建)\n不改源码(flaky/infra)→ 重跑 check 绿 485
+
+note right of QA
+  QA 队列排序(YPJ-481 已实现):
+  1. 返工票优先(进过 QA ≥2 次)
+  2. 同批按最近一次进入 QA 时刻升序
+end note
+
+note bottom of InProgress
+  所有「打回」入口统一:回 In Progress + assign 原 dev + 列顶
+  (2026-12-14 决策 2;483 落地前靠 board-order 手工置顶)
+end note
+
+@enduml
+
+
+@startuml qa-runner-exits
+title QA Runner `--once` 一轮的全部出口(YPJ-481 / 483 补全通知)
+
+start
+:取队首票(返工优先 → QA 入口时刻升序);
+:切 detached 到票分支 + pnpm install;
+
+partition "前置异常(均:退回 In Progress + 列顶 + 【Slack】)" {
+  if (有分支引用?) then (无)
+    :comment「缺分支引用」;
+    :sendBack → In Progress 置顶【483】;
+    stop
+  endif
+  if (有「## 验证清单」段?) then (无)
+    :comment「缺清单」;
+    :sendBack → In Progress 置顶【483】;
+    stop
+  endif
+  if (setup-lock 10min 内拿到? 且 3004 空闲?) then (否)
+    :alertEnv(不改状态、不改指派);
+    :【Slack: 环境故障】既有;
+    stop
+  endif
+  if (build test(含 bootJar+镜像)成功?) then (否)
+    if (故障类=编译/lint?) then (是)
+      :comment 失败输出;
+      :sendBack → In Progress 置顶【483】;
+      stop
+    else (否,infra)
+      :alertEnv;
+      :【Slack: 环境故障】既有;
+      stop
+    endif
+  endif
+}
+
+partition "验证(按票面清单,未写的项不跑)" {
+  if (清单含 e2e?) then (是)
+    :跑 e2e(2 worker, --retries=1, 只打 8082);
+  endif
+  if (清单含 api.http?) then (是)
+    :先清库补种 → 跑 api.http(恒全量);
+  endif
+}
+
+if (任一项红?) then (是)
+  :comment(失败项 + 原始输出摘要 + .qa-runs 目录);
+  :sendBack → In Progress 置顶【483】;
+  :【Slack: QA 退回】483;
+  stop
+else (否)
+  if (清单含 manual test?) then (是)
+    :move Manual Test + assign 用户;
+    :【Slack: 待手工测试】既有;
+    stop
+  else (否)
+    :gh pr create(已有 open PR 则跳过,F6);
+    :webhook pr_opened → In Review;
+    :【Slack: PR 已建,待审阅】483;
+    stop
+  endif
+endif
+
+@enduml

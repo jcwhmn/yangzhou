@@ -2,6 +2,7 @@
 
 > 由 AGENTS.md §真相源 触发加载:开票/推进状态/指派/排期/分支/PR/合并/sprint 收口前必读。
 > 2026-12-14 改版(YPJ-478):多 agent 并行开发 + 专职 QA 串行收口,状态机扩为五段,新增验证清单约定。
+> 流程图(状态机 + QA Runner 全部出口)= `docs/agent/workflow-flow.puml`(PlantUML;改了流程必须同步)。
 
 ## 角色与分工(2026-12-13 用户拍板,日记 workflow v2)
 
