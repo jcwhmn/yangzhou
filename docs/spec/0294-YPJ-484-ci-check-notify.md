@@ -12,7 +12,7 @@
 | 面 | 结论 |
 |---|---|
 | 入口 | `POST /api/github/webhook`(匿名 + 签名)。新增事件 `check_suite`,仅 `action=completed 且 conclusion=failure` 才进入处理;其余结论/动作直接 `ignored`。端点形状不变 → `api.http` 无需改(webhook 需 HMAC 签名,本来就不在 api.http 手测范围) |
-| 数据面 | **零表新增**,1 个迁移 `V100__activity_ci_failed.sql`(只把 `ck_item_activity_kind` 白名单加 `ci_failed`,同 V95/V96/V98/V99 惯例)。写:`item.assignee_object_id`(既有列)、`item_activity`(既有表)、`comment`(既有表)、`notification`(既有表)。读:`workflow_rule`(pr_opened 目标状态)、`item_activity`(推导原开发) |
+| 数据面 | **零表新增**,1 个迁移 `V101__activity_ci_failed.sql`(只把 `ck_item_activity_kind` 白名单加 `ci_failed`,同 V95/V96/V98/V99 惯例)。写:`item.assignee_object_id`(既有列)、`item_activity`(既有表)、`comment`(既有表)、`notification`(既有表)。读:`workflow_rule`(pr_opened 目标状态)、`item_activity`(推导原开发) |
 | 视图 | 票面时间线多一条 `ci_failed` 活动 + 一条 comment;通知铃多一条「分配给你」;状态列**不动**(仍在 In Review) |
 | 可观测面 | 复用既有 webhook 日志与 activity;无新指标。每条进入处理的 check_suite 都留一条 activity(含 suite id、失败项数),便于对账 |
 | 反向操作 | 指派误判 → 人工改派即可(两向);多写的 comment 可删(既有删除端点);`check_suite` 不在白名单时退回旧行为只需删一个字面量。无数据迁移,无不可逆 |
@@ -145,5 +145,5 @@ comment 正文固定带「自动化通知」字样,避免被当成人工讨论;�
 
 **票面「影响面」写「零表改动、零 schema 变更」,实际需要 1 个迁移**:`item_activity.kind` 有 CHECK 白名单(`ck_item_activity_kind`),新增活动类型必须扩白名单,这是本仓已重复 7 次的既有约定(V13/V14/V16/V40/V61/V95/V96/V99)。
 
-- 迁移 `V100__activity_ci_failed.sql`:drop + add 同一约束,只加 `'ci_failed'`;**不改任何数据、不加列、不加索引**,可回退(回退 = 再写一版去掉该项,已写入的行会因约束不符而无法插入新 ci_failed,但不影响既有行)。
+- 迁移 `V101__activity_ci_failed.sql`:drop + add 同一约束(**编号 V101 而非 V100**:与 YPJ-506 的 `V100__project_week_start_day.sql` 撞号,2026-12-15 让 506 保 V100),只加 `'ci_failed'`;**不改任何数据、不加列、不加索引**,可回退(回退 = 再写一版去掉该项,已写入的行会因约束不符而无法插入新 ci_failed,但不影响既有行)。
 - 若不扩白名单的替代方案:复用 `github_status_changed` kind 把 CI 失败塞进 old/new value——零迁移,但活动日志语义变浑,且后续 485 回退也要活动类型,故未采用。
