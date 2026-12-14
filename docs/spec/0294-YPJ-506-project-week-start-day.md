@@ -11,9 +11,9 @@
 
 | 面 | 结论 |
 |---|---|
-| 入口 | `PATCH /api/projects/{key}/settings`(body 增 `weekStartDay`);项目设置中枢 →「基础」分区新增「周起始日」下拉;新建项目走后端缺省 1(无入参)。**无 CLI 入口**(cli 无 settings 命令);**无导出入口**(项目导出不含设置字段,实查 `business/export` 零命中) |
+| 入口 | `PATCH /api/projects/{key}/settings`(body 增 `weekStartDay`);设置中枢「时间」分区的下拉由 YPJ-508 落地;新建项目走后端缺省 1(无入参)。**无 CLI 入口**(cli 无 settings 命令);**无导出入口**(项目导出不含设置字段,实查 `business/export` 零命中) |
 | 数据面 | 写 `project.week_start_day INT NOT NULL DEFAULT 1` + 命名 CHECK `ck_project_week_start_day`(1..7);存量行一律 1(周一);无级联、无关联表、无删除路径;无脏数据风险(有 CHECK) |
-| 视图 | 设置页:新下拉。月视图横轴:410 落地后读该值(410 期间固定周一,**本票不改 410 代码**);周视图横轴:411b 消费。甘特/看板/表格/详情/搜索不显示该字段 → 零变化 |
+| 视图 | 设置页:下拉(508)。月视图横轴:410 落地后读该值(410 期间固定周一,**本票不改 410 代码**);周视图横轴:411b 消费。甘特/看板/表格/详情/搜索不显示该字段 → 零变化 |
 | 可观测面 | 项目设置改动**本无活动日志设施**(release/milestone/workday 改动都不留痕),本票不为单字段新建日志设施;不触 `events-group-timeline` / `events-item-activity` 台账 |
 | 反向操作 | 幂等:改回 1 即恢复,无删除语义;归档/恢复项目不影响;跨视图无缓存(前端每次进视图 GET 项目),无需失效逻辑 |
 
@@ -77,12 +77,9 @@ val weekStartDay: Int = 1,
   weekStartDay: Int = 1(周一;1..7 对齐 ISO,YPJ-506)
 ```
 
-### 2.6 前端 `web/components/ProjectSettingsPanel.tsx`(+ `web/lib/texts.ts`)
-- `GET /api/projects/{key}` 的响应类型加 `weekStartDay: number`,state `const [weekStart, setWeekStart] = useState(1)`。
-- `save()` 的 PATCH body 加 `weekStartDay: weekStart`。
-- UI:在 release/milestone 两个 Switch 之后、`t.settings.estimateScaleTitle` 之前插一个 `TextField select size="small"`(宽 ~200):
-  标签 `t.settings.weekStart`,选项 `t.settings.weekStartOptions`(7 项,周一…周日)。
-
+### 2.6 前端 UI（**已移交 YPJ-508**，2026-12-15）
+设置中枢新增「时间」分区由 YPJ-508 承载，其中含本票的「周起始日」下拉（同批交付、同一 PATCH 契约）。
+本票前端零改动：只保证 `GET /api/projects/{key}` 回显 `weekStartDay`、`PATCH` 接受该字段。
 ### 2.7 操作流程(状态 × 动作 → 行为)
 
 | 状态 \ 动作 | 打开设置中枢 | 改下拉 | 点保存 | 点取消/关闭 |
@@ -123,7 +120,7 @@ val weekStartDay: Int = 1,
 
 | # | 问题 | 选项 | 建议 |
 |---|---|---|---|
-| Q1 | 「周起始日」控件挂哪 | (a) 现有「基础」分区(release/milestone 之下);(b) 新开「时间」分区(未来工作制面板同处) | **(a)** — 1 处改动、零预埋;工作制面板另票时再迁。**待拍板** |
+| Q1 | 「周起始日」控件挂哪 | (a) 现有「基础」分区;(b) 新开「时间」分区 | **已决:(b)** — 用户 2026-12-15 立案 YPJ-508 建「时间」分区(工作制/工作窗/午休/周起始日),UI 全部由 508 交付 |
 
 ---
 
