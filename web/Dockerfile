@@ -6,7 +6,8 @@ WORKDIR /app
 # 0237 随手修 YPJ-346 遗留:锁文件真相源已切 pnpm-lock.yaml(packageManager 字段钉版),npm ci 引用已失效
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable pnpm
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# YPJ-495:pnpm-workspace.yaml 携带 overrides(YPJ-468 postcss);缺了它镜像内配置与锁文件不匹配 → frozen 安装拒
 RUN pnpm install --frozen-lockfile
 COPY . .
 ARG BACKEND_URL=http://api:8080
