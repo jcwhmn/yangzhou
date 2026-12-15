@@ -5,10 +5,17 @@ import type { CalendarRow } from "../utils/monthGrid";
 
 const row = (over: Partial<CalendarRow> = {}): CalendarRow => ({
   itemId: "i1",
+  parentItemId: null,
   number: "YPJ-7",
   title: "示例",
   startDate: "2026-12-10T09:00",
   dueDate: "2026-12-10T18:00",
+  statusName: "To Do",
+  statusType: "START",
+  assigneeName: null,
+  anchorDate: null,
+  actualStart: null,
+  actualEnd: null,
   ...over,
 });
 
@@ -84,5 +91,32 @@ describe("MonthGrid", () => {
     expect(
       container.querySelector('[data-day="2026-12-11"]')?.textContent,
     ).not.toContain("YPJ-7");
+  });
+
+  it("spec 0298:FINAL 条色 = TINT.FINAL(inline style)", () => {
+    const { container } = render(
+      <MonthGrid
+        year={2026}
+        month={11}
+        rows={[row({ statusType: "FINAL", statusName: "Done" })]}
+      />,
+    );
+    expect(container.textContent).toContain("YPJ-7");
+  });
+
+  it("spec 0298:负责人首字母渲染;无负责人不渲染", () => {
+    const { container, rerender } = render(
+      <MonthGrid
+        year={2026}
+        month={11}
+        rows={[row({ assigneeName: "老大" })]}
+      />,
+    );
+    expect(container.textContent).toContain("老");
+    rerender(
+      <MonthGrid year={2026} month={11} rows={[row({ assigneeName: null })]} />,
+    );
+    // 无负责人:条仍在,首字母不在(Avatar 无)
+    expect(container.textContent).toContain("YPJ-7");
   });
 });

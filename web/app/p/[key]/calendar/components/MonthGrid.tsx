@@ -1,8 +1,9 @@
 "use client";
 
 // YPJ-410(spec 0295 §2.3):月格渲染。纯展示 —— 数据归一在 utils/monthGrid.ts,取数在 hooks。
+// YPJ-412(spec 0298 §2.3):条色 = statusTint(spec 0165 真相源);条尾负责人首字母。
 import { useState } from "react";
-import { Box, Button, Menu, MenuItem, Typography } from "@mui/material";
+import { Avatar, Box, Button, Menu, MenuItem, Typography } from "@mui/material";
 import { t } from "@/lib/texts";
 import { tokens } from "@/lib/tokens";
 import {
@@ -12,15 +13,19 @@ import {
   placeRows,
   type CalendarRow,
 } from "../utils/monthGrid";
+import { initialOf } from "../utils/filters";
+import { statusTint } from "../../gantt/statusTint";
 
 export function MonthGrid({
   year,
   month,
   rows,
+  tiers,
 }: {
   year: number;
   month: number;
   rows: CalendarRow[];
+  tiers?: { map: Map<string, number>; count: number };
 }) {
   const grid = buildMonthGrid(year, month);
   const placed = placeRows(rows);
@@ -83,24 +88,46 @@ export function MonthGrid({
               >
                 {cell.date.getDate()}
               </Typography>
-              {visible.map((row) => (
-                <Typography
-                  key={`${row.itemId}-${key}`}
-                  variant="caption"
-                  noWrap
-                  title={`${row.number} ${row.title}`}
-                  sx={{
-                    display: "block",
-                    mt: 0.5,
-                    px: 0.5,
-                    bgcolor: "action.selected",
-                    borderRadius: 0.5,
-                    fontSize: tokens.font.xs,
-                  }}
-                >
-                  {row.number} {row.title}
-                </Typography>
-              ))}
+              {visible.map((row) => {
+                const tier = tiers?.map.get(row.statusName) ?? null;
+                const tint = statusTint(
+                  row.statusType,
+                  tier,
+                  tiers?.count ?? 0,
+                );
+                return (
+                  <Typography
+                    key={`${row.itemId}-${key}`}
+                    variant="caption"
+                    noWrap
+                    title={`${row.number} ${row.title}`}
+                    sx={{
+                      display: "block",
+                      mt: 0.5,
+                      px: 0.5,
+                      bgcolor: tint ?? "action.selected", // 三色(§5.5);null/未知 → 410 中性色
+                      borderRadius: 0.5,
+                      fontSize: tokens.font.xs,
+                    }}
+                  >
+                    {row.number} {row.title}
+                    {row.assigneeName && (
+                      <Avatar
+                        component="span"
+                        sx={{
+                          width: 16,
+                          height: 16,
+                          fontSize: tokens.font.xxs,
+                          ml: 0.5,
+                          verticalAlign: "middle",
+                        }}
+                      >
+                        {initialOf(row.assigneeName)}
+                      </Avatar>
+                    )}
+                  </Typography>
+                );
+              })}
               {overflow.length > 0 && (
                 <Button
                   size="small"

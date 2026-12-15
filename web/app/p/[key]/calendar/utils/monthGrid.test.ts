@@ -10,10 +10,17 @@ import {
 
 const row = (over: Partial<CalendarRow> = {}): CalendarRow => ({
   itemId: "i1",
+  parentItemId: null,
   number: "YPJ-7",
   title: "示例",
   startDate: "2026-12-01T09:00",
   dueDate: "2026-12-01T18:00",
+  statusName: "To Do",
+  statusType: "START",
+  assigneeName: null,
+  anchorDate: null,
+  actualStart: null,
+  actualEnd: null,
   ...over,
 });
 

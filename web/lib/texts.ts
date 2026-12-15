@@ -892,5 +892,18 @@ export const t = {
     retry: "重试",
     more: (n: number) => `+${n}`,
     moreTitle: "当日全部条目",
+    // YPJ-412(spec 0298):筛选 + 抽屉
+    scope: "范围",
+    board: "看板",
+    assignee: "负责人",
+    status: "状态",
+    clearAll: "Clear All",
+    filterChip: (kind: string, vals: string) => `${kind}:${vals}`,
+    unscheduled: (n: number) => `未排期 (${n})`,
+    drawerClose: "收起",
+    drawerEmpty: "没有未排期的条目",
+    unscheduledBtn: "未排期",
+    filteredEmpty: "筛选后无条目",
+    filteredEmptyHint: "放宽或清除筛选条件后重试。",
   },
 };
