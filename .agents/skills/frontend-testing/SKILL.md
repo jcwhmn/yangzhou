@@ -69,3 +69,4 @@ npm run ratio                   # 单测:e2e ≥ 8:1(读 vitest-report.json,详�
 - 每验证绿点就地 commit(消息带票号 + 绿点说明),不攒一票一提交。
 - 改测试文件后**先 `npx prettier --write <files>`** 再谈绿(`format:check` CI 会拦;`docs/` 不在 web format 范围)。
 - 本仓 `Dropdown`/Autocomplete/Chip 等交互坑见上节——写用例前先扫一眼,少走弯路。
+- **改前端(改样式/新增组件)声称完成前必须加跑 `node --test scripts/visual-lint.test.mjs`**(独立 node:test,`npm test` 不跑;CI web job 会跑,本地不跑必把红漏到 CI;YPJ-457/509 实验两次实锤拦截裸字号)。
