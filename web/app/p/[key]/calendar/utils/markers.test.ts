@@ -87,6 +87,78 @@ describe("buildDayMarkers", () => {
   });
 });
 
+// spec 0303 分支补齐(CI 门:app 下 utils 组 branches 需 ≥90):
+// daysText 四路 / 关口就绪度 / version 有无 / 两处 continue。
+it("M6 daysText 四路:已超期优先、days null 不显示、剩 N 天、已超 N 天", () => {
+  const map = buildDayMarkers(
+    [
+      ms({ milestoneId: "a", overdue: true, daysToTarget: -3 }),
+      ms({ milestoneId: "b", daysToTarget: null }),
+      ms({ milestoneId: "c", daysToTarget: 0 }),
+      ms({ milestoneId: "d", daysToTarget: -2 }),
+    ],
+    [],
+  );
+  const lines = (id: string) =>
+    buildDayMarkers(
+      [
+        ms({
+          milestoneId: id,
+          overdue: id === "a",
+          daysToTarget: id === "b" ? null : id === "c" ? 0 : -2,
+        }),
+      ],
+      [],
+    ).get("2026-12-16")![0]!.tooltipLines;
+  expect(lines("a")).toContain("已超期");
+  expect(lines("b").some((l) => l.includes("剩") || l.includes("已超"))).toBe(
+    false,
+  );
+  expect(lines("c")).toContain("剩 0 天");
+  expect(lines("d")).toContain("已超 2 天");
+  expect(map.size).toBe(1);
+});
+
+it("M7 关口就绪度:两值齐才出该行", () => {
+  const full = buildDayMarkers([ms({ gateDone: 2, gateTotal: 3 })], []).get(
+    "2026-12-16",
+  )![0]!;
+  expect(full.tooltipLines).toContain("关口就绪度:2/3");
+  const half = buildDayMarkers([ms({ gateDone: 2, gateTotal: null })], []).get(
+    "2026-12-16",
+  )![0]!;
+  expect(half.tooltipLines.some((l) => l.includes("关口就绪度"))).toBe(false);
+});
+
+it("M8 released 无 releasedDate 不画;planned 无 targetDate 不画", () => {
+  expect(
+    buildDayMarkers([], [rel({ status: "released", releasedDate: null })]).size,
+  ).toBe(0);
+  expect(buildDayMarkers([], [rel({ targetDate: null })]).size).toBe(0);
+});
+
+it("M9 version 有无影响 tooltip 行(含 released/planned 两路)", () => {
+  const released = buildDayMarkers(
+    [],
+    [
+      rel({
+        status: "released",
+        releasedDate: "2026-12-18",
+        version: null,
+        targetDate: null,
+      }),
+    ],
+  ).get("2026-12-18")![0]!;
+  expect(released.tooltipLines.some((l) => l.startsWith("版本:"))).toBe(false);
+  expect(released.tooltipLines.some((l) => l.includes("目标发布日"))).toBe(
+    false,
+  );
+  const planned = buildDayMarkers([], [rel({ version: null })]).get(
+    "2026-12-20",
+  )![0]!;
+  expect(planned.tooltipLines.some((l) => l.startsWith("版本:"))).toBe(false);
+});
+
 describe("bandDaysOf", () => {
   const sp = (id: string, s: string | null, e: string | null) => ({
     sprintId: id,
@@ -119,5 +191,10 @@ describe("bandDaysOf", () => {
       to,
     );
     expect(days.size).toBe(2); // 12-01..12-02
+  });
+
+  it("B3 日期坏值(parseDay 失败)跳过,不抛", () => {
+    const days = bandDaysOf([sp("a", "bad", "2026-12-12")], ["a"], from, to);
+    expect(days.size).toBe(0);
   });
 });
