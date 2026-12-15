@@ -532,25 +532,42 @@ export default function ItemDetailPage() {
   // spec 0279:omitEstimate = flush 时预估非法(打字半截)→ 省掉预估段保住正文草稿。
   async function patchBasicsAndTimeline(omitEstimate = false) {
     setSaving(true); // 直到 load() 回填落地才解锁(见 finally)
+    // YPJ-507 走查实锤:startIncomplete = 本地 startDate 有日期但时刻空,而 item 原本带时刻 → 时刻编辑未完成。
+    // 同 spec 0279 omitEstimate 先例:省略 startDate 字段(后端 null=保持存量),防任意字段保存时 date-only 静默改时刻。
+    const startIncomplete =
+      !!item &&
+      startTime === "" &&
+      (item.startDate?.slice(11, 16) ?? "") !== "";
     // YPJ-244(spec 0151):due 与 estimate 都被改时,后改字段后发 PATCH(API 后写者为准;
     // 单改/未改维持单 PATCH——同值重发不触发互算,0150 通用门)。start 恒随第一个 PATCH。
     const base = {
       title,
       description: description || null,
       type,
-      startDate: startDate
-        ? startTime
-          ? `${startDate}T${startTime}`
-          : startDate
-        : "",
+      ...(startIncomplete
+        ? {}
+        : {
+            startDate: startDate
+              ? startTime
+                ? `${startDate}T${startTime}`
+                : startDate
+              : "",
+          }),
       priority,
     };
     // YPJ-282:即时保存下用户可能先填 due(due-only 会被后端 400 拒,§12.5);
-    // start 空时随 due 同日占位(提交者可见:同请求双显式,不走互算),与保存按钮行为一致
-    const effectiveStart =
-      startDate ||
-      (dueDate ? (startTime ? `${dueDate}T${startTime}` : dueDate) : "");
-    const startPart = { startDate: effectiveStart };
+    // start 空时随 due 同日占位(提交者可见:同请求双显式,不走互算),与保存按钮行为一致。
+    // YPJ-507 走查实锤:start 非空时必须带时刻(曾返回纯日期覆盖 base 的完整拼接,后端 date-only 静默补 workdayStart)。
+    const effectiveStart = startDate
+      ? startTime
+        ? `${startDate}T${startTime}`
+        : startDate
+      : dueDate
+        ? startTime
+          ? `${dueDate}T${startTime}`
+          : dueDate
+        : "";
+    const startPart = startIncomplete ? {} : { startDate: effectiveStart };
     const duePart = {
       dueDate: dueDate ? (dueTime ? `${dueDate}T${dueTime}` : dueDate) : "",
     };
@@ -1057,7 +1074,9 @@ export default function ItemDetailPage() {
           }}
           onStartTime={(v) => {
             setStartTime(v);
-            scheduleTimelineSave.schedule();
+            // YPJ-507 走查实锤:清空/半输入的空值触发防抖 → date-only PATCH → 后端静默补 workdayStart,时刻被改。
+            // 空值(中间态)不调度;填上有效时刻才保存。
+            if (v !== "") scheduleTimelineSave.schedule();
           }}
           onDueDate={(v) => {
             setDueDate(v);
@@ -1069,7 +1088,7 @@ export default function ItemDetailPage() {
             setDueTime(v);
             setDueDirty(true);
             setLastEdited("due");
-            scheduleTimelineSave.schedule();
+            if (v !== "") scheduleTimelineSave.schedule(); // 同开始时刻:空值中间态不调度
           }}
           priority={priority}
           onPriorityChange={(v) => {
