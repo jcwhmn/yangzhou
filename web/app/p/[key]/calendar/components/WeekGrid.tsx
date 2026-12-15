@@ -203,7 +203,16 @@ export function WeekGrid({
                     >
                       <Typography
                         variant="caption"
-                        noWrap
+                        // YPJ-507 用户需求:条上编号/标题换行显示;单格条高度不足仍单行,跨格条两行截断
+                        noWrap={seg.rowTo - seg.rowFrom < 2}
+                        {...(seg.rowTo - seg.rowFrom >= 2
+                          ? {
+                              display: "-webkit-box",
+                              WebkitBoxOrient: "vertical",
+                              WebkitLineClamp: 2,
+                              overflow: "hidden",
+                            }
+                          : {})}
                         title={`${seg.row.number} ${seg.row.title}`}
                         sx={{ fontSize: tokens.font.xs }}
                       >

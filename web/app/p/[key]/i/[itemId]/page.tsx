@@ -558,6 +558,13 @@ export default function ItemDetailPage() {
       ? {} // spec 0279:非法预估(打字半截)不提交,否则 flush 必 400、整笔草稿都落不了盘
       : { estimateValue: estValue, estimateUnit: estUnit };
     const estChanged = estDirty && !omitEstimate;
+    // YPJ-507 走查实锤:start/due 同发会被后端视为双显式排期窗口(start>due → 400「开始日期不能晚于截止日期」,
+    // 保存静默失败回填旧值)。start/est 有改动时不携带 dueDate → 后端走 0151 果随因/后写者铺算(due = start + estimate);
+    // 纯标题等未动场景维持恒发(保持无 due item 一动即铺算的 H2 行为)。
+    const startDirty =
+      !!item &&
+      (startDate !== (item.startDate?.slice(0, 10) ?? "") ||
+        startTime !== (item.startDate?.slice(11, 16) ?? ""));
     const patch = (body: object) =>
       api<{ warnings?: string[] }>(`/api/items/${itemId}`, {
         method: "PATCH",
@@ -576,7 +583,15 @@ export default function ItemDetailPage() {
         rs.push(await patch({ ...base, ...startPart, ...estPart }));
         rs.push(await patch(duePart));
       } else {
-        rs.push(await patch({ ...base, ...startPart, ...duePart, ...estPart }));
+        const carryDue = !startDirty && !estChanged;
+        rs.push(
+          await patch({
+            ...base,
+            ...startPart,
+            ...(carryDue ? duePart : {}),
+            ...estPart,
+          }),
+        );
       }
 
       collect(rs);
