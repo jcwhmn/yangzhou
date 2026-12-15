@@ -143,7 +143,14 @@ export default function BoardCard({
             )}
           </AssignPopover>
           <Stack spacing={0.25} sx={{ flex: 1, minWidth: 0 }}>
-            <Stack direction="row" spacing={0.75} alignItems="center">
+            <Stack
+              direction="row"
+              spacing={0.75}
+              alignItems="center"
+              useFlexGap
+              flexWrap="wrap"
+              sx={{ rowGap: 0.25 }}
+            >
               <ItemCodeTrail
                 numberAs="strong"
                 number={it.number}
@@ -155,6 +162,25 @@ export default function BoardCard({
                 }
                 shorten={short}
               />
+              {it.sprintName && (
+                // spec 0307 追加:组名缩略(V39 插队缓冲区 → V39);命名无数字则回退 ellipsis
+                <Tooltip title={it.sprintName}>
+                  <Typography
+                    component="span"
+                    variant="caption"
+                    noWrap
+                    aria-label={it.sprintName}
+                    sx={{
+                      color: "text.secondary",
+                      maxWidth: 72,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {abbrevGroupName(it.sprintName)}
+                  </Typography>
+                </Tooltip>
+              )}
               {(onUp || onDown) && (
                 <Stack
                   direction="row"
@@ -240,7 +266,6 @@ export default function BoardCard({
               it.estimateValue != null ||
               it.blocked ||
               (it.feasSignal && it.feasSignal !== "GREEN") ||
-              it.sprintName ||
               reqs.length > 0 ||
               labels.length > 0 ||
               (it.closeReason && it.closeReason !== "done")) && (
@@ -313,25 +338,6 @@ export default function BoardCard({
                     color="warning.main"
                     testId="card-blocked"
                   />
-                )}
-                {it.sprintName && (
-                  // spec 0307 追加:组名缩略(V39 插队缓冲区 → V39);不含数字的命名回退 ellipsis
-                  <Tooltip title={it.sprintName}>
-                    <Typography
-                      component="span"
-                      variant="caption"
-                      noWrap
-                      aria-label={it.sprintName}
-                      sx={{
-                        color: "text.secondary",
-                        maxWidth: 64,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {abbrevGroupName(it.sprintName)}
-                    </Typography>
-                  </Tooltip>
                 )}
                 {reqs.length > 0 && (
                   <Tag
