@@ -15,6 +15,8 @@ import {
 } from "../utils/monthGrid";
 import { initialOf } from "../utils/filters";
 import { statusTint } from "../../gantt/statusTint";
+import type { DayMarker } from "../utils/markers";
+import CalendarFlags from "./CalendarFlags";
 
 export function MonthGrid({
   year,
@@ -26,6 +28,10 @@ export function MonthGrid({
   dragActive = false,
   onDragStartRow,
   onDropCell,
+  // YPJ-413(spec 0303):标记层
+  markers,
+  bandDays,
+  projectKey,
 }: {
   year: number;
   month: number;
@@ -36,6 +42,12 @@ export function MonthGrid({
   dragActive?: boolean;
   onDragStartRow?: (row: CalendarRow) => void;
   onDropCell?: (day: string) => void;
+  /** YPJ-413(spec 0303):按日旗标(dayKey → markers) */
+  markers?: Map<string, DayMarker[]>;
+  /** YPJ-413(spec 0303):选中 sprint 带底色的日期键并集 */
+  bandDays?: Set<string>;
+  /** YPJ-413:旗标跳转用 projectKey */
+  projectKey: string;
 }) {
   const grid = buildMonthGrid(year, month, weekStartDay);
   const placed = placeRows(rows);
@@ -78,6 +90,7 @@ export function MonthGrid({
         {grid.map((cell) => {
           const key = dayKey(cell.date);
           const { visible, overflow } = cellLayout(placed.get(key) ?? []);
+          const dayMarkers = markers?.get(key);
           return (
             <Box
               key={key}
@@ -113,6 +126,23 @@ export function MonthGrid({
                 outline: dragActive && hoverKey === key ? 2 : undefined,
                 outlineColor: "primary.main",
                 outlineOffset: -2,
+                // YPJ-413(spec 0303):选中 sprint 带(淡色;今日高亮优先)
+                ...(key === todayKey
+                  ? {}
+                  : bandDays?.has(key)
+                    ? { bgcolor: "action.hover" }
+                    : {}),
+                // YPJ-413:旗标线(左 2px;虚=计划时点,实=已发生;>3 lineOnly 只画线)
+                ...(dayMarkers?.length
+                  ? {
+                      borderLeft: (th) =>
+                        `2px ${dayMarkers[0].dashed ? "dashed" : "solid"} ${
+                          dayMarkers[0].dashed
+                            ? th.palette.primary.main
+                            : th.palette.success.main
+                        }`,
+                    }
+                  : {}),
               }}
             >
               <Typography
@@ -122,6 +152,9 @@ export function MonthGrid({
               >
                 {cell.date.getDate()}
               </Typography>
+              {dayMarkers && dayMarkers.length > 0 && (
+                <CalendarFlags markers={dayMarkers} projectKey={projectKey} />
+              )}
               {visible.map((row) => {
                 const tier = tiers?.map.get(row.statusName) ?? null;
                 const tint = statusTint(
@@ -144,8 +177,13 @@ export function MonthGrid({
                       bgcolor: tint ?? "action.selected", // 三色(§5.5);null/未知 → 410 中性色
                       borderRadius: 0.5,
                       fontSize: tokens.font.xs,
+                      // YPJ-413(spec 0303):overdue 红边框(不覆盖三色语义)
+                      ...(row.overdue
+                        ? { border: "1px solid", borderColor: "error.main" }
+                        : {}),
                     }}
                   >
+                    {row.overdue ? "⚠ " : ""}
                     {row.number} {row.title}
                     {row.assigneeName && (
                       <Avatar

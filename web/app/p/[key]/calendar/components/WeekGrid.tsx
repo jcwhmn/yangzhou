@@ -11,6 +11,8 @@ import { dayKey, type CalendarRow } from "../utils/monthGrid";
 import { placeWeekBars, type WeekRow } from "../utils/weekGrid";
 import { initialOf } from "../utils/filters";
 import { statusTint } from "../../gantt/statusTint";
+import type { DayMarker } from "../utils/markers";
+import CalendarFlags from "./CalendarFlags";
 
 /** 每行固定高(px):小时格与压缩格同高(SRS §5.4.4 压缩格占位高度 = 小格) */
 export const WEEK_ROW_H = 28;
@@ -38,6 +40,9 @@ export function WeekGrid({
   dragActive = false,
   onDragStartRow,
   onDropCell,
+  markers,
+  bandDays,
+  projectKey,
 }: {
   columns: Date[];
   weekRows: WeekRow[];
@@ -46,6 +51,11 @@ export function WeekGrid({
   dragActive?: boolean;
   onDragStartRow?: (row: CalendarRow) => void;
   onDropCell?: (day: string, hour: number) => void;
+  /** YPJ-413(spec 0303):按日旗标 */
+  markers?: Map<string, DayMarker[]>;
+  /** YPJ-413(spec 0303):选中 sprint 带底色日期键并集 */
+  bandDays?: Set<string>;
+  projectKey: string;
 }) {
   const placed = useMemo(
     () => placeWeekBars(rows, weekRows, columns),
@@ -111,6 +121,7 @@ export function WeekGrid({
         {columns.map((c) => {
           const key = dayKey(c);
           const isToday = key === todayKey;
+          const dayMarkers = markers?.get(key);
           return (
             <Box
               key={key}
@@ -123,6 +134,17 @@ export function WeekGrid({
                 borderBottom: 1,
                 borderColor: "divider",
                 bgcolor: isToday ? "action.hover" : undefined, // 今日列高亮(SRS §5.9)
+                // YPJ-413(spec 0303):旗标线(列头左 2px,虚/实)
+                ...(dayMarkers?.length
+                  ? {
+                      borderLeft: (th) =>
+                        `2px ${dayMarkers[0].dashed ? "dashed" : "solid"} ${
+                          dayMarkers[0].dashed
+                            ? th.palette.primary.main
+                            : th.palette.success.main
+                        }`,
+                    }
+                  : {}),
               }}
             >
               <Typography
@@ -132,6 +154,9 @@ export function WeekGrid({
               >
                 {t.calendar.weekdays[(c.getDay() + 6) % 7]} {c.getDate()}
               </Typography>
+              {dayMarkers && dayMarkers.length > 0 && (
+                <CalendarFlags markers={dayMarkers} projectKey={projectKey} />
+              )}
             </Box>
           );
         })}
@@ -192,6 +217,12 @@ export function WeekGrid({
                 outline: dragActive && hoverDay === key ? 2 : undefined,
                 outlineColor: "primary.main",
                 outlineOffset: -2,
+                // YPJ-413(spec 0303):选中 sprint 带淡色(列;今日高亮优先)
+                ...(isToday
+                  ? {}
+                  : bandDays?.has(key)
+                    ? { bgcolor: "action.hover" }
+                    : {}),
               }}
             >
               {weekRows.map((_, i) => (
@@ -238,6 +269,10 @@ export function WeekGrid({
                         overflow: "hidden",
                         display: "flex",
                         alignItems: "center",
+                        // YPJ-413(spec 0303):overdue 红边框(不覆盖三色)
+                        ...(seg.row.overdue
+                          ? { border: "1px solid", borderColor: "error.main" }
+                          : {}),
                       }}
                     >
                       <Typography
@@ -252,9 +287,10 @@ export function WeekGrid({
                               overflow: "hidden",
                             }
                           : {})}
-                        title={`${seg.row.number} ${seg.row.title}`}
+                        title={`${seg.row.overdue ? "⚠ " : ""}${seg.row.number} ${seg.row.title}`}
                         sx={{ fontSize: tokens.font.xs }}
                       >
+                        {seg.row.overdue ? "⚠ " : ""}
                         {seg.row.number} {seg.row.title}
                         {seg.row.assigneeName && (
                           <Avatar

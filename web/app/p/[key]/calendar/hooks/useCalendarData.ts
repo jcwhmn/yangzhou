@@ -7,10 +7,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { activeTierMap } from "../../gantt/statusTint";
-import type { GanttRow } from "../../gantt/types";
+import type {
+  GanttRow,
+  MilestoneMarker,
+  ReleaseMarker,
+} from "../../gantt/types";
 import type { CalendarRow } from "../utils/monthGrid";
 import { unscheduledOf } from "../utils/filters";
+import { buildDayMarkers, type DayMarker } from "../utils/markers";
 import type { CalendarProj } from "../utils/weekGrid";
+import { listSprints } from "@/lib/sprints";
 
 export type ScopeSel = {
   /** 看板(缺省选项) */
@@ -30,6 +36,15 @@ export type CalendarData = {
   statuses: { name: string; statusType: string; position: number }[];
   /** 范围选项:sprint 组 */
   sprintOpts: { groupId: string; name: string }[];
+  /** YPJ-413(spec 0303):sprint 全字段(带底色用 start/end) */
+  sprints: {
+    sprintId: string;
+    name: string;
+    startDate: string | null;
+    endDate: string | null;
+  }[];
+  /** YPJ-413(spec 0303):按日归一的 milestone/release 旗标(不受筛选,项目级时点) */
+  markers: Map<string, DayMarker[]>;
   /** 负责人选项 */
   assigneeOpts: { memberId: string; displayName: string }[];
   /** 项目设置(周起始日/工作制,YPJ-411 周视图消费;506/508 已交付契约) */
@@ -57,6 +72,7 @@ const toRow = (r: GanttRow): CalendarRow => ({
   anchorDate: r.anchorDate,
   actualStart: r.actualStart,
   actualEnd: r.actualEnd,
+  overdue: r.overdue, // YPJ-413(spec 0303):后端已算(now>due 且非 FINAL)
 });
 
 /** 叶行(无任何子条目的 item);全量行保留供未排期判定 */
@@ -78,6 +94,17 @@ export default function useCalendarData(
   const [sprintOpts, setSprintOpts] = useState<
     { groupId: string; name: string }[]
   >([]);
+  // YPJ-413(spec 0303):sprint 全字段(带底色)+ milestone/release 旗标
+  const [sprints, setSprints] = useState<
+    {
+      sprintId: string;
+      name: string;
+      startDate: string | null;
+      endDate: string | null;
+    }[]
+  >([]);
+  const [ms, setMs] = useState<MilestoneMarker[]>([]);
+  const [rel, setRel] = useState<ReleaseMarker[]>([]);
   const [assigneeOpts, setAssigneeOpts] = useState<
     { memberId: string; displayName: string }[]
   >([]);
@@ -108,29 +135,43 @@ export default function useCalendarData(
           ).then((d) => d.rows),
         );
       }
-      const [ganttLists, proj, sprints, members] = await Promise.all([
-        Promise.all(jobs),
-        api<{
-          statuses: {
-            name: string;
-            statusType: string;
-            position: number;
-          }[];
-          weekStartDay: number;
-          workMode: string;
-          workdayStart: string;
-          workdayEnd: string;
-          workdayBreakStart: string | null;
-          workdayBreakEnd: string | null;
-        }>(`/api/projects/${key}`),
-        // 选项类失败不阻塞主数据(选择器留空,静默)
-        api<{ groupId: string; name: string }[]>(
-          `/api/projects/${key}/groups?type=sprint`,
-        ).catch(() => []),
-        api<{ memberId: string; displayName: string }[]>(
-          `/api/projects/${key}/members`,
-        ).catch(() => []),
-      ]);
+      const [ganttLists, proj, sprintsRaw, members, msRaw, relRaw] =
+        await Promise.all([
+          Promise.all(jobs),
+          api<{
+            statuses: {
+              name: string;
+              statusType: string;
+              position: number;
+            }[];
+            weekStartDay: number;
+            workMode: string;
+            workdayStart: string;
+            workdayEnd: string;
+            workdayBreakStart: string | null;
+            workdayBreakEnd: string | null;
+          }>(`/api/projects/${key}`),
+          // 选项类失败不阻塞主数据(选择器留空,静默)
+          // YPJ-413:listSprints 全字段(start/end 供带底色;选项映射保持 FilterBar 契约)
+          listSprints(key)
+            .then((all) =>
+              all.map((s) => ({
+                sprintId: s.sprintId,
+                name: s.name,
+                startDate: s.startDate,
+                endDate: s.endDate,
+              })),
+            )
+            .catch(() => []),
+          api<{ memberId: string; displayName: string }[]>(
+            `/api/projects/${key}/members`,
+          ).catch(() => []),
+          // YPJ-413:旗标数据(甘特同款端点);失败静默(纯展示层,不挡主数据)
+          api<MilestoneMarker[]>(`/api/projects/${key}/milestones`).catch(
+            () => [],
+          ),
+          api<ReleaseMarker[]>(`/api/projects/${key}/releases`).catch(() => []),
+        ]);
       if (seq !== seqRef.current) return; // 后发响应优先
       const seen = new Set<string>();
       const merged: GanttRow[] = [];
@@ -152,7 +193,15 @@ export default function useCalendarData(
         workdayBreakStart: proj.workdayBreakStart ?? null,
         workdayBreakEnd: proj.workdayBreakEnd ?? null,
       });
-      setSprintOpts(sprints);
+      setSprints(Array.isArray(sprintsRaw) ? sprintsRaw : []);
+      setSprintOpts(
+        (Array.isArray(sprintsRaw) ? sprintsRaw : []).map((s) => ({
+          groupId: s.sprintId,
+          name: s.name,
+        })),
+      );
+      setMs(Array.isArray(msRaw) ? msRaw : []);
+      setRel(Array.isArray(relRaw) ? relRaw : []);
       setAssigneeOpts(members);
     } catch {
       if (seq !== seqRef.current) return;
@@ -179,6 +228,8 @@ export default function useCalendarData(
     () => (allRows ? unscheduledOf(allRows) : []),
     [allRows],
   );
+  // YPJ-413:旗标归一(ms/rel 变化才重算;纯前端,项目级,不随筛选)
+  const markers = useMemo(() => buildDayMarkers(ms, rel), [ms, rel]);
 
   return {
     rows,
@@ -186,6 +237,8 @@ export default function useCalendarData(
     tiers,
     statuses,
     sprintOpts,
+    sprints,
+    markers,
     assigneeOpts,
     proj,
     loading: rows === null && error === null,

@@ -23,6 +23,8 @@ export type CalendarRow = {
   anchorDate: string | null;
   actualStart: string | null;
   actualEnd: string | null;
+  /** YPJ-413(spec 0303):后端已算(now>due 且非 FINAL);红边框+⚠ 前缀 */
+  overdue: boolean;
 };
 
 /** 格内最多平铺的条数;超出才出「+N」(spec 0295 §2.3) */

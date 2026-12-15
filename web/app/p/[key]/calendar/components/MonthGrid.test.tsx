@@ -1,6 +1,20 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { MonthGrid } from "./MonthGrid";
+import { buildDayMarkers } from "../utils/markers";
+import type { MilestoneMarker } from "../../gantt/types";
+
+const ms = (over: Partial<MilestoneMarker> = {}): MilestoneMarker => ({
+  milestoneId: "m1",
+  name: "M1",
+  status: "planned",
+  targetDate: "2026-12-16",
+  overdue: false,
+  gateDone: null,
+  gateTotal: null,
+  daysToTarget: 5,
+  ...over,
+});
 import type { CalendarRow } from "../utils/monthGrid";
 
 const row = (over: Partial<CalendarRow> = {}): CalendarRow => ({
@@ -16,6 +30,7 @@ const row = (over: Partial<CalendarRow> = {}): CalendarRow => ({
   anchorDate: null,
   actualStart: null,
   actualEnd: null,
+  overdue: false,
   ...over,
 });
 
@@ -24,6 +39,7 @@ describe("MonthGrid", () => {
   it("C1 跨日条在跨越的每格各出现一次", () => {
     const { container } = render(
       <MonthGrid
+        projectKey="P"
         year={2026}
         month={11}
         rows={[
@@ -43,7 +59,7 @@ describe("MonthGrid", () => {
     const rows = Array.from({ length: 5 }, (_, i) =>
       row({ itemId: `i${i}`, number: `YPJ-${10 + i}`, title: `条目${i}` }),
     );
-    render(<MonthGrid year={2026} month={11} rows={rows} />);
+    render(<MonthGrid projectKey="P" year={2026} month={11} rows={rows} />);
     expect(screen.getByText("+2")).toBeTruthy();
     expect(screen.getByText("YPJ-10 条目0")).toBeTruthy();
     expect(screen.queryByText("YPJ-14 条目4")).toBeNull(); // 溢出项未平铺
@@ -56,7 +72,7 @@ describe("MonthGrid", () => {
 
   it("C3 残日格标 data-out=1(置灰),本月格标 0", () => {
     const { container } = render(
-      <MonthGrid year={2026} month={11} rows={[]} />,
+      <MonthGrid projectKey="P" year={2026} month={11} rows={[]} />,
     );
     expect(
       container
@@ -72,7 +88,7 @@ describe("MonthGrid", () => {
 
   it("C4 无条也渲染完整 6×7 网格", () => {
     const { container } = render(
-      <MonthGrid year={2026} month={11} rows={[]} />,
+      <MonthGrid projectKey="P" year={2026} month={11} rows={[]} />,
     );
     expect(container.querySelectorAll("[data-day]")).toHaveLength(42);
   });
@@ -80,6 +96,7 @@ describe("MonthGrid", () => {
   it("start-only 条只占当日(SRS §3.7)", () => {
     const { container } = render(
       <MonthGrid
+        projectKey="P"
         year={2026}
         month={11}
         rows={[row({ startDate: "2026-12-10T09:00", dueDate: null })]}
@@ -96,6 +113,7 @@ describe("MonthGrid", () => {
   it("spec 0298:FINAL 条色 = TINT.FINAL(inline style)", () => {
     const { container } = render(
       <MonthGrid
+        projectKey="P"
         year={2026}
         month={11}
         rows={[row({ statusType: "FINAL", statusName: "Done" })]}
@@ -107,6 +125,7 @@ describe("MonthGrid", () => {
   it("spec 0298:负责人首字母渲染;无负责人不渲染", () => {
     const { container, rerender } = render(
       <MonthGrid
+        projectKey="P"
         year={2026}
         month={11}
         rows={[row({ assigneeName: "老大" })]}
@@ -114,7 +133,12 @@ describe("MonthGrid", () => {
     );
     expect(container.textContent).toContain("老");
     rerender(
-      <MonthGrid year={2026} month={11} rows={[row({ assigneeName: null })]} />,
+      <MonthGrid
+        projectKey="P"
+        year={2026}
+        month={11}
+        rows={[row({ assigneeName: null })]}
+      />,
     );
     // 无负责人:条仍在,首字母不在(Avatar 无)
     expect(container.textContent).toContain("YPJ-7");
@@ -125,6 +149,7 @@ describe("MonthGrid", () => {
     const seen: unknown[] = [];
     const { container, rerender } = render(
       <MonthGrid
+        projectKey="P"
         year={2026}
         month={11}
         rows={[row()]}
@@ -133,7 +158,9 @@ describe("MonthGrid", () => {
     );
     fireEvent.dragStart(screen.getByTitle("YPJ-7 示例"));
     expect(seen).toEqual(["i1"]);
-    rerender(<MonthGrid year={2026} month={11} rows={[row()]} />);
+    rerender(
+      <MonthGrid projectKey="P" year={2026} month={11} rows={[row()]} />,
+    );
     expect(screen.getByTitle("YPJ-7 示例").getAttribute("draggable")).toBe(
       "false",
     );
@@ -144,6 +171,7 @@ describe("MonthGrid", () => {
     const drops: string[] = [];
     const { container } = render(
       <MonthGrid
+        projectKey="P"
         year={2026}
         month={11}
         rows={[]}
@@ -161,10 +189,49 @@ describe("MonthGrid", () => {
 
   it("C7 未传 onDropCell:格无 drop handler,dragOver 不许可 drop", () => {
     const { container } = render(
-      <MonthGrid year={2026} month={11} rows={[]} dragActive />,
+      <MonthGrid projectKey="P" year={2026} month={11} rows={[]} dragActive />,
     );
     const cell = container.querySelector('[data-day="2026-12-17"]')!;
     fireEvent.dragOver(cell);
     expect(cell.getAttribute("data-drop-hover")).toBeNull();
+  });
+
+  // YPJ-413(spec 0303):标记层
+  it("C8 overdue 条红边框+⚠ 前缀,底色仍在", () => {
+    const { container } = render(
+      <MonthGrid
+        projectKey="P"
+        year={2026}
+        month={11}
+        rows={[row({ overdue: true })]}
+      />,
+    );
+    const cell = container.querySelector('[data-day="2026-12-10"]');
+    expect(cell?.textContent).toContain("⚠");
+    const bar = Array.from(
+      cell?.querySelectorAll(".MuiTypography-root") ?? [],
+    ).find((el) => el.textContent?.includes("YPJ-7"));
+    // MUI sx → emotion class(jsdom 下 getComputedStyle 从注入的 stylesheet 解析)
+    expect(window.getComputedStyle(bar as Element).borderTopWidth).toBe("1px");
+  });
+
+  it("C9 旗标 chip 渲染 + 带底色日期格", () => {
+    const markers = buildDayMarkers([ms()], []);
+    const bandDays = new Set(["2026-12-16"]);
+    const { container } = render(
+      <MonthGrid
+        projectKey="P"
+        year={2026}
+        month={11}
+        rows={[]}
+        markers={markers}
+        bandDays={bandDays}
+      />,
+    );
+    const cell = container.querySelector('[data-day="2026-12-16"]');
+    expect(
+      cell?.querySelector('[data-testid="calendar-flags"]'),
+    ).not.toBeNull();
+    expect(cell?.textContent).toContain("M1");
   });
 });

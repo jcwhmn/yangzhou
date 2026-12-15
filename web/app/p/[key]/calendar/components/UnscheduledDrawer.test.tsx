@@ -16,6 +16,7 @@ const row = (over: Partial<CalendarRow> = {}): CalendarRow => ({
   anchorDate: null,
   actualStart: null,
   actualEnd: null,
+  overdue: false,
   ...over,
 });
 
