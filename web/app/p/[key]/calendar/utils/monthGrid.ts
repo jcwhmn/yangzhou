@@ -29,7 +29,6 @@ export type CalendarRow = {
   estimateValue?: number | null;
   estimateUnit?: string | null;
 };
-};
 
 /** 格内最多平铺的条数;超出才出「+N」(spec 0295 §2.3) */
 export const MAX_BARS = 3;

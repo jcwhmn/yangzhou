@@ -389,6 +389,7 @@ export default function CalendarPage() {
               weekStartDay={weekStartDay}
               dragActive={dragActive}
               onDragStartRow={(row) => setDrag({ kind: "move", row })}
+              onDragEnd={() => setDrag(null)}
               onDropCell={(day) => void onDropCell(day)}
               markers={markers}
               bandDays={bandDays}
@@ -402,6 +403,7 @@ export default function CalendarPage() {
               tiers={tiers}
               dragActive={dragActive}
               onDragStartRow={(row) => setDrag({ kind: "move", row })}
+              onDragEnd={() => setDrag(null)}
               onDropCell={(day, hour) => void onDropCell(day, hour)}
               markers={markers}
               bandDays={bandDays}
@@ -442,6 +444,7 @@ export default function CalendarPage() {
         rows={unscheduled}
         dueOnly={dueOnly}
         onDragStartRow={(row) => setDrag({ kind: "unscheduled", row })}
+        onDragEnd={() => setDrag(null)}
         onClose={() => setDrawerOpen(false)}
       />
 

@@ -14,6 +14,7 @@ export function UnscheduledDrawer({
   dueOnly = [],
   onClose,
   onDragStartRow,
+  onDragEnd,
 }: {
   open: boolean;
   rows: CalendarRow[];
@@ -22,6 +23,8 @@ export function UnscheduledDrawer({
   onClose: () => void;
   /** YPJ-517(spec 0302 §2.1):仅有效预估行可拖(无预估归 518 弹窗) */
   onDragStartRow?: (row: CalendarRow) => void;
+  /** 拖拽会话结束(Esc/丢到外边/落地后)清页级 drag 状态;不挂会让后续拖拽卡住 */
+  onDragEnd?: () => void;
 }) {
   return (
     <Drawer
@@ -71,6 +74,7 @@ export function UnscheduledDrawer({
                 ? () => onDragStartRow(r)
                 : undefined
             }
+            onDragEnd={onDragEnd}
             sx={{
               display: "flex",
               alignItems: "center",
@@ -78,8 +82,27 @@ export function UnscheduledDrawer({
               py: 0.5,
               borderBottom: 1,
               borderColor: "divider",
+              // 可拖提示(YPJ-517):抓手光标 + 禁文本选中(否则拖完会变「选择模式」卡住一段时间)
+              ...(onDragStartRow && hasEstimate(r)
+                ? { cursor: "grab", userSelect: "none" }
+                : {}),
             }}
           >
+            {onDragStartRow && hasEstimate(r) && (
+              <Box
+                component="span"
+                aria-hidden
+                data-testid="calendar-drag-handle"
+                sx={{
+                  display: "flex",
+                  color: "text.disabled",
+                  fontSize: tokens.font.xs,
+                  lineHeight: 1,
+                }}
+              >
+                ⠿
+              </Box>
+            )}
             <Typography variant="caption" sx={{ minWidth: 72 }} noWrap>
               {r.number}
             </Typography>

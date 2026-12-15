@@ -39,6 +39,7 @@ export function WeekGrid({
   // YPJ-516(spec 0302 §2.1):拖拽。条段任一段可拖(取行数据非段);落点按 y 定位小时行。
   dragActive = false,
   onDragStartRow,
+  onDragEnd,
   onDropCell,
   markers,
   bandDays,
@@ -50,6 +51,7 @@ export function WeekGrid({
   tiers?: { map: Map<string, number>; count: number };
   dragActive?: boolean;
   onDragStartRow?: (row: CalendarRow) => void;
+  onDragEnd?: () => void;
   onDropCell?: (day: string, hour: number) => void;
   /** YPJ-413(spec 0303):按日旗标 */
   markers?: Map<string, DayMarker[]>;
@@ -261,6 +263,7 @@ export function WeekGrid({
                     <Box
                       draggable={!!onDragStartRow}
                       onDragStart={() => onDragStartRow?.(seg.row)}
+                      onDragEnd={onDragEnd}
                       sx={{
                         height: "100%",
                         bgcolor: tint ?? "action.selected", // 三色(§5.5);null/未知 → 410 中性色
@@ -272,6 +275,10 @@ export function WeekGrid({
                         // YPJ-413(spec 0303):overdue 红边框(不覆盖三色)
                         ...(seg.row.overdue
                           ? { border: "1px solid", borderColor: "error.main" }
+                          : {}),
+                        // 可拖提示:抓手光标 + 禁文本选中
+                        ...(onDragStartRow
+                          ? { cursor: "grab", userSelect: "none" }
                           : {}),
                       }}
                     >

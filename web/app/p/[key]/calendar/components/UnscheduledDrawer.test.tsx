@@ -133,4 +133,40 @@ describe("UnscheduledDrawer", () => {
     expect(document.querySelector(".MuiModal-root")).toBeNull();
     expect(screen.getByTestId("calendar-unscheduled-row")).toBeTruthy();
   });
+
+  it("D10 dragEnd 上报(拖完不清状态 → 后续拖拽卡住)", () => {
+    const onDragEnd = vi.fn();
+    render(
+      <UnscheduledDrawer
+        open
+        onClose={vi.fn()}
+        rows={[row({ estimateValue: 3, estimateUnit: "hour" })]}
+        onDragStartRow={vi.fn()}
+        onDragEnd={onDragEnd}
+      />,
+    );
+    fireEvent.dragEnd(screen.getByTestId("calendar-unscheduled-row"));
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("D11 抓手标识仅可拖行有;无预估行无抓手", () => {
+    render(
+      <UnscheduledDrawer
+        open
+        onClose={vi.fn()}
+        rows={[
+          row({ itemId: "est", estimateValue: 3, estimateUnit: "hour" }),
+          row({ itemId: "noest" }),
+        ]}
+        onDragStartRow={vi.fn()}
+      />,
+    );
+    const rows = screen.getAllByTestId("calendar-unscheduled-row");
+    expect(
+      rows[0].querySelector('[data-testid="calendar-drag-handle"]'),
+    ).toBeTruthy();
+    expect(
+      rows[1].querySelector('[data-testid="calendar-drag-handle"]'),
+    ).toBeNull();
+  });
 });
