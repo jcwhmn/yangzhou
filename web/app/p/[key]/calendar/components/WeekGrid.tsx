@@ -165,7 +165,8 @@ export function WeekGrid({
                     left: 0,
                     right: 0,
                     top: (i + 1) * WEEK_ROW_H - 1,
-                    height: 1,
+                    // MUI sx 天坑：dimension 数字 ≤1 输出百分比（height:1 → 100%，实测把网格染成整片 divider 色）
+                    height: "1px",
                     bgcolor: "divider",
                   }}
                 />
