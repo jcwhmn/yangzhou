@@ -24,9 +24,8 @@
 | 阶段 | 指派给 |
 |---|---|
 | 建票(含子票拆分) | **不 assign**(留空;默认落 `me` 的要改掉) |
-| In Progress / QA | 开发者自己(`老大` / `老二`) |
+| In Progress / QA / In Review | **开发者自己**(`老大` / `老二`) —— 2026-12-18 用户修:票要能一眼看出是谁的,不派 `QA Agent` 也不派 `me` 掩盖归属;QA Runner 扫 QA 列、审阅合并由人做,都不靠指派认领 |
 | Manual Test | **用户(`me`)** —— 手工测试由人做 |
-| In Review | **用户(`me`)** —— 审阅与合并由人做(CI 红时 webhook 会把指派改回原开发,见 §状态机,这是预期行为) |
 | Done | 不动 |
 
 - **QA 阶段也留在开发者本人名下**(2026-12-18 用户修:派给 `QA Agent` 后看板上看不出票是谁的,「要靠猜」)。QA Runner 从 **QA 列**按队列取票,不靠指派认领;返工打回同样留在原开发名下(workflow §6/§7)。
@@ -78,7 +77,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
    - 全绿 + 清单有 manual test → `yz items move YPJ-{N} "Manual Test"`,assign 给用户,并发通知(编排器出口)
    - 任一失败 → 票面留 comment 写清失败项与原始输出摘要,assign 回**原开发 agent**(473 活动记录可查),状态回 In Progress
 7. **手工测试**(用户执行):按清单 case 实测 → **结果写 comment**(通过项 / 失败项 + 复现步骤)→ **不改状态**,`yz assign YPJ-{N} <原开发 agent>`
-8. **原开发者验证手工测试结果**:通过则建 PR(同 §6 无 manual test 分支),开完 PR 后 **`yz assign YPJ-{N} me`**(In Review = 用户持球,审阅合并);不通过则按 comment 修复,回 §3。**搬回 In Progress 时一律置顶**(`POST /projects/{key}/board-order/apply`,与 runner 自动打回同规则,2026-12-14 决策 2)
+8. **原开发者验证手工测试结果**:通过则建 PR(同 §6 无 manual test 分支),开完 PR **指派保持在原开发名下**(2026-12-18 用户修,不再 `assign me`;审阅合并仍由人做,票面归属一眼可辨);不通过则按 comment 修复,回 §3。**搬回 In Progress 时一律置顶**(`POST /projects/{key}/board-order/apply`,与 runner 自动打回同规则,2026-12-14 决策 2)
 9. **PR 开出后停**,等用户审阅合并
 10. **合并后同回合完成**:`git checkout main && git pull --ff-only` → 删远程分支(`git push origin --delete <branch>`;**本地分支永久保留不删**,2026-11-01 定,过程考古走 `git log <本地分支>`;`gh pr merge --delete-branch` 连本地一起删,**禁用**;GitHub 侧 refs/pull/N/head 仍可回溯,YPJ-69)→ **等 webhook 推 Done**(合并秒级触发 pr_merged 规则直推 Done,**不再手动 move**)→ 约 1 分钟后 `yz items show` 核对已 Done;**webhook 未推才手动兜底** `yz items move YPJ-{N} "Done"`,并查 `gh api repos/jcwhmn/yangzhou/hooks/702871620/deliveries`(403 = secret/funnel 链路,见 environment.md webhook 节)→ 扫父 item:子票全 Done 则父票 Done,否则 In Progress。PR 已合而 item 停 In Progress = 流程破损态。
 
