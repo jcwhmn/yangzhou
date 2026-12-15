@@ -54,6 +54,7 @@ import {
   UUID_RE,
 } from "./types";
 import { RequirementsDialog } from "./components/RequirementsDialog";
+import { AttachmentsTab } from "./components/AttachmentsTab";
 import { CommentsTab } from "./components/CommentsTab";
 import { ActivityTab } from "./components/ActivityTab";
 import { FeasibilityTab } from "./components/FeasibilityTab";
@@ -67,6 +68,7 @@ import { ItemHeader } from "./components/ItemHeader";
 
 import { useItemNav } from "./hooks/useItemNav";
 import { useItemComments } from "./hooks/useItemComments";
+import { useItemAttachments } from "./hooks/useItemAttachments";
 import { useItemTime } from "./hooks/useItemTime";
 import { useItemDependencies } from "./hooks/useItemDependencies";
 import { useItemChecklist } from "./hooks/useItemChecklist";
@@ -369,6 +371,13 @@ export default function ItemDetailPage() {
   // ---- 领域 hooks(YPJ-257 页面重构:评论/工时/依赖/清单/子条目/release/导航)----
   const { comments, newComment, setNewComment, addComment, removeComment } =
     useItemComments(itemId);
+
+  const {
+    attachments,
+    upload: uploadAttachment,
+    remove: removeAttachment,
+    downloadUrl: openAttachment,
+  } = useItemAttachments(itemId);
 
   const { releases, releaseId, setReleaseMembership } = useItemRelease(
     key,
@@ -1005,6 +1014,15 @@ export default function ItemDetailPage() {
               itemType={item.type}
               itemTitle={item.title}
               onCreated={load}
+            />
+          )}
+
+          {tab === 8 && (
+            <AttachmentsTab
+              attachments={attachments}
+              onUpload={uploadAttachment}
+              onRemove={removeAttachment}
+              onDownload={openAttachment}
             />
           )}
         </Box>

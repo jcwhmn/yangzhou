@@ -315,3 +315,13 @@ export const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type SearchHit = { itemId: string; number: string; projectKey: string };
+
+/** YPJ-500 S1:item 附件(元数据;字节在 S3 presign 直传直取) */
+export type AttachmentDto = {
+  attachmentId: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+};
+
+export type AttachmentUploaded = AttachmentDto & { uploadUrl: string };
