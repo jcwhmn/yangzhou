@@ -54,6 +54,7 @@ export const tokens = {
     md: 13, // 紧凑正文(表格/侧栏密度场景)
     base: 14, // 正文字号 = MUI body2/subtitle2/button
     lg: 16, // 标题/大交互 = MUI body1/subtitle1
+    cardTitle: 15, // spec 0307(YPJ-521):看板卡标题档(填补 base/lg 之间的卡面标题,用户拍板 14→15)
   },
 };
 

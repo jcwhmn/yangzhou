@@ -108,6 +108,13 @@ export const t = {
     cardBlocked: (names: string[]) =>
       names.length > 0 ? `被阻塞:等 ${names.join("、")}` : "被阻塞",
     cardOverdue: (days: number, due: string) => `已超 ${days} 天,截止 ${due}`,
+    // spec 0307 视觉追加(2026-12-17 用户走查):卡内降级带改中文单字标签(替 emoji),全量进 tooltip
+    cardOverdueChip: (days: number) => `超 ${days}天`,
+    cardDueSoonChip: "将至",
+    cardBlockedChip: "阻塞",
+    cardReqChip: (n: number) => `需 ${n}`,
+    cardLabelChip: (n: number) => `签 ${n}`,
+    cardDisabledChip: "停用",
     cardDueSoon: (due: string) => `即将到期,截止 ${due}`,
     cardDue: (due: string) => `截止 ${due}`,
     cardRequirements: (names: string[]) => names.join(" · "),

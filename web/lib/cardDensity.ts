@@ -40,3 +40,20 @@ export function abbrevGroupName(name: string | null): string {
   const distinct = /\d/.test(first) && first.length <= 8;
   return distinct ? first : s;
 }
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * 卡内短日期:同年 `12/26`;跨年 `25/12/26`。无日期/坏值返回空串。
+ * 只服务看板卡(全站其它位置仍 `YYYY-MM-DD`)。
+ */
+export function cardDateLabel(
+  iso: string | null,
+  now: Date = new Date(),
+): string {
+  if (!iso) return "";
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return "";
+  const md = `${pad2(m)}/${pad2(d)}`;
+  return y === now.getFullYear() ? md : `${String(y).slice(2)}/${md}`;
+}

@@ -18,36 +18,38 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
 import { estimateText } from "@/lib/estimate";
-import { fmtDate } from "@/lib/dates";
 import { AssignPopover } from "@/components/AssignPopover";
 import { ItemCodeTrail } from "@/components/ItemCodeTrail";
 import { MemberAvatar } from "@/components/MemberAvatar";
 import { memberColor } from "@/lib/memberAvatar";
-import { abbrevGroupName, overdueDays, shortNumber } from "@/lib/cardDensity";
+import {
+  abbrevGroupName,
+  cardDateLabel,
+  overdueDays,
+  shortNumber,
+} from "@/lib/cardDensity";
 import { signalColor } from "@/components/Verdict";
 import { tokens } from "@/lib/tokens";
 import type { CloseReason } from "@/lib/closeReason";
 import type { Item } from "../types";
 
-/** 非完成关闭的图标(spec 0307):图标只表意,文字进 tooltip */
-const CLOSE_GLYPH: Record<CloseReason, string> = {
+/** 非完成关闭的中文短标签(spec 0307 视觉追加:替 emoji 图标) */
+const CLOSE_CHIP: Record<CloseReason, string> = {
   done: "",
-  wontfix: "🚫",
-  expired: "⌛",
-  duplicate: "⧉",
-  superseded: "⇡",
+  wontfix: "不做",
+  expired: "过期",
+  duplicate: "重复",
+  superseded: "被取代",
 };
 
-/** 卡面图标块(⚙3 / 🏷2 / ⛔ 等):图标 + tooltip;规格统一,渲染层不用各写一遍。 */
-function Glyph({
-  glyph,
-  count,
+/** 降级带叶子:中文单字标签 + tooltip 全量(统一字号/颜色,渲染层不各写一遍)。 */
+function Tag({
+  label,
   tooltip,
   color,
   testId,
 }: {
-  glyph: string;
-  count?: number;
+  label: string;
   tooltip: string;
   color?: string;
   testId?: string;
@@ -59,14 +61,9 @@ function Glyph({
         variant="caption"
         data-testid={testId}
         aria-label={tooltip}
-        sx={{
-          color: color ?? "text.secondary",
-          whiteSpace: "nowrap",
-          fontSize: tokens.font.sm,
-        }}
+        sx={{ color: color ?? "text.secondary", whiteSpace: "nowrap" }}
       >
-        {glyph}
-        {count !== undefined ? ` ${count}` : ""}
+        {label}
       </Typography>
     </Tooltip>
   );
@@ -100,7 +97,7 @@ export default function BoardCard({
   );
   const labels = it.labels ?? [];
   const overdueN = it.overdue ? overdueDays(it.dueDate) : null;
-  const due = it.dueDate ? fmtDate(it.dueDate) : "";
+  const due = it.dueDate ? cardDateLabel(it.dueDate) : "";
   const dueTooltip = it.overdue
     ? overdueN !== null
       ? t.board.cardOverdue(overdueN, due)
@@ -128,11 +125,8 @@ export default function BoardCard({
         "&:focus-within .yz-card-remove": { opacity: 1 },
       }}
     >
-      {/* spec 0307:内容左贴边(只留 3.5px 呼吸),右侧允许留白 —— 卡面信息尽量靠左起收 */}
-      <CardContent
-        sx={{ py: 0.75, pl: 0.5, pr: 1, "&:last-child": { pb: 0.75 } }}
-      >
-        <Stack direction="row" spacing={0.75} alignItems="flex-start">
+      <CardContent sx={{ py: 0.75, px: 1, "&:last-child": { pb: 0.75 } }}>
+        <Stack direction="row" spacing={1} alignItems="flex-start">
           {/* spec 0305(YPJ-519):头像独立左列 → 永远不被 chips 行挤压;本身即改派入口 */}
           <AssignPopover
             itemId={it.itemId}
@@ -151,7 +145,7 @@ export default function BoardCard({
           <Stack spacing={0.25} sx={{ flex: 1, minWidth: 0 }}>
             <Stack direction="row" spacing={0.75} alignItems="center">
               <ItemCodeTrail
-                numberAs="chip"
+                numberAs="strong"
                 number={it.number}
                 parentNumber={it.parentNumber}
                 parentHref={
@@ -228,6 +222,9 @@ export default function BoardCard({
                 variant="body2"
                 title={it.title}
                 sx={{
+                  fontSize: tokens.font.cardTitle,
+                  fontWeight: 500,
+                  lineHeight: 1.35,
                   wordBreak: "break-word",
                   display: "-webkit-box",
                   WebkitLineClamp: 2,
@@ -280,9 +277,17 @@ export default function BoardCard({
                           {it.dueDate ? " · " : ""}
                         </Box>
                       )}
-                      {it.dueDate
-                        ? `${it.overdue ? "⚠" : it.dueSoon ? "⏳" : "📅"} ${due}`
-                        : ""}
+                      {it.overdue && overdueN !== null && (
+                        <Box component="span" sx={{ mr: 0.5 }}>
+                          {t.board.cardOverdueChip(overdueN)} ·
+                        </Box>
+                      )}
+                      {!it.overdue && it.dueSoon && (
+                        <Box component="span" sx={{ mr: 0.5 }}>
+                          {t.board.cardDueSoonChip} ·
+                        </Box>
+                      )}
+                      {due}
                     </Typography>
                   </Tooltip>
                 )}
@@ -302,8 +307,8 @@ export default function BoardCard({
                   </Tooltip>
                 )}
                 {it.blocked && (
-                  <Glyph
-                    glyph="⛔"
+                  <Tag
+                    label={t.board.cardBlockedChip}
                     tooltip={t.board.cardBlocked(it.blockedBy ?? [])}
                     color="warning.main"
                     testId="card-blocked"
@@ -329,38 +334,37 @@ export default function BoardCard({
                   </Tooltip>
                 )}
                 {reqs.length > 0 && (
-                  <Glyph
-                    glyph="⚙"
-                    count={reqs.length}
+                  <Tag
+                    label={t.board.cardReqChip(reqs.length)}
                     tooltip={t.board.cardRequirements(reqs)}
                     testId="card-req"
                   />
                 )}
                 {labels.length > 0 && (
-                  <Glyph
-                    glyph="🏷"
-                    count={labels.length}
+                  <Tag
+                    label={t.board.cardLabelChip(labels.length)}
                     tooltip={t.board.cardLabels(labels)}
                     testId="card-labels"
                   />
                 )}
                 {it.closeReason && it.closeReason !== "done" && (
-                  // YPJ-275:非完成关闭标识(spec 0167 §7.3);spec 0307 改图标
-                  <Glyph
-                    testId="card-close"
-                    glyph={CLOSE_GLYPH[it.closeReason as CloseReason] ?? "🚫"}
+                  // YPJ-275:非完成关闭标识(spec 0167 §7.3);spec 0307 改中文短标签
+                  <Tag
+                    label={CLOSE_CHIP[it.closeReason as CloseReason] ?? "关闭"}
                     tooltip={t.closeReason.reasonLabel(
                       t.closeReason[it.closeReason as CloseReason],
                     )}
                     color="warning.main"
+                    testId="card-close"
                   />
                 )}
                 {it.assignee && it.assigneeDisabled && (
-                  // YPJ-311(spec 0191):负责人停用标记(头像 tooltip 已注明,卡内保留图标)
-                  <Glyph
-                    glyph="⊘"
+                  // YPJ-311(spec 0191):负责人停用标记(头像 tooltip 已注明,卡内保留短标签)
+                  <Tag
+                    label={t.board.cardDisabledChip}
                     tooltip={t.assign.assigneeDisabled}
                     color="error.main"
+                    testId="card-assignee-disabled"
                   />
                 )}
               </Stack>

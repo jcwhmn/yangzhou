@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   abbrevGroupName,
+  cardDateLabel,
   glyphCount,
   overdueDays,
   shortNumber,
@@ -60,5 +61,20 @@ describe("abbrevGroupName", () => {
   it("CD8:空/空白 → 空串", () => {
     expect(abbrevGroupName(null)).toBe("");
     expect(abbrevGroupName("   ")).toBe("");
+  });
+});
+
+describe("cardDateLabel", () => {
+  const now = new Date(2026, 11, 20);
+
+  it("CD9:同年 → MM/DD,跨年 → YY/MM/DD", () => {
+    expect(cardDateLabel("2026-12-26", now)).toBe("12/26");
+    expect(cardDateLabel("2025-12-26", now)).toBe("25/12/26");
+    expect(cardDateLabel("2026-01-05T14:00", now)).toBe("01/05");
+  });
+
+  it("CD10:无/坏值 → 空串", () => {
+    expect(cardDateLabel(null, now)).toBe("");
+    expect(cardDateLabel("bad", now)).toBe("");
   });
 });

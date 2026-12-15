@@ -50,10 +50,10 @@ function setup(over: Partial<Props> = {}) {
 
 /** spec 0307(YPJ-521):阻塞改为「⛔ 图标 + tooltip」——卡面不再常驻「等 X、Y」文字。 */
 describe("BoardCard blockedBy", () => {
-  it("BC1:blocked 且 blockedBy 非空 → ⛔ 图标,hover 出全号名单", async () => {
+  it("BC1:blocked 且 blockedBy 非空 → 「阻塞」标签,hover 出全号名单", async () => {
     setup({ it: { ...base, blockedBy: ["YPJ-2", "YPJ-3"] } });
     const icon = screen.getByTestId("card-blocked");
-    expect(icon.textContent).toContain("⛔");
+    expect(icon.textContent).toBe("阻塞");
     expect(icon.getAttribute("aria-label")).toBe("被阻塞:等 YPJ-2、YPJ-3");
     fireEvent.mouseOver(icon);
     expect(await screen.findByText("被阻塞:等 YPJ-2、YPJ-3")).toBeTruthy();
@@ -102,11 +102,11 @@ describe("BoardCard density", () => {
         labels: ["前端", "紧急"],
       },
     });
-    expect(screen.getByTestId("card-req").textContent).toContain("2");
+    expect(screen.getByTestId("card-req").textContent).toBe("需 2");
     expect(screen.getByTestId("card-req").getAttribute("aria-label")).toBe(
       "skill≥3 · 前端",
     );
-    expect(screen.getByTestId("card-labels").textContent).toContain("2");
+    expect(screen.getByTestId("card-labels").textContent).toBe("签 2");
     expect(screen.getByTestId("card-labels").getAttribute("aria-label")).toBe(
       "前端 · 紧急",
     );
@@ -129,5 +129,19 @@ describe("BoardCard density", () => {
     const el = screen.getByText("V39");
     expect(el.getAttribute("aria-label")).toBe("V39 插队缓冲区");
     expect(screen.queryByText("V39 插队缓冲区")).toBeNull();
+  });
+
+  it("BC9:日期短格式与超期中文标签(同年 12/26;超期显示「超 N天」)", () => {
+    setup({
+      it: {
+        ...base,
+        dueDate: "2020-12-26",
+        overdue: true,
+        dueSoon: false,
+      },
+    });
+    expect(screen.getByText(/超 \d+天/)).toBeTruthy();
+    expect(screen.getByText(/\d{2}\/\d{2}/)).toBeTruthy();
+    expect(screen.queryByText("2020-12-26")).toBeNull();
   });
 });

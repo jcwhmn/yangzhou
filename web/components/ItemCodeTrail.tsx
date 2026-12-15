@@ -3,6 +3,7 @@
 import { Chip, Stack, Tooltip, Typography } from "@mui/material";
 import Link from "next/link";
 import { t } from "@/lib/texts";
+import { tokens } from "@/lib/tokens";
 
 export function ItemCodeTrail({
   number,
@@ -19,7 +20,7 @@ export function ItemCodeTrail({
   /** 父条目链接;无 parentNumber 时不渲染 */
   parentHref?: string;
   /** 卡片与页头的子编号用现有 outlined Chip,表格用 body2 文字 */
-  numberAs?: "text" | "chip";
+  numberAs?: "text" | "chip" | "strong";
   /** spec 0307(YPJ-521):看板卡缩略显示 `521`(tooltip 仍给全号);其它视图不传 */
   shorten?: (full: string) => string;
 }) {
@@ -27,6 +28,19 @@ export function ItemCodeTrail({
   const child =
     numberAs === "chip" ? (
       <Chip label={shown} size="small" variant="outlined" />
+    ) : numberAs === "strong" ? (
+      // spec 0307:看板卡的编号锚点(去 chip 边框,加粗成文字主角)
+      <Typography
+        component="span"
+        sx={{
+          whiteSpace: "nowrap",
+          fontWeight: 600,
+          fontSize: tokens.font.md,
+          lineHeight: 1.2,
+        }}
+      >
+        {shown}
+      </Typography>
     ) : (
       <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
         {shown}
@@ -36,7 +50,7 @@ export function ItemCodeTrail({
     <Stack
       direction="row"
       spacing={0.5}
-      alignItems={numberAs === "chip" ? "center" : "baseline"}
+      alignItems={numberAs === "text" ? "baseline" : "center"}
       sx={{ whiteSpace: "nowrap" }}
     >
       {selfHref ? (
