@@ -1,165 +1,111 @@
-# 0300 — YPJ-507:Calendar S2b 周视图网格(工作制纵轴/压缩格/小时格占位/重叠分列)
+# 0300 — YPJ-507:Calendar S2b 周视图(工作制纵轴/压缩格/小时格占位/重叠分列/位置记忆)
 
-> 父票 YPJ-411(S2),SRS 真相源 = `docs/requirement/Calendar SRS.md` §4.3 §4.5 §5.3 §5.4 §5.9(§13 映射表 411 行)。
-> 依赖:YPJ-410 S1(路由/hook/MonthGrid 范式)Done #456;YPJ-506 S2a(`week_start_day`,票面「411a」)Done #457。两依赖均已合入,直接开工。
+> **票务注记(2026-12-16)**:本 spec 原 = YPJ-411(编号 0299-YPJ-411-calendar-week-view,老二 2026-12-15 立)。411 拆分后本 scope = 子票 YPJ-507,改派老大;原编号与 main 已占用的 0299(YPJ-509)撞号,改号 0300 接续并挂 507 票。实现由老二分支 `feat/YPJ-411-calendar-week-view` 全链交付(含月视图消费周起始日,SRS §4.2),老大并入 507 分支收尾(merge a70921d6),spec 内容除本注记与标题外未改,As-built 归老二。
+>
+> **两处语义断言待用户复核**(老二 spec §1 原标注):① `workMode != "work"` → 整 24 行无压缩;② break 非整点时「压缩不打断未覆盖整点」读法。
+>
+> SRS 真相源:`docs/requirement/Calendar SRS.md` §4.3 / §5.3 / §5.4 / §5.9 / §3.7 / §4.5(冲突以该 SRS 为准)。
+> 契约变更注记:SRS §10 原定 S2 含 `week_start_day` 后端全链,**已由 YPJ-506(V100 迁移)+ YPJ-508(设置控件)交付完毕**,本票收敛为**纯前端,零后端改动**。
 
-## 影响面清单(五列,spec 前置硬门)
+## 0. 影响面清单
 
-| 面 | 回答 |
-| --- | --- |
-| 入口 | 单一入口 `/p/{key}/calendar` 顶栏「月/周」切换;无 CLI/API 入口(**零后端改动**,SRS §10);无导出(同 506 实查口径) |
-| 数据面 | 只读:消费既有 `GET /api/projects/{key}` 响应中已存在的 `workdayStart/workdayEnd/workdayBreakStart/workdayBreakEnd/weekStartDay` 字段(gantt hook 同款取法);**零写路径、零迁移** |
-| 视图 | 仅日历页:新增周视图与月/周切换;月视图渲染零语义变化(仅 cursor 状态改由 anchorDate 派生,行为不变);看板/甘特/详情不受影响 |
-| 可观测面 | 无新事件/日志/通知(纯前端只读视图);item activity 照旧由既有写路径记录 |
-| 反向操作 | 无写操作即无回滚面;视图/日期记忆清 localStorage 即回缺省;月↔周切换互逆(anchorDate 共享,§4.5 保留选中日期) |
+| 面 | 结论 |
+|---|---|
+| 入口 | 仅 `/p/{key}/calendar` 页(顶栏新增月/周切换);无 CLI/API 入口;直链打开按 localStorage 恢复视图模式与日期 |
+| 数据面 | **不写库**。只读既有端点:`GET /api/projects/{key}`(消费 `weekStartDay`(506)/`workdayStart`/`workdayEnd`/`workdayBreakStart`/`workdayBreakEnd`/`workMode`)+ `GET /api/projects/{key}/gantt`(与 410 同源)。无迁移 |
+| 视图 | 日历页:新增周视图;月视图零变化;顶栏新增视图切换控件。看板/甘特/表格/详情零变化 |
+| 可观测面 | 无新增活动日志/通知/埋点(纯渲染);取数失败复用 410 页内 error 态 + 重试 |
+| 反向操作 | 只读视图无写操作,无反向问题。localStorage 键缺失/坏值 → 静默回缺省(月视图 + 今天),不阻塞;`weekStartDay` 契约层 CHECK(1–7)已挡非法,前端仍防御:非法值按 1(周一)渲染 |
 
-## ① 需求(范围/非目标)
+## 1. 需求(范围)
 
-**范围**(SRS §4.3 §5.3 §5.4 §5.9 + §4.5 位置记忆 + §6.1 周导航):
+- **横轴**:7 列 = 选中日期所在周,列序按 `project.weekStartDay`(1=周一…7=周日,ISO;缺省 1)。周二 → 二三四五六日一。
+- **纵轴**(SRS §5.4,行序自上而下):
+  1. `workMode == "work"` 时:窗外前压缩行(窗起 > 00:00)→ 窗内整点行(每小时一行;**被 break 完整覆盖 `[h,h+1)` 的整点行由 break 行顶替**)→ break 压缩行(配置了 break 时)→ 窗外后压缩行(窗终 < 24:00)。
+  2. `workMode != "work"`(或窗 = 00:00–24:00):整 24 行,无压缩。
+  3. 行数公式:窗内整点数 + 压缩格数。例:09:00–18:00 无 break = 9+2 = 11 行;09:00–18:00 + break 12:00–13:00 = 8 小时行 + 3 压缩 = 11 行(break 顶替 12 点行);00:00–24:00 = 24 行。
+  4. 破窗防御:窗起 ≥ 窗终(非 24h 语义)→ 按 24h 渲染,不炸。
+  > ⚠️ 语义断言(请复核):break 非 hour 对齐(如 12:00–12:30)时,12 点行**保留**(未被完整覆盖),break 行按时间序插在 11 点与 12 点行之间,12:30–13:00 段并入 12 点行。SRS 未定义此 case,取「压缩不打断未覆盖整点」读法。
+- **小时格占位**(SRS §5.3,向外取整):条占行区间 = `[floor(start), ceil(due))`;10:00–12:00 占 10、11 两格,右缘在 12:00 线,不占 12 格;10:30–11:15 占 10、11 两格;跨日条按日拆段(横轴逐列),段间视觉连续。
+- **压缩格占位**(SRS §5.4.4):触及窗外/break 的条段画进对应压缩行,占位高度 = 小格。
+- **重叠分列**(SRS §5.3.4):同列内行区间相交的条构成簇,簇内等宽并排;簇序按最早 start,同值按 number。
+- **start-only**(SRS §3.7):start 所在整点格内短条。
+- **今日标记**(SRS §5.9):今日列高亮;当前时刻线仅画在今日列,按分钟在行内比例定位(压缩行按其代表的原区间比例,保持单调);刷新粒度(§12 D5 实现定)= **进视图时 + 每 5 分钟**。
+- **顶栏**(SRS §4.1 周模式子集):视图切换(月/周)| 选周下拉(锚点周 ±12 周,同月视图 ±12 月窗口)| 上一周/下一周 | Today | 标题。
+- **标题**(SRS §6.1 跨月跨年):同月 `M月D日–D日`;跨月 `M月D日–M月D日`;跨年 `YYYY年M月D日–M月D日`。
+- **位置记忆**(SRS §4.5):月/周切换保留选中日期;视图模式 + 当前日期存 localStorage(全局键,坏值静默回缺省)。
 
-1. **纵轴 = 工作制窗口**:`workdayStart–workdayEnd` 窗内整点小时格;窗外(窗前/窗后)与午休 break 各压缩为一个小格;24h 项目(00:00–24:00)整 24 格无压缩。行数公式 = SRS §5.4:窗内整点数 + 压缩格数(09:00–18:00 → 窗内 9 行 + 前后压缩格;票面「18 行」系笔误已订正)。
-2. **小时格占位**(SRS §5.3.1,向外取整半开区间):条占用格 = [floor(start 整点), ceil(due 整点));恰在整点时该整点为开区间端点不占下一格(10:00–12:00 占 10、11 两格,右缘在 12:00 线)。
-3. **跨日条按日拆段**(§5.3.3):每段按同一规则占格,段间视觉连续。
-4. **重叠并排分列**(§5.3.4):同一日簇内等宽;簇序按最早 start,同值按 number。
-5. **今日列高亮 + 当前时刻线**(§5.9):仅今日列;进视图渲染 + 每 5min 刷新(D5 拍板)。
-6. **周导航**(§6.1):选周直接跳 / 上一周 / 下一周 / Today;标题「M月D日–D日」,跨月跨年正确。
-7. **周起始日**:横轴按项目 `weekStartDay`(506,1=周一…7=周日,缺省 1);验收例:周二起始 → 横轴二~一。
-8. **位置记忆**(§4.5):月/周切换保留选中日期;视图模式 + 当前日期存 localStorage。
-9. **start-only**(§3.7):start 整点格单格条。
+**非目标**(归后续票):快创建/拖拽/抽屉(415/412)、状态三色与负责人头像(412)、overdue/旗标/sprint 带(413)、详情返回 back param(414)、周起始日设置控件(508 已交付)。
 
-**非目标**(归后续票,本票不做):点格快创建/详情入口(414)、拖入/平移(415)、旗标线/sprint 带/overdue 红标(413)、压缩格快创建/拖入落点(SRS §5.4.4 明文不参与)、跨项目我的日历、Event 实体。
+## 2. 详细设计(代码级)
 
-## ② 详细设计
+### 2.1 文件与改动
 
-### 2.0 可抄范式(动工前勘察实锤)
+| 文件 | 动作 | 内容 |
+|---|---|---|
+| `web/app/p/[key]/calendar/utils/weekGrid.ts` | 新 | 纯函数(零 React/IO,同 monthGrid 风格):`buildWeekColumns(anchor, weekStartDay)`、`buildWeekRows(workMode, ws, we, bs, be)`、`placeWeekBars(rows, columns, weekRows)`、`weekTitleFormat(a, b)`。`hmToMin` 复用 `gantt/utils/timeCalculations.ts` 已导出函数 |
+| `web/app/p/[key]/calendar/components/WeekGrid.tsx` | 新 | 7 列 CSS grid + 左侧时间轴标签列;条绝对定位,簇内按 lane 等宽;今日列高亮 + 时刻线;压缩格标签文案 |
+| `web/app/p/[key]/calendar/page.tsx` | 改 | `cursor {y,m}` 泛化为 `anchor: Date`;视图模式 state;项目设置取数(与 gantt rows 并行 Promise.all);顶栏按模式渲染导航;localStorage 读写 |
+| `web/lib/texts.ts` | 改 | `t.calendar` 增:视图切换、上一周/下一周、周标题、压缩格标签(窗前/休息/窗后)——中文文案外置 |
+| `web/app/p/[key]/calendar/utils/weekGrid.test.ts` | 新 | 行数公式 / 取整 / 拆段 / 分列 / 周起始日列序 / 标题 |
+| `web/app/p/[key]/calendar/components/WeekGrid.test.tsx` | 新 | 今日列高亮 / 压缩格标签 / 占位渲染 / start-only |
 
-- 纯函数层:抄 `utils/monthGrid.ts`(零 React、日期本地日历日归一、`row()` fixture 工厂、测试同目录)。
-- 条渲染:抄 `components/MonthGrid.tsx`(`statusTint` 三色 + `initialOf` 首字母 + `tokens.font.xs` + noWrap + title)。
-- project 字段:抄 `gantt/hooks/useGanttData.ts`(`api<{workdayStart...}>(/api/projects/${key})`)与 `hmToMin` 口径;`useCalendarData` 已拉 proj 响应,**只扩类型声明透出字段,零新请求**。
-- 顶栏控件:抄 page.tsx 现有 Select/Button 结构;视图切换用 MUI `ToggleButtonGroup`(exclusive,)size small。
+### 2.2 否决的备选
 
-### 2.1 `utils/weekGrid.ts`(新增,纯函数零 React)
+- **复用甘特时间轴/行组件**:SRS §8 冲突清单 #6 — 日历是固定网格,甘特是连续缩放,机制不同,不共用。
+- **周起始日自算(不读项目)**:SRS §4.2 明确落地后读 `project.week_start_day`,506 已交付,直接消费。
+- **时刻线用秒级刷新**:D5 允许实现定,5min 足够,避免无谓 re-render。
 
-```ts
-export type WeekAxisRow =
-  | { kind: "compress"; id: "before" | "break" | "after"; from: number; to: number } // 分钟区间
-  | { kind: "hour"; hour: number };                                                  // 行 = [hour, hour+1)
+### 2.3 状态×动作真值表(顶栏/记忆)
+
+| 当前模式 | 动作 | 结果 |
+|---|---|---|
+| 月 | 切「周」 | anchor 不变,渲染 anchor 所在周,标题更新 |
+| 周 | 切「月」 | anchor 不变,渲染 anchor 所在月 |
+| 月 | 上一月/下一月/选月/Today | 同 410 现行为(anchor 步进月) |
+| 周 | 上一周/下一周/选周/Today | anchor 步进 ±7 天 / 直跳 / 今天 |
+| 任意 | 刷新或重进 | localStorage 恢复视图 + anchor;无值/坏值 → 月 + 今天(静默) |
+| 任意 | 数据加载失败 | error 态 + 重试(不显「无任务」,同 410) |
+
+### 2.4 页面示意图(ASCII,09:00–18:00 + break 12:00–13:00,周二起始示例)
+
+```text
+| 视图:[月|周]  [上一周][下一周][Today] [12月8日–12月14日 ▾]        |
++----------+----------+----------+----------+----------+ ...
+|          | 周二 9   | 周三 10  | 周四 11  | 周五 12  |  ...(今日列高亮)
++----------+----------+----------+----------+----------+
+| 窗前      | (压缩小格,跨窗条段占位)                          |
+| 09:00     |         |          |          |          |
+| 10:00     | ████A   |          |          |          |
+| 11:00     | ████A██B| (A/B 重叠并排分列)                  |
+| 休息      | (压缩小格)                                     |
+| 13:00     |         |          |          |          |
+| ...       |         |          |  ← 时刻线(仅今日列)      |
+| 17:00     |         |          |          |          |
+| 窗后      | (压缩小格)                                     |
++----------+----------+----------+----------+----------+
 ```
 
-- `buildWeekAxis(wsMin, weMin, bsMin|null, beMin|null): WeekAxisRow[]` — 时间序:窗前压缩 → 窗内整点行(break 处断开)→ 窗后压缩。窗行存在 iff [h,h+1) 与窗相交(ws=09:30 亦产生行 9);break 仅当 wsMin≤bs≤be≤weMin 时成行,否则忽略(防御坏数据)。wsMin=0 且 weMin=1440 → 无压缩行。
-- `weekDays(anchor: Date, weekStartDay: number): Date[]` — 7 列;JS `getDay()`(0=日)换 ISO(1=一…7=日):列 0 = anchor − ((getDay(anchor)+7−weekStartDay) % 7) 天,顺推 7 天。
-- `weekTitleText(s: Date, e: Date): string` — 「M月D日–D日」;跨月含两月月名;跨年含年号(spec 0300 §1.6 断言)。
-- `placeWeekRows(rows, days, axis): SegPlacement[]` —
-  - 无 start 的行跳过(due-only 归抽屉,月视图同款防御)。
-  - 按日拆段:段 = [max(start, d00:00), min(due, d24:00)) 钟表分钟;due 恰 24:00 视为当日末(开区间端点)。
-  - 占格:[floor(s/60), ceil(e/60)) 内每个与段相交的整点格映射到 axis hour 行;**连续 hour 行合并为一个 span**;夹压缩行时 span 断开成多段。
-  - 压缩占位(§5.4.4):段与压缩区间相交 → 该压缩行放占位段(rowSpan=1,**满格宽不参与分列**——「占位」语义,spec 0300 断言 A7)。
-  - start-only:floor(start 整点) 单格段。
-  - 分列:按日分组,日内段按 (段真实 start 分钟, number) 排序贪心 lane;判交用**取整后的格区间**(与视觉一致);簇 = 相邻段格区间相交的连通分量;簇内每段 `laneCount = 簇内 lane 总数`,渲染宽度 = 1/laneCount(§5.3.4「簇内等宽」,spec 0300 断言 A6)。
+## 3. 手工测试用例
 
-```ts
-export type SegPlacement = {
-  row: CalendarRow; dayIndex: number;      // 0..6 周列
-  startRowIdx: number; rowSpan: number;    // 轴行序号与跨行数(1 格条 = span 1)
-  compress: boolean;                       // 压缩行占位段
-  lane: number; laneCount: number;
-};
-```
+落档 `docs/testing/manual-cases/2026-12-16-YPJ-507.md`(dev 3001,对照 SRS §11.2):
 
-### 2.2 `components/WeekGrid.tsx`(新增)
+1. 工作制 09:00–18:00(无 break)项目:纵轴 11 行(9 整点 + 窗前/窗后);00:00–24:00 项目:整 24 行。
+2. 10:00–12:00 条:占 10、11 两格,右缘贴 12:00 线,不占 12 格。
+3. 10:30–11:15 条:占 10、11 两格。
+4. 重叠两条:并排分列,等宽。
+5. 周起始日 = 周二:列序二~一。
+6. 今日列高亮 + 时刻线仅今日列;切上/下周后无时刻线。
+7. 跨月/跨年周标题正确。
+8. 月↔周切换保留选中日期;刷新后 localStorage 恢复视图与日期;坏值回缺省。
+9. start-only 条:start 整点格短条。
+10. 跨窗条(如 08:00–10:00):窗前压缩格 + 09:00 格各占位,视觉连续。
 
-CSS grid:`gridTemplateColumns: 44px repeat(7,1fr)`;首行表头(星期+日号,今日列高亮 bg `action.hover` + 加粗,同月视图口径);`gridTemplateRows` 逐轴行(小时格 44px、压缩格 22px)。时间标签列:hour 行「9:00」;压缩行小字区间 + title(「窗外 0:00–9:00」/「午休 12:00–13:00」)。条 = 格容器 Box(gridArea 定位)内条 div(`width: 100/laneCount%`,`marginLeft: lane*100/laneCount%`),色/字/首字母抄 MonthGrid。今日时刻线:今日列上覆盖层(gridRow 1/-1,position relative)内 1px 线,`top` = 逐行累计 px + 行内比例偏移;`now` useState + `setInterval` 300_000ms(进视图即渲染,D5);仅今日列挂线。
 
-### 2.3 `page.tsx` 改造(视图状态)
+## 4. As-built(2026-12-15,随实现落地)
 
-- `cursor {y,m}` → `anchor: Date`(选中日期);月视图 y/m 从 anchor 派生,月 shift = anchor ±1 月(Date 自动滚动,溢出滚入邻月,spec 0300 断言 A9),选月 = anchor→该月同日;周 shift = anchor ±7 天;Today = 当天。
-- `view: "month"|"week"`;ToggleButtonGroup 切换,anchor 共享不动(§4.5 保留选中日期)。
-- localStorage `yz.calendar.view.{key}` 存 `{view, anchorISO}`,挂载回读(SSR 安全 try/catch,412 筛选同款);筛选键不变。
-- 顶栏:标题按视图(月 `monthTitle`/周 `weekTitleText`);prev/next 文案按视图(上一月/下一月 vs 上一周/下一周);选月/选周下拉按视图显一(窗口 ±12,同 `MONTH_WINDOW` 惯例)。
-- 数据:从 `useCalendarData` 新透出的 `project` 取 workday/weekStartDay(缺省 00:00–24:00、周一,SRS §3.2;未加载完先渲染空轴,加载完即出)。
-
-### 2.4 `hooks/useCalendarData.ts` 与 `lib/texts.ts`
-
-- hook:proj api 泛型扩 `workdayStart/workdayEnd/workdayBreakStart/workdayBreakEnd/weekStartDay`(响应本就含,gantt hook 实锤),返回值增 `project: CalendarProject | null`。
-- texts.calendar 增:`viewMonth/viewWeek/prevWeek/nextWeek/weekTitle(s,e)/compressOutside/compressBreak`(文案外置硬约束)。
-
-### 2.5 否决备选
-
-- 第三方日历库 → SRS §0 拍板手写,否。
-- 分列按每条自身重叠邻居数定宽 → SRS 字面「簇内等宽」按簇统一,否。
-- 压缩占位段参与 lane 分列 → §5.4.4「占位」无分列语义,满格宽,否。
-- 时刻线 CSS animation 滚动 → 5min interval 可测可断言,否。
-- cursor 保留 {y,m} 加独立周状态 → 两份日期状态违背 §4.5 保留选中日期,统一 anchorDate,否。
-
-### 2.6 操作流程(状态×动作真值表)+ 页面示意图
-
-状态:V=视图(month/week),A=anchorDate,M=localStorage 记忆。
-
-| 当前状态 | 动作 | 结果行为 |
-| --- | --- | --- |
-| month | 点「周」 | V=week;A 不变 → 周视图显示 A 所在周(§4.5) |
-| week | 点「月」 | V=month;A 不变 → 月视图显示 A 所在月 |
-| month | 上一月/下一月 | A ±1 月(日不变,溢出滚入邻月);标题/月历随之 |
-| week | 上一周/下一周 | A ±7 天;标题/周列随之 |
-| any | Today | A=今天;V 不变 |
-| month | 选月下拉 | A → 所选月同日;V 不变 |
-| week | 选周下拉 | A → 所选周列 0 日;V 不变 |
-| any | 刷新/重进 | 从 localStorage 回读 V+A(坏值回缺省 month+今天) |
-| week | 跨月/跨年周 | 标题两段含月名/年号(12月28日–1月3日 / 2026年12月28日–2027年1月3日) |
-
-筛选/抽屉与视图无耦合(412 既有行为,不在本票状态表内)。
-
-```
-┌────────────────────────────────────────────────────────────────────────────┐
-│ [月|周] 上一周 下一周 今天 [2026-12-14 的周 ▾]   12月14日–20日               │
-├───────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬────────┤
-│       │ 周一 14 │ 周二 15 │ 周三 16 │ 周四 17 │ 周五 18 │ 周六 19 │ 周日 20│
-├───────┼─────────┼─────────┼─────────┼─────────┼─────────┼─────────┼────────┤
-│ 0–9   │(窗外压缩小格,跨窗条段在此占位)                                        │
-│ 9:00  │         │ ████████│         │         │         │         │        │
-│ 10:00 │         │ █YPJ-7██│ ▓▓▓▓▓▓▓ │         │         │         │        │
-│ 11:00 │         │(右缘12线)│ ▓▓▓▓▓▓▓ │         │         │         │        │
-│ 12–13 │(午休压缩小格)                                                          │
-│ 13:00 │         │         │ ░░░░░░░ │         │         │         │        │
-│ …     │         │         │(重叠→簇内分列,各 1/2 宽)                    │
-│ 17:00 │         │         │         │         │         │         │        │
-│ 18–24 │(窗外压缩小格)                                                          │
-└───────┴─────────┴─────────┴─────────┴─────────┴─────────┴─────────┴────────┘
-今日列(周二 15)整列高亮 + 该列当前时刻横向红线;重叠条并排各占半宽。
-```
-
-## 用例矩阵(单测,frontend-testing skill;As-built 允许 ± 并记)
-
-| # | 动作/输入 | 断言 |
-| --- | --- | --- |
-| U1 | axis 00:00–24:00 无 break | 24 个 hour 行,零压缩行 |
-| U2 | axis 09:00–18:00 | before + hour 9..17 + after;窗内 9 行 |
-| U3 | axis 09:00–18:00 break 12:00–13:00 | before + 9,10,11 + break + 13..17 + after |
-| U4 | 条 10:00–12:00 | 占格 10、11;格 12 不占 |
-| U5 | 条 10:30–11:15 | 占格 10、11 |
-| U6 | 跨日条 15T10:00→17T11:00 | 三段:15 日 10..23、16 日 0..23、17 日 0..10 |
-| U7 | start-only 15T14:30 | 单格段 @ 格 14 |
-| U8 | 同日 10–12 与 11–13 重叠 | 同簇 2 lane,各 1/2 宽,lane 按排序 |
-| U9 | 同日 10–11 与 11–12(格区间不相交) | 各自全宽 |
-| U10 | 10–12 / 11–13 / 10:30–11:30 三条 | 簇 3 lane 各 1/3;lane 序 = start 排序贪心 |
-| U11 | 段越窗(08:30–10:00) | before 压缩占位 + 格 9 |
-| U12 | weekStartDay=2,锚周三 | 列 = 二,三,四,五,六,日,一 |
-| U13 | 周标题跨月/跨年 | 「12月28日–1月3日」/「2026年12月28日–2027年1月3日」 |
-| U14 | 24:00 收尾条 10:00–24:00 | 占格 10..23,不占「24 行」;after 占位 |
-| W1 | WeekGrid 24h 项目 | 渲染 24 小时行 |
-| W2 | 条 10:00–12:00 渲染 | 条元素 gridRowSpan=2、列=当日 |
-| W3 | 今日列 | data-today 高亮;时刻线仅今日列存在 |
-| W4 | mock 时刻 09:30 窗内 | 线 top 在 9 行内比例位;advance 5min 重渲染 |
-| W5 | 压缩格渲染 | 压缩行高度小格;跨窗条占位存在 |
-
-## ③ 手工测试用例
-
-落档 `docs/testing/manual-cases/2026-12-16-YPJ-507.md`(M1–M7:24 行项目/压缩格项目/占位右缘/重叠分列/周起始日周二/跨月跨年标题/刷新记忆),环境 dev 3001,镜像需含本票代码。e2e:本票不写(组件测试覆盖核心逻辑,页面级月/周切换与记忆随 S5/S6 票 e2e;QA 清单按 manual test 分流,509 教训不列命令行条目)。
-
-## 验收对照(票面)
-
-- [ ] 00:00–24:00 → 24 行;09:00–18:00 → 窗内 9 行 + 前后压缩格(U1/U2)
-- [ ] 10:00–12:00 条右缘在 12:00 线,不占第三格(U4)
-- [ ] 周起始日=周二时横轴为二~一(U12)
-- [ ] 重叠并排分列;跨日条跨列连续(U8–U10/U6)
-- [ ] 组件测试覆盖行数公式/占位/分列;e2e 只打 8082(本票无 e2e,纪律随票)
+- **交付面**:`utils/weekGrid.ts`(周列/行模型/占位/分列,单测 21)+ `components/WeekGrid.tsx`(渲染:三色条同月视图 statusTint、负责人首字母、压缩格标签、今日列高亮、时刻线进视图+每 5min)+ `page.tsx`(月/周 ToggleButtonGroup、锚点日期泛化、月导航钳日、周 ±7 天、选周 ±12 周、位置记忆 `yz.calendar.view` / `yz.calendar.anchor`)+ `useCalendarData.ts`(proj 取数扩展:weekStartDay/workMode/workday 五字段,与 statuses 同批)+ `texts.ts`(周标题/切换/压缩格文案)+ `MonthGrid`/`monthGrid` 增 `weekStartDay` 参数(月视图横轴消费项目周起始日,SRS §4.2 落地后条款)。
+- **语义落点**:break 顶替读法按 §1 断言实现(单测覆盖对齐/非对齐/跨两小时);时线 y = 行内分钟比例(压缩行按原区间比例,单调);月视图空态文案区分「本月/本周」。
+- **localStorage 键定案**:`yz.calendar.view` 与 `yz.calendar.anchor`(全局,gantt ppd 同款;筛选键仍为 412 的 per-key 模式)。
+- **验证**:calendar 目录 75/75;全量 vitest 1010/1010;`tsc --noEmit` 0 错;`format:check` 绿(next-env.d.ts 为退跟踪生成文件,不入 CI);ratio 14.69 ≥ 8;visual-lint 0 违规。
+- **e2e**:未新增(与 410/412 同口径,手工用例 U1–U13 落档 `docs/testing/manual-cases/2026-12-16-YPJ-507.md`)。
