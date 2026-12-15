@@ -91,7 +91,7 @@ comment 正文固定带「自动化通知」字样,避免被当成人工讨论;�
 |---|---|---|---|---|---|---|---|
 | 1 | failure | 是 | In Review | 推出 ≠ 当前 | 写 | 改派给 dev | 给 dev |
 | 2 | failure | 是 | In Review | 推出 == 当前 | 写 | 不动 | 给 dev |
-| 3 | failure | 是 | In Review | 推不出(无当前负责人/显示名歧义) | **不写**(无可用作者) | 不动 | 创建者+评论者(notifyStatusChange) |
+| 3 | failure | 是 | In Review | 推不出但有 assignee → 回退当前 assignee(无交接活动/显示名歧义,2026-12-15 按实现对齐) | 写(作者 = assignee) | 不动(dev == assignee) | assignee(notifyAssigned) |
 | 4 | failure | 是 | In Progress / QA / Done | — | 不写 | 不动 | 无 |
 | 5 | failure | 否(分支无票号/跨项目) | — | — | 不写 | 不动 | 无 |
 | 6 | success / 其他结论 | — | — | — | 不写 | 不动 | 无 |
