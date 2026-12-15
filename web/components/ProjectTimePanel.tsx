@@ -197,9 +197,6 @@ export function ProjectTimePanel({
                 </MenuItem>
               ))}
             </TextField>
-            <Alert severity="info" variant="outlined" sx={{ py: 0.5 }}>
-              {t.settings.time.hint}
-            </Alert>
           </Stack>
         )}
         {invalid && loaded && <Alert severity="error">{invalid}</Alert>}
