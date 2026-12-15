@@ -244,10 +244,14 @@ class GithubSyncService(
         }
         // YPJ-274(spec 0167):自动化入口转终态不带理由 → done
         val closeReason = if (target.statusType == yangzhou.persistence.StatusType.FINAL) "done" else null
-        // spec 0247(YPJ-161):自动路径无 UI 可确认 → 放行但留痕:完成时仍未完成的子条目列在活动里
+        // spec 0307(YPJ-524):父票(有未完成子条目)不自动转终态——与手动路径 409 同一不变量,留痕跳过
         val openHint = if (closeReason != null) openChildrenHint(projectObjectId, project.key, itemObjectId) else ""
+        if (openHint.isNotEmpty()) {
+            logActivity(itemObjectId, current?.name, "跳过自动完成($event $detail)$openHint")
+            return
+        }
         val saved = items.save(item.copy(statusObjectId = target.objectId, closeReason = closeReason, closeNote = null))
-        logActivity(itemObjectId, current?.name, "${target.name}($event $detail)$openHint")
+        logActivity(itemObjectId, current?.name, "${target.name}($event $detail)")
         historyRepo.save(
             ItemStatusHistory(
                 itemObjectId = itemObjectId,
