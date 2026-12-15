@@ -70,7 +70,7 @@ describe("UnscheduledDrawer", () => {
   });
 
   // YPJ-517(spec 0302 §2.1):抽屉行拖入 + due-only 尾条
-  it("D5 有预估行可拖并上报 dragStart;无预估行不可拖(归 518)", () => {
+  it("D5 抽屉行全可拖(有/无预估都上报,无预估由 page 弹窗收预估,518)", () => {
     const seen: string[] = [];
     render(
       <UnscheduledDrawer
@@ -85,9 +85,10 @@ describe("UnscheduledDrawer", () => {
     );
     const rows = screen.getAllByTestId("calendar-unscheduled-row");
     expect(rows[0].getAttribute("draggable")).toBe("true");
-    expect(rows[1].getAttribute("draggable")).toBe("false");
+    expect(rows[1].getAttribute("draggable")).toBe("true");
     fireEvent.dragStart(rows[0]);
-    expect(seen).toEqual(["est"]);
+    fireEvent.dragStart(rows[1]);
+    expect(seen).toEqual(["est", "noest"]);
   });
 
   it("D6 未传 onDragStartRow:一律不可拖", () => {
@@ -149,7 +150,7 @@ describe("UnscheduledDrawer", () => {
     expect(onDragEnd).toHaveBeenCalledTimes(1);
   });
 
-  it("D11 抓手标识仅可拖行有;无预估行无抓手", () => {
+  it("D11 抓手标识：可拖行都有(有/无预估;518 起无预估也可拖)", () => {
     render(
       <UnscheduledDrawer
         open
@@ -167,6 +168,6 @@ describe("UnscheduledDrawer", () => {
     ).toBeTruthy();
     expect(
       rows[1].querySelector('[data-testid="calendar-drag-handle"]'),
-    ).toBeNull();
+    ).toBeTruthy();
   });
 });

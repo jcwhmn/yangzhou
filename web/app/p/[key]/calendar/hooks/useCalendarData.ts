@@ -17,6 +17,7 @@ import { unscheduledOf, dueOnlyOf } from "../utils/filters";
 import { buildDayMarkers, type DayMarker } from "../utils/markers";
 import type { CalendarProj } from "../utils/weekGrid";
 import { listSprints } from "@/lib/sprints";
+import type { EstimateScale } from "@/lib/estimate";
 
 export type ScopeSel = {
   /** 看板(缺省选项) */
@@ -51,6 +52,9 @@ export type CalendarData = {
   assigneeOpts: { memberId: string; displayName: string }[];
   /** 项目设置(周起始日/工作制,YPJ-411 周视图消费;506/508 已交付契约) */
   proj: CalendarProj | null;
+  /** YPJ-518(spec 0302 §2.2):无预估弹窗的档位与必填(同 /api/projects/{key} 契约) */
+  estScales: EstimateScale[];
+  estRequired: boolean;
   loading: boolean;
   error: string | null;
   reload: () => void;
@@ -113,6 +117,8 @@ export default function useCalendarData(
     { memberId: string; displayName: string }[]
   >([]);
   const [proj, setProj] = useState<CalendarProj | null>(null);
+  const [estScales, setEstScales] = useState<EstimateScale[]>([]);
+  const [estRequired, setEstRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seqRef = useRef(0);
 
@@ -150,6 +156,8 @@ export default function useCalendarData(
             }[];
             weekStartDay: number;
             workMode: string;
+            estimateScales?: EstimateScale[];
+            estimateRequired?: boolean;
             workdayStart: string;
             workdayEnd: string;
             workdayBreakStart: string | null;
@@ -197,6 +205,8 @@ export default function useCalendarData(
         workdayBreakStart: proj.workdayBreakStart ?? null,
         workdayBreakEnd: proj.workdayBreakEnd ?? null,
       });
+      setEstScales(proj.estimateScales ?? []);
+      setEstRequired(proj.estimateRequired ?? false);
       setSprints(Array.isArray(sprintsRaw) ? sprintsRaw : []);
       setSprintOpts(
         (Array.isArray(sprintsRaw) ? sprintsRaw : []).map((s) => ({
@@ -248,6 +258,8 @@ export default function useCalendarData(
     markers,
     assigneeOpts,
     proj,
+    estScales,
+    estRequired,
     loading: rows === null && error === null,
     error,
     reload: load,

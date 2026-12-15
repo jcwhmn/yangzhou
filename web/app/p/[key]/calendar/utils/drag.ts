@@ -24,6 +24,34 @@ export function dropDateTime(
   return new Date(`${day}T${hm}`);
 }
 
+/** 拖入/平移的落点决策(YPJ-518,0302 §2.2):无载荷返回 null;无预估的抽屉拖入 → prompt(弹窗收预估)。 */
+export type DropPlan =
+  | { kind: "patch"; patch: { startDate: string; dueDate?: string } }
+  | { kind: "prompt"; startDate: string }
+  | null;
+
+export function planDrop(
+  source: "move" | "unscheduled",
+  row: Pick<
+    CalendarRow,
+    "startDate" | "dueDate" | "estimateValue" | "estimateUnit"
+  >,
+  day: string,
+  hour: number | null,
+  workdayStart: string,
+): DropPlan {
+  const dropDt = dropDateTime(day, hour, workdayStart);
+  if (source === "unscheduled") {
+    const startDate = localStamp(dropDt);
+    // 有预估 → 只发 start(后端果随因铺 due);无预估 → 弹窗,拒绝则不落位
+    return row.estimateValue != null && row.estimateUnit != null
+      ? { kind: "patch", patch: { startDate } }
+      : { kind: "prompt", startDate };
+  }
+  const patch = buildMovePatch(row, dropDt);
+  return patch ? { kind: "patch", patch } : null;
+}
+
 /**
  * 平移载荷(0302 §1.3 ②):Δ = dropDt - 原开始,双日期同发(两值都生效,不互算);
  * start-only 只发 startDate(恒发 due 会撞双显式 400)。start 缺失/坏值 → null(不产生载荷)。

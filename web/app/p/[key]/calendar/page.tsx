@@ -27,9 +27,9 @@ import { MonthGrid } from "./components/MonthGrid";
 import { WeekGrid } from "./components/WeekGrid";
 import { FilterBar } from "./components/FilterBar";
 import { UnscheduledDrawer } from "./components/UnscheduledDrawer";
+import { EstimatePromptDialog } from "./components/EstimatePromptDialog";
 import { applyCalendarFilters, type CalendarFilter } from "./utils/filters";
-import { buildMovePatch, dropDateTime, localStamp } from "./utils/drag";
-import { hasEstimate } from "./utils/filters";
+import { planDrop } from "./utils/drag";
 import type { CalendarRow } from "./utils/monthGrid";
 import {
   buildWeekColumns,
@@ -115,6 +115,8 @@ export default function CalendarPage() {
     error,
     reload,
     mutateRowLocal,
+    estScales,
+    estRequired,
   } = useCalendarData(key, scope);
 
   // YPJ-516/517(spec 0302 §2.1/§2.2):拖拽源状态(page 持有,不经 dataTransfer——jsdom/e2e 不友好)。
@@ -123,29 +125,27 @@ export default function CalendarPage() {
     kind: "move" | "unscheduled";
     row: CalendarRow;
   } | null>(null);
+  // YPJ-518(spec 0302 §2.2):无预估抽屉条拖入 → 暂存落点,弹窗收预估后才 PATCH(拒绝 = 零 PATCH)
+  const [estPrompt, setEstPrompt] = useState<{
+    row: CalendarRow;
+    startDate: string;
+  } | null>(null);
   const dragActive = drag !== null;
   // toast(详情页同款双枚:错误/警告)
   const [errToast, setErrToast] = useState<string | null>(null);
   const [warnToast, setWarnToast] = useState<string | null>(null);
 
-  const onDropCell = async (day: string, hour?: number) => {
-    const cur = drag;
-    setDrag(null);
-    if (!cur) return; // 无拖拽源:忽略(0302 §2.3)
-    const row = cur.row;
-    const dropDt = dropDateTime(
-      day,
-      hour ?? null,
-      proj?.workdayStart ?? "00:00",
-    );
-    // 抽屉拖入(0302 §2.2):只发 startDate,后端果随因铺 due(恒发 due → 双显式 400)
-    const patch =
-      cur.kind === "unscheduled"
-        ? hasEstimate(row)
-          ? { startDate: localStamp(dropDt) }
-          : null // 无预估归 518 弹窗;本切片不可拖
-        : buildMovePatch(row, dropDt);
-    if (!patch) return; // 无载荷:start 缺失/坏值 或无预估
+  /** PATCH + 乐观更新 + warnings/失败 toast(拖入与弹窗确认共用,0302 §2.2) */
+  const applyPatch = async (
+    row: CalendarRow,
+    patch: {
+      startDate: string;
+      dueDate?: string;
+      // 无预估拖入的弹窗确认:est 与 start 同笔提交(后写者铺 due)
+      estimateValue?: string;
+      estimateUnit?: string;
+    },
+  ) => {
     mutateRowLocal(row.itemId, patch); // 乐观移位(时长保持)
     try {
       const res = await api<{ warnings?: string[] }>(
@@ -160,6 +160,25 @@ export default function CalendarPage() {
         `${t.calendar.dragFailed}${e instanceof ApiError ? e.message : String(e)}`,
       );
     }
+  };
+
+  const onDropCell = (day: string, hour?: number) => {
+    const cur = drag;
+    setDrag(null);
+    if (!cur) return; // 无拖拽源:忽略(0302 §2.3)
+    const plan = planDrop(
+      cur.kind,
+      cur.row,
+      day,
+      hour ?? null,
+      proj?.workdayStart ?? "00:00",
+    );
+    if (!plan) return; // 无载荷:start 缺失/坏值
+    if (plan.kind === "prompt") {
+      setEstPrompt({ row: cur.row, startDate: plan.startDate }); // 无预估 → 先收预估
+      return;
+    }
+    void applyPatch(cur.row, plan.patch);
   };
 
   // 视图模式 + 锚点日期(月/周共用;切换保留选中日期,SRS §4.5)
@@ -390,7 +409,7 @@ export default function CalendarPage() {
               dragActive={dragActive}
               onDragStartRow={(row) => setDrag({ kind: "move", row })}
               onDragEnd={() => setDrag(null)}
-              onDropCell={(day) => void onDropCell(day)}
+              onDropCell={(day) => onDropCell(day)}
               markers={markers}
               bandDays={bandDays}
               projectKey={key}
@@ -404,7 +423,7 @@ export default function CalendarPage() {
               dragActive={dragActive}
               onDragStartRow={(row) => setDrag({ kind: "move", row })}
               onDragEnd={() => setDrag(null)}
-              onDropCell={(day, hour) => void onDropCell(day, hour)}
+              onDropCell={(day, hour) => onDropCell(day, hour)}
               markers={markers}
               bandDays={bandDays}
               projectKey={key}
@@ -446,6 +465,27 @@ export default function CalendarPage() {
         onDragStartRow={(row) => setDrag({ kind: "unscheduled", row })}
         onDragEnd={() => setDrag(null)}
         onClose={() => setDrawerOpen(false)}
+      />
+
+      <EstimatePromptDialog
+        open={estPrompt !== null}
+        scales={estScales}
+        required={estRequired}
+        itemLabel={
+          estPrompt ? `${estPrompt.row.number} ${estPrompt.row.title}` : ""
+        }
+        onCancel={() => setEstPrompt(null)} // 拒绝 = 零 PATCH,条留抽屉(0302 §2.3)
+        onConfirm={(value, unit) => {
+          const pending = estPrompt;
+          setEstPrompt(null);
+          if (pending) {
+            void applyPatch(pending.row, {
+              startDate: pending.startDate,
+              estimateValue: value,
+              estimateUnit: unit,
+            });
+          }
+        }}
       />
 
       <Snackbar
