@@ -5,17 +5,23 @@
 import { Avatar, Box, Button, Drawer, Typography } from "@mui/material";
 import { t } from "@/lib/texts";
 import { tokens } from "@/lib/tokens";
-import { initialOf } from "../utils/filters";
+import { hasEstimate, initialOf } from "../utils/filters";
 import type { CalendarRow } from "../utils/monthGrid";
 
 export function UnscheduledDrawer({
   open,
   rows,
+  dueOnly = [],
   onClose,
+  onDragStartRow,
 }: {
   open: boolean;
   rows: CalendarRow[];
+  /** due-only 历史坏数据(SRS §12-D1):尾部灰显、不可拖、不计入 N */
+  dueOnly?: CalendarRow[];
   onClose: () => void;
+  /** YPJ-517(spec 0302 §2.1):仅有效预估行可拖(无预估归 518 弹窗) */
+  onDragStartRow?: (row: CalendarRow) => void;
 }) {
   return (
     <Drawer
@@ -56,6 +62,12 @@ export function UnscheduledDrawer({
           <Box
             key={r.itemId}
             data-testid="calendar-unscheduled-row"
+            draggable={!!onDragStartRow && hasEstimate(r)}
+            onDragStart={
+              onDragStartRow && hasEstimate(r)
+                ? () => onDragStartRow(r)
+                : undefined
+            }
             sx={{
               display: "flex",
               alignItems: "center",
@@ -78,6 +90,55 @@ export function UnscheduledDrawer({
             )}
           </Box>
         ))}
+        {/* due-only 尾部分组(SRS §12-D1):灰字 + 「缺开始日期」标签,不可拖、不计入 N */}
+        {dueOnly.length > 0 && (
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="caption" color="text.secondary">
+              {t.calendar.dueOnlyGroup}
+            </Typography>
+            {dueOnly.map((r) => (
+              <Box
+                key={r.itemId}
+                data-testid="calendar-dueonly-row"
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                  py: 0.5,
+                  borderBottom: 1,
+                  borderColor: "divider",
+                  opacity: 0.6, // 异常样式(不可拖)
+                }}
+              >
+                <Typography
+                  variant="caption"
+                  sx={{ minWidth: 72 }}
+                  noWrap
+                  color="text.secondary"
+                >
+                  {r.number}
+                </Typography>
+                <Typography
+                  variant="body2"
+                  noWrap
+                  sx={{ flex: 1 }}
+                  color="text.secondary"
+                  title={r.title}
+                >
+                  {r.title}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  color="warning.main"
+                  noWrap
+                  data-testid="calendar-dueonly-badge"
+                >
+                  {t.calendar.missingStart}
+                </Typography>
+              </Box>
+            ))}
+          </Box>
+        )}
       </Box>
     </Drawer>
   );

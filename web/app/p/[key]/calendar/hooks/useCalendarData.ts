@@ -13,7 +13,7 @@ import type {
   ReleaseMarker,
 } from "../../gantt/types";
 import type { CalendarRow } from "../utils/monthGrid";
-import { unscheduledOf } from "../utils/filters";
+import { unscheduledOf, dueOnlyOf } from "../utils/filters";
 import { buildDayMarkers, type DayMarker } from "../utils/markers";
 import type { CalendarProj } from "../utils/weekGrid";
 import { listSprints } from "@/lib/sprints";
@@ -30,6 +30,8 @@ export type CalendarData = {
   rows: CalendarRow[] | null;
   /** 未排期抽屉内容(SRS §3.9,全量口径,不受筛选影响) */
   unscheduled: CalendarRow[];
+  /** due-only 历史坏数据(SRS §12-D1,YPJ-517):抽屉尾部,不可拖、不计入 N */
+  dueOnly: CalendarRow[];
   /** ACTIVE 状态名→浓淡档序号(spec 0165,同甘特 tiers) */
   tiers: { map: Map<string, number>; count: number };
   /** workflow 状态名选项 */
@@ -73,6 +75,8 @@ const toRow = (r: GanttRow): CalendarRow => ({
   actualStart: r.actualStart,
   actualEnd: r.actualEnd,
   overdue: r.overdue, // YPJ-413(spec 0303):后端已算(now>due 且非 FINAL)
+  estimateValue: r.estimateValue ?? null,
+  estimateUnit: r.estimateUnit ?? null,
 });
 
 /** 叶行(无任何子条目的 item);全量行保留供未排期判定 */
@@ -230,10 +234,13 @@ export default function useCalendarData(
   );
   // YPJ-413:旗标归一(ms/rel 变化才重算;纯前端,项目级,不随筛选)
   const markers = useMemo(() => buildDayMarkers(ms, rel), [ms, rel]);
+  // YPJ-517:due-only 历史坏数据入抽屉尾部
+  const dueOnly = useMemo(() => (allRows ? dueOnlyOf(allRows) : []), [allRows]);
 
   return {
     rows,
     unscheduled,
+    dueOnly,
     tiers,
     statuses,
     sprintOpts,

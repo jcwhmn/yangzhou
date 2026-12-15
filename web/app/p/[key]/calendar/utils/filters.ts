@@ -70,3 +70,23 @@ export function initialOf(name: string | null): string {
   const s = (name ?? "").trim();
   return s.length > 0 ? Array.from(s)[0]! : "";
 }
+
+/**
+ * due-only 历史坏数据(SRS §12-D1,YPJ-517):有 due 无 start 的叶行 → 抽屉尾部,不可拖、不计入 N。
+ * 父 item 恒不入抽屉(SRS §3.6)。
+ */
+export function dueOnlyOf(rows: CalendarRow[]): CalendarRow[] {
+  const parents = new Set(
+    rows.map((r) => r.parentItemId).filter((p): p is string => !!p),
+  );
+  return rows
+    .filter((r) => !r.startDate && !!r.dueDate && !parents.has(r.itemId))
+    .sort((a, b) =>
+      a.number.localeCompare(b.number, undefined, { numeric: true }),
+    );
+}
+
+/** 有预估(拖入需预估,SRS §6.4;517 仅放开有预估条,无预估归 518) */
+export function hasEstimate(row: CalendarRow): boolean {
+  return row.estimateValue != null && row.estimateUnit != null;
+}
