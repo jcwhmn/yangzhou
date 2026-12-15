@@ -68,10 +68,14 @@ export function ItemCodeTrail({
           style={{ textDecoration: "none" }}
           onClick={(e) => e.stopPropagation()}
         >
+          {/* spec 0307:父编号弱于主编号(text.disabled),hover 回主色提示可点 */}
           <Typography
             variant="caption"
-            color="text.secondary"
-            sx={{ whiteSpace: "nowrap" }}
+            color="text.disabled"
+            sx={{
+              whiteSpace: "nowrap",
+              "&:hover": { color: "primary.main", textDecoration: "underline" },
+            }}
           >
             <Tooltip title={t.board.cardParent(parentNumber)}>
               <span>

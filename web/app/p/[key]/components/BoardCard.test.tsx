@@ -50,10 +50,11 @@ function setup(over: Partial<Props> = {}) {
 
 /** spec 0307(YPJ-521):阻塞改为「⛔ 图标 + tooltip」——卡面不再常驻「等 X、Y」文字。 */
 describe("BoardCard blockedBy", () => {
-  it("BC1:blocked 且 blockedBy 非空 → 「阻塞」标签,hover 出全号名单", async () => {
+  it("BC1:blocked ≤2 源 → 「阻塞 2、3」常显,hover 出全号名单", async () => {
     setup({ it: { ...base, blockedBy: ["YPJ-2", "YPJ-3"] } });
     const icon = screen.getByTestId("card-blocked");
-    expect(icon.textContent).toBe("阻塞");
+    // spec 0307 走查追加:阻塞源 ≤2 → 并缩略号常显
+    expect(icon.textContent).toBe("阻塞 2、3");
     expect(icon.getAttribute("aria-label")).toBe("被阻塞:等 YPJ-2、YPJ-3");
     fireEvent.mouseOver(icon);
     expect(await screen.findByText("被阻塞:等 YPJ-2、YPJ-3")).toBeTruthy();
@@ -143,5 +144,50 @@ describe("BoardCard density", () => {
     expect(screen.getByText(/超 \d+天/)).toBeTruthy();
     expect(screen.getByText(/\d{2}\/\d{2}/)).toBeTruthy();
     expect(screen.queryByText("2020-12-26")).toBeNull();
+  });
+
+  it("BC10:阻塞源 >2 → 只写「阻塞」,名单进 tooltip", () => {
+    setup({
+      it: { ...base, blockedBy: ["YPJ-2", "YPJ-3", "YPJ-4"] },
+    });
+    const tag = screen.getByTestId("card-blocked");
+    expect(tag.textContent).toBe("阻塞");
+    expect(tag.getAttribute("aria-label")).toBe(
+      "被阻塞:等 YPJ-2、YPJ-3、YPJ-4",
+    );
+  });
+
+  it("BC11:需求 N=1 直接显名称", () => {
+    setup({
+      it: { ...base, requirements: [{ attribute: "Kotlin", minLevel: 3 }] },
+    });
+    expect(screen.getByTestId("card-req").textContent).toBe("Kotlin≥3");
+  });
+
+  it("BC11b:需求 N≥2 退成计数", () => {
+    setup({
+      it: {
+        ...base,
+        requirements: [
+          { attribute: "Kotlin", minLevel: 3 },
+          { attribute: "Git", minLevel: null },
+        ],
+      },
+    });
+    expect(screen.getByTestId("card-req").textContent).toBe("需 2");
+  });
+
+  it("BC12:日期先行(日期 → 超期 → 预估),预估灰", () => {
+    setup({
+      it: {
+        ...base,
+        dueDate: "2020-12-26",
+        overdue: true,
+        estimateValue: 2,
+        estimateUnit: "day",
+      },
+    });
+    const line = screen.getByLabelText(/已超 \d+ 天/);
+    expect(line.textContent).toMatch(/12\/26 · 超 \d+天 · 2天/);
   });
 });

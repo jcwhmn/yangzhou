@@ -283,36 +283,51 @@ export default function BoardCard({
                       component="span"
                       variant="caption"
                       aria-label={it.dueDate ? dueTooltip : undefined}
-                      sx={{
-                        whiteSpace: "nowrap",
-                        color: it.overdue
-                          ? "error.main"
-                          : it.dueSoon
-                            ? "warning.main"
-                            : "text.secondary",
-                        fontWeight: it.overdue || it.dueSoon ? 700 : 400,
-                      }}
+                      sx={{ whiteSpace: "nowrap" }}
                     >
+                      {/* spec 0307:日期打头做锚点(扫视位置固定);红/橙只压「日期 + 超期/将至」 */}
+                      {it.dueDate && (
+                        <Box
+                          component="span"
+                          sx={{
+                            color: it.overdue
+                              ? "error.main"
+                              : it.dueSoon
+                                ? "warning.main"
+                                : "text.secondary",
+                            fontWeight: it.overdue || it.dueSoon ? 700 : 400,
+                          }}
+                        >
+                          {due}
+                        </Box>
+                      )}
+                      {it.overdue && overdueN !== null && (
+                        <Box
+                          component="span"
+                          sx={{ color: "error.main", fontWeight: 700 }}
+                        >
+                          {it.dueDate ? " · " : ""}
+                          {t.board.cardOverdueChip(overdueN)}
+                        </Box>
+                      )}
+                      {!it.overdue && it.dueSoon && (
+                        <Box
+                          component="span"
+                          sx={{ color: "warning.main", fontWeight: 700 }}
+                        >
+                          {it.dueDate ? " · " : ""}
+                          {t.board.cardDueSoonChip}
+                        </Box>
+                      )}
                       {it.estimateValue != null && (
                         <Box
                           component="span"
                           sx={{ color: "text.secondary", fontWeight: 400 }}
                         >
+                          {(it.dueDate || it.overdue || it.dueSoon) && " · "}
                           {estimateText(it.estimateValue, it.estimateUnit)}
-                          {it.dueDate ? " · " : ""}
                         </Box>
                       )}
-                      {it.overdue && overdueN !== null && (
-                        <Box component="span" sx={{ mr: 0.5 }}>
-                          {t.board.cardOverdueChip(overdueN)} ·
-                        </Box>
-                      )}
-                      {!it.overdue && it.dueSoon && (
-                        <Box component="span" sx={{ mr: 0.5 }}>
-                          {t.board.cardDueSoonChip} ·
-                        </Box>
-                      )}
-                      {due}
                     </Typography>
                   </Tooltip>
                 )}
@@ -333,15 +348,26 @@ export default function BoardCard({
                 )}
                 {it.blocked && (
                   <Tag
-                    label={t.board.cardBlockedChip}
+                    label={
+                      (it.blockedBy?.length ?? 0) <= 2
+                        ? t.board.cardBlockedLabel(
+                            (it.blockedBy ?? []).map(short),
+                          )
+                        : t.board.cardBlockedChip
+                    }
                     tooltip={t.board.cardBlocked(it.blockedBy ?? [])}
                     color="warning.main"
                     testId="card-blocked"
                   />
                 )}
                 {reqs.length > 0 && (
+                  // spec 0307:单条需求直接显示名称(有信息量),多条才退成计数
                   <Tag
-                    label={t.board.cardReqChip(reqs.length)}
+                    label={
+                      reqs.length === 1
+                        ? reqs[0]!
+                        : t.board.cardReqChip(reqs.length)
+                    }
                     tooltip={t.board.cardRequirements(reqs)}
                     testId="card-req"
                   />

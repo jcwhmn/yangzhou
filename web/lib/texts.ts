@@ -112,6 +112,9 @@ export const t = {
     cardOverdueChip: (days: number) => `超 ${days}天`,
     cardDueSoonChip: "将至",
     cardBlockedChip: "阻塞",
+    /** 阻塞源 ≤2 时并号常显(缩略号);>2 渲染层只用 cardBlockedChip */
+    cardBlockedLabel: (shortNames: string[]) =>
+      shortNames.length > 0 ? `阻塞 ${shortNames.join("、")}` : "阻塞",
     cardReqChip: (n: number) => `需 ${n}`,
     cardLabelChip: (n: number) => `签 ${n}`,
     cardDisabledChip: "停用",
