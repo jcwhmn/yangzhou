@@ -3,7 +3,14 @@
 // 语义真相源 = Calendar SRS §5.3/§5.4;break 行顶替被其完整覆盖的整点行(spec 0299 §1 断言)。
 
 import { hmToMin } from "../../gantt/utils/timeCalculations";
-import { dayKey, dayStart, type CalendarRow } from "./monthGrid";
+import {
+  dayKey,
+  dayStart,
+  normalizeWeekStartDay,
+  type CalendarRow,
+} from "./monthGrid";
+
+export { normalizeWeekStartDay };
 
 export type CalendarProj = {
   weekStartDay: number;
@@ -34,11 +41,6 @@ export type WeekSeg = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** 周起始日归一:ISO 1=周一…7=周日;非法(契约 CHECK 已挡,防御)回周一 */
-export function normalizeWeekStartDay(n: number | null | undefined): number {
-  return n !== null && n !== undefined && n >= 1 && n <= 7 ? n : 1;
-}
 
 /** 选中日期所在周的 7 列(横轴,列序按周起始日,SRS §4.3) */
 export function buildWeekColumns(anchor: Date, weekStartDay: number): Date[] {

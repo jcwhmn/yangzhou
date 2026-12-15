@@ -21,10 +21,17 @@ const proj = (over: Partial<CalendarProj> = {}): CalendarProj => ({
 
 const row = (over: Partial<CalendarRow> = {}): CalendarRow => ({
   itemId: "i1",
+  parentItemId: null,
   number: "YPJ-7",
   title: "示例",
   startDate: "2026-12-08T10:00", // 2026-12-08 = 周二
   dueDate: "2026-12-08T12:00",
+  statusName: "Todo",
+  statusType: null,
+  assigneeName: null,
+  anchorDate: null,
+  actualStart: null,
+  actualEnd: null,
   ...over,
 });
 
@@ -122,16 +129,16 @@ describe("buildWeekRows", () => {
   });
 
   it("破窗防御(18:00–09:00)→ 整 24 行不炸(spec 0299 §1)", () => {
-    expect(buildWeekRows(proj({ workdayStart: "18:00", workdayEnd: "09:00" }))).toHaveLength(24);
+    expect(
+      buildWeekRows(proj({ workdayStart: "18:00", workdayEnd: "09:00" })),
+    ).toHaveLength(24);
   });
 });
 
 describe("placeWeekBars", () => {
   const wsd1 = (anchor: Date) => buildWeekColumns(anchor, 1);
-  const place = (rows: CalendarRow[],
-    columns: Date[],
-    weekRows?: WeekRow[],
-  ) => placeWeekBars(rows, weekRows ?? buildWeekRows(proj()), columns);
+  const place = (rows: CalendarRow[], columns: Date[], weekRows?: WeekRow[]) =>
+    placeWeekBars(rows, weekRows ?? buildWeekRows(proj()), columns);
 
   it("U3 10:00–12:00 占 10、11 两行(恰整点 due 不占 12 点行)", () => {
     const cols = wsd1(new Date(2026, 11, 8));
@@ -142,22 +149,34 @@ describe("placeWeekBars", () => {
 
   it("U4 10:30–11:15 占 10、11 两行", () => {
     const cols = wsd1(new Date(2026, 11, 8));
-    const segs = place(
-      [row({ startDate: "2026-12-08T10:30", dueDate: "2026-12-08T11:15" })],
-      cols,
-    ).get("2026-12-08") ?? [];
+    const segs =
+      place(
+        [row({ startDate: "2026-12-08T10:30", dueDate: "2026-12-08T11:15" })],
+        cols,
+      ).get("2026-12-08") ?? [];
     expect(segs[0]).toMatchObject({ rowFrom: 2, rowTo: 4 });
   });
 
   it("U5 重叠条并排分列(簇等宽),簇序最早 start 同值按 number", () => {
     const cols = wsd1(new Date(2026, 11, 8));
-    const segs = place(
-      [
-        row({ itemId: "b", number: "YPJ-9", startDate: "2026-12-08T11:00", dueDate: "2026-12-08T13:00" }),
-        row({ itemId: "a", number: "YPJ-7", startDate: "2026-12-08T10:00", dueDate: "2026-12-08T12:00" }),
-      ],
-      cols,
-    ).get("2026-12-08") ?? [];
+    const segs =
+      place(
+        [
+          row({
+            itemId: "b",
+            number: "YPJ-9",
+            startDate: "2026-12-08T11:00",
+            dueDate: "2026-12-08T13:00",
+          }),
+          row({
+            itemId: "a",
+            number: "YPJ-7",
+            startDate: "2026-12-08T10:00",
+            dueDate: "2026-12-08T12:00",
+          }),
+        ],
+        cols,
+      ).get("2026-12-08") ?? [];
     expect(segs).toHaveLength(2);
     expect(segs[0]).toMatchObject({ row: { itemId: "a" }, lane: 0, lanes: 2 });
     expect(segs[1]).toMatchObject({ row: { itemId: "b" }, lane: 1, lanes: 2 });
@@ -165,31 +184,47 @@ describe("placeWeekBars", () => {
 
   it("不相邻条各占整宽(不成簇)", () => {
     const cols = wsd1(new Date(2026, 11, 8));
-    const segs = place(
-      [
-        row({ itemId: "a", startDate: "2026-12-08T10:00", dueDate: "2026-12-08T11:00" }),
-        row({ itemId: "b", number: "YPJ-9", startDate: "2026-12-08T13:00", dueDate: "2026-12-08T14:00" }),
-      ],
-      cols,
-    ).get("2026-12-08") ?? [];
+    const segs =
+      place(
+        [
+          row({
+            itemId: "a",
+            startDate: "2026-12-08T10:00",
+            dueDate: "2026-12-08T11:00",
+          }),
+          row({
+            itemId: "b",
+            number: "YPJ-9",
+            startDate: "2026-12-08T13:00",
+            dueDate: "2026-12-08T14:00",
+          }),
+        ],
+        cols,
+      ).get("2026-12-08") ?? [];
     expect(segs.map((s) => s.lanes)).toEqual([1, 1]);
   });
 
   it("U6 跨日条拆段:周二 10:00 – 周三 11:00 两列各有段", () => {
     const cols = wsd1(new Date(2026, 11, 8));
-    const placed = place([
-      row({ startDate: "2026-12-08T10:00", dueDate: "2026-12-09T11:00" }),
-    ], cols);
-    expect(placed.get("2026-12-08") ?? []).toMatchObject([{ rowFrom: 2, rowTo: 11 }]); // 到 24:00 = 窗后行底
-    expect(placed.get("2026-12-09") ?? []).toMatchObject([{ rowFrom: 0, rowTo: 3 }]); // 0 点段起自窗前行;11:00 恰整点右缘在线上,止于 10 点行底
+    const placed = place(
+      [row({ startDate: "2026-12-08T10:00", dueDate: "2026-12-09T11:00" })],
+      cols,
+    );
+    expect(placed.get("2026-12-08") ?? []).toMatchObject([
+      { rowFrom: 2, rowTo: 11 },
+    ]); // 到 24:00 = 窗后行底
+    expect(placed.get("2026-12-09") ?? []).toMatchObject([
+      { rowFrom: 0, rowTo: 3 },
+    ]); // 0 点段起自窗前行;11:00 恰整点右缘在线上,止于 10 点行底
   });
 
   it("U7 跨窗条 08:00–10:00:窗前压缩行起,到 10 点行止", () => {
     const cols = wsd1(new Date(2026, 11, 8));
-    const segs = place(
-      [row({ startDate: "2026-12-08T08:00", dueDate: "2026-12-08T10:00" })],
-      cols,
-    ).get("2026-12-08") ?? [];
+    const segs =
+      place(
+        [row({ startDate: "2026-12-08T08:00", dueDate: "2026-12-08T10:00" })],
+        cols,
+      ).get("2026-12-08") ?? [];
     expect(segs[0]).toMatchObject({ rowFrom: 0, rowTo: 2 }); // 止于 10:00 线(9 点行底)
   });
 
@@ -202,7 +237,9 @@ describe("placeWeekBars", () => {
       ],
       cols,
     );
-    expect(placed.get("2026-12-08") ?? []).toMatchObject([{ row: { itemId: "s" }, rowFrom: 6, rowTo: 7 }]);
+    expect(placed.get("2026-12-08") ?? []).toMatchObject([
+      { row: { itemId: "s" }, rowFrom: 6, rowTo: 7 },
+    ]);
   });
 
   it("due=24:00(次日 0 点):当日段到末行底,次日不占", () => {
@@ -217,17 +254,20 @@ describe("placeWeekBars", () => {
 
   it("24h 项目行下标 = 整点(0–23 无压缩)", () => {
     const cols = wsd1(new Date(2026, 11, 8));
-    const full = buildWeekRows(proj({ workdayStart: "00:00", workdayEnd: "24:00" }));
+    const full = buildWeekRows(
+      proj({ workdayStart: "00:00", workdayEnd: "24:00" }),
+    );
     const segs = place([row()], cols, full).get("2026-12-08") ?? [];
     expect(segs[0]).toMatchObject({ rowFrom: 10, rowTo: 12 }); // 10 点行下标 = 10
   });
 
   it("due<start 坏数据按单格处理,不画反向条(与月视图同口径)", () => {
     const cols = wsd1(new Date(2026, 11, 8));
-    const segs = place(
-      [row({ startDate: "2026-12-08T14:00", dueDate: "2026-12-08T10:00" })],
-      cols,
-    ).get("2026-12-08") ?? [];
+    const segs =
+      place(
+        [row({ startDate: "2026-12-08T14:00", dueDate: "2026-12-08T10:00" })],
+        cols,
+      ).get("2026-12-08") ?? [];
     expect(segs).toHaveLength(1);
     expect(segs[0].rowTo).toBe(segs[0].rowFrom + 1);
   });

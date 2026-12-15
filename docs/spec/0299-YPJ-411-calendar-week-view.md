@@ -96,3 +96,12 @@
 8. 月↔周切换保留选中日期;刷新后 localStorage 恢复视图与日期;坏值回缺省。
 9. start-only 条:start 整点格短条。
 10. 跨窗条(如 08:00–10:00):窗前压缩格 + 09:00 格各占位,视觉连续。
+
+
+## 4. As-built(2026-12-15,随实现落地)
+
+- **交付面**:`utils/weekGrid.ts`(周列/行模型/占位/分列,单测 21)+ `components/WeekGrid.tsx`(渲染:三色条同月视图 statusTint、负责人首字母、压缩格标签、今日列高亮、时刻线进视图+每 5min)+ `page.tsx`(月/周 ToggleButtonGroup、锚点日期泛化、月导航钳日、周 ±7 天、选周 ±12 周、位置记忆 `yz.calendar.view` / `yz.calendar.anchor`)+ `useCalendarData.ts`(proj 取数扩展:weekStartDay/workMode/workday 五字段,与 statuses 同批)+ `texts.ts`(周标题/切换/压缩格文案)+ `MonthGrid`/`monthGrid` 增 `weekStartDay` 参数(月视图横轴消费项目周起始日,SRS §4.2 落地后条款)。
+- **语义落点**:break 顶替读法按 §1 断言实现(单测覆盖对齐/非对齐/跨两小时);时线 y = 行内分钟比例(压缩行按原区间比例,单调);月视图空态文案区分「本月/本周」。
+- **localStorage 键定案**:`yz.calendar.view` 与 `yz.calendar.anchor`(全局,gantt ppd 同款;筛选键仍为 412 的 per-key 模式)。
+- **验证**:calendar 目录 75/75;全量 vitest 1010/1010;`tsc --noEmit` 0 错;`format:check` 绿(next-env.d.ts 为退跟踪生成文件,不入 CI);ratio 14.69 ≥ 8;visual-lint 0 违规。
+- **e2e**:未新增(与 410/412 同口径,手工用例 U1–U13 落档 `docs/testing/manual-cases/2026-12-15-YPJ-411.md`)。

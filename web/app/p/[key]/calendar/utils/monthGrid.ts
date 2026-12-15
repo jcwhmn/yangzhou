@@ -49,13 +49,22 @@ export function parseDay(iso: string | null): Date | null {
   return Number.isNaN(d.getTime()) ? null : dayStart(d);
 }
 
+/** 周起始日归一:ISO 1=周一…7=周日;非法(契约 CHECK 已挡,防御)回周一 */
+export function normalizeWeekStartDay(n: number | null | undefined): number {
+  return n !== null && n !== undefined && n >= 1 && n <= 7 ? n : 1;
+}
+
 /**
- * 月历 6 行 × 7 列,周一起始(SRS §4.2;项目级周起始日 = 411)。
- * 首格 = 该月 1 日所在周的周一。
+ * 月历 6 行 × 7 列(SRS §4.2):列序按项目周起始日(YPJ-411 落地后消费,缺省周一)。
+ * 首格 = 该月 1 日所在周的周起始日。
  */
-export function buildMonthGrid(year: number, month: number): DayCell[] {
+export function buildMonthGrid(
+  year: number,
+  month: number,
+  weekStartDay: number = 1,
+): DayCell[] {
   const first = new Date(year, month, 1);
-  const offset = (first.getDay() + 6) % 7; // 周一=0 … 周日=6
+  const offset = (first.getDay() - normalizeWeekStartDay(weekStartDay) + 7) % 7;
   const start = new Date(year, month, 1 - offset);
   return Array.from({ length: 42 }, (_, i) => {
     const date = new Date(
