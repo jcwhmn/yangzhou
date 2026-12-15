@@ -96,7 +96,7 @@ describe("ItemsTable", () => {
   });
 
   it("IT2:number/title 列——编号「子 ← 父」与表格来源链接", () => {
-    setup({ paged: [item({ parentNumber: "YPJ-1", parentItemId: "p1" })] });
+    setup({ paged: [item({ parentNumber: "YPJ-1" })] });
     // spec 0306(YPJ-520):子编号在前(大字),父编号在后(小字)
     expect(screen.getByText("" + t.item.parentArrow + " YPJ-1")).toBeTruthy();
     expect(screen.getByText("YPJ-7").closest("a")?.getAttribute("href")).toBe(
