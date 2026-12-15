@@ -892,6 +892,16 @@ Content-Type: application/json
   "onBoard": true
 }
 
+### 看板拉入带显式组(spec 0302/YPJ-496:多 active sprint 时前端弹组选择器,选中后带 groupId;缺省不传 = 最早 active,向后兼容)
+PUT {{host}}/api/items/{{itemId}}/board-membership
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "onBoard": true,
+  "groupId": "{{sprintId}}"
+}
+
 ### 活动留痕含归属变更(YPJ-330/spec 0202):membership_changed 的 old=来源组/Backlog,new=去向组/Backlog(处置路径 new 尾缀「(随组完成处置)」;DESC 首行 = 最近一次拉入)
 GET {{host}}/api/items/{{itemId}}/activity
 Authorization: Bearer {{token}}

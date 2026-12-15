@@ -25,9 +25,11 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { level1Type, listSprints, type Sprint } from "@/lib/sprints";
 import { t } from "@/lib/texts";
 import { AssignPopover } from "@/components/AssignPopover";
 import { fmtDate } from "@/lib/dates";
+import SprintPickDialog from "../components/SprintPickDialog";
 
 type Item = {
   itemId: string;
@@ -59,13 +61,21 @@ export default function BacklogPage() {
     v: string;
     u: string;
   } | null>(null);
+  // spec 0302(YPJ-496):多 active sprint 拉入弹组选择器;sprints 拉取失败静默降级为不弹窗(缺省语义,选择器不挡拉入)
+  const [activeSprints, setActiveSprints] = useState<Sprint[]>([]);
+  const [pickTarget, setPickTarget] = useState<{
+    itemId: string;
+    title: string;
+  } | null>(null);
   const { slotRef } = useProjectToolbarSlot();
 
-  async function pullToBoard(itemId: string, title = "") {
+  async function doPull(itemId: string, groupId?: string, title = "") {
     try {
       await api(`/api/items/${itemId}/board-membership`, {
         method: "PUT",
-        body: JSON.stringify({ onBoard: true }),
+        body: JSON.stringify(
+          groupId ? { onBoard: true, groupId } : { onBoard: true },
+        ),
       });
       setSupplement(null);
       api<Item[]>(`/api/projects/${key}/backlog`)
@@ -100,6 +110,15 @@ export default function BacklogPage() {
     }
   }
 
+  async function pullToBoard(itemId: string, title = "") {
+    // spec 0302(YPJ-496):多 active sprint → 归属是用户意图,弹组选择器(S1m 同款);否则缺省直挂
+    if (activeSprints.length > 1) {
+      setPickTarget({ itemId, title });
+      return;
+    }
+    await doPull(itemId, undefined, title);
+  }
+
   async function submitSupplement() {
     if (!supplement?.v) return;
     try {
@@ -121,6 +140,21 @@ export default function BacklogPage() {
     api<Item[]>(`/api/projects/${key}/backlog`)
       .then(setItems)
       .catch((e) => setError(e instanceof Error ? e.message : "加载失败"));
+    // spec 0302(YPJ-496):active sprint 列表(仅 level-1);失败静默降级
+    (async () => {
+      try {
+        const l1 = await level1Type(key);
+        if (!l1) return;
+        const sprints = await listSprints(key);
+        setActiveSprints(
+          sprints.filter(
+            (sp) => sp.typeKey === l1.typeKey && sp.status === "active",
+          ),
+        );
+      } catch {
+        /* 降级:不弹窗,走缺省 */
+      }
+    })();
   }, [key]);
 
   // V13-S4:Backlog 就地建项(零成员关系,天然入池)
@@ -333,6 +367,17 @@ export default function BacklogPage() {
           </Button>
         </DialogActions>
       </Dialog>
+      {/* spec 0302(YPJ-496):多 active sprint 拉入 → 弹组选择器(复用 S1m 组件,文案同「放入哪个组」) */}
+      <SprintPickDialog
+        open={pickTarget != null}
+        onClose={() => setPickTarget(null)}
+        activeSprints={activeSprints}
+        onPick={(sprintId) => {
+          const t = pickTarget;
+          setPickTarget(null);
+          if (t) void doPull(t.itemId, sprintId, t.title);
+        }}
+      />
     </PageShell>
   );
 }

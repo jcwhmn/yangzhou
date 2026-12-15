@@ -45,6 +45,51 @@ test.describe("无组S0——拉入置标记语义", () => {
   });
 });
 
+test("双active sprint——拉入弹组选择器_选组入组(YPJ-496/spec 0302)", async ({
+  page,
+  projectKey,
+}) => {
+  const item = await apiCreateItem(projectKey, "BM 双sprint item", {
+    estimate: true,
+  });
+  const s1 = await apiCreateSprint(projectKey, "BM S1");
+  await apiCall(
+    "POST",
+    `/api/projects/${projectKey}/groups/${s1}/actions/start`,
+    {},
+  );
+  const s2 = await apiCreateSprint(projectKey, "BM S2");
+  // YPJ-116:已有 active 时并行开新需显式 closeActive=false
+  await apiCall(
+    "POST",
+    `/api/projects/${projectKey}/groups/${s2}/actions/start`,
+    {
+      closeActive: false,
+    },
+  );
+  await page.goto(`/p/${projectKey}/backlog`);
+  const put = page.waitForResponse(
+    (r) =>
+      r.url().includes("/board-membership") && r.request().method() === "PUT",
+  );
+  await page.getByRole("button", { name: "拉入看板" }).first().click();
+  // 多 active → 弹「放入哪个组」(SprintPickDialog),不弹则单 active 回归口径会被本用例抓住
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("放入哪个组")).toBeVisible();
+  await dialog.getByRole("button", { name: "BM S2" }).click();
+  const req = await put;
+  // 选中后带显式 groupId 调既有端点
+  expect(JSON.parse(req.request().postData()!)).toMatchObject({
+    onBoard: true,
+    groupId: s2,
+  });
+  // 票进所选 sprint
+  await page.goto(`/p/${projectKey}/sprint/${s2}`);
+  await expect(
+    page.getByRole("link", { name: "BM 双sprint item" }),
+  ).toBeVisible();
+});
+
 test("有 active sprint——拉入同时挂 sprint_退回清成员", async ({
   page,
   projectKey,

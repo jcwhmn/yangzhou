@@ -134,6 +134,104 @@ class BoardMembershipApiTest : AbstractApiTest() {
         assertEquals(1, get(authed, "/api/projects/GRP/backlog").size())
     }
 
+    // spec 0302(YPJ-496):多 active sprint 时显式 groupId 拉入——选所选组;缺省不传语义不变
+    @Test
+    fun `双active显式groupId——拉入挂所选组`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "GRP")
+        val item = createItem(authed, "GRP", "双 sprint item")["itemId"].asText()
+        val s1 = createGroup(authed, "GRP", mapOf("typeKey" to "sprint", "name" to "S1"))
+        val s2 = createGroup(authed, "GRP", mapOf("typeKey" to "sprint", "name" to "S2"))
+        // YPJ-116:已有 active 时并行开新需显式 closeActive=false
+        authed
+            .post()
+            .uri("/api/projects/GRP/groups/${s2["groupId"].asText()}/actions/start")
+            .body(mapOf("closeActive" to false))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        // 缺省(不传 groupId)= 最早 active(回归口径;createdAt 并列时顺序不定,只断总数)
+        setBoard(authed, item, true)
+        val defaultTotal =
+            get(authed, "/api/projects/GRP/groups/${s1["groupId"].asText()}/items").size() +
+                get(authed, "/api/projects/GRP/groups/${s2["groupId"].asText()}/items").size()
+        assertEquals(1, defaultTotal)
+        setBoard(authed, item, false)
+        // 显式选 S2 → 挂 S2 而非缺省的 S1
+        authed
+            .put()
+            .uri("/api/items/$item/board-membership")
+            .body(mapOf("onBoard" to true, "groupId" to s2["groupId"].asText()))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        assertEquals(0, get(authed, "/api/projects/GRP/groups/${s1["groupId"].asText()}/items").size())
+        assertEquals(1, get(authed, "/api/projects/GRP/groups/${s2["groupId"].asText()}/items").size())
+    }
+
+    @Test
+    fun `显式groupId非l1组——拉入400`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "GRP")
+        val item = createItem(authed, "GRP", "跨类型 item")["itemId"].asText()
+        // sprint 已占 level-1,新建类型自动落在 level-2(spec 0114 层级自增);其组非 l1,显式拉入拒
+        val epicType = json.readTree(
+            authed
+                .post()
+                .uri("/api/projects/GRP/group-types")
+                .body(mapOf("typeKey" to "epic", "name" to "Epic"))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!,
+        )
+        assertEquals(2, epicType["level"].asInt())
+        val epic = createGroup(authed, "GRP", mapOf("typeKey" to "epic", "name" to "E1"))
+        ensureEstimate(authed, item)
+        authed
+            .put()
+            .uri("/api/items/$item/board-membership")
+            .body(mapOf("onBoard" to true, "groupId" to epic["groupId"].asText()))
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+    }
+
+    @Test
+    fun `显式groupId不存在——拉入404`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "GRP")
+        val item = createItem(authed, "GRP", "无组 item")["itemId"].asText()
+        ensureEstimate(authed, item)
+        authed
+            .put()
+            .uri("/api/items/$item/board-membership")
+            .body(mapOf("onBoard" to true, "groupId" to "00000000-0000-0000-0000-000000000000"))
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+    }
+
+    @Test
+    fun `显式groupId_planned——拉入挂planned并激活`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "GRP")
+        val item = createItem(authed, "GRP", "选 planned item")["itemId"].asText()
+        val s1 = createGroup(authed, "GRP", mapOf("typeKey" to "sprint", "name" to "S1"))
+        ensureEstimate(authed, item) // YPJ-216 拉入需预估
+        authed
+            .put()
+            .uri("/api/items/$item/board-membership")
+            .body(mapOf("onBoard" to true, "groupId" to s1["groupId"].asText()))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        assertEquals(1, get(authed, "/api/projects/GRP/groups/${s1["groupId"].asText()}/items").size())
+        assertEquals("active", get(authed, "/api/projects/GRP/groups/${s1["groupId"].asText()}")["status"].asText())
+    }
+
     @Test
     fun `幂等——重复拉入与退回`() {
         val authed = bootstrapAndAuth()
