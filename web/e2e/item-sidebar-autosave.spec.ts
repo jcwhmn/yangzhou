@@ -93,5 +93,6 @@ test("预估:档位值下选「自定义」→ 数值框出现,改 2 天持久",
   await page.waitForTimeout(1_800);
   await page.reload();
   await expect(page.getByLabel("数值", { exact: true })).toHaveValue("2");
-  await expect(page.getByRole("combobox", { name: "单位" })).toHaveValue("day");
+  // MUI TextField select 的 combobox role 在 div 上,toHaveValue 不适用 → 断言用户可见文本(隐藏 input 实值 = day,见问题台账 2026-12-16)
+  await expect(page.getByRole("combobox", { name: "单位" })).toHaveText("天");
 });
