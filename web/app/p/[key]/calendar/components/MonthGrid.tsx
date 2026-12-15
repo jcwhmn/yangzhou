@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { Box, Button, Menu, MenuItem, Typography } from "@mui/material";
 import { t } from "@/lib/texts";
+import { tokens } from "@/lib/tokens";
 import {
   buildMonthGrid,
   cellLayout,
@@ -94,7 +95,7 @@ export function MonthGrid({
                     px: 0.5,
                     bgcolor: "action.selected",
                     borderRadius: 0.5,
-                    fontSize: 11,
+                    fontSize: tokens.font.xs,
                   }}
                 >
                   {row.number} {row.title}
@@ -103,7 +104,12 @@ export function MonthGrid({
               {overflow.length > 0 && (
                 <Button
                   size="small"
-                  sx={{ mt: 0.25, px: 0.5, minWidth: 0, fontSize: 11 }}
+                  sx={{
+                    mt: 0.25,
+                    px: 0.5,
+                    minWidth: 0,
+                    fontSize: tokens.font.xs,
+                  }}
                   onClick={(e) =>
                     // 列全(spec 0295 §2.3):可见 3 条 + 溢出,N = 溢出的数量
                     setMore({
