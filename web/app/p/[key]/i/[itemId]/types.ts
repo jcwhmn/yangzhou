@@ -170,6 +170,8 @@ export type CommentDto = {
   body: string;
   author: string;
   createdAt: string;
+  /** YPJ-500(spec 0301):评论携带的附件引用(缩略图/下载)。 */
+  attachments: AttachmentDto[];
 };
 
 export type Dep = {

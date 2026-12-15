@@ -6,88 +6,144 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
 import yangzhou.api.business.member.MemberService
 import yangzhou.api.business.notification.NotificationService
-import yangzhou.api.error.NotFoundException
+import yangzhou.api.error.BadRequestException
+import yangzhou.api.guard.ProjectGuard
+import yangzhou.persistence.Attachment
 import yangzhou.persistence.Comment
 import yangzhou.persistence.Item
 import yangzhou.persistence.Member
+import yangzhou.persistence.repository.AttachmentRepository
 import yangzhou.persistence.repository.CommentRepository
 import yangzhou.persistence.repository.ItemRepository
 import java.util.UUID
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-/** YPJ-88 单测补齐:CommentService(人工讨论 + 通知扇出)。 */
+/** YPJ-500(spec 0301):CommentService 评论带附件(预挂校验/回填/list 增改)。 */
 class CommentServiceUnitTest {
     private val comments = mockk<CommentRepository>(relaxed = true)
     private val itemRepo = mockk<ItemRepository>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
+    private val projectGuard = mockk<ProjectGuard>(relaxed = true)
     private val notificationService = mockk<NotificationService>(relaxed = true)
-    private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
-    private val service = CommentService(comments, itemRepo, memberService, projectGuard, notificationService)
+    private val attachments = mockk<AttachmentRepository>(relaxed = true)
+
+    private val service =
+        CommentService(comments, itemRepo, memberService, projectGuard, notificationService, attachments)
 
     private val item =
-        Item(id = 1L, objectId = UUID(0, 1), projectObjectId = UUID(0, 1), number = 1, title = "t", statusObjectId = UUID.randomUUID())
-    private val me =
-        Member(id = 5L, objectId = UUID(0, 5), workspaceObjectId = UUID(0, 9), username = "me", passwordHash = "h", displayName = "me")
+        Item(
+            id = 1L,
+            objectId = UUID(0, 1),
+            projectObjectId = UUID(0, 2),
+            number = 1,
+            title = "t",
+            statusObjectId = UUID.randomUUID(),
+        )
+    private val member =
+        Member(workspaceObjectId = UUID(0, 3), username = "me", passwordHash = null, displayName = "me")
+
+    private fun anAttachment(
+        objectId: UUID = UUID.randomUUID(),
+        commentObjectId: UUID? = null,
+        itemObjectId: UUID = item.objectId,
+    ): Attachment = Attachment(
+        objectId = objectId,
+        itemObjectId = itemObjectId,
+        commentObjectId = commentObjectId,
+        filename = "shot.png",
+        contentType = "image/png",
+        sizeBytes = 2048,
+        objectKey = "attachments/$objectId/shot.png",
+    )
 
     @BeforeEach
     fun setup() {
-        clearMocks(comments, itemRepo, memberService, notificationService)
+        clearMocks(comments, itemRepo, memberService, projectGuard, notificationService, attachments)
         every { itemRepo.findByObjectId(item.objectId) } returns item
-        every { memberService.current() } returns me
+        every { memberService.current() } returns member
+        every { comments.save(any()) } answers { firstArg<Comment>() }
+        every { attachments.save(any()) } answers { firstArg<Attachment>() }
     }
 
     @Nested
-    inner class Create {
+    inner class create {
         @Test
-        fun missingItemRejected() {
-            every { itemRepo.findByObjectId(any()) } returns null
-            assertFailsWith<NotFoundException> { service.create(UUID.randomUUID(), "hi") }
+        fun `should pass through with empty attachment ids`() {
+            val dto = service.create(item.objectId, "普通评论")
+            assertEquals(0, dto.attachments.size)
+            verify { attachments wasNot io.mockk.called }
         }
 
         @Test
-        fun trimmedBodySavedAndNotified() {
-            every { comments.save(any()) } answers { firstArg<Comment>().copy(id = 1L, objectId = UUID(0, 1)) }
-            val dto = service.create(item.objectId, "  有空格  ")
-            assertEquals("有空格", dto.body)
-            verify { notificationService.notifyComment(item, UUID(0, 5), "有空格") }
+        fun `should reject unknown attachment`() {
+            every { attachments.findByObjectId(any()) } returns null
+            val ex =
+                assertFailsWith<BadRequestException> {
+                    service.create(item.objectId, "评论", listOf(UUID.randomUUID()))
+                }
+            assertEquals("附件不存在", ex.message)
+        }
+
+        @Test
+        fun `should reject attachment of another item`() {
+            val other = anAttachment(itemObjectId = UUID(0, 9))
+            every { attachments.findByObjectId(other.objectId) } returns other
+            val ex =
+                assertFailsWith<BadRequestException> {
+                    service.create(item.objectId, "评论", listOf(other.objectId))
+                }
+            assertEquals("附件不属于本 item", ex.message)
+        }
+
+        @Test
+        fun `should reject attachment already claimed by another comment`() {
+            val claimed = anAttachment(commentObjectId = UUID(0, 8))
+            every { attachments.findByObjectId(claimed.objectId) } returns claimed
+            val ex =
+                assertFailsWith<BadRequestException> {
+                    service.create(item.objectId, "评论", listOf(claimed.objectId))
+                }
+            assertEquals("附件已属其它评论", ex.message)
+        }
+
+        @Test
+        fun `should backfill comment link and return refs`() {
+            val a = anAttachment()
+            every { attachments.findByObjectId(a.objectId) } returns a
+
+            val dto = service.create(item.objectId, "带图评论", listOf(a.objectId))
+
+            assertEquals(1, dto.attachments.size)
+            assertEquals(a.objectId, dto.attachments[0].attachmentId)
+            verify {
+                attachments.save(
+                    withArg { assertEquals(dto.commentId, it.commentObjectId) },
+                )
+            }
+            verify { notificationService.notifyComment(item, member.objectId!!, "带图评论") }
         }
     }
 
     @Nested
-    inner class ListComments {
+    inner class list {
         @Test
-        fun newestFirst() {
-            val c1 = Comment(id = 1L, objectId = UUID(0, 1), itemObjectId = UUID(0, 1), authorMemberObjectId = UUID(0, 5), body = "first")
-            val c2 = Comment(id = 2L, objectId = UUID(0, 2), itemObjectId = UUID(0, 1), authorMemberObjectId = UUID(0, 5), body = "second")
-            every { comments.findByItemObjectIdOrderByCreatedAtDesc(UUID(0, 1)) } returns listOf(c2, c1)
-            assertEquals(listOf("second", "first"), service.list(item.objectId).map { it.body })
-        }
+        fun `should include attachment refs per comment`() {
+            val c =
+                Comment(itemObjectId = item.objectId!!, authorMemberObjectId = member.objectId!!, body = "带图")
+            val a = anAttachment(commentObjectId = c.objectId)
+            every { comments.findByItemObjectIdOrderByCreatedAtDesc(item.objectId!!) } returns listOf(c)
+            every { attachments.findByCommentObjectId(c.objectId) } returns listOf(a)
 
-        @Test
-        fun missingItemRejected() {
-            every { itemRepo.findByObjectId(any()) } returns null
-            assertFailsWith<NotFoundException> { service.list(UUID.randomUUID()) }
-        }
-    }
+            val rows = service.list(item.objectId)
 
-    @Nested
-    inner class DeleteComment {
-        @Test
-        fun missingCommentRejected() {
-            every { comments.findByObjectId(any()) } returns null
-            assertFailsWith<NotFoundException> { service.delete(UUID.randomUUID()) }
-        }
-
-        @Test
-        fun deleted() {
-            val c = Comment(id = 1L, objectId = UUID(0, 1), itemObjectId = UUID(0, 1), authorMemberObjectId = UUID(0, 5), body = "x")
-            every { comments.findByObjectId(c.objectId) } returns c
-            service.delete(c.objectId)
-            verify { comments.delete(c) }
+            assertEquals(1, rows.size)
+            assertEquals(1, rows[0].attachments.size)
+            assertEquals(a.objectId, rows[0].attachments[0].attachmentId)
+            assertEquals("shot.png", rows[0].attachments[0].filename)
         }
     }
 }

@@ -369,8 +369,16 @@ export default function ItemDetailPage() {
   }, [load]);
 
   // ---- 领域 hooks(YPJ-257 页面重构:评论/工时/依赖/清单/子条目/release/导航)----
-  const { comments, newComment, setNewComment, addComment, removeComment } =
-    useItemComments(itemId);
+  const {
+    comments,
+    newComment,
+    setNewComment,
+    addComment,
+    removeComment,
+    drafts,
+    uploadDrafts,
+    removeDraft,
+  } = useItemComments(itemId);
 
   const {
     attachments,
@@ -926,9 +934,13 @@ export default function ItemDetailPage() {
             <CommentsTab
               comments={comments}
               newComment={newComment}
+              drafts={drafts}
               onCommentChange={setNewComment}
               onAdd={addComment}
               onRemove={removeComment}
+              onPasteFiles={uploadDrafts}
+              onRemoveDraft={removeDraft}
+              onGetUrl={openAttachment}
             />
           )}
 

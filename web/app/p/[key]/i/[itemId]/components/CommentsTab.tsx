@@ -1,30 +1,128 @@
 "use client";
 
-import { Box, Button, Stack, TextField, Typography } from "@mui/material";
-import { type CommentDto } from "../types";
+import { useEffect, useState } from "react";
+import { Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
 
-/** CommentsTab(YPJ-251 自 page.tsx 搬出;评论数据 page 统一加载经 props 下发,动作回调上行) */
+import { t } from "@/lib/texts";
+
+import type { AttachmentDto, CommentDto } from "../types";
+import type { DraftAttachment } from "../hooks/useItemComments";
+
+/** 评论卡缩略图:挂载时取预签 GET URL 渲染,失败降级文件名;点击取新 URL 开原图(spec 0301 §2.2)。 */
+function CommentThumb({
+  attachment,
+  onGetUrl,
+}: {
+  attachment: AttachmentDto;
+  onGetUrl: (attachmentId: string) => Promise<string>;
+}) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    onGetUrl(attachment.attachmentId)
+      .then((u) => {
+        if (alive) setSrc(u);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [attachment.attachmentId, onGetUrl]);
+
+  const open = () => {
+    onGetUrl(attachment.attachmentId)
+      .then((u) => window.open(u, "_blank"))
+      .catch(() => {});
+  };
+
+  if (!src || failed) {
+    return (
+      <Box
+        onClick={failed ? open : undefined}
+        sx={{
+          width: 64,
+          height: 64,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          border: "1px solid",
+          borderColor: "divider",
+          borderRadius: 1,
+          p: 0.5,
+          overflow: "hidden",
+          cursor: failed ? "pointer" : "default",
+        }}
+      >
+        <Typography variant="caption" noWrap>
+          {failed ? attachment.filename : "…"}
+        </Typography>
+      </Box>
+    );
+  }
+
+  return (
+    <Box
+      component="img"
+      alt={attachment.filename}
+      src={src}
+      onClick={open}
+      sx={{
+        width: 64,
+        height: 64,
+        objectFit: "cover",
+        borderRadius: 1,
+        border: "1px solid",
+        borderColor: "divider",
+        cursor: "pointer",
+      }}
+    />
+  );
+}
+
+/** CommentsTab(YPJ-251 自 page.tsx 搬出;评论数据 page 统一加载经 props 下发,动作回调上行;YPJ-500 加贴图草稿与附件缩略图) */
 export function CommentsTab({
   comments,
 
   newComment,
+
+  drafts,
 
   onCommentChange,
 
   onAdd,
 
   onRemove,
+
+  onPasteFiles,
+
+  onRemoveDraft,
+
+  onGetUrl,
 }: {
   comments: CommentDto[];
 
   newComment: string;
+
+  drafts: DraftAttachment[];
 
   onCommentChange: (v: string) => void;
 
   onAdd: () => void;
 
   onRemove: (commentId: string) => void;
+
+  onPasteFiles: (files: FileList | File[] | null) => void;
+
+  onRemoveDraft: (key: string) => void;
+
+  onGetUrl: (attachmentId: string) => Promise<string>;
 }) {
+  const blockSend = drafts.some((d) => d.status !== "done");
+
   return (
     <>
       <Typography variant="h6" sx={{ mb: 1 }}>
@@ -64,6 +162,18 @@ export function CommentsTab({
             <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
               {c.body}
             </Typography>
+
+            {c.attachments.length > 0 && (
+              <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                {c.attachments.map((a) => (
+                  <CommentThumb
+                    key={a.attachmentId}
+                    attachment={a}
+                    onGetUrl={onGetUrl}
+                  />
+                ))}
+              </Stack>
+            )}
           </Box>
         ))}
       </Stack>
@@ -86,6 +196,16 @@ export function CommentsTab({
 
           maxRows={8}
 
+          inputProps={{
+            onPaste: (e: React.ClipboardEvent) => {
+              const files = e.clipboardData?.files;
+              if (files && files.length > 0) {
+                e.preventDefault();
+                onPasteFiles(files);
+              }
+            },
+          }}
+
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && newComment.trim()) {
               e.preventDefault();
@@ -98,11 +218,31 @@ export function CommentsTab({
         <Button
           variant="outlined"
           onClick={onAdd}
-          disabled={!newComment.trim()}
+          disabled={!newComment.trim() || blockSend}
         >
           发送
         </Button>
       </Stack>
+
+      {drafts.length > 0 && (
+        <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+          {drafts.map((d) => (
+            <Chip
+              key={d.key}
+              size="small"
+              color={d.status === "failed" ? "error" : "default"}
+              label={`${d.filename} ${
+                d.status === "uploading"
+                  ? t.item.attachmentsDraftUploading
+                  : d.status === "failed"
+                    ? t.item.attachmentsDraftFailed
+                    : ""
+              }`}
+              onDelete={() => onRemoveDraft(d.key)}
+            />
+          ))}
+        </Stack>
+      )}
     </>
   );
 }

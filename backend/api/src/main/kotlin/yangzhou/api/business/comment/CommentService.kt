@@ -4,8 +4,11 @@ import jakarta.validation.constraints.NotBlank
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.business.member.MemberService
+import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.NotFoundException
+import yangzhou.persistence.Attachment
 import yangzhou.persistence.Comment
+import yangzhou.persistence.repository.AttachmentRepository
 import yangzhou.persistence.repository.CommentRepository
 import yangzhou.persistence.repository.ItemRepository
 import java.util.UUID
@@ -18,12 +21,22 @@ class CommentService(
     private val memberService: MemberService,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
     private val notificationService: yangzhou.api.business.notification.NotificationService,
+    private val attachments: AttachmentRepository,
 ) {
     data class CommentDto(
         val commentId: UUID,
         val body: String,
         val author: String,
         val createdAt: String,
+        val attachments: List<CommentAttachmentRef> = emptyList(),
+    )
+
+    /** YPJ-500(spec 0301):评论携带的附件引用(缩略图/下载用,字节经 presign 直取)。 */
+    data class CommentAttachmentRef(
+        val attachmentId: UUID,
+        val filename: String,
+        val contentType: String,
+        val sizeBytes: Long,
     )
 
     fun list(itemObjectId: UUID): List<CommentDto> {
@@ -32,20 +45,37 @@ class CommentService(
         val author = memberService.current()
         return comments
             .findByItemObjectIdOrderByCreatedAtDesc(item.objectId!!)
-            .map { CommentDto(it.objectId, it.body, author.displayName, it.createdAt.toString()) }
+            .map { c ->
+                CommentDto(
+                    c.objectId,
+                    c.body,
+                    author.displayName,
+                    c.createdAt.toString(),
+                    attachments.findByCommentObjectId(c.objectId).map(::toRef),
+                )
+            }
     }
 
     @Transactional
     fun create(
         itemObjectId: UUID,
         body: String,
+        attachmentIds: List<UUID> = emptyList(),
     ): CommentDto {
         val item = itemRepo.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireMember(item.projectObjectId) // 行 12:评论项目内成员可作业
         val member = memberService.current()
+        // 预挂附件校验:同 item 且未被其它评论占用(fail-fast;链接在评论落库后回填)
+        val linked = attachmentIds.map { id ->
+            val a = attachments.findByObjectId(id) ?: throw BadRequestException("附件不存在")
+            if (a.itemObjectId != item.objectId) throw BadRequestException("附件不属于本 item")
+            if (a.commentObjectId != null) throw BadRequestException("附件已属其它评论")
+            a
+        }
         val saved = comments.save(Comment(itemObjectId = item.objectId!!, authorMemberObjectId = member.objectId!!, body = body.trim()))
+        linked.forEach { attachments.save(it.copy(commentObjectId = saved.objectId)) }
         notificationService.notifyComment(item, member.objectId!!, saved.body.take(200))
-        return CommentDto(saved.objectId, saved.body, member.displayName, saved.createdAt.toString())
+        return CommentDto(saved.objectId, saved.body, member.displayName, saved.createdAt.toString(), linked.map(::toRef))
     }
 
     @Transactional
@@ -53,10 +83,13 @@ class CommentService(
         val c = comments.findByObjectId(commentId) ?: throw NotFoundException("评论不存在")
         val item = itemRepo.findByObjectId(c.itemObjectId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireMember(item.projectObjectId) // 行 12 松读(spec 0182 开放决策 3):删除不设作者-only
-        comments.delete(c)
+        comments.delete(c) // 附件行由 FK on delete set null 留存为 item 级(spec 0301 D2)
     }
+
+    private fun toRef(a: Attachment) = CommentAttachmentRef(a.objectId, a.filename, a.contentType, a.sizeBytes)
 }
 
 data class CreateCommentRequest(
     @field:NotBlank val body: String,
+    val attachmentIds: List<UUID> = emptyList(),
 )

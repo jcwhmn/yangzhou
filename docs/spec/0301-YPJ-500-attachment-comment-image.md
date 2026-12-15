@@ -118,4 +118,21 @@ U1 S1 上传→列表→下载→删除;U2 超 maxSizeMb 拒(中文报错);U3 �
 | D3 | 缩略图服务 | MVP 不做,前端 CSS 缩略(票面同建议) |
 | D4 | S1 附件区落点:独立「附件」tab vs 评论 tab 内嵌区块 | 独立 tab(顺既有 detailTabs 范式,S2 不依赖它) |
 
-## 6. As-built(待实现后回填)
+## 6. As-built(2026-12-15,随实现落地)
+
+**切片 S1(commit 4c0f921c)**:附件 tab 全链——`AttachmentsTab.tsx`(上传 hidden input→register→裸 fetch PUT 直传/下载 window.open/删除 window.confirm 确认)+ `useItemAttachments`(首拉/upload/remove/downloadUrl)+ texts 附件段 + page 装配 tab 8。测试:hook 5 + 组件 4 = 9 例;全量 993 绿/tsc 0 错/visual-lint 0 违规/ratio 14.59 PASS。
+
+**切片 S2(commit 本节后)**:
+- 迁移 `V102__attachment_comment_link.sql`(comment_object_id + FK set null + ix);`Attachment` + commentObjectId;repository + findByObjectId/findByCommentObjectId;
+- `CommentService.create` 预挂校验(不存在/跨 item/已占 → BadRequest)+ 落库后回填;`CommentDto.attachments`(CommentAttachmentRef);`CreateCommentRequest.attachmentIds`(additive 契约变更已上);delete 不改,DB set null 兑现 D2;
+- 前端 `useItemComments` 草稿链(uploadDrafts/removeDraft/addComment 禁发守卫)+ `CommentsTab` 粘贴(inputProps.onPaste)+ 草稿 Chip + `CommentThumb`(挂载取 URL/onError 降级文件名/点击取新 URL 开原图);
+- api.http §18 补「评论创建带附件」3 段(201+400 占用重放);**entities.puml 无需改**(FK 列不画,V41 惯例,spec 预估修正);
+- 测试:CommentServiceUnitTest 6(create 5+list 1)、CommentApiTest create 5(新增)+ delete 4 + list 2;前端 useItemComments +3(总 8)、CommentsTab +4(总 9)。
+
+**偏差与实锤**:
+- D1–D4 采 spec 建议(用户「开始 500」视为拍板):presign 沿用/set null 留存/无服务端缩略/独立 tab;
+- 删除确认用 window.confirm(仓内无通用 ConfirmDialog,MUI Dialog 权重过高,As-built 如实记);
+- 缩略图 URL 挂载时逐个取(评论量小 N+1 可接受,点击永远重取新 URL 兜底时效);
+- **rustfs CORS 未验**:本会话无法起前端直传真实链路,探针与 U4 归用户手工验收(见 manual-cases 备注)。
+
+**验证绿**:gradle build 绿;CommentServiceUnitTest 6 绿;CommentApiTest 11 绿(create 5 含跨 item/已占/删评论留存);前端全量 vitest 绿(见切片 commit);tsc 0 错;ktlintFormat/prettier/format:check 绿(next-env.d.ts 假红已知);visual-lint 0 违规。全量 integrationTest 后台跑,结果回填。

@@ -822,6 +822,8 @@ data class Attachment(
     @Id val id: Long? = null,
     val objectId: UUID = UUID.randomUUID(),
     val itemObjectId: UUID,
+    /** YPJ-500(spec 0301):所属评论,可空;评论删 → set null 留存为 item 级(D2)。 */
+    val commentObjectId: UUID? = null,
     val filename: String,
     val contentType: String,
     val sizeBytes: Long,

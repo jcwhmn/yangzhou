@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AttachmentsTab } from "./AttachmentsTab";
-import type { AttachmentDto } from "../types";
+import { CommentsTab } from "./CommentsTab";
+import type { AttachmentDto, CommentDto } from "../types";
 
 /** YPJ-500 S1:附件 tab(空态/列表/上传链/下载/删除确认)。 */
 const att = (over: Partial<AttachmentDto> = {}): AttachmentDto => ({
