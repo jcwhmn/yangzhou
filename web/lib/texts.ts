@@ -399,6 +399,9 @@ export const t = {
   assign: {
     open: "分配",
     none: "未指派",
+    // YPJ-519(spec 0305):卡面头像 tooltip
+    avatarTitle: (name: string) => `负责人:${name}`,
+    assigneeDisabledSuffix: "(已停用)",
     // YPJ-311(spec 0191):负责人停用标记 chip
     assigneeDisabled: "负责人已停用",
     assignTo: "指派",
