@@ -273,6 +273,40 @@ class GithubSyncApiTest : AbstractApiTest() {
         assertTrue(acts[0]["newValue"].asText().contains("WIP 满跳过"))
     }
 
+    /** spec 0307(YPJ-524):父票有未完成子条目 → pr_merged 不自动 Done(与手动路径 409 同一不变量),留痕跳过。 */
+    @Test
+    fun `伞票有未完成子票——pr_merged 不自动 Done 而留痕——子票完结后再触发才 Done`() {
+        val parentId = setup()
+        val childId = createItem(authed, "CHE", "child", parentItemId = parentId)["itemId"].asText()
+
+        fake.prs["octo/r"] = listOf(RepoPr(1, "CHE-1-x", "open", "https://github.com/octo/r/pull/1"))
+        syncService.syncAll()
+        assertEquals("In Review", statusOf(parentId))
+
+        fake.prs["octo/r"] = listOf(RepoPr(1, "CHE-1-x", "merged", "https://github.com/octo/r/pull/1"))
+        syncService.syncAll()
+        assertEquals("In Review", statusOf(parentId)) // 不推 Done
+        val skip = activities(parentId).filter { it["kind"].asText() == "github_status_changed" }.first()
+        assertTrue(skip["newValue"].asText().contains("跳过自动完成"))
+        assertTrue(skip["newValue"].asText().contains("CHE-2"))
+
+        // 子票完成后再来的 merged 事件 → 放行 Done(不自动化的只是「有未完成子条目」这一状态)
+        authed
+            .patch()
+            .uri("/api/items/$childId")
+            .body(mapOf("statusItemId" to statuses0()[4]["statusId"].asText()))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        fake.prs["octo/r"] =
+            listOf(
+                RepoPr(1, "CHE-1-x", "merged", "https://github.com/octo/r/pull/1"),
+                RepoPr(2, "CHE-1-x", "merged", "https://github.com/octo/r/pull/2"),
+            )
+        syncService.syncAll()
+        assertEquals("Done", statusOf(parentId))
+    }
+
     @Test
     fun `网关失败不炸同步——下一轮继续`() {
         val itemId = setup()
