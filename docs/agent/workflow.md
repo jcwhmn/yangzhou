@@ -29,7 +29,7 @@
 | In Review | **用户(`me`)** —— 审阅与合并由人做(CI 红时 webhook 会把指派改回原开发,见 §状态机,这是预期行为) |
 | Done | 不动 |
 
-- 例外:QA 阶段 assign 给 `QA Agent`,返工打回时 assign 回**原开发**(workflow §6/§7)。
+- **QA 阶段也留在开发者本人名下**(2026-12-18 用户修:派给 `QA Agent` 后看板上看不出票是谁的,「要靠猜」)。QA Runner 从 **QA 列**按队列取票,不靠指派认领;返工打回同样留在原开发名下(workflow §6/§7)。
 - 自检句:建完票先 `yz items show YPJ-N` 看指派;出现 `指派:me` 而非「空」= 违反本规约。
 
 ## 状态机
@@ -70,7 +70,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 2. **spec 门(编码硬门,2026-11-28 立;YPJ-284 偷跑、YPJ-135 复发教训)**:读票面判断票性;凡功能/行为变更票,先立 spec(`docs/spec/00NN`,三件套与「用户过目后才编码」见 development.md)并 commit+push;**spec 提交必须先于任何实现提交**。票面标注「spec 编号接续」的 task 票同样先 spec。自检句:本分支第一个代码 commit 之前,spec 文件的 commit 已存在?纯文档/流程票不需要 spec,文档本身即交付物。
 3. **实现带测试**,验证到 **build + integrationTest + test 全绿** 为止(e2e / api.http **留给 QA**,开发 agent 不跑);每个绿点就地 commit(消息带票号)
 4. **写验证清单**:在票面追加 `## 验证清单` 段落(格式见上);清理不该交给 QA 的东西(临时调试数据、未提交的 seed 脚本)
-5. **移 QA**:`yz items move YPJ-{N} "QA"`,assign 给 QA agent。**开发 agent 到此停手**,不建 PR、不跑 e2e
+5. **移 QA**:先按 §验证清单 写进票面 description,**再** `yz items move YPJ-{N} "QA"`;指派留在自己名下(不派 `QA Agent`,2026-12-18 用户定)。**开发 agent 到此停手**,不建 PR、不跑 e2e。顺序不能反:清单未落票面就迁移 → Runner 立即判「缺验证清单」打回(2026-12-18 YPJ-525 实锤)
 6. **QA 阶段**(QA agent 执行,2026-12-13 定):
    - 按验证清单逐项跑;**e2e / api.http 只打 8082**(规矩见 environment.md 与 testing.md)
    - 全绿 + 清单无 manual test → 直接建 PR(`gh pr create --base main --head <分支> --title "YPJ-{N}: ..."`,body 用 `--body-file`);webhook 自动推 In Review
