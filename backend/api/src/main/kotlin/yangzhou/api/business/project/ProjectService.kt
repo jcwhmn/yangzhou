@@ -128,6 +128,8 @@ class ProjectService(
         /** YPJ-399(spec 0258):午休窗(HH:mm,可空=无午休)。 */
         val workdayBreakStart: String?,
         val workdayBreakEnd: String?,
+        /** YPJ-506(spec 0296):周起始日 1=周一…7=周日。 */
+        val weekStartDay: Int,
         /** YPJ-226(spec 0163):work=工作制(跳周末) / wall=墙钟制。 */
         val workMode: String,
         /** YPJ-216(spec 0164):组拉入缺省(null=未设置,渲染回退中档/0)。 */
@@ -211,6 +213,7 @@ class ProjectService(
             project.workdayEnd,
             project.workdayBreakStart,
             project.workdayBreakEnd,
+            project.weekStartDay,
             project.workMode,
             project.defaultEstimateValue,
             project.defaultEstimateUnit,
@@ -259,6 +262,8 @@ class ProjectService(
         // YPJ-226(spec 0163):制式校验(work/wall);窗口与制式正交——工作制+全天窗 = 只跳周末,合法
         val newMode = request.workMode ?: project.workMode
         if (newMode !in listOf("work", "wall")) throw BadRequestException("workMode 应为 work 或 wall")
+        // YPJ-506(spec 0296):周起始日 1=周一…7=周日(null=不改;越界 400)
+        request.weekStartDay?.let { if (it < 1 || it > 7) throw BadRequestException("weekStartDay 应为 1–7(1=周一)") }
         // YPJ-216(spec 0164):组拉入缺省(null=不改;value 需 >0 数字,unit 枚举,offset ≥0)
         request.defaultEstimateValue?.let { v ->
             v.toDoubleOrNull()?.let { if (it <= 0) throw BadRequestException("defaultEstimateValue 应为正数") }
@@ -282,6 +287,7 @@ class ProjectService(
                     workdayEnd = request.workdayEnd ?: project.workdayEnd,
                     workdayBreakStart = request.workdayBreakStart ?: project.workdayBreakStart,
                     workdayBreakEnd = request.workdayBreakEnd ?: project.workdayBreakEnd,
+                    weekStartDay = request.weekStartDay ?: project.weekStartDay,
                     workMode = newMode,
                     defaultEstimateValue = request.defaultEstimateValue ?: project.defaultEstimateValue,
                     defaultEstimateUnit = request.defaultEstimateUnit ?: project.defaultEstimateUnit,
@@ -588,6 +594,8 @@ data class UpdateProjectSettingsRequest(
     /** YPJ-399(spec 0258):午休窗(HH:mm;null=不改;须成对)。 */
     val workdayBreakStart: String? = null,
     val workdayBreakEnd: String? = null,
+    /** YPJ-506(spec 0296):周起始日 1=周一…7=周日(null=不改)。 */
+    val weekStartDay: Int? = null,
     /** YPJ-226(spec 0163):轴制式(work/wall;null=不改)。 */
     val workMode: String? = null,
     /** YPJ-216(spec 0164):组拉入缺省(null=不改)。 */
