@@ -109,3 +109,4 @@
 - **localStorage 键定案**:`yz.calendar.view` 与 `yz.calendar.anchor`(全局,gantt ppd 同款;筛选键仍为 412 的 per-key 模式)。
 - **验证**:calendar 目录 75/75;全量 vitest 1010/1010;`tsc --noEmit` 0 错;`format:check` 绿(next-env.d.ts 为退跟踪生成文件,不入 CI);ratio 14.69 ≥ 8;visual-lint 0 违规。
 - **e2e**:未新增(与 410/412 同口径,手工用例 U1–U13 落档 `docs/testing/manual-cases/2026-12-16-YPJ-507.md`)。
+- **后续修复(2026-12-16,老大,merge 后收尾):行线 `height: 1` → `"1px"`** —— MUI sx dimension 数字 ≤1 输出百分比(`height: 1` → `100%`),24 条行线各成 672px divider 色块盖满整列并溢出容器,dev 走查「整个网格一片灰、条块不可见」(commit 249a795a;三重取证:dev 截图像素分析 + 8082 e2e 探针 + CSS 规则文本)。**MUI sx 天坑全仓仅此一处实锤;写 absolute 细线/占位元素时 dimension 数字必须写字符串单位。**
