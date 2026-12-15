@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { t } from "@/lib/texts";
 import { AssignPopover } from "@/components/AssignPopover";
+import { ItemCodeTrail } from "@/components/ItemCodeTrail";
 import { type Item } from "../types";
 
 /** SprintItemsTable(YPJ-252 自 page.tsx 搬出;指派变更经 onAssigneeChanged 回 page 重拉) */
@@ -48,14 +49,16 @@ export function SprintItemsTable({
           {items.map((it) => (
             <TableRow key={it.itemId} hover>
               <TableCell>
-                <Link
-                  href={`/p/${projectKey}/i/${it.number}?from=sprint-${groupId}`}
-                >
-                  <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
-                    {(it.parentNumber ? it.parentNumber + " › " : "") +
-                      it.number}
-                  </Typography>
-                </Link>
+                <ItemCodeTrail
+                  number={it.number}
+                  selfHref={`/p/${projectKey}/i/${it.number}?from=sprint-${groupId}`}
+                  parentNumber={it.parentNumber}
+                  parentHref={
+                    it.parentNumber
+                      ? `/p/${projectKey}/i/${it.parentNumber}`
+                      : undefined
+                  }
+                />
               </TableCell>
               <TableCell>
                 <Link

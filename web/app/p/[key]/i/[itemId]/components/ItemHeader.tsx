@@ -2,7 +2,7 @@
 // YPJ-276(spec 0173):瘦身为纯导航——返回/父票链/票号/桶内 prev-next;状态/负责人/信号迁右栏 ItemSidebar
 "use client";
 
-import { Chip, IconButton, Stack, Tooltip, Typography } from "@mui/material";
+import { IconButton, Stack, Tooltip, Typography } from "@mui/material";
 
 import ChevronLeftOutlined from "@mui/icons-material/ChevronLeftOutlined";
 
@@ -11,6 +11,7 @@ import ChevronRightOutlined from "@mui/icons-material/ChevronRightOutlined";
 import Link from "next/link";
 
 import { t } from "@/lib/texts";
+import { ItemCodeTrail } from "@/components/ItemCodeTrail";
 
 import type { Item } from "../types";
 
@@ -40,21 +41,16 @@ export function ItemHeader({
         </Typography>
       </Link>
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
-        {item.parentNumber && (
-          <Link
-            href={`/p/${keyStr}/i/${item.parentItemId}`}
-            style={{ textDecoration: "none" }}
-          >
-            <Typography
-              variant="body2"
-              color="primary"
-              sx={{ whiteSpace: "nowrap" }}
-            >
-              {item.parentNumber} ›
-            </Typography>
-          </Link>
-        )}
-        <Chip label={item.number} />
+        <ItemCodeTrail
+          numberAs="chip"
+          number={item.number}
+          parentNumber={item.parentNumber}
+          parentHref={
+            item.parentNumber
+              ? `/p/${keyStr}/i/${item.parentItemId}`
+              : undefined
+          }
+        />
         {nav && nav.total > 1 && (
           <Stack direction="row" spacing={0.5} alignItems="center">
             {nav.prev && (

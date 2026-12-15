@@ -19,6 +19,7 @@ import { t } from "@/lib/texts";
 import { estimateText } from "@/lib/estimate";
 import { fmtDate } from "@/lib/dates";
 import { AssignPopover } from "@/components/AssignPopover";
+import { ItemCodeTrail } from "@/components/ItemCodeTrail";
 import { MemberAvatar } from "@/components/MemberAvatar";
 import { memberColor } from "@/lib/memberAvatar";
 import { BlockedChip } from "@/components/BlockedChip";
@@ -110,21 +111,16 @@ export default function BoardCard({
                   </IconButton>
                 </Stack>
               )}
-              {it.parentNumber && (
-                <Link
-                  href={`/p/${projectKey}/i/${it.parentItemId}`}
-                  style={{ textDecoration: "none" }}
-                >
-                  <Typography
-                    variant="caption"
-                    color="primary"
-                    sx={{ whiteSpace: "nowrap" }}
-                  >
-                    {it.parentNumber} ›
-                  </Typography>
-                </Link>
-              )}
-              <Chip label={it.number} size="small" variant="outlined" />
+              <ItemCodeTrail
+                numberAs="chip"
+                number={it.number}
+                parentNumber={it.parentNumber}
+                parentHref={
+                  it.parentNumber
+                    ? `/p/${projectKey}/i/${it.parentItemId}`
+                    : undefined
+                }
+              />
               {it.feasSignal && it.feasSignal !== "GREEN" && (
                 <Chip
                   size="small"

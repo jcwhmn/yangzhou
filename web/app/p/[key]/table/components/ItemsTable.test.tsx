@@ -95,12 +95,19 @@ describe("ItemsTable", () => {
     expect(props.onToggleSort).toHaveBeenCalledWith("number", true);
   });
 
-  it("IT2:number/title 列——父号前缀与表格来源链接", () => {
-    setup({ paged: [item({ parentNumber: "YPJ-1" })] });
-    expect(screen.getByText("YPJ-1 › YPJ-7")).toBeTruthy();
+  it("IT2:number/title 列——编号「子 ← 父」与表格来源链接", () => {
+    setup({ paged: [item({ parentNumber: "YPJ-1", parentItemId: "p1" })] });
+    // spec 0306(YPJ-520):子编号在前(大字),父编号在后(小字)
+    expect(screen.getByText("" + t.item.parentArrow + " YPJ-1")).toBeTruthy();
+    expect(screen.getByText("YPJ-7").closest("a")?.getAttribute("href")).toBe(
+      "/p/YPJ/i/YPJ-7?from=table",
+    );
     expect(
-      screen.getByText("YPJ-1 › YPJ-7").closest("a")?.getAttribute("href"),
-    ).toBe("/p/YPJ/i/YPJ-7?from=table");
+      screen
+        .getByText("" + t.item.parentArrow + " YPJ-1")
+        .closest("a")
+        ?.getAttribute("href"),
+    ).toBe("/p/YPJ/i/YPJ-1");
     expect(screen.getByText("示例票").closest("a")?.getAttribute("href")).toBe(
       "/p/YPJ/i/YPJ-7?from=table",
     );

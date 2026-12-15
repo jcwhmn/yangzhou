@@ -19,6 +19,7 @@ import {
   Typography,
 } from "@mui/material";
 import { PageShell } from "@/components/PageShell";
+import { ItemCodeTrail } from "@/components/ItemCodeTrail";
 import { createPortal } from "react-dom";
 import { useProjectToolbarSlot } from "@/components/ProjectToolbar";
 import Link from "next/link";
@@ -232,12 +233,16 @@ export default function BacklogPage() {
               {items.map((it) => (
                 <TableRow key={it.itemId} hover>
                   <TableCell>
-                    <Link href={`/p/${key}/i/${it.number}?from=backlog`}>
-                      <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
-                        {(it.parentNumber ? it.parentNumber + " › " : "") +
-                          it.number}
-                      </Typography>
-                    </Link>
+                    <ItemCodeTrail
+                      number={it.number}
+                      selfHref={`/p/${key}/i/${it.number}?from=backlog`}
+                      parentNumber={it.parentNumber}
+                      parentHref={
+                        it.parentNumber
+                          ? `/p/${key}/i/${it.parentNumber}`
+                          : undefined
+                      }
+                    />
                   </TableCell>
                   <TableCell>
                     <Link href={`/p/${key}/i/${it.number}?from=backlog`}>

@@ -44,7 +44,10 @@ describe("ItemHeader", () => {
     const backLink = screen.getByText("← 返回看板").closest("a");
     expect(backLink?.getAttribute("href")).toBe("/p/YPJ/board");
     expect(screen.getByText("YPJ-7")).toBeTruthy();
-    const parent = screen.getByText("YPJ-1 ›").closest("a");
+    // spec 0306(YPJ-520):父编号在前 → 改为子在前、父在后小字灰
+    const parent = screen
+      .getByText("" + t.item.parentArrow + " YPJ-1")
+      .closest("a");
     expect(parent?.getAttribute("href")).toBe("/p/YPJ/i/p1");
     expect(container.querySelectorAll("a")).toHaveLength(2);
   });
