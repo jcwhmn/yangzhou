@@ -21,13 +21,16 @@ export function MonthGrid({
   month,
   rows,
   tiers,
+  weekStartDay = 1,
 }: {
   year: number;
   month: number;
   rows: CalendarRow[];
   tiers?: { map: Map<string, number>; count: number };
+  /** 项目周起始日(YPJ-411 落地后消费,SRS §4.2;缺省周一) */
+  weekStartDay?: number;
 }) {
-  const grid = buildMonthGrid(year, month);
+  const grid = buildMonthGrid(year, month, weekStartDay);
   const placed = placeRows(rows);
   const todayKey = dayKey(new Date());
   // 「+N」弹出的锚点(每格一个 Menu 太重,共用一个)

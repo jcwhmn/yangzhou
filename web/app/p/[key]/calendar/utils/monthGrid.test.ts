@@ -44,6 +44,13 @@ describe("buildMonthGrid", () => {
       expect(buildMonthGrid(2026, m)[0].date.getDay()).toBe(1);
     }
   });
+
+  it("周起始日=周二:首格为 1 日所在周的周二(YPJ-411,SRS §4.2 落地后消费)", () => {
+    const grid = buildMonthGrid(2026, 11, 2); // 2026-12-01 = 周二
+    expect(grid[0].date.getDay()).toBe(2);
+    expect(dayKey(grid[0].date)).toBe("2026-12-01");
+    expect(grid.filter((c) => c.inMonth)).toHaveLength(31);
+  });
 });
 
 describe("placeRows", () => {
