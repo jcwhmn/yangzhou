@@ -2,6 +2,7 @@ package yangzhou.api.business.github
 
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import yangzhou.persistence.Comment
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
 import yangzhou.persistence.ItemGitRef
@@ -30,6 +31,7 @@ class GithubSyncService(
     private val statuses: StatusRepository,
     private val rules: ProjectWorkflowRuleRepository,
     private val gitRefs: ItemGitRefRepository,
+    private val commentRepo: yangzhou.persistence.repository.CommentRepository,
     private val activityRepo: ItemActivityRepository,
     private val historyRepo: yangzhou.persistence.repository.ItemStatusHistoryRepository,
     private val members: yangzhou.persistence.repository.MemberRepository,
@@ -46,6 +48,12 @@ class GithubSyncService(
         private const val KIND_BRANCH = "branch"
         private const val KIND_PR = "pr"
         private const val ACT_GITHUB = "github_status_changed"
+
+        /** YPJ-484(spec 0294):CI 红自动留痕(不进原开发推导的交接集合)。 */
+        private const val ACT_CI_FAILED = "ci_failed"
+
+        /** spec 0294 §2.3:交接类活动(给谁 = newValue,上家 = oldValue)。 */
+        private val ASSIGN_KINDS = setOf("assigned", "reassigned", "claimed")
 
         /** YPJ-376:一个 PR 标题最多采信多少票，防标题刷屏。 */
         private const val MAX_TITLE_ITEMS = 10
@@ -249,6 +257,98 @@ class GithubSyncService(
             ),
         )
         notificationService.notifyStatusChange(saved, null, current?.name, target.name)
+    }
+
+    /**
+     * YPJ-484(spec 0294):`check_suite` 失败 → 票面 comment + 指派回原开发 + 站内通知。
+     * 守卫 = 本项目「评审中」列(pr_opened 映射目标),不硬编码名字;状态不动(回退语义归 YPJ-485)。
+     */
+    fun handleCheckSuiteFailure(
+        project: Project,
+        repo: String,
+        suite: GithubCheckSuitePayload.Parsed,
+        token: String,
+    ) {
+        if (!suite.isFailureCompleted) return // 双保险:调用方(controller)已判,service 不依赖
+        val projectObjectId = project.objectId ?: return
+        val item = suite.headBranch?.let { headItem(project, it) } ?: return
+        val reviewStatusId =
+            rules.findByProjectObjectIdAndEventType(projectObjectId, VcsEvent.PR_OPENED.wire)?.statusObjectId ?: return
+        if (item.statusObjectId != reviewStatusId) return
+        val reviewStatus = statuses.findByProjectObjectIdAndObjectId(projectObjectId, reviewStatusId) ?: return
+        if (reviewStatus.statusType == yangzhou.persistence.StatusType.FINAL) return
+
+        val failed =
+            runCatching { gateway.listCheckRuns(repo, suite.suiteId, token) }
+                .onFailure { log.warn("check-runs 取名失败,降级 suite 级文案:{}:{}", repo, it.message) }
+                .getOrDefault(emptyList())
+        val assignee = item.assigneeObjectId?.let { members.findByObjectId(it) }
+        val dev = assignee?.let { handoverDev(project, item, it) } ?: assignee
+        val itemObjectId = item.objectId!!
+
+        // 作者:webhook 无登录主体(spec 0294 §2.4)→ 票面当前负责人(建 PR 的 QA),否则原开发
+        (assignee ?: dev)?.let { author ->
+            commentRepo.save(
+                Comment(
+                    itemObjectId = itemObjectId,
+                    authorMemberObjectId = author.objectId!!,
+                    body = failureComment(suite, failed, repo),
+                ),
+            )
+        }
+        if (dev != null && dev.objectId != item.assigneeObjectId) {
+            items.save(item.copy(assigneeObjectId = dev.objectId))
+            logActivity(itemObjectId, assignee?.displayName, "指派回 ${dev.displayName}", ACT_CI_FAILED)
+        }
+        val names = failed.joinToString("、") { it.name }.ifBlank { "见详情" }
+        logActivity(itemObjectId, null, "CI 失败(${suite.conclusion}):$names", ACT_CI_FAILED)
+        if (dev != null) {
+            notificationService.notifyAssigned(item, null, dev.objectId!!, dev.displayName)
+        } else {
+            // 推不出原开发(spec 0294 §5 #3):只通知,不改指派
+            notificationService.notifyStatusChange(item, null, null, "CI check 失败")
+        }
+    }
+
+    /** spec 0294 §2.3:最近一次「当前负责人获得该票」的交接,其 oldValue 即原开发;显示名歧义/无记录 → null。 */
+    private fun handoverDev(
+        project: Project,
+        item: Item,
+        current: yangzhou.persistence.Member,
+    ): yangzhou.persistence.Member? {
+        val prevName =
+            activityRepo
+                .findByItemObjectIdOrderByCreatedAtDesc(item.objectId!!)
+                .firstOrNull { it.kind in ASSIGN_KINDS && it.newValue == current.displayName }
+                ?.oldValue ?: return null
+        val hits = members.findByWorkspaceObjectId(project.workspaceObjectId).filter { it.displayName == prevName }
+        return hits.singleOrNull()
+    }
+
+    private fun failureComment(
+        suite: GithubCheckSuitePayload.Parsed,
+        failed: List<RepoCheckRun>,
+        repo: String,
+    ): String {
+        val base = suite.repoUrl ?: "https://github.com/$repo"
+        val link = suite.headSha?.let { "$base/commit/$it/checks" } ?: "$base/actions"
+        return buildString {
+            append("[自动化 · spec 0294]CI check 失败")
+            suite.suiteId?.let { append("(suite $it)") }
+            append("\n")
+            if (failed.isEmpty()) {
+                append("失败项:未取到明细(缺权限/PAT),请打开详情自查\n")
+            } else {
+                append("失败项(${failed.size}):\n")
+                failed.forEach { f ->
+                    append("- ${f.name.ifBlank { "(未命名)" }}")
+                    f.detailsUrl?.let { append(" $it") }
+                    append("\n")
+                }
+            }
+            append("详情:$link\n")
+            append("处理:修复后往同分支推;票停留 In Review(状态回退见 YPJ-485)")
+        }
     }
 
     private fun logActivity(

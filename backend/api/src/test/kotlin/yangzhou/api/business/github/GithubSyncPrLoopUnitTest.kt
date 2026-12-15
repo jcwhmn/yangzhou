@@ -18,6 +18,7 @@ import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectRepo
 import yangzhou.persistence.Status
 import yangzhou.persistence.StatusType
+import yangzhou.persistence.repository.CommentRepository
 import yangzhou.persistence.repository.ItemActivityRepository
 import yangzhou.persistence.repository.ItemGitRefRepository
 import yangzhou.persistence.repository.ItemRepository
@@ -44,6 +45,7 @@ class GithubSyncPrLoopUnitTest {
     private val rules = mockk<ProjectWorkflowRuleRepository>(relaxed = true)
     private val gitRefs = mockk<ItemGitRefRepository>(relaxed = true)
     private val activityRepo = mockk<ItemActivityRepository>(relaxed = true)
+    private val commentRepo = mockk<CommentRepository>(relaxed = true)
     private val historyRepo = mockk<ItemStatusHistoryRepository>(relaxed = true)
     private val members = mockk<MemberRepository>(relaxed = true)
     private val projectMembers = mockk<ProjectMemberService>(relaxed = true)
@@ -60,6 +62,7 @@ class GithubSyncPrLoopUnitTest {
             statuses,
             rules,
             gitRefs,
+            commentRepo,
             activityRepo,
             historyRepo,
             members,

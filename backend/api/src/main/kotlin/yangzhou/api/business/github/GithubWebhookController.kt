@@ -37,6 +37,11 @@ class GithubWebhookController(
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(mapOf("status" to "forbidden"))
         }
         if (event !in EVENTS) return ResponseEntity.ok(mapOf("status" to "ignored"))
+        // YPJ-484(spec 0294):check_suite 只认 completed + failure,其余结论/动作同步 200 ignored(不排队)
+        val checkSuite = if (event == "check_suite") GithubCheckSuitePayload.parse(rawBody, mapper) else null
+        if (event == "check_suite" && checkSuite?.isFailureCompleted != true) {
+            return ResponseEntity.ok(mapOf("status" to "ignored"))
+        }
         val repo =
             mapper
                 .readTree(rawBody)
@@ -59,6 +64,17 @@ class GithubWebhookController(
         // YPJ-270(spec 0253):push 载荷自带 commits(≤20),先同步建 ref 再记事件,不额外调 GitHub API
         val pushed = if (event == "push") GithubPushPayload.parse(rawBody, mapper) else null
         executor.submit {
+            if (checkSuite != null) {
+                // YPJ-484:CI 红不做全量 sync(与 PR/分支状态无关),只走通知/指派
+                for ((r, project) in targets) {
+                    try {
+                        syncService.handleCheckSuiteFailure(project, r, checkSuite, token)
+                    } catch (e: Exception) {
+                        log.warn("check_suite 处理失败:{}:{}", r, e.message)
+                    }
+                }
+                return@submit
+            }
             for ((r, project) in targets) {
                 try {
                     syncService.syncRepo(project, r, token, source = "webhook")
@@ -78,7 +94,7 @@ class GithubWebhookController(
     }
 
     companion object {
-        private val EVENTS = setOf("push", "pull_request")
+        private val EVENTS = setOf("push", "pull_request", "check_suite")
         private val executor =
             Executors.newSingleThreadExecutor { r ->
                 Thread(r, "github-webhook-sync").apply { isDaemon = true }

@@ -19,6 +19,7 @@ import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectRepo
 import yangzhou.persistence.ProjectWorkflowRule
 import yangzhou.persistence.Status
+import yangzhou.persistence.repository.CommentRepository
 import yangzhou.persistence.repository.ItemActivityRepository
 import yangzhou.persistence.repository.ItemGitRefRepository
 import yangzhou.persistence.repository.ItemRepository
@@ -46,6 +47,7 @@ class GithubSyncServiceUnitTest {
     private val rules = mockk<ProjectWorkflowRuleRepository>(relaxed = true)
     private val gitRefs = mockk<ItemGitRefRepository>(relaxed = true)
     private val activityRepo = mockk<ItemActivityRepository>(relaxed = true)
+    private val commentRepo = mockk<CommentRepository>(relaxed = true)
     private val historyRepo = mockk<ItemStatusHistoryRepository>(relaxed = true)
     private val members = mockk<MemberRepository>(relaxed = true)
     private val projectMembers = mockk<ProjectMemberService>(relaxed = true)
@@ -62,6 +64,7 @@ class GithubSyncServiceUnitTest {
             statuses,
             rules,
             gitRefs,
+            commentRepo,
             activityRepo,
             historyRepo,
             members,
@@ -477,6 +480,212 @@ class GithubSyncServiceUnitTest {
 
             // 历史 PR 重扫:327 类漏关联自愈——旧票不重复落行,新票补一行
             assertEquals(listOf(UUID(0, 8)), saved.filter { it.kind == "pr" }.map { it.itemObjectId })
+        }
+    }
+
+    /** YPJ-484(spec 0294):CI check 红 → 通知 + 指派回原开发,状态不动。 */
+    @Nested
+    inner class CheckSuiteFailure {
+        private val reviewOid = UUID.randomUUID()
+        private val review = Status(id = 4L, projectObjectId = UUID(0, 100), name = "In Review", position = 3, objectId = reviewOid)
+        private val devOid = UUID.randomUUID()
+        private val qaOid = UUID.randomUUID()
+        private val dev = Member(id = 11L, objectId = devOid, workspaceObjectId = UUID(0, 1), username = null, passwordHash = null, displayName = "dev 甲")
+        private val qa = Member(id = 12L, objectId = qaOid, workspaceObjectId = UUID(0, 1), username = null, passwordHash = null, displayName = "QA 乙")
+
+        private fun suite(
+            conclusion: String = "failure",
+            branch: String? = "YPJ-7-x",
+            headSha: String? = "abc",
+            repoUrl: String? = "https://github.com/octo/r",
+        ) = GithubCheckSuitePayload.Parsed(
+            action = "completed",
+            conclusion = conclusion,
+            headBranch = branch,
+            headSha = headSha,
+            suiteId = 99,
+            repoUrl = repoUrl,
+        )
+
+        /** 票在评审列 + 已移交给 QA + 有交接活动记录。 */
+        private fun stubHappy(assignee: UUID? = qaOid) {
+            every { rules.findByProjectObjectIdAndEventType(UUID(0, 100), VcsEvent.PR_OPENED.wire) } returns
+                ProjectWorkflowRule(projectObjectId = UUID(0, 100), eventType = VcsEvent.PR_OPENED.wire, statusObjectId = reviewOid)
+            every { statuses.findByProjectObjectIdAndObjectId(UUID(0, 100), reviewOid) } returns review
+            every { items.findByProjectObjectIdAndNumber(UUID(0, 100), 7) } returns
+                item.copy(statusObjectId = reviewOid, assigneeObjectId = assignee)
+            every { activityRepo.findByItemObjectIdOrderByCreatedAtDesc(UUID(0, 9)) } returns
+                listOf(ItemActivity(itemObjectId = UUID(0, 9), kind = VcsEvent.PR_OPENED.wire, oldValue = null, newValue = null, objectId = UUID.randomUUID()))
+                    .plus(
+                        ItemActivity(
+                            itemObjectId = UUID(0, 9),
+                            kind = "reassigned",
+                            oldValue = dev.displayName,
+                            newValue = qa.displayName,
+                        ),
+                    )
+            every { members.findByObjectId(devOid) } returns dev
+            every { members.findByObjectId(qaOid) } returns qa
+            every { members.findByWorkspaceObjectId(UUID(0, 1)) } returns listOf(dev, qa)
+            // 泛型 save 显式 firstArg(P0 坑): relaxed 默认返回 Object,桥接方法 cast Comment 炸
+            every { commentRepo.save(any()) } answers { firstArg<yangzhou.persistence.Comment>() }
+            every { gateway.listCheckRuns("octo/r", 99L, "tok") } returns listOf(RepoCheckRun("unit backend", "https://x/1"))
+        }
+
+        @Test
+        fun `非 failure 早退 - 零动作`() {
+            stubHappy()
+            service.handleCheckSuiteFailure(project, "octo/r", suite(conclusion = "success"), "tok")
+            verify(exactly = 0) { commentRepo.save(any()) }
+            verify(exactly = 0) { items.save(any()) }
+        }
+
+        @Test
+        fun `映射缺失 - 早退`() {
+            stubHappy()
+            every { rules.findByProjectObjectIdAndEventType(UUID(0, 100), VcsEvent.PR_OPENED.wire) } returns null
+            service.handleCheckSuiteFailure(project, "octo/r", suite(), "tok")
+            verify(exactly = 0) { commentRepo.save(any()) }
+        }
+
+        @Test
+        fun `票不在评审列 - 早退`() {
+            stubHappy()
+            every { items.findByProjectObjectIdAndNumber(UUID(0, 100), 7) } returns item.copy(statusObjectId = doingOid)
+            service.handleCheckSuiteFailure(project, "octo/r", suite(), "tok")
+            verify(exactly = 0) { commentRepo.save(any()) }
+            verify(exactly = 0) { activityRepo.save(any()) }
+        }
+
+        @Test
+        fun `评审列已 final - 早退`() {
+            stubHappy()
+            every { statuses.findByProjectObjectIdAndObjectId(UUID(0, 100), reviewOid) } returns
+                done.copy(objectId = reviewOid)
+            service.handleCheckSuiteFailure(project, "octo/r", suite(), "tok")
+            verify(exactly = 0) { commentRepo.save(any()) }
+        }
+
+        @Test
+        fun `分支解析不出票 - 早退`() {
+            stubHappy()
+            every { items.findByProjectObjectIdAndNumber(any(), any()) } returns null
+            service.handleCheckSuiteFailure(project, "octo/r", suite(branch = "feature/x"), "tok")
+            verify(exactly = 0) { commentRepo.save(any()) }
+        }
+
+        @Test
+        fun `happy - comment 带失败名 + 指派回 dev + 通知 dev + 两条留痕`() {
+            stubHappy()
+            val saved = mutableListOf<Item>()
+            every { items.save(any()) } answers {
+                firstArg<Item>().also { saved.add(it) }
+            }
+            val commented = mutableListOf<String>()
+            every { commentRepo.save(any()) } answers {
+                firstArg<yangzhou.persistence.Comment>().also { commented.add(it.body) }
+            }
+
+            service.handleCheckSuiteFailure(project, "octo/r", suite(), "tok")
+
+            assertEquals(devOid, saved.single().assigneeObjectId)
+            assertTrue(commented.single().contains("unit backend"))
+            assertTrue(commented.single().contains("abc/checks"))
+            verify(exactly = 1) { notificationService.notifyAssigned(any(), null, devOid, dev.displayName) }
+            verify(exactly = 2) { activityRepo.save(any()) }
+        }
+
+        @Test
+        fun `check 名取不到 - 降级文案,指派仍完成`() {
+            stubHappy()
+            every { gateway.listCheckRuns("octo/r", 99L, "tok") } throws VcsApiException(403, "no")
+            val commented = mutableListOf<String>()
+            every { commentRepo.save(any()) } answers {
+                firstArg<yangzhou.persistence.Comment>().also { commented.add(it.body) }
+            }
+
+            service.handleCheckSuiteFailure(project, "octo/r", suite(), "tok")
+
+            assertTrue(commented.single().contains("未取到明细"))
+            verify(exactly = 1) { items.save(any()) }
+        }
+
+        @Test
+        fun `无当前负责人 - 不改指派,只通知创建者与评论者`() {
+            stubHappy(assignee = null)
+            every { items.save(any()) } returns item
+            service.handleCheckSuiteFailure(project, "octo/r", suite(), "tok")
+            verify(exactly = 0) { items.save(any()) }
+            verify(exactly = 0) { commentRepo.save(any()) }
+            verify(exactly = 1) { notificationService.notifyStatusChange(any(), null, null, "CI check 失败") }
+        }
+
+        @Test
+        fun `head_branch 缺失 - 早退`() {
+            stubHappy()
+            service.handleCheckSuiteFailure(project, "octo/r", suite(branch = null), "tok")
+            verify(exactly = 0) { commentRepo.save(any()) }
+            verify(exactly = 0) { items.save(any()) }
+        }
+
+        @Test
+        fun `评审列状态查不到 - 早退`() {
+            stubHappy()
+            every { statuses.findByProjectObjectIdAndObjectId(UUID(0, 100), reviewOid) } returns null
+            service.handleCheckSuiteFailure(project, "octo/r", suite(), "tok")
+            verify(exactly = 0) { commentRepo.save(any()) }
+        }
+
+        @Test
+        fun `负责人在但无交接活动 - 推不出开发回退当前负责人,不指派只通知他`() {
+            // spec 0294 §2.3:无交接活动 → 开发 = 当前 assignee(票从未交接);elvis 回退 → notifyAssigned(assignee),非 notifyStatusChange
+            stubHappy()
+            every { activityRepo.findByItemObjectIdOrderByCreatedAtDesc(UUID(0, 9)) } returns
+                listOf(ItemActivity(itemObjectId = UUID(0, 9), kind = VcsEvent.PR_OPENED.wire, oldValue = null, newValue = null, objectId = UUID.randomUUID()))
+            service.handleCheckSuiteFailure(project, "octo/r", suite(), "tok")
+            verify(exactly = 0) { items.save(any()) } // dev == assignee,不改指派
+            verify(exactly = 1) { notificationService.notifyAssigned(any(), null, qaOid, qa.displayName) }
+            verify(exactly = 1) { commentRepo.save(any()) } // 作者 = 当前 assignee(QA 乙),评论仍写
+        }
+
+        @Test
+        fun `显示名歧义 - 推不出开发回退当前负责人,不指派只通知他`() {
+            stubHappy()
+            val dev2 = Member(id = 13L, objectId = UUID.randomUUID(), workspaceObjectId = UUID(0, 1), username = null, passwordHash = null, displayName = "dev 甲")
+            every { members.findByWorkspaceObjectId(UUID(0, 1)) } returns listOf(dev, dev2, qa)
+            service.handleCheckSuiteFailure(project, "octo/r", suite(), "tok")
+            verify(exactly = 0) { items.save(any()) }
+            verify(exactly = 1) { notificationService.notifyAssigned(any(), null, qaOid, qa.displayName) }
+            verify(exactly = 0) { notificationService.notifyStatusChange(any(), null, null, "CI check 失败") }
+        }
+
+        @Test
+        fun `repo_url 缺失 - 链接退回 repo 全名`() {
+            stubHappy()
+            val commented = mutableListOf<String>()
+            every { commentRepo.save(any()) } answers { firstArg<yangzhou.persistence.Comment>().also { commented.add(it.body) } }
+            service.handleCheckSuiteFailure(project, "octo/r", suite(repoUrl = null), "tok")
+            assertTrue(commented.single().contains("https://github.com/octo/r/commit/abc/checks"))
+        }
+
+        @Test
+        fun `head_sha 缺失 - 链接退回 actions`() {
+            stubHappy()
+            val commented = mutableListOf<String>()
+            every { commentRepo.save(any()) } answers { firstArg<yangzhou.persistence.Comment>().also { commented.add(it.body) } }
+            service.handleCheckSuiteFailure(project, "octo/r", suite(headSha = null), "tok")
+            assertTrue(commented.single().contains("https://github.com/octo/r/actions"))
+        }
+
+        @Test
+        fun `失败项无 details_url - 只列名不带链接`() {
+            stubHappy()
+            every { gateway.listCheckRuns("octo/r", 99L, "tok") } returns listOf(RepoCheckRun("unit backend", null))
+            val commented = mutableListOf<String>()
+            every { commentRepo.save(any()) } answers { firstArg<yangzhou.persistence.Comment>().also { commented.add(it.body) } }
+            service.handleCheckSuiteFailure(project, "octo/r", suite(), "tok")
+            assertTrue(commented.single().contains("失败项(1)"))
+            assertTrue(commented.single().contains("- unit backend\n"))
         }
     }
 }

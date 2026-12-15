@@ -239,10 +239,11 @@ export const activityLabel: Record<string, string> = {
 
   // spec 0290(YPJ-470):报告人变更(old → new;同值不写,见 ItemService.setReporter)
   reported: "报告人变更",
-
   requirement_changed: "需求变更",
 
   github_status_changed: "GitHub 流转",
+
+  ci_failed: "CI 失败", // spec 0294(YPJ-484)
 
   github_branch_created: "GitHub 分支",
 

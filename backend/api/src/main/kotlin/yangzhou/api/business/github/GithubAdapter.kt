@@ -115,6 +115,30 @@ class GithubAdapter(
         if (e.status == 404) emptyList() else throw e
     }
 
+    // ponytail: 只取第一页 per_page=100;单次 suite 的 job 数远超 100 才需翻页
+    override fun listCheckRuns(
+        repo: String,
+        suiteId: Long?,
+        token: String,
+    ): List<RepoCheckRun> {
+        if (suiteId == null) return emptyList()
+        return try {
+            mapper
+                .readTree(get(repo, "/check-suites/$suiteId/check-runs?per_page=100", token))
+                .path("check_runs")
+                .values()
+                .filter { it.path("conclusion").asString(null) == "failure" }
+                .map {
+                    RepoCheckRun(
+                        name = it.path("name").asString(""),
+                        detailsUrl = it.path("details_url").asString(null),
+                    )
+                }.toList()
+        } catch (e: VcsApiException) {
+            if (e.status == 404) emptyList() else throw e
+        }
+    }
+
     private fun parseCommit(c: tools.jackson.databind.JsonNode) = RepoCommit(
         sha = c.get("sha").asString(),
         message =
