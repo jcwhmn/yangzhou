@@ -128,7 +128,10 @@ export default function BoardCard({
         "&:focus-within .yz-card-remove": { opacity: 1 },
       }}
     >
-      <CardContent sx={{ py: 1, "&:last-child": { pb: 1 } }}>
+      {/* spec 0307:内容左贴边(只留 3.5px 呼吸),右侧允许留白 —— 卡面信息尽量靠左起收 */}
+      <CardContent
+        sx={{ py: 0.75, pl: 0.5, pr: 1, "&:last-child": { pb: 0.75 } }}
+      >
         <Stack direction="row" spacing={0.75} alignItems="flex-start">
           {/* spec 0305(YPJ-519):头像独立左列 → 永远不被 chips 行挤压;本身即改派入口 */}
           <AssignPopover
