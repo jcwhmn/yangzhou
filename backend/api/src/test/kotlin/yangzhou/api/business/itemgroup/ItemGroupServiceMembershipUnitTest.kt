@@ -5,7 +5,10 @@ import io.mockk.verify
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
+import yangzhou.persistence.Item
+import yangzhou.persistence.ItemGroup
 import yangzhou.persistence.ItemGroupMember
+import yangzhou.persistence.ItemGroupType
 import yangzhou.persistence.StatusType
 import java.util.UUID
 import kotlin.test.Test
@@ -168,6 +171,94 @@ class ItemGroupServiceMembershipUnitTest : ItemGroupServiceFixture() {
             memberHistory.recordAdd(active.objectId!!, itemId, fixedInstant, addedReason = "board", actorMemberObjectId = UUID(0, 99))
             itemService.applySprintPullSchedule(item)
             itemService.logMembershipActivity(itemId, null, active.name, null)
+        }
+    }
+
+    /** spec 0302(YPJ-496):显式 groupId 优先于「最早 active」——四个门 + active/planned 两路。 */
+    private fun stubExplicitGroup(item: Item, target: ItemGroup) {
+        every { itemRepo.findByObjectId(item.objectId!!) } returns item
+        every { itemService.get(item.objectId!!) } returns itemDto(item.objectId!!)
+        every { types.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns sprintType
+        // 若无显式组级，缺省分支会选到这个早期 active —— 断言显式组优先时它是陪衬
+        every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns
+            listOf(group("earliest-active", status = "active"))
+        every { groups.findByProjectObjectIdAndObjectId(projectObjectId, target.objectId!!) } returns target
+        every { workflow.finalStatusNames(sprintType) } returns setOf("completed")
+    }
+
+    @Test
+    fun boardMembershipExplicitGroupOverridesEarliestActive() {
+        val item = item()
+        val target = group("picked", status = "active")
+        stubExplicitGroup(item, target)
+
+        service.boardMembership(
+            item.objectId!!,
+            ItemGroupService.BoardMembershipRequest(onBoard = true, groupId = target.objectId!!),
+        )
+        verify { memberships.save(match { it.groupObjectId == target.objectId && it.itemObjectId == item.objectId }) }
+        verify(exactly = 0) { groups.save(any()) } // active 组不触发 start
+    }
+
+    @Test
+    fun boardMembershipExplicitPlannedGroupStartsIt() {
+        val item = item()
+        val target = group("picked-planned", status = "planned")
+        stubExplicitGroup(item, target)
+        stubL1SprintWorkflow()
+        every { types.findByProjectObjectIdAndTypeKey(projectObjectId, "sprint") } returns sprintType
+        every { workflow.applyAction(sprintType, "planned", "start") } returns "active"
+
+        service.boardMembership(
+            item.objectId!!,
+            ItemGroupService.BoardMembershipRequest(onBoard = true, groupId = target.objectId!!),
+        )
+        // 显式 planned 组 → 自动激活(与缺省分支同口径)
+        verify { groups.save(match { it.objectId == target.objectId && it.status == "active" }) }
+        verify { memberships.save(match { it.groupObjectId == target.objectId && it.itemObjectId == item.objectId }) }
+    }
+
+    @Test
+    fun boardMembershipExplicitGroupGates() {
+        val item = item()
+        // 组不存在
+        every { itemRepo.findByObjectId(item.objectId!!) } returns item
+        every { types.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns sprintType
+        every { groups.findByProjectObjectIdAndObjectId(projectObjectId, UUID(0, 77)) } returns null
+        assertFailsWith<NotFoundException> {
+            service.boardMembership(
+                item.objectId!!,
+                ItemGroupService.BoardMembershipRequest(onBoard = true, groupId = UUID(0, 77)),
+            )
+        }
+        // 非 level-1 组
+        val phase = group("phase-g", type = "phase", status = "active")
+        every { groups.findByProjectObjectIdAndObjectId(projectObjectId, phase.objectId!!) } returns phase
+        every { types.findByProjectObjectIdAndTypeKey(projectObjectId, "phase") } returns
+            ItemGroupType(
+                id = 2L,
+                objectId = UUID(0, 90),
+                projectObjectId = projectObjectId,
+                typeKey = "phase",
+                name = "Phase",
+                builtin = true,
+                timed = false,
+            )
+        assertFailsWith<BadRequestException> {
+            service.boardMembership(
+                item.objectId!!,
+                ItemGroupService.BoardMembershipRequest(onBoard = true, groupId = phase.objectId!!),
+            )
+        }
+        // 组已完成(FINAL)
+        val done = group("done", status = "completed")
+        every { groups.findByProjectObjectIdAndObjectId(projectObjectId, done.objectId!!) } returns done
+        every { workflow.finalStatusNames(sprintType) } returns setOf("completed")
+        assertFailsWith<ConflictException> {
+            service.boardMembership(
+                item.objectId!!,
+                ItemGroupService.BoardMembershipRequest(onBoard = true, groupId = done.objectId!!),
+            )
         }
     }
 

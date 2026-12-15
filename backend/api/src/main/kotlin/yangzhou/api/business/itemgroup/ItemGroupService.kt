@@ -1003,8 +1003,8 @@ class ItemGroupService(
      * groupId=null + groupType = 移出;目标组 FINAL 态 409(历史不可变,同 sprint 现状 completed 拒)。
      */
     @Transactional
-    /** spec 0099:看板拉入/退回请求。 */
-    data class BoardMembershipRequest(val onBoard: Boolean)
+    /** spec 0099:看板拉入/退回请求;spec 0302(YPJ-496):多 active 时前端可带显式 groupId,缺省语义不变(最早 active)。 */
+    data class BoardMembershipRequest(val onBoard: Boolean, val groupId: UUID? = null)
 
     /** spec 0201(YPJ-329):reason=进出原因,服务端按调用路径给(处置 disposition / 手工·退板 manual),客户端不可传;null=不标注。 */
     fun replaceMembership(
@@ -1117,11 +1117,23 @@ class ItemGroupService(
                 itemRepo.save(item.copy(onBoard = true))
             } else {
                 // 有组:二元模型,不置标记;挂最早 active,无则挂最早 planned 并激活(构造性消灭空窗)
+                // spec 0302(YPJ-496):显式 groupId 优先(前端组选择器);类型/状态校验同 replaceMembership 口径
                 val l1Groups = groups.findByProjectObjectIdOrderByCreatedAt(item.projectObjectId).filter { it.type == l1 }
+                val explicitGroupId = request.groupId
                 val target =
-                    l1Groups.firstOrNull { it.status == "active" }
-                        ?: l1Groups.firstOrNull { it.status == "planned" }?.let { startGroup(it) }
-                        ?: throw ConflictException("无 active/planned sprint 可挂,请先创建 sprint")
+                    if (explicitGroupId != null) {
+                        val g = groups.findByProjectObjectIdAndObjectId(item.projectObjectId, explicitGroupId)
+                            ?: throw NotFoundException("group 不存在")
+                        if (g.type != l1) throw BadRequestException("groupId 非本项目 level-1 sprint 组")
+                        if (g.status in workflow.finalStatusNames(typeOfPid(item.projectObjectId, l1))) {
+                            throw ConflictException("组已完成,不能指派")
+                        }
+                        if (g.status == "planned") startGroup(g) else g
+                    } else {
+                        l1Groups.firstOrNull { it.status == "active" }
+                            ?: l1Groups.firstOrNull { it.status == "planned" }?.let { startGroup(it) }
+                            ?: throw ConflictException("无 active/planned sprint 可挂,请先创建 sprint")
+                    }
                 val rows = memberships.findByItemObjectIdIn(listOf(item.objectId!!))
                 if (rows.none { it.groupObjectId == target.objectId }) {
                     memberships.save(ItemGroupMember(groupObjectId = target.objectId!!, itemObjectId = item.objectId!!))
