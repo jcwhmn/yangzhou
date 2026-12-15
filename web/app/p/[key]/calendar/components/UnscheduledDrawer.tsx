@@ -28,6 +28,8 @@ export function UnscheduledDrawer({
       anchor="right"
       open={open}
       onClose={onClose}
+      // YPJ-517:抽屉需与网格同时可交互——默认 backdrop 覆盖全页,dragover/drop 落不到格子上,拖入必失败
+      ModalProps={{ hideBackdrop: true }}
       data-testid="calendar-unscheduled-drawer"
     >
       <Box sx={{ width: 320, p: 2 }} role="presentation">
