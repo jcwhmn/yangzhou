@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+
+import { glyphCount, overdueDays, shortNumber } from "./cardDensity";
+
+/** spec 0307(YPJ-521):卡面密度纯函数。 */
+describe("shortNumber", () => {
+  it("CD1:同项目号剥前缀", () => {
+    expect(shortNumber("YPJ-521", "YPJ")).toBe("521");
+    expect(shortNumber("CHE-7", "CHE")).toBe("7");
+  });
+
+  it("CD2:前缀不符/无前缀原样(跨项目号不猜)", () => {
+    expect(shortNumber("CHE-7", "YPJ")).toBe("CHE-7");
+    expect(shortNumber("521", "YPJ")).toBe("521");
+    expect(shortNumber("YPJX-1", "YPJ")).toBe("YPJX-1");
+  });
+});
+
+describe("overdueDays", () => {
+  const now = new Date(2026, 11, 20); // 2026-12-20 本地日
+
+  it("CD3:过期 3 天 → 3", () => {
+    expect(overdueDays("2026-12-17", now)).toBe(3);
+    expect(overdueDays("2026-12-17T23:00", now)).toBe(3);
+  });
+
+  it("CD4:当天/未来/无日期/坏值 → null(不出超期段)", () => {
+    expect(overdueDays("2026-12-20", now)).toBeNull();
+    expect(overdueDays("2026-12-25", now)).toBeNull();
+    expect(overdueDays(null, now)).toBeNull();
+    expect(overdueDays("bad-date", now)).toBeNull();
+  });
+});
+
+describe("glyphCount", () => {
+  it("CD5:>0 给数字,零/负给空串", () => {
+    expect(glyphCount(3)).toBe("3");
+    expect(glyphCount(0)).toBe("");
+    expect(glyphCount(-1)).toBe("");
+  });
+});

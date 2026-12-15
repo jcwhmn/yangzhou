@@ -102,6 +102,16 @@ export const t = {
     viewAll: "全部",
   },
   board: {
+    // YPJ-521(spec 0307):卡面密度——图标 tooltip 文案(全号/全量,图标只做计数)
+    cardNumber: (full: string) => full,
+    cardParent: (full: string) => `父:${full}`,
+    cardBlocked: (names: string[]) =>
+      names.length > 0 ? `被阻塞:等 ${names.join("、")}` : "被阻塞",
+    cardOverdue: (days: number, due: string) => `已超 ${days} 天,截止 ${due}`,
+    cardDueSoon: (due: string) => `即将到期,截止 ${due}`,
+    cardDue: (due: string) => `截止 ${due}`,
+    cardRequirements: (names: string[]) => names.join(" · "),
+    cardLabels: (names: string[]) => names.join(" · "),
     dashboardFailed: "驾驶舱数据加载失败,刷新重试",
     addItem: "新建 item",
     dropHere: "拖到这里",
