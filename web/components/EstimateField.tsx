@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   Box,
   Button,
@@ -37,16 +38,27 @@ export function EstimateField({
   emptyHint?: string;
 }) {
   // YPJ-244(spec 0151):unit 非空也算自定义态——未填直接选「自定义」时数值框才出现(原判定 value!=="" 导致无档位项目无法录预估,台账 A31)
+  // YPJ-507 走查实锤:当前值恰为档位时选「自定义」,custom 判定恒 false → 输入框永不出现。
+  // 显式 customMode 承接菜单选择动作(与值无关),选档/清除时退出。
+  const [customMode, setCustomMode] = useState(false);
   const custom =
-    (value !== "" || unit !== "") &&
-    !scales.some((s) => String(s.value) === value && s.unit === unit);
+    customMode ||
+    ((value !== "" || unit !== "") &&
+      !scales.some((s) => String(s.value) === value && s.unit === unit));
   const selectValue =
-    value === "" ? "" : custom ? "__custom" : `${value}|${unit}`;
+    value === "" && !customMode ? "" : custom ? "__custom" : `${value}|${unit}`;
   const invalid = custom && (value === "" || Number(value) <= 0);
 
   function pick(v: string) {
-    if (v === "") return onChange("", "");
-    if (v === "__custom") return onChange(value || "", unit || "hour");
+    if (v === "") {
+      setCustomMode(false);
+      return onChange("", "");
+    }
+    if (v === "__custom") {
+      setCustomMode(true);
+      return onChange(value || "", unit || "hour");
+    }
+    setCustomMode(false);
     const hit = scales.find((s) => `${s.value}|${s.unit}` === v);
     if (hit) return onChange(String(hit.value), hit.unit);
   }

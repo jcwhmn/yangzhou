@@ -4,7 +4,7 @@
 
 ## 三 profile 与端口格局(2026-10-30 重排,YPJ-118 容器化)
 
-**3000(web)+8080 = prod / PM 日常**(default profile,库 `yangzhou`,dogfood 项目 YPJ,真实数据);**3001(web)+8081 = dev**(dev profile,库 `yangzhou_dev`,**仅手工 UI 测试**:含准真实数据,禁止自动清库,自动化测试不得指 dev;空库首启用 `POST /api/auth/bootstrap` 引导);**8082 = test**(test profile,库 `yangzhou_test`,**唯一自动化主场——e2e 与 api.http 都只在这里跑**,globalSetup 会清库属预期;无前端,E2E 前端由 Playwright 拉起;2026-11-08 用户拍板)。常驻起停 `script/app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>`;CLI `yz` 的 session 指向谁就写谁的库——动 PM 数据前确认 server 指向 prod(api 8080)。
+**3000(web)+8080 = prod / PM 日常**(default profile,库 `yangzhou`,dogfood 项目 YPJ,真实数据);**3001(web)+8081 = dev**(dev profile,库 `yangzhou_dev`,**仅手工 UI 测试**:含准真实数据,禁止自动清库,自动化测试不得指 dev;空库首启用 `POST /api/auth/bootstrap` 引导);**8082 = test**(test profile,库 `yangzhou_test`,**唯一自动化主场——e2e 与 api.http 都只在这里跑**,globalSetup 会清库属预期;无前端,E2E 前端由 Playwright 拉起;2026-11-08 用户拍板)。常驻起停 `script/app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>`;CLI `yz` 的 session 指向谁就写谁的库——动 PM 数据前确认 server 指向 prod(api 8080)。手测/QA 镜像由 detached worktree(`D:\code\yangzhou-mt`/`-qa`)构建:`app-infra.ps1 rebuild` 只烤**当前检出**,不 fetch 不 checkout——复验某分支前先在该 worktree `git fetch` + `git checkout --detach origin/<branch>` 再 rebuild,否则镜像里是旧码(2026-12-16 YPJ-507 实锤:漏 checkout → 修复未生效,复验白跑)。
 
 ## 本机开发库
 

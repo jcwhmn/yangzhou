@@ -881,11 +881,30 @@ export const t = {
     brand: "日历",
     weekdays: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
     monthTitle: (y: number, m: number) => `${y} 年 ${m + 1} 月`,
+    // 周标题(YPJ-411,SRS §6.1:同月「M月D日–D日」;跨月/跨年补全)
+    weekTitle: (a: Date, b: Date) => {
+      const part = (d: Date, withY: boolean, withM: boolean) =>
+        `${withY ? `${d.getFullYear()}年` : ""}${withM ? `${d.getMonth() + 1}月` : ""}${d.getDate()}日`;
+      if (a.getFullYear() === b.getFullYear()) {
+        if (a.getMonth() === b.getMonth())
+          return `${a.getMonth() + 1}月${a.getDate()}日–${b.getDate()}日`;
+        return `${part(a, false, true)}–${part(b, false, true)}`;
+      }
+      return `${part(a, true, true)}–${part(b, true, true)}`;
+    },
+    viewMonth: "月",
+    viewWeek: "周",
     prevMonth: "上一月",
     nextMonth: "下一月",
+    prevWeek: "上一周",
+    nextWeek: "下一周",
+    compStart: "窗前",
+    compBreak: "休息",
+    compEnd: "窗后",
     today: "今天",
     loading: "加载中…",
     empty: "本月没有安排中的条目",
+    emptyWeek: "本周没有安排中的条目",
     emptyHint: "在条目上填开始/截止日期后就会出现在这里。",
     error: "加载失败",
     errorHint: "日历数据没取到,不代表本月没有任务。",

@@ -10,6 +10,7 @@ import { activeTierMap } from "../../gantt/statusTint";
 import type { GanttRow } from "../../gantt/types";
 import type { CalendarRow } from "../utils/monthGrid";
 import { unscheduledOf } from "../utils/filters";
+import type { CalendarProj } from "../utils/weekGrid";
 
 export type ScopeSel = {
   /** 看板(缺省选项) */
@@ -31,6 +32,8 @@ export type CalendarData = {
   sprintOpts: { groupId: string; name: string }[];
   /** 负责人选项 */
   assigneeOpts: { memberId: string; displayName: string }[];
+  /** 项目设置(周起始日/工作制,YPJ-411 周视图消费;506/508 已交付契约) */
+  proj: CalendarProj | null;
   loading: boolean;
   error: string | null;
   reload: () => void;
@@ -73,6 +76,7 @@ export default function useCalendarData(
   const [assigneeOpts, setAssigneeOpts] = useState<
     { memberId: string; displayName: string }[]
   >([]);
+  const [proj, setProj] = useState<CalendarProj | null>(null);
   const [error, setError] = useState<string | null>(null);
   const seqRef = useRef(0);
 
@@ -107,6 +111,12 @@ export default function useCalendarData(
             statusType: string;
             position: number;
           }[];
+          weekStartDay: number;
+          workMode: string;
+          workdayStart: string;
+          workdayEnd: string;
+          workdayBreakStart: string | null;
+          workdayBreakEnd: string | null;
         }>(`/api/projects/${key}`),
         // 选项类失败不阻塞主数据(选择器留空,静默)
         api<{ groupId: string; name: string }[]>(
@@ -129,11 +139,20 @@ export default function useCalendarData(
       }
       setAllRows(merged.map(toRow));
       setStatuses(proj.statuses ?? []);
+      setProj({
+        weekStartDay: proj.weekStartDay,
+        workMode: proj.workMode,
+        workdayStart: proj.workdayStart,
+        workdayEnd: proj.workdayEnd,
+        workdayBreakStart: proj.workdayBreakStart ?? null,
+        workdayBreakEnd: proj.workdayBreakEnd ?? null,
+      });
       setSprintOpts(sprints);
       setAssigneeOpts(members);
     } catch {
       if (seq !== seqRef.current) return;
       setAllRows(null); // 失败不得伪装成「本月无任务」(spec 0295 §0)
+      setProj(null);
       setError("load");
     }
     // scopeKey 是 scope 的字符串摘要,代表 scope 参与 deps
@@ -163,6 +182,7 @@ export default function useCalendarData(
     statuses,
     sprintOpts,
     assigneeOpts,
+    proj,
     loading: rows === null && error === null,
     error,
     reload: load,

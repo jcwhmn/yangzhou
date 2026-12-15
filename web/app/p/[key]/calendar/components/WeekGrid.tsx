@@ -1,0 +1,259 @@
+"use client";
+
+// YPJ-411(spec 0299 §2.2):周视图渲染。纯展示 —— 行模型/占位在 utils/weekGrid.ts。
+// 条色同月视图(statusTint 三色,SRS §5.5);今日列高亮 + 当前时刻线仅今日列(SRS §5.9;
+// 刷新粒度 = 进视图 + 每 5 分钟,SRS §12 D5 实现定口径)。
+import { useEffect, useMemo, useState } from "react";
+import { Avatar, Box, Typography } from "@mui/material";
+import { t } from "@/lib/texts";
+import { tokens } from "@/lib/tokens";
+import { dayKey, type CalendarRow } from "../utils/monthGrid";
+import { placeWeekBars, type WeekRow } from "../utils/weekGrid";
+import { initialOf } from "../utils/filters";
+import { statusTint } from "../../gantt/statusTint";
+
+/** 每行固定高(px):小时格与压缩格同高(SRS §5.4.4 压缩格占位高度 = 小格) */
+export const WEEK_ROW_H = 28;
+const GUTTER_W = 56;
+
+const minuteOf = (d: Date) => d.getHours() * 60 + d.getMinutes();
+
+const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;
+
+const rowLabel = (r: WeekRow) =>
+  r.kind === "hour"
+    ? hourLabel(r.hour as number)
+    : r.kind === "break"
+      ? t.calendar.compBreak
+      : r.kind === "outside-start"
+        ? t.calendar.compStart
+        : t.calendar.compEnd;
+
+export function WeekGrid({
+  columns,
+  weekRows,
+  rows,
+  tiers,
+}: {
+  columns: Date[];
+  weekRows: WeekRow[];
+  rows: CalendarRow[];
+  tiers?: { map: Map<string, number>; count: number };
+}) {
+  const placed = useMemo(
+    () => placeWeekBars(rows, weekRows, columns),
+    [rows, weekRows, columns],
+  );
+  const todayKey = dayKey(new Date());
+  const [nowMin, setNowMin] = useState(() => minuteOf(new Date()));
+  useEffect(() => {
+    const id = setInterval(
+      () => setNowMin(minuteOf(new Date())),
+      5 * 60 * 1000,
+    );
+    return () => clearInterval(id);
+  }, []);
+  // 当前时刻 → 纵轴 y:行内按分钟比例;压缩行按其代表的原区间比例,保持单调
+  const nowTop = useMemo(() => {
+    const m = Math.max(0, Math.min(1439, nowMin));
+    const idx = weekRows.findIndex((r) => r.fromMin <= m && m < r.toMin);
+    if (idx === -1) return null;
+    const r = weekRows[idx];
+    return (idx + (m - r.fromMin) / (r.toMin - r.fromMin)) * WEEK_ROW_H;
+  }, [nowMin, weekRows]);
+
+  const total = weekRows.length * WEEK_ROW_H;
+
+  return (
+    <Box data-testid="week-grid">
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: `${GUTTER_W}px repeat(7, 1fr)`,
+          borderTop: 1,
+          borderLeft: 1,
+          borderColor: "divider",
+        }}
+      >
+        <Box sx={{ borderRight: 1, borderBottom: 1, borderColor: "divider" }} />
+        {columns.map((c) => {
+          const key = dayKey(c);
+          const isToday = key === todayKey;
+          return (
+            <Box
+              key={key}
+              data-day={key}
+              data-today={isToday ? "1" : "0"}
+              sx={{
+                p: 0.5,
+                textAlign: "center",
+                borderRight: 1,
+                borderBottom: 1,
+                borderColor: "divider",
+                bgcolor: isToday ? "action.hover" : undefined, // 今日列高亮(SRS §5.9)
+              }}
+            >
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                fontWeight={isToday ? 700 : 400}
+              >
+                {t.calendar.weekdays[(c.getDay() + 6) % 7]} {c.getDate()}
+              </Typography>
+            </Box>
+          );
+        })}
+      </Box>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: `${GUTTER_W}px repeat(7, 1fr)`,
+          borderLeft: 1,
+          borderBottom: 1,
+          borderColor: "divider",
+        }}
+      >
+        <Box sx={{ borderRight: 1, borderColor: "divider" }}>
+          {weekRows.map((r, i) => (
+            <Box
+              key={i}
+              data-row-kind={r.kind}
+              data-row-hour={r.hour ?? undefined}
+              sx={{
+                height: WEEK_ROW_H,
+                borderBottom:
+                  i < weekRows.length - 1 ? (r.kind === "hour" ? 1 : 0) : 0,
+                borderColor: "divider",
+                display: "flex",
+                alignItems: "center",
+                px: 0.5,
+              }}
+            >
+              <Typography
+                variant="caption"
+                color={r.kind === "hour" ? "text.secondary" : "text.disabled"}
+                sx={{
+                  fontSize: tokens.font.xxs,
+                  fontStyle: r.kind === "hour" ? "normal" : "italic",
+                }}
+              >
+                {rowLabel(r)}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+        {columns.map((c) => {
+          const key = dayKey(c);
+          const isToday = key === todayKey;
+          return (
+            <Box
+              key={key}
+              data-day={key}
+              sx={{
+                position: "relative",
+                height: total,
+                borderRight: 1,
+                borderColor: "divider",
+                bgcolor: isToday ? "action.hover" : undefined,
+              }}
+            >
+              {weekRows.map((_, i) => (
+                <Box
+                  key={i}
+                  sx={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    top: (i + 1) * WEEK_ROW_H - 1,
+                    // MUI sx 天坑：dimension 数字 ≤1 输出百分比（height:1 → 100%，实测把网格染成整片 divider 色）
+                    height: "1px",
+                    bgcolor: "divider",
+                  }}
+                />
+              ))}
+              {(placed.get(key) ?? []).map((seg) => {
+                const tint = statusTint(
+                  seg.row.statusType ?? null,
+                  tiers?.map.get(seg.row.statusName) ?? null,
+                  tiers?.count ?? 0,
+                );
+                return (
+                  <Box
+                    key={`${seg.row.itemId}-${seg.rowFrom}`}
+                    data-seg
+                    sx={{
+                      position: "absolute",
+                      top: seg.rowFrom * WEEK_ROW_H + 1,
+                      height: (seg.rowTo - seg.rowFrom) * WEEK_ROW_H - 2,
+                      left: `${(seg.lane / seg.lanes) * 100}%`,
+                      width: `${(1 / seg.lanes) * 100}%`,
+                      px: 0.25,
+                    }}
+                  >
+                    <Box
+                      sx={{
+                        height: "100%",
+                        bgcolor: tint ?? "action.selected", // 三色(§5.5);null/未知 → 410 中性色
+                        borderRadius: 0.5,
+                        px: 0.5,
+                        overflow: "hidden",
+                        display: "flex",
+                        alignItems: "center",
+                      }}
+                    >
+                      <Typography
+                        variant="caption"
+                        // YPJ-507 用户需求:条上编号/标题换行显示;单格条高度不足仍单行,跨格条两行截断
+                        noWrap={seg.rowTo - seg.rowFrom < 2}
+                        {...(seg.rowTo - seg.rowFrom >= 2
+                          ? {
+                              display: "-webkit-box",
+                              WebkitBoxOrient: "vertical",
+                              WebkitLineClamp: 2,
+                              overflow: "hidden",
+                            }
+                          : {})}
+                        title={`${seg.row.number} ${seg.row.title}`}
+                        sx={{ fontSize: tokens.font.xs }}
+                      >
+                        {seg.row.number} {seg.row.title}
+                        {seg.row.assigneeName && (
+                          <Avatar
+                            component="span"
+                            sx={{
+                              width: 16,
+                              height: 16,
+                              fontSize: tokens.font.xxs,
+                              ml: 0.5,
+                              verticalAlign: "middle",
+                            }}
+                          >
+                            {initialOf(seg.row.assigneeName)}
+                          </Avatar>
+                        )}
+                      </Typography>
+                    </Box>
+                  </Box>
+                );
+              })}
+              {isToday && nowTop !== null && (
+                <Box
+                  data-testid="calendar-now-line"
+                  sx={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    top: nowTop,
+                    height: 2,
+                    bgcolor: tokens.today,
+                    pointerEvents: "none",
+                  }}
+                />
+              )}
+            </Box>
+          );
+        })}
+      </Box>
+    </Box>
+  );
+}
