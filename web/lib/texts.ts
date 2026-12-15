@@ -926,6 +926,8 @@ export const t = {
     retry: "重试",
     more: (n: number) => `+${n}`,
     moreTitle: "当日全部条目",
+    // YPJ-413(spec 0303):同日旗标 >3 只画线,chip 位显示 +N
+    markerOverflow: (n: number) => `旗标 +${n}`,
     // YPJ-412(spec 0298):筛选 + 抽屉
     scope: "范围",
     board: "看板",

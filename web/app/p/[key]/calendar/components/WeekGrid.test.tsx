@@ -2,7 +2,21 @@ import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { WeekGrid } from "./WeekGrid";
 import { buildWeekColumns, buildWeekRows } from "../utils/weekGrid";
+import { buildDayMarkers } from "../utils/markers";
+import type { ReleaseMarker } from "../../gantt/types";
 import type { CalendarRow } from "../utils/monthGrid";
+
+const rel = (over: Partial<ReleaseMarker> = {}): ReleaseMarker => ({
+  releaseId: "r1",
+  name: "R1",
+  version: "1.0",
+  stage: null,
+  status: "planned",
+  targetDate: "2026-12-20",
+  releasedDate: null,
+  overdue: false,
+  ...over,
+});
 
 const addDays = (d: Date, n: number) => {
   const x = new Date(d);
@@ -32,6 +46,7 @@ const row = (over: Partial<CalendarRow> = {}): CalendarRow => ({
   anchorDate: null,
   actualStart: null,
   actualEnd: null,
+  overdue: false,
   ...over,
 });
 
@@ -40,7 +55,12 @@ describe("WeekGrid", () => {
   it("C1 压缩格标签:窗前/休息/窗后;12 点整点行被顶替;24h 项目无压缩标签", () => {
     const cols = buildWeekColumns(new Date(2026, 11, 8), 1);
     const { container } = render(
-      <WeekGrid columns={cols} weekRows={buildWeekRows(proj)} rows={[]} />,
+      <WeekGrid
+        projectKey="P"
+        columns={cols}
+        weekRows={buildWeekRows(proj)}
+        rows={[]}
+      />,
     );
     expect(container.textContent).toContain("窗前");
     expect(container.textContent).toContain("休息");
@@ -52,6 +72,7 @@ describe("WeekGrid", () => {
 
     const { container: c2 } = render(
       <WeekGrid
+        projectKey="P"
         columns={cols}
         weekRows={buildWeekRows({ ...proj, workMode: "clock" })}
         rows={[]}
@@ -64,7 +85,12 @@ describe("WeekGrid", () => {
   it("C2 今日列高亮与时刻线:本周恰有一列 data-today;今日不在列内则无", () => {
     const withToday = buildWeekColumns(new Date(), 1);
     const { container } = render(
-      <WeekGrid columns={withToday} weekRows={buildWeekRows(proj)} rows={[]} />,
+      <WeekGrid
+        projectKey="P"
+        columns={withToday}
+        weekRows={buildWeekRows(proj)}
+        rows={[]}
+      />,
     );
     expect(container.querySelectorAll('[data-today="1"]')).toHaveLength(1);
     expect(
@@ -73,7 +99,12 @@ describe("WeekGrid", () => {
 
     const noToday = buildWeekColumns(addDays(new Date(), -14), 1);
     const { container: c2 } = render(
-      <WeekGrid columns={noToday} weekRows={buildWeekRows(proj)} rows={[]} />,
+      <WeekGrid
+        projectKey="P"
+        columns={noToday}
+        weekRows={buildWeekRows(proj)}
+        rows={[]}
+      />,
     );
     expect(c2.querySelectorAll('[data-today="1"]')).toHaveLength(0);
     expect(
@@ -85,6 +116,7 @@ describe("WeekGrid", () => {
     const cols = buildWeekColumns(new Date(2026, 11, 8), 1);
     const { container } = render(
       <WeekGrid
+        projectKey="P"
         columns={cols}
         weekRows={buildWeekRows(proj)}
         rows={[
@@ -106,6 +138,7 @@ describe("WeekGrid", () => {
     const cols = buildWeekColumns(new Date(2026, 11, 8), 1);
     const { container } = render(
       <WeekGrid
+        projectKey="P"
         columns={cols}
         weekRows={buildWeekRows(proj)}
         rows={[row({ startDate: "2026-12-08T14:00", dueDate: null })]}
@@ -127,6 +160,7 @@ describe("WeekGrid", () => {
     const cols = buildWeekColumns(new Date(2026, 11, 8), 1);
     const { container, rerender } = render(
       <WeekGrid
+        projectKey="P"
         columns={cols}
         weekRows={buildWeekRows(proj)}
         rows={[row()]}
@@ -137,7 +171,12 @@ describe("WeekGrid", () => {
     fireEvent.dragStart(seg.firstElementChild!);
     expect(seen).toEqual(["i1"]);
     rerender(
-      <WeekGrid columns={cols} weekRows={buildWeekRows(proj)} rows={[row()]} />,
+      <WeekGrid
+        projectKey="P"
+        columns={cols}
+        weekRows={buildWeekRows(proj)}
+        rows={[row()]}
+      />,
     );
     expect(
       (
@@ -151,6 +190,7 @@ describe("WeekGrid", () => {
     const cols = buildWeekColumns(new Date(2026, 11, 8), 1);
     const { container } = render(
       <WeekGrid
+        projectKey="P"
         columns={cols}
         weekRows={buildWeekRows(proj)}
         rows={[]}
@@ -191,6 +231,7 @@ describe("WeekGrid", () => {
     const cols = buildWeekColumns(new Date(2026, 11, 8), 1);
     const { container } = render(
       <WeekGrid
+        projectKey="P"
         columns={cols}
         weekRows={buildWeekRows(proj)}
         rows={[]}
@@ -200,5 +241,48 @@ describe("WeekGrid", () => {
     const col = colOf(container, "2026-12-08");
     fireEvent.dragOver(col);
     expect(col.getAttribute("data-drop-hover")).toBeNull();
+  });
+
+  // YPJ-413(spec 0303):标记层
+  it("C8 overdue 条红边框+⚠ 前缀", () => {
+    const cols = buildWeekColumns(new Date(2026, 11, 8), 1);
+    const { container } = render(
+      <WeekGrid
+        projectKey="P"
+        columns={cols}
+        weekRows={buildWeekRows(proj)}
+        rows={[
+          row({ startDate: "2026-12-08T14:00", dueDate: null, overdue: true }),
+        ]}
+      />,
+    );
+    const seg = container.querySelector('[data-day="2026-12-08"] [data-seg]');
+    expect(seg?.textContent).toContain("⚠");
+    const bar = seg?.querySelector(".MuiBox-root");
+    // MUI sx → emotion class(jsdom 下 getComputedStyle 从注入的 stylesheet 解析)
+    expect(window.getComputedStyle(bar as Element).borderTopWidth).toBe("1px");
+  });
+
+  it("C9 列旗标行 + 带底色列", () => {
+    const cols = buildWeekColumns(new Date(2026, 11, 8), 1);
+    const markers = buildDayMarkers(
+      [],
+      [rel({ status: "released", releasedDate: "2026-12-09" })],
+    );
+    const bandDays = new Set(["2026-12-08"]);
+    const { container } = render(
+      <WeekGrid
+        projectKey="P"
+        columns={cols}
+        weekRows={buildWeekRows(proj)}
+        rows={[]}
+        markers={markers}
+        bandDays={bandDays}
+      />,
+    );
+    const col = container.querySelector('[data-day="2026-12-09"]');
+    expect(col?.querySelector('[data-testid="calendar-flags"]')).not.toBeNull();
+    expect(col?.textContent).toContain("R1");
+    expect(container.querySelector('[data-day="2026-12-08"]')).not.toBeNull();
   });
 });

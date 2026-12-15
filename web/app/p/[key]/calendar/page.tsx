@@ -35,6 +35,7 @@ import {
   buildWeekRows,
   normalizeWeekStartDay,
 } from "./utils/weekGrid";
+import { bandDaysOf } from "./utils/markers";
 import { dayKey, dayStart } from "./utils/monthGrid";
 
 /** 选月/选周下拉窗口:当前往前/往后各 12(固定,不做无限滚动) */
@@ -104,6 +105,8 @@ export default function CalendarPage() {
     tiers,
     statuses,
     sprintOpts,
+    sprints,
+    markers,
     assigneeOpts,
     proj,
     loading,
@@ -229,6 +232,16 @@ export default function CalendarPage() {
     () => applyCalendarFilters(rows ?? [], filter),
     [rows, filter],
   );
+
+  // YPJ-413(spec 0303):选中 sprint 带 = 视图范围内日期键并集;旗标/带不受筛选(项目级时点)
+  const bandDays = useMemo(() => {
+    if (view === "month") {
+      const from = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+      const to = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
+      return bandDaysOf(sprints, scope.sprintIds, from, to);
+    }
+    return bandDaysOf(sprints, scope.sprintIds, weekColumns[0], weekColumns[6]);
+  }, [sprints, scope.sprintIds, view, anchor, weekColumns]);
 
   return (
     <PageShell>
@@ -368,6 +381,9 @@ export default function CalendarPage() {
               dragActive={dragActive}
               onDragStartRow={(row) => setDrag({ itemId: row.itemId, row })}
               onDropCell={(day) => void onDropCell(day)}
+              markers={markers}
+              bandDays={bandDays}
+              projectKey={key}
             />
           ) : (
             <WeekGrid
@@ -378,6 +394,9 @@ export default function CalendarPage() {
               dragActive={dragActive}
               onDragStartRow={(row) => setDrag({ itemId: row.itemId, row })}
               onDropCell={(day, hour) => void onDropCell(day, hour)}
+              markers={markers}
+              bandDays={bandDays}
+              projectKey={key}
             />
           )}
           {visibleRows.length === 0 && (
