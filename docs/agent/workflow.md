@@ -91,15 +91,9 @@ QA 一次只做一张,取队列时按:
 
 时间源 = item activity 端点(`GET /api/items/{itemId}/activity` 取 `kind=status_changed` 且 `newValue` = QA 状态名的最新一条 `createdAt`),不靠票面 comment 时间戳。注意 `item_status_history` 表无公开端点,勿指望它。编排器(MIANYANG-14)按同一规则取票。
 
-<<<<<<< Updated upstream
 ## 接班/停手前自检:先扫自己的三张表(2026-12-17 定,用户拍板)
 
 **任何 agent 在停手(收口/handoff/等待用户)之前,必须先做这三项检查**,顺序固定,结果写进 handoff:
-=======
-## 接班/停手前自检:先扫自己的两张表(2026-12-17 定,用户拍板)
-
-**任何 agent 在停手(收口/handoff/等待用户)之前,必须先做这两项检查**,顺序固定,结果写进 handoff:
->>>>>>> Stashed changes
 
 1. **Manual Test 列里指派给自己的票**:逐张读最近 comment——
    - 用户回「通过」→ 按 §8 **建 PR**(`gh pr create --base main --head <分支>`),票随 webhook 转 In Review,agent 停。
@@ -107,7 +101,6 @@ QA 一次只做一张,取队列时按:
    - 无 comment / 只有 QA Runner 那条「转人工」→ 用户还没测,**不动票**,handoff 里写明「等用户手测」。
 2. **In Progress 列里指派给自己的票**:判断是否 **QA 打回的返工票**(看最近 comment 是否有 `[QA Runner] 验证失败` 或失败项说明,且状态刚从 QA/Manual Test 迁回)——是则**最高优先级**,优先于任何 To Do 新票,就地复用热上下文修复;不是(自己正在做的正常开发中票)则继续推进。
 
-<<<<<<< Updated upstream
 3. **In Review 列里指派给自己的票**:逐个查 PR 的 CI 是否红——
    - `gh pr checks <PR号>` 或 `gh run view <run> --log-failed` 定位失败项;**红即修**(推同分支,票停留 In Review,见 spec 0294 的球回 dev 语义),修完回读 `gh pr checks` 到全绿为止。
    - 常见四类失败根因:**① jacoco 分支覆盖率门禁**(service 新分支只有集成测试覆盖 → 必须补 `src/test` 单测,集成测试不计入 jacoco);**② `next build` 的 tsc**(`npx tsc --noEmit` 与 `next build` 同口径,但**改了测试文件也要重跑**,否则 Dockerfile 里的 `next build` 先红);**③ 格式门**(ktlint / prettier);**④ 前端 vitest 分组覆盖率阈值**(`vitest.config.mts` 对 `lib/**`、`app/**/hooks/**`、`app/**/utils/**`、`shared.ts`/`filter.ts`/`statusTint.ts` 各要求 lines 95 / branches 90——新纯函数文件要当场把分支打满,`vitest run` 不带 `--coverage` 不查阈值,必须跑 `--coverage`)。
@@ -115,10 +108,6 @@ QA 一次只做一张,取队列时按:
 
 **为什么先做这三项**:① 用户手测「通过」的票停在 Manual Test = 交付链断在最后一格,别人看板时以为是自己的活;② 返工票骑在 8082/QA 串行资源上,不先清会让 QA 队列整体停摆(2026-12-17 实录:496 因验证清单格式两次空转);③ CI 红的 PR 只有自己这条线能修,用户看到的是「你的票红了」而不是「CI 在等谁」(同日实录:519 合并、496 backend check 红于 jacoco 分支覆盖率 0.84<0.85,根因是新分支只写了集成测试——skill 明写「service 业务分支 → 单元测试」)。
 **自检结论必须落到持久工件**:handoff 的「下一动作」节首行写「已扫:ManualTest(自己)= X 张 / InProgress(自己)返工 = Y 张 / InReview(自己)CI 红 = Z 张」,空也得写「无」。
-=======
-**为什么先做这两项**:① 用户手测「通过」的票停在 Manual Test = 交付链断在最后一格,别人看板时以为是自己的活;② 返工票骑在 8082/QA 串行资源上,不先清会让 QA 队列整体停摆(2026-12-17 实录:496 因验证清单格式两次空转,期间 QA 队列无法推进)。
-**自检结论必须落到持久工件**:handoff 的「下一动作」节首行写「已扫:ManualTest(自己)= X 张 / InProgress(自己)返工 = Y 张」,空也得写「无」。
->>>>>>> Stashed changes
 
 ## 票卡排期纪律(2026-11-17 定,用户拍板)
 
