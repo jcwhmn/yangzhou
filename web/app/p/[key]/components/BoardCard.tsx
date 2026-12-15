@@ -33,6 +33,13 @@ import { tokens } from "@/lib/tokens";
 import type { CloseReason } from "@/lib/closeReason";
 import type { Item } from "../types";
 
+/** 编号名单按号序排列(`YPJ-4、YPJ-1` → `YPJ-1、YPJ-4`),渲染层与 tooltip 共用。 */
+const sortNumbers = (list: string[]): string[] =>
+  [...list].sort((a, b) => {
+    const n = (s: string) => Number(s.split("-").pop()) || 0;
+    return n(a) - n(b);
+  });
+
 /** 非完成关闭的中文短标签(spec 0307 视觉追加:替 emoji 图标) */
 const CLOSE_CHIP: Record<CloseReason, string> = {
   done: "",
@@ -163,7 +170,7 @@ export default function BoardCard({
                 shorten={short}
               />
               {it.sprintName && (
-                // spec 0307 追加:组名缩略(V39 插队缓冲区 → V39);命名无数字则回退 ellipsis
+                // spec 0307 定版:组名缩略并**右对齐**(2026-12-16 用户拍板;编号独占左侧锚点)
                 <Tooltip title={it.sprintName}>
                   <Typography
                     component="span"
@@ -171,6 +178,7 @@ export default function BoardCard({
                     noWrap
                     aria-label={it.sprintName}
                     sx={{
+                      ml: "auto", // 首行唯一的 auto 边距:组名靠右
                       color: "text.secondary",
                       maxWidth: 72,
                       overflow: "hidden",
@@ -184,8 +192,8 @@ export default function BoardCard({
               {(onUp || onDown) && (
                 <Stack
                   direction="row"
-                  sx={{ ml: "auto" }}
                   onClick={(e) => e.stopPropagation()}
+                  sx={it.sprintName ? undefined : { ml: "auto" }}
                 >
                   <IconButton
                     size="small"
@@ -218,7 +226,11 @@ export default function BoardCard({
               {removable && (
                 <Box
                   className="yz-card-remove"
-                  sx={{ ml: "auto", opacity: 0, transition: "opacity .15s" }}
+                  sx={{
+                    opacity: 0,
+                    transition: "opacity .15s",
+                    ...(it.sprintName || onUp || onDown ? {} : { ml: "auto" }),
+                  }}
                 >
                   <Tooltip title={t.board.remove}>
                     <IconButton
@@ -351,11 +363,13 @@ export default function BoardCard({
                     label={
                       (it.blockedBy?.length ?? 0) <= 2
                         ? t.board.cardBlockedLabel(
-                            (it.blockedBy ?? []).map(short),
+                            sortNumbers(it.blockedBy ?? []).map(short),
                           )
                         : t.board.cardBlockedChip
                     }
-                    tooltip={t.board.cardBlocked(it.blockedBy ?? [])}
+                    tooltip={t.board.cardBlocked(
+                      sortNumbers(it.blockedBy ?? []),
+                    )}
                     color="warning.main"
                     testId="card-blocked"
                   />

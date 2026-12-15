@@ -190,4 +190,12 @@ describe("BoardCard density", () => {
     const line = screen.getByLabelText(/已超 \d+ 天/);
     expect(line.textContent).toMatch(/12\/26 · 超 \d+天 · 2天/);
   });
+
+  it("BC13:阻塞名单按号序排列(4、1 → 1、4)", () => {
+    setup({ it: { ...base, blockedBy: ["YPJ-4", "YPJ-1"] } });
+    expect(screen.getByTestId("card-blocked").textContent).toBe("阻塞 1、4");
+    expect(screen.getByTestId("card-blocked").getAttribute("aria-label")).toBe(
+      "被阻塞:等 YPJ-1、YPJ-4",
+    );
+  });
 });
