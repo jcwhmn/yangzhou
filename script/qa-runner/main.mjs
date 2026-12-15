@@ -11,7 +11,7 @@ import { checkoutDetached, diffStat, fetchPrune, hasOpenPr, headSha, remoteBranc
 import { waitUnlocked } from "./lock.mjs";
 import { notify } from "./notify.mjs";
 import { run } from "./proc.mjs";
-import { alreadyDone, buildQueue } from "./queue.mjs";
+import { alreadyDone, buildQueue, pickRunnable } from "./queue.mjs";
 import { loadState, markDone, saveState } from "./state.mjs";
 import { resetTestDb, runApiHttp, runE2e } from "./verify.mjs";
 import { ACTION, decide } from "./verdict.mjs";
@@ -29,12 +29,15 @@ const intervalArg = argv.indexOf("--interval");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const stamp = () => new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 
+// YPJ-509(spec 0299):环境故障记账,进程生命周期(重启即清,跨进程仍可重试)。
+// 必须模块顶层:alertEnv 是模块级函数,与 pickNext 的过滤共用同一 Set —— 原 bug 即只有读没有写。
+const attempted = new Set();
+
 async function main() {
   const cfg = loadConfig();
   if (intervalArg > -1) cfg.pollIntervalMs = Number(argv[intervalArg + 1]);
   const api = new YzApi(cfg);
   const state = loadState(cfg.runsDir);
-  const attempted = new Set(); // 环境故障下一轮可重试,但同进程内不空转
 
   const me = await api.request("GET", "/api/members/me");
   const project = await api.project(cfg.project);
@@ -87,7 +90,7 @@ async function pickNext(api, cfg, state, selfName, attempted) {
     }
     return null;
   }
-  return rows.find((r) => !alreadyDone(state, r) && !attempted.has(r.itemId)) ?? null;
+  return pickRunnable(rows, state, attempted);
 }
 
 async function runOne({ api, cfg, state, row, me, statusId }) {
@@ -314,8 +317,9 @@ async function assignTo(api, cfg, row, target, label) {
   }
 }
 
-/** F5:环境故障——comment + 不改状态不改指派 + 通知用户。 */
+/** F5:环境故障——comment + 不改状态不改指派 + 通知用户;并记入 attempted(YPJ-509:同进程不空转)。 */
 async function alertEnv(api, cfg, row, me, title, detail) {
+  attempted.add(row.itemId); // spec 0299:全部环境故障出口记账,下一轮 pickNext 过滤
   await api.comment(row.itemId, failureComment({
     number: row.number, branch: row.branch, sha: "", verdict: "alert-env", e2e: null, apiHttp: null,
     runRelDir: "", extra: `${title}\n${detail ?? ""}`,

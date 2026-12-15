@@ -67,3 +67,8 @@ export function buildQueue({ entries, members, qaMemberName, qaStatusName = "QA"
 export function alreadyDone(state, row) {
   return state.items?.[row.itemId]?.qaEntryAt === row.entryAt;
 }
+
+/** YPJ-509(spec 0299):待跑票 = 未 done 且本进程未 attempted(环境故障同进程不空转)。 */
+export function pickRunnable(rows, state, attempted) {
+  return rows.find((r) => !alreadyDone(state, r) && !attempted.has(r.itemId)) ?? null;
+}
