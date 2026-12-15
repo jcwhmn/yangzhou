@@ -128,6 +128,8 @@ export const t = {
   },
   item: {
     title: "标题",
+    // YPJ-520(spec 0306):编号「子 ← 父」的箭头
+    parentArrow: "←",
     number_not_found: "未找到该编号的 item",
     subNumberHint: (number: string) => `已匹配 ${number}(清空编号可改标题)`,
     subNumberNotFound: (number: string) => `未找到该编号的 item:${number}`,

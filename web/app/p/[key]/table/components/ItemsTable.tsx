@@ -14,6 +14,7 @@ import {
   Typography,
 } from "@mui/material";
 import { AssignPopover } from "@/components/AssignPopover";
+import { ItemCodeTrail } from "@/components/ItemCodeTrail";
 import { Stack } from "@mui/material";
 import { t } from "@/lib/texts";
 import type { CloseReason } from "@/lib/closeReason";
@@ -95,15 +96,16 @@ export default function ItemsTable({
                 {visibleCols.map((c) => (
                   <TableCell key={c.id}>
                     {c.id === "number" ? (
-                      <Link href={`/p/${projectKey}/i/${it.number}?from=table`}>
-                        <Typography
-                          variant="body2"
-                          sx={{ whiteSpace: "nowrap" }}
-                        >
-                          {(it.parentNumber ? it.parentNumber + " › " : "") +
-                            it.number}
-                        </Typography>
-                      </Link>
+                      <ItemCodeTrail
+                        number={it.number}
+                        selfHref={`/p/${projectKey}/i/${it.number}?from=table`}
+                        parentNumber={it.parentNumber}
+                        parentHref={
+                          it.parentNumber
+                            ? `/p/${projectKey}/i/${it.parentNumber}`
+                            : undefined
+                        }
+                      />
                     ) : c.id === "title" ? (
                       <Link href={`/p/${projectKey}/i/${it.number}?from=table`}>
                         <Typography variant="body2">{it.title}</Typography>
