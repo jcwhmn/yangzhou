@@ -126,4 +126,11 @@ describe("UnscheduledDrawer", () => {
     render(<UnscheduledDrawer open rows={[row()]} onClose={vi.fn()} />);
     expect(screen.queryByTestId("calendar-dueonly-row")).toBeNull();
   });
+
+  it("D9 打开时不得渲染 Modal 根(否则全屏拦事件,网格收不到 drop)", () => {
+    render(<UnscheduledDrawer open rows={[row()]} onClose={vi.fn()} />);
+    // temporary 抽屉会渲染 .MuiModal-root(position:fixed;inset:0;无 pointer-events:none)
+    expect(document.querySelector(".MuiModal-root")).toBeNull();
+    expect(screen.getByTestId("calendar-unscheduled-row")).toBeTruthy();
+  });
 });

@@ -28,8 +28,9 @@ export function UnscheduledDrawer({
       anchor="right"
       open={open}
       onClose={onClose}
-      // YPJ-517:抽屉需与网格同时可交互——默认 backdrop 覆盖全页,dragover/drop 落不到格子上,拖入必失败
-      ModalProps={{ hideBackdrop: true }}
+      // YPJ-517:必须用 persistent——temporary 会渲染 Modal 根(position:fixed;inset:0;无 pointer-events:none),
+      // 即使 hideBackdrop 也会全屏拦事件,网格收不到 dragover/drop,拖入必失败。
+      variant="persistent"
       data-testid="calendar-unscheduled-drawer"
     >
       <Box sx={{ width: 320, p: 2 }} role="presentation">
