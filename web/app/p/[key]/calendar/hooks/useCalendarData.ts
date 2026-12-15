@@ -1,13 +1,36 @@
 "use client";
 
-// YPJ-410(spec 0295 §2.2):日历数据源 = 甘特同源(只读计划条)。叶 item 判定:无任何子条目的 item。
-import { useCallback, useEffect, useRef, useState } from "react";
+// YPJ-410(spec 0295 §2.2):日历数据源 = 甘特同源(只读计划条)。
+// YPJ-412(spec 0298 §2.1):范围并集(board 与 scope=group 两类请求,前端按 itemId 去重并集);
+// 并行拉 project(statuses)、groups?type=sprint(范围选项)、members(负责人选项)。
+// 全量行(含父行)保留在 hook 内:未排期判定(叶/借锚)需要父链(spec 0298 §2.2);输出叶行渲染。
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { activeTierMap } from "../../gantt/statusTint";
 import type { GanttRow } from "../../gantt/types";
 import type { CalendarRow } from "../utils/monthGrid";
+import { unscheduledOf } from "../utils/filters";
+
+export type ScopeSel = {
+  /** 看板(缺省选项) */
+  board: boolean;
+  /** 选中 sprint 组 id(OR 并集,后端 groupMemberItemObjectIds 天然多组) */
+  sprintIds: string[];
+};
 
 export type CalendarData = {
+  /** 叶行(渲染网格用) */
   rows: CalendarRow[] | null;
+  /** 未排期抽屉内容(SRS §3.9,全量口径,不受筛选影响) */
+  unscheduled: CalendarRow[];
+  /** ACTIVE 状态名→浓淡档序号(spec 0165,同甘特 tiers) */
+  tiers: { map: Map<string, number>; count: number };
+  /** workflow 状态名选项 */
+  statuses: { name: string; statusType: string; position: number }[];
+  /** 范围选项:sprint 组 */
+  sprintOpts: { groupId: string; name: string }[];
+  /** 负责人选项 */
+  assigneeOpts: { memberId: string; displayName: string }[];
   loading: boolean;
   error: string | null;
   reload: () => void;
@@ -15,43 +38,131 @@ export type CalendarData = {
 
 const toRow = (r: GanttRow): CalendarRow => ({
   itemId: r.itemId,
+  parentItemId: r.parentItemId,
   number: r.number,
   title: r.title,
   startDate: r.startDate,
   dueDate: r.dueDate,
+  statusName: r.statusName,
+  statusType: r.statusType,
+  assigneeName: r.assigneeName,
+  anchorDate: r.anchorDate,
+  actualStart: r.actualStart,
+  actualEnd: r.actualEnd,
 });
 
-export default function useCalendarData(key: string): CalendarData {
-  const [rows, setRows] = useState<CalendarRow[] | null>(null);
+/** 叶行(无任何子条目的 item);全量行保留供未排期判定 */
+const leafRows = (all: CalendarRow[]): CalendarRow[] => {
+  const parents = new Set(
+    all.map((r) => r.parentItemId).filter((p): p is string => !!p),
+  );
+  return all.filter((r) => !parents.has(r.itemId));
+};
+
+export default function useCalendarData(
+  key: string,
+  scope: ScopeSel,
+): CalendarData {
+  const [allRows, setAllRows] = useState<CalendarRow[] | null>(null);
+  const [statuses, setStatuses] = useState<
+    { name: string; statusType: string; position: number }[]
+  >([]);
+  const [sprintOpts, setSprintOpts] = useState<
+    { groupId: string; name: string }[]
+  >([]);
+  const [assigneeOpts, setAssigneeOpts] = useState<
+    { memberId: string; displayName: string }[]
+  >([]);
   const [error, setError] = useState<string | null>(null);
   const seqRef = useRef(0);
+
+  // 范围摘要:变化才重拉(选项类数据随主请求同批,无独立 effect)
+  const scopeKey = `${scope.board}|${scope.sprintIds.join(",")}`;
 
   const load = useCallback(async () => {
     const seq = ++seqRef.current;
     setError(null);
     try {
-      const data = await api<{ rows: GanttRow[] }>(
-        `/api/projects/${key}/gantt`,
-      );
+      // 范围并集(spec 0298 §3 真值表 R1–R5):勾了哪类就发哪类请求,前端去重并集
+      const jobs: Promise<GanttRow[]>[] = [];
+      if (scope.board) {
+        jobs.push(
+          api<{ rows: GanttRow[] }>(`/api/projects/${key}/gantt`).then(
+            (d) => d.rows,
+          ),
+        );
+      }
+      if (scope.sprintIds.length > 0) {
+        jobs.push(
+          api<{ rows: GanttRow[] }>(
+            `/api/projects/${key}/gantt?scope=group&scopeIds=${scope.sprintIds.join(",")}`,
+          ).then((d) => d.rows),
+        );
+      }
+      const [ganttLists, proj, sprints, members] = await Promise.all([
+        Promise.all(jobs),
+        api<{
+          statuses: {
+            name: string;
+            statusType: string;
+            position: number;
+          }[];
+        }>(`/api/projects/${key}`),
+        // 选项类失败不阻塞主数据(选择器留空,静默)
+        api<{ groupId: string; name: string }[]>(
+          `/api/projects/${key}/groups?type=sprint`,
+        ).catch(() => []),
+        api<{ memberId: string; displayName: string }[]>(
+          `/api/projects/${key}/members`,
+        ).catch(() => []),
+      ]);
       if (seq !== seqRef.current) return; // 后发响应优先
-      const parents = new Set(
-        data.rows.map((r) => r.parentItemId).filter((p): p is string => !!p),
-      );
-      setRows(data.rows.filter((r) => !parents.has(r.itemId)).map(toRow));
+      const seen = new Set<string>();
+      const merged: GanttRow[] = [];
+      for (const list of ganttLists) {
+        for (const r of list) {
+          if (!seen.has(r.itemId)) {
+            seen.add(r.itemId);
+            merged.push(r);
+          }
+        }
+      }
+      setAllRows(merged.map(toRow));
+      setStatuses(proj.statuses ?? []);
+      setSprintOpts(sprints);
+      setAssigneeOpts(members);
     } catch {
       if (seq !== seqRef.current) return;
-      setRows(null); // 失败不得伪装成「本月无任务」(spec 0295 §0)
+      setAllRows(null); // 失败不得伪装成「本月无任务」(spec 0295 §0)
       setError("load");
     }
-  }, [key]);
+    // scopeKey 是 scope 的字符串摘要,代表 scope 参与 deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, scopeKey]);
 
   useEffect(() => {
-    setRows(null);
+    setAllRows(null);
     load().catch(() => {});
   }, [load]);
 
+  const tiers = useMemo(() => {
+    const act = statuses.filter((s) => s.statusType === "ACTIVE");
+    return { map: activeTierMap(act), count: act.length };
+  }, [statuses]);
+
+  const rows = useMemo(() => (allRows ? leafRows(allRows) : null), [allRows]);
+  const unscheduled = useMemo(
+    () => (allRows ? unscheduledOf(allRows) : []),
+    [allRows],
+  );
+
   return {
     rows,
+    unscheduled,
+    tiers,
+    statuses,
+    sprintOpts,
+    assigneeOpts,
     loading: rows === null && error === null,
     error,
     reload: load,

@@ -10,10 +10,19 @@ export type DayCell = {
 
 export type CalendarRow = {
   itemId: string;
+  /** 父 id:渲染只用叶,但未排期判定(叶/借锚)需要全量行(spec 0298 §2.1) */
+  parentItemId: string | null;
   number: string;
   title: string;
   startDate: string | null;
   dueDate: string | null;
+  // YPJ-412(spec 0298):三色/首字母/未排期判定所需
+  statusName: string;
+  statusType: string | null;
+  assigneeName: string | null;
+  anchorDate: string | null;
+  actualStart: string | null;
+  actualEnd: string | null;
 };
 
 /** 格内最多平铺的条数;超出才出「+N」(spec 0295 §2.3) */
