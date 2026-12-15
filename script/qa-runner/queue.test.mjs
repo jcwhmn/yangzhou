@@ -1,7 +1,14 @@
 // YPJ-481:queue 纯函数 —— spec 0292 §5 A/B。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alreadyDone, buildQueue, qaEntryAt, resolveDeveloper, reworkCount } from "./queue.mjs";
+import {
+  alreadyDone,
+  buildQueue,
+  pickRunnable,
+  qaEntryAt,
+  resolveDeveloper,
+  reworkCount,
+} from "./queue.mjs";
 
 const A = (kind, newValue, at, oldValue = null) => ({ kind, oldValue, newValue, createdAt: at });
 
@@ -83,4 +90,28 @@ test("alreadyDone:A3 同 (itemId, 入口时刻) 已跑过 → 跳过;返工换�
   assert.equal(alreadyDone(state, { itemId: "i1", entryAt: "t1" }), true);
   assert.equal(alreadyDone(state, { itemId: "i1", entryAt: "t2" }), false);
   assert.equal(alreadyDone(state, { itemId: "i2", entryAt: "t1" }), false);
+});
+// YPJ-509(spec 0299):attempted 记账后 pickNext 过滤 —— 环境故障同进程不空转,跨进程仍可重试。
+test("pickRunnable:A1 attempted 命中 → 不返回(同进程不空转)", () => {
+  const rows = [{ itemId: "i1", entryAt: "t1" }];
+  assert.equal(pickRunnable(rows, {}, new Set(["i1"])), null);
+});
+
+test("pickRunnable:A2 attempted 为空(跨进程重启)→ 返回该票(重试语义)", () => {
+  const rows = [{ itemId: "i1", entryAt: "t1" }];
+  assert.deepEqual(pickRunnable(rows, {}, new Set()), rows[0]);
+});
+
+test("pickRunnable:A3 已 done 且 attempted 空 → null(alreadyDone 优先,行为不变)", () => {
+  const state = { items: { i1: { qaEntryAt: "t1" } } };
+  const rows = [{ itemId: "i1", entryAt: "t1" }];
+  assert.equal(pickRunnable(rows, state, new Set()), null);
+});
+
+test("pickRunnable:A4 首票 attempted、次票干净 → 返回次票(不误伤队列)", () => {
+  const rows = [
+    { itemId: "i1", entryAt: "t1" },
+    { itemId: "i2", entryAt: "t2" },
+  ];
+  assert.deepEqual(pickRunnable(rows, {}, new Set(["i1"])), rows[1]);
 });
