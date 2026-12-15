@@ -58,7 +58,8 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 5. **移 QA**:`yz items move YPJ-{N} "QA"`,assign 给 QA agent。**开发 agent 到此停手**,不建 PR、不跑 e2e
 6. **QA 阶段**(QA agent 执行,2026-12-13 定):
    - 按验证清单逐项跑;**e2e / api.http 只打 8082**(规矩见 environment.md 与 testing.md)
-   - 全绿 + 清单无 manual test → 直接建 PR(`gh pr create --base main --title "YPJ-{N}: ..."`,body 用 `--body-file`);webhook 自动推 In Review
+   - 全绿 + 清单无 manual test → 直接建 PR(`gh pr create --base main --head <分支> --title "YPJ-{N}: ..."`,body 用 `--body-file`);webhook 自动推 In Review
+   - **`--head <分支>` 必带**(2026-12-17 事故:worktree 里多个功能分支轮换,漏 `--head` 时 gh 取「当前 checkout 分支」——曾把 A 票的 PR 建在 B 票分支上,标题写 A、合进去的是 B,导致 A 票标 Done 而其实现从未进 main,事后靠重开 PR #469 补救)。建完 PR 立刻 `gh pr view <号> --json headRefName` 回读分支名与票号是否对得上。
    - 全绿 + 清单有 manual test → `yz items move YPJ-{N} "Manual Test"`,assign 给用户,并发通知(编排器出口)
    - 任一失败 → 票面留 comment 写清失败项与原始输出摘要,assign 回**原开发 agent**(473 活动记录可查),状态回 In Progress
 7. **手工测试**(用户执行):按清单 case 实测 → **结果写 comment**(通过项 / 失败项 + 复现步骤)→ **不改状态**,`yz assign YPJ-{N} <原开发 agent>`
@@ -93,8 +94,8 @@ QA 一次只做一张,取队列时按:
 
 <<<<<<< Updated upstream
 3. **In Review 列里指派给自己的票**:逐个查 PR 的 CI 是否红——
-   - `gh pr checks <PR号>` 或 `gh run view <run> --log-failed` 定位失败项;**红即修**(推同分支,票停留 In Review,见 spec 0294 的球回 dev 语义),修完回读 `gh pr checks` 到 4 项全绿为止。
-   - 常见三类失败根因:**① jacoco 分支覆盖率门禁**(service 新分支只有集成测试覆盖 → 必须补 `src/test` 单测,集成测试不计入 jacoco);**② `next build` 的 tsc**(`npx tsc --noEmit` 与 `next build` 同口径,但**改了测试文件也要重跑**,否则 Dockerfile 里的 `next build` 先红);**③ 格式门**(ktlint / prettier)。
+   - `gh pr checks <PR号>` 或 `gh run view <run> --log-failed` 定位失败项;**红即修**(推同分支,票停留 In Review,见 spec 0294 的球回 dev 语义),修完回读 `gh pr checks` 到全绿为止。
+   - 常见四类失败根因:**① jacoco 分支覆盖率门禁**(service 新分支只有集成测试覆盖 → 必须补 `src/test` 单测,集成测试不计入 jacoco);**② `next build` 的 tsc**(`npx tsc --noEmit` 与 `next build` 同口径,但**改了测试文件也要重跑**,否则 Dockerfile 里的 `next build` 先红);**③ 格式门**(ktlint / prettier);**④ 前端 vitest 分组覆盖率阈值**(`vitest.config.mts` 对 `lib/**`、`app/**/hooks/**`、`app/**/utils/**`、`shared.ts`/`filter.ts`/`statusTint.ts` 各要求 lines 95 / branches 90——新纯函数文件要当场把分支打满,`vitest run` 不带 `--coverage` 不查阈值,必须跑 `--coverage`)。
    - 全绿 = 静默等待用户合并,不重复留言(webhook 已推 In Review)。
 
 **为什么先做这三项**:① 用户手测「通过」的票停在 Manual Test = 交付链断在最后一格,别人看板时以为是自己的活;② 返工票骑在 8082/QA 串行资源上,不先清会让 QA 队列整体停摆(2026-12-17 实录:496 因验证清单格式两次空转);③ CI 红的 PR 只有自己这条线能修,用户看到的是「你的票红了」而不是「CI 在等谁」(同日实录:519 合并、496 backend check 红于 jacoco 分支覆盖率 0.84<0.85,根因是新分支只写了集成测试——skill 明写「service 业务分支 → 单元测试」)。
