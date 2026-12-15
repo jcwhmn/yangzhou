@@ -939,5 +939,7 @@ export const t = {
     unscheduledBtn: "未排期",
     filteredEmpty: "筛选后无条目",
     filteredEmptyHint: "放宽或清除筛选条件后重试。",
+    // YPJ-516(spec 0302):拖拽平移
+    dragFailed: "拖拽失败:",
   },
 };

@@ -22,6 +22,10 @@ export function MonthGrid({
   rows,
   tiers,
   weekStartDay = 1,
+  // YPJ-516(spec 0302 §2.1):拖拽。条 draggable 上报源;格许可 drop + 高亮。
+  dragActive = false,
+  onDragStartRow,
+  onDropCell,
 }: {
   year: number;
   month: number;
@@ -29,6 +33,9 @@ export function MonthGrid({
   tiers?: { map: Map<string, number>; count: number };
   /** 项目周起始日(YPJ-411 落地后消费,SRS §4.2;缺省周一) */
   weekStartDay?: number;
+  dragActive?: boolean;
+  onDragStartRow?: (row: CalendarRow) => void;
+  onDropCell?: (day: string) => void;
 }) {
   const grid = buildMonthGrid(year, month, weekStartDay);
   const placed = placeRows(rows);
@@ -39,6 +46,8 @@ export function MonthGrid({
     day: string;
     rows: CalendarRow[];
   } | null>(null);
+  // 落点高亮(0302 §2.1):拖拽进行中,悬停格 data-drop-hover
+  const [hoverKey, setHoverKey] = useState<string | null>(null);
 
   return (
     <Box>
@@ -74,6 +83,25 @@ export function MonthGrid({
               key={key}
               data-day={key}
               data-out={cell.inMonth ? "0" : "1"}
+              data-drop-hover={dragActive && hoverKey === key ? "1" : undefined}
+              onDragOver={
+                dragActive && onDropCell
+                  ? (e) => {
+                      e.preventDefault(); // 许可 drop(HTML5 规范必需)
+                      setHoverKey(key);
+                    }
+                  : undefined
+              }
+              onDragLeave={() => setHoverKey((k) => (k === key ? null : k))}
+              onDrop={
+                dragActive && onDropCell
+                  ? (e) => {
+                      e.preventDefault();
+                      setHoverKey(null);
+                      onDropCell(key);
+                    }
+                  : undefined
+              }
               sx={{
                 minHeight: 108,
                 p: 0.75,
@@ -82,6 +110,9 @@ export function MonthGrid({
                 borderColor: "divider",
                 opacity: cell.inMonth ? 1 : 0.45, // 残日置灰(SRS §5.2)
                 bgcolor: key === todayKey ? "action.hover" : undefined, // 今日(SRS §5.9)
+                outline: dragActive && hoverKey === key ? 2 : undefined,
+                outlineColor: "primary.main",
+                outlineOffset: -2,
               }}
             >
               <Typography
@@ -104,6 +135,8 @@ export function MonthGrid({
                     variant="caption"
                     noWrap
                     title={`${row.number} ${row.title}`}
+                    draggable={!!onDragStartRow}
+                    onDragStart={() => onDragStartRow?.(row)}
                     sx={{
                       display: "block",
                       mt: 0.5,

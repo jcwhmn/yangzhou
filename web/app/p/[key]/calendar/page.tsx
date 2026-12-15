@@ -6,10 +6,12 @@
 // 全局键,gantt ppd 同款;坏值静默缺省);月视图横轴消费项目周起始日(SRS §4.2)。
 // 筛选持久化 = localStorage yz.calendar.filter.{key}(看板 0168 同款模式;URL 化归 414,SRS §4.5)。
 import {
+  Alert,
   Box,
   Button,
   MenuItem,
   Select,
+  Snackbar,
   Stack,
   ToggleButton,
   ToggleButtonGroup,
@@ -19,12 +21,15 @@ import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { PageShell } from "@/components/PageShell";
 import { t } from "@/lib/texts";
+import { ApiError, api } from "@/lib/api";
 import useCalendarData, { type ScopeSel } from "./hooks/useCalendarData";
 import { MonthGrid } from "./components/MonthGrid";
 import { WeekGrid } from "./components/WeekGrid";
 import { FilterBar } from "./components/FilterBar";
 import { UnscheduledDrawer } from "./components/UnscheduledDrawer";
 import { applyCalendarFilters, type CalendarFilter } from "./utils/filters";
+import { buildMovePatch, dropDateTime } from "./utils/drag";
+import type { CalendarRow } from "./utils/monthGrid";
 import {
   buildWeekColumns,
   buildWeekRows,
@@ -104,7 +109,46 @@ export default function CalendarPage() {
     loading,
     error,
     reload,
+    mutateRowLocal,
   } = useCalendarData(key, scope);
+
+  // YPJ-516(spec 0302 §2.1):拖拽源状态(page 持有,不经 dataTransfer——jsdom/e2e 不友好)。
+  // 516 范围 = 整条平移(kind 固定 move);抽屉拖入归 517/518。
+  const [drag, setDrag] = useState<{ itemId: string; row: CalendarRow } | null>(
+    null,
+  );
+  const dragActive = drag !== null;
+  // toast(详情页同款双枚:错误/警告)
+  const [errToast, setErrToast] = useState<string | null>(null);
+  const [warnToast, setWarnToast] = useState<string | null>(null);
+
+  const onDropCell = async (day: string, hour?: number) => {
+    const cur = drag;
+    setDrag(null);
+    if (!cur) return; // 无拖拽源:忽略(0302 §2.3)
+    const row = cur.row;
+    const dropDt = dropDateTime(
+      day,
+      hour ?? null,
+      proj?.workdayStart ?? "00:00",
+    );
+    const patch = buildMovePatch(row, dropDt);
+    if (!patch) return; // start 缺失/坏值:不产生载荷
+    mutateRowLocal(row.itemId, patch); // 乐观移位(时长保持)
+    try {
+      const res = await api<{ warnings?: string[] }>(
+        `/api/items/${row.itemId}`,
+        { method: "PATCH", body: JSON.stringify(patch) },
+      );
+      if (res.warnings?.length) setWarnToast(res.warnings.join("\n"));
+      reload(); // 兑服务端真值(铺算/warnings 后果一并刷新)
+    } catch (e) {
+      reload(); // 回原位(0302 反向操作:reload 取真值)
+      setErrToast(
+        `${t.calendar.dragFailed}${e instanceof ApiError ? e.message : String(e)}`,
+      );
+    }
+  };
 
   // 视图模式 + 锚点日期(月/周共用;切换保留选中日期,SRS §4.5)
   const [view, setView] = useState<"month" | "week">("month");
@@ -321,6 +365,9 @@ export default function CalendarPage() {
               rows={visibleRows}
               tiers={tiers}
               weekStartDay={weekStartDay}
+              dragActive={dragActive}
+              onDragStartRow={(row) => setDrag({ itemId: row.itemId, row })}
+              onDropCell={(day) => void onDropCell(day)}
             />
           ) : (
             <WeekGrid
@@ -328,6 +375,9 @@ export default function CalendarPage() {
               weekRows={weekRows}
               rows={visibleRows}
               tiers={tiers}
+              dragActive={dragActive}
+              onDragStartRow={(row) => setDrag({ itemId: row.itemId, row })}
+              onDropCell={(day, hour) => void onDropCell(day, hour)}
             />
           )}
           {visibleRows.length === 0 && (
@@ -364,6 +414,29 @@ export default function CalendarPage() {
         rows={unscheduled}
         onClose={() => setDrawerOpen(false)}
       />
+
+      <Snackbar
+        open={errToast !== null}
+        autoHideDuration={4000}
+        onClose={() => setErrToast(null)}
+        anchorOrigin={{ vertical: "top", horizontal: "right" }}
+        data-testid="calendar-drag-error"
+      >
+        <Alert severity="error" onClose={() => setErrToast(null)}>
+          {errToast}
+        </Alert>
+      </Snackbar>
+      <Snackbar
+        open={warnToast !== null}
+        autoHideDuration={8000}
+        onClose={() => setWarnToast(null)}
+        anchorOrigin={{ vertical: "top", horizontal: "right" }}
+        data-testid="calendar-warnings"
+      >
+        <Alert severity="warning" onClose={() => setWarnToast(null)}>
+          <span style={{ whiteSpace: "pre-line" }}>{warnToast}</span>
+        </Alert>
+      </Snackbar>
     </PageShell>
   );
 }
