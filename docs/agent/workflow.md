@@ -17,6 +17,21 @@
 
 **并行的边界**:`gradle build` / `gradle integrationTest` / `pnpm test`(vitest)彼此独立,多 agent 可同时跑;**e2e 与 api.http 串行**(8082 单实例),dev 也串行(人无法同时看两个 dev),prod 只在 main 上建。故把串行环节整体收口给 QA,开发 agent 不碰。
 
+## 建票与指派规约(2026-12-17 用户拍板)
+
+指派的唯一语义 = **谁当前持球**,不是「归属」:
+
+| 阶段 | 指派给 |
+|---|---|
+| 建票(含子票拆分) | **不 assign**(留空;默认落 `me` 的要改掉) |
+| In Progress / QA | 开发者自己(`老大` / `老二`) |
+| Manual Test | **用户(`me`)** —— 手工测试由人做 |
+| In Review | **用户(`me`)** —— 审阅与合并由人做(CI 红时 webhook 会把指派改回原开发,见 §状态机,这是预期行为) |
+| Done | 不动 |
+
+- 例外:QA 阶段 assign 给 `QA Agent`,返工打回时 assign 回**原开发**(workflow §6/§7)。
+- 自检句:建完票先 `yz items show YPJ-N` 看指派;出现 `指派:me` 而非「空」= 违反本规约。
+
 ## 状态机
 
 ```
@@ -51,7 +66,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 
 ## Issue 工作流(PR 模式;票在 YPJ 项目,2026-10-06 起 Linear 冻结只读)
 
-1. **开工**:`git checkout main && git pull --ff-only`(分支经 yz 创建,见下);同时 `yz assign YPJ-{N} me && yz items move YPJ-{N} "In Progress"`(开工须有主,未 assign 会被 move 409 拒);开工票**必须挂当前 sprint**(`yz items assign YPJ-{N} <当前sprint>`;立票可不挂留 backlog,但开工动作必须含挂 sprint——不允许悬空票:sprint 过程零痕迹=回顾漏计,YPJ-174 裸闭案例,2026-11-13 用户定,废除 10-24「不自动挂」口径);**分支经 yz 创建并关联 item**(2026-10-12 定,YPJ-27 起 CLI 直建:`yz items branch YPJ-{N} <type>/YPJ-{N}[-依赖票号][-英文slug] --base main`,命名=spec 0036 v2(`cwjiang/` 前缀规则已废弃,2026-10-16 用户纠正);`yz log` 依赖该关联;本地对应 `git fetch && git switch` 跟踪远端新分支;**合并动作只从 origin/main 建 remote 分支**,本地 `git checkout -b` 断链);**做哪张票以当前看板 To Do 顺序为准**——handoff/队列快照可能过期,开工前重新核对,不按旧快照径自动工(2026-11-28 YPJ-135 误序教训)
+1. **开工**:`git checkout main && git pull --ff-only`(分支经 yz 创建,见下);同时 `yz assign YPJ-{N} <自己:老大|老二> && yz items move YPJ-{N} "In Progress"`(开工须有主,未 assign 会被 move 409 拒;**多 agent 后一律 assign 自己的 agent 名,不再用 `me`**——`me` 是登录账号 jcwhmn,不等于 agent 身份,2026-12-17 用户纠正);开工票**必须挂当前 sprint**(`yz items assign YPJ-{N} <当前sprint>`;立票可不挂留 backlog,但开工动作必须含挂 sprint——不允许悬空票:sprint 过程零痕迹=回顾漏计,YPJ-174 裸闭案例,2026-11-13 用户定,废除 10-24「不自动挂」口径);**分支经 yz 创建并关联 item**(2026-10-12 定,YPJ-27 起 CLI 直建:`yz items branch YPJ-{N} <type>/YPJ-{N}[-依赖票号][-英文slug] --base main`,命名=spec 0036 v2(`cwjiang/` 前缀规则已废弃,2026-10-16 用户纠正);`yz log` 依赖该关联;本地对应 `git fetch && git switch` 跟踪远端新分支;**合并动作只从 origin/main 建 remote 分支**,本地 `git checkout -b` 断链);**做哪张票以当前看板 To Do 顺序为准**——handoff/队列快照可能过期,开工前重新核对,不按旧快照径自动工(2026-11-28 YPJ-135 误序教训)
 2. **spec 门(编码硬门,2026-11-28 立;YPJ-284 偷跑、YPJ-135 复发教训)**:读票面判断票性;凡功能/行为变更票,先立 spec(`docs/spec/00NN`,三件套与「用户过目后才编码」见 development.md)并 commit+push;**spec 提交必须先于任何实现提交**。票面标注「spec 编号接续」的 task 票同样先 spec。自检句:本分支第一个代码 commit 之前,spec 文件的 commit 已存在?纯文档/流程票不需要 spec,文档本身即交付物。
 3. **实现带测试**,验证到 **build + integrationTest + test 全绿** 为止(e2e / api.http **留给 QA**,开发 agent 不跑);每个绿点就地 commit(消息带票号)
 4. **写验证清单**:在票面追加 `## 验证清单` 段落(格式见上);清理不该交给 QA 的东西(临时调试数据、未提交的 seed 脚本)
@@ -63,7 +78,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
    - 全绿 + 清单有 manual test → `yz items move YPJ-{N} "Manual Test"`,assign 给用户,并发通知(编排器出口)
    - 任一失败 → 票面留 comment 写清失败项与原始输出摘要,assign 回**原开发 agent**(473 活动记录可查),状态回 In Progress
 7. **手工测试**(用户执行):按清单 case 实测 → **结果写 comment**(通过项 / 失败项 + 复现步骤)→ **不改状态**,`yz assign YPJ-{N} <原开发 agent>`
-8. **原开发者验证手工测试结果**:通过则建 PR(同 §6 无 manual test 分支);不通过则按 comment 修复,回 §3。**搬回 In Progress 时一律置顶**(`POST /projects/{key}/board-order/apply`,与 runner 自动打回同规则,2026-12-14 决策 2)
+8. **原开发者验证手工测试结果**:通过则建 PR(同 §6 无 manual test 分支),开完 PR 后 **`yz assign YPJ-{N} me`**(In Review = 用户持球,审阅合并);不通过则按 comment 修复,回 §3。**搬回 In Progress 时一律置顶**(`POST /projects/{key}/board-order/apply`,与 runner 自动打回同规则,2026-12-14 决策 2)
 9. **PR 开出后停**,等用户审阅合并
 10. **合并后同回合完成**:`git checkout main && git pull --ff-only` → 删远程分支(`git push origin --delete <branch>`;**本地分支永久保留不删**,2026-11-01 定,过程考古走 `git log <本地分支>`;`gh pr merge --delete-branch` 连本地一起删,**禁用**;GitHub 侧 refs/pull/N/head 仍可回溯,YPJ-69)→ **等 webhook 推 Done**(合并秒级触发 pr_merged 规则直推 Done,**不再手动 move**)→ 约 1 分钟后 `yz items show` 核对已 Done;**webhook 未推才手动兜底** `yz items move YPJ-{N} "Done"`,并查 `gh api repos/jcwhmn/yangzhou/hooks/702871620/deliveries`(403 = secret/funnel 链路,见 environment.md webhook 节)→ 扫父 item:子票全 Done 则父票 Done,否则 In Progress。PR 已合而 item 停 In Progress = 流程破损态。
 
