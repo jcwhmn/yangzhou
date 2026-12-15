@@ -2543,6 +2543,48 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
 
+### 评论创建带附件(spec 0301:先注册取 id,评论 body+attachmentIds → 201,响应含附件引用)
+POST {{host}}/api/items/{{itemId}}/attachments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "filename": "paste-shot.png",
+  "contentType": "image/png",
+  "sizeBytes": 20480
+}
+
+> {%
+    client.global.set("commentAttachmentId", response.body.attachmentId);
+%}
+
+###
+POST {{host}}/api/items/{{itemId}}/comments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "body": "手测截图如下",
+  "attachmentIds": ["{{commentAttachmentId}}"]
+}
+
+> {%
+     client.assert(response.status === 201, "评论带附件应 201,实际 " + response.status);
+     client.assert(response.body.attachments.length === 1, "评论响应应含 1 个附件引用");
+%}
+
+### [预期 400] 附件已被其它评论占用(重复提交同 attachmentIds)
+POST {{host}}/api/items/{{itemId}}/comments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "body": "重复挂同一附件",
+  "attachmentIds": ["{{commentAttachmentId}}"]
+}
+
+> {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
+
 ### [预期 404] 补挂未入册分支(只可补挂 yangzhou 已关联的分支;repo 取建分支回填的实际挂载仓)
 POST {{host}}/api/items/{{itemId}}/git-refs
 Authorization: Bearer {{token}}

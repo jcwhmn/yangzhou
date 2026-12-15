@@ -27,7 +27,7 @@ class CommentController(
     fun create(
         @PathVariable itemId: UUID,
         @Valid @RequestBody request: CreateCommentRequest,
-    ): CommentService.CommentDto = service.create(itemId, request.body)
+    ): CommentService.CommentDto = service.create(itemId, request.body, request.attachmentIds)
 
     @DeleteMapping("/comments/{commentId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

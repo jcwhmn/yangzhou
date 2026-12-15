@@ -162,8 +162,18 @@ export const t = {
       "工时",
       "GitHub",
       "属性",
+      "附件",
     ],
     itemAttributes: "自定义属性",
+    attachmentsTitle: "附件",
+    attachmentsUpload: "上传附件",
+    attachmentsEmpty: "暂无附件",
+    attachmentsDownload: "下载",
+    attachmentsDelete: "删除",
+    attachmentsDeleteConfirm: (filename: string) =>
+      `删除附件 ${filename}?文件将从存储一并删除,不可恢复`,
+    attachmentsDraftUploading: "上传中…",
+    attachmentsDraftFailed: "上传失败",
     // spec 0280(YPJ-425):依赖录入(编号直达 + 可搜索下拉)
     dependencyPickLabel: "被依赖 item",
     dependencyPickPlaceholder: "编号或标题搜索,回车直达",

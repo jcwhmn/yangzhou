@@ -1,14 +1,23 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommentsTab } from "./CommentsTab";
-import type { CommentDto } from "../types";
+import type { AttachmentDto, CommentDto } from "../types";
 
-/** spec 0223 CM1–CM5:评论列表/空白禁发/Enter 与 Shift+Enter。 */
+/** spec 0223 CM1–CM5:评论列表/空白禁发/Enter 与 Shift+Enter;YPJ-500 CM6–CM9:贴图链。 */
 const comment = (over: Partial<CommentDto> = {}): CommentDto => ({
   commentId: "c1",
   body: "第一条",
   author: "甲",
   createdAt: "2026-11-20T10:00:00Z",
+  attachments: [],
+  ...over,
+});
+
+const att = (over: Partial<AttachmentDto> = {}): AttachmentDto => ({
+  attachmentId: "a9",
+  filename: "bug.png",
+  contentType: "image/png",
+  sizeBytes: 2048,
   ...over,
 });
 
@@ -18,18 +27,27 @@ function setup(over: Partial<Props> = {}) {
   const props: Props = {
     comments: [],
     newComment: "",
+    drafts: [],
     onCommentChange: vi.fn(),
     onAdd: vi.fn(),
     onRemove: vi.fn(),
+    onPasteFiles: vi.fn(),
+    onRemoveDraft: vi.fn(),
+    onGetUrl: vi.fn().mockResolvedValue("http://s3/get"),
     ...over,
   };
   const r = render(<CommentsTab {...props} />);
   return {
     props,
+    container: r.container,
     rerender: (n: Partial<Props>) =>
       r.rerender(<CommentsTab {...props} {...n} />),
   };
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("CommentsTab", () => {
   it("CM1:列表——作者/时间/正文/删除回调", () => {
@@ -81,5 +99,81 @@ describe("CommentsTab", () => {
     const { props } = setup({ newComment: "   " });
     fireEvent.keyDown(screen.getByPlaceholderText("写评论…"), { key: "Enter" });
     expect(props.onAdd).not.toHaveBeenCalled();
+  });
+
+  it("CM6:粘贴文件→onPasteFiles;无文件不调", () => {
+    const { props } = setup();
+    const input = screen.getByPlaceholderText("写评论…");
+
+    const file = new File(["x"], "shot.png", { type: "image/png" });
+    fireEvent.paste(input, { clipboardData: { files: [file] } });
+    expect(props.onPasteFiles).toHaveBeenCalledTimes(1);
+
+    fireEvent.paste(input, { clipboardData: { files: [] } });
+    expect(props.onPasteFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("CM7:草稿 chip——上传中禁发,done 解禁,失败红显", () => {
+    const { rerender } = setup({
+      newComment: "hi",
+      drafts: [{ key: "d1", filename: "shot.png", status: "uploading" }],
+    });
+    expect(
+      screen.getByRole("button", { name: "发送" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(screen.getByText(/shot.png/)).toBeTruthy();
+
+    rerender({
+      drafts: [
+        { key: "d1", attachmentId: "a9", filename: "shot.png", status: "done" },
+      ],
+    });
+    expect(
+      screen.getByRole("button", { name: "发送" }).hasAttribute("disabled"),
+    ).toBe(false);
+
+    rerender({
+      drafts: [{ key: "d1", filename: "shot.png", status: "failed" }],
+    });
+    expect(screen.getByText(/上传失败/)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "发送" }).hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  it("CM8:评论附件缩略图渲染 img(alt=文件名),点击取新 URL 开原图", async () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const onGetUrl = vi.fn().mockResolvedValue("http://s3/get");
+    const { container } = setup({
+      comments: [
+        comment({
+          attachments: [att({ attachmentId: "a9", filename: "bug.png" })],
+        }),
+      ],
+      onGetUrl,
+    });
+
+    await waitFor(() => expect(container.querySelector("img")).toBeTruthy());
+    expect((container.querySelector("img") as HTMLImageElement).alt).toBe(
+      "bug.png",
+    );
+    expect(onGetUrl).toHaveBeenCalledWith("a9");
+
+    fireEvent.click(container.querySelector("img") as HTMLElement);
+    await waitFor(() =>
+      expect(openSpy).toHaveBeenCalledWith("http://s3/get", "_blank"),
+    );
+    expect(onGetUrl).toHaveBeenCalledTimes(2); // 渲染取一次 + 点击取新一次
+  });
+
+  it("CM9:缩略图取 URL 失败降级文件名,不渲染 img", async () => {
+    const onGetUrl = vi.fn().mockRejectedValue(new Error("gone"));
+    const { container } = setup({
+      comments: [comment({ attachments: [att()] })],
+      onGetUrl,
+    });
+
+    await waitFor(() => expect(screen.getByText("bug.png")).toBeTruthy());
+    expect(container.querySelector("img")).toBe(null);
   });
 });

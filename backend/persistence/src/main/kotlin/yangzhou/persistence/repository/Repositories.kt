@@ -361,6 +361,11 @@ interface WorkActivityEventRepository : CrudRepository<WorkActivityEvent, Long> 
 interface AttachmentRepository : CrudRepository<Attachment, Long> {
     fun findByItemObjectId(itemObjectId: UUID): List<Attachment>
 
+    fun findByObjectId(objectId: UUID): Attachment?
+
+    /** YPJ-500(spec 0301):评论渲染缩略图取附件。 */
+    fun findByCommentObjectId(commentObjectId: UUID): List<Attachment>
+
     fun findByObjectIdAndItemObjectId(
         objectId: UUID,
         itemObjectId: UUID,
