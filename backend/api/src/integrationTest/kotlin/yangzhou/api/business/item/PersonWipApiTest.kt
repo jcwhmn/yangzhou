@@ -221,6 +221,44 @@ class PersonWipApiTest : AbstractApiTest() {
         assertTrue(!msg.contains("该列 WIP"))
     }
 
+    /** YPJ-525(用户 2026-12-18 拍板):伞票(有未删子票的父票)无实现,不计额度。 */
+    @Test
+    fun `伞票不占额度——父票+子票在ACTIVE 仍可再开叶票`() {
+        val ctx = setup("PW9")
+        val parentId = createItem(ctx.authed, ctx.projectKey, "PW9 父")["itemId"].asText()
+        val childId = createItem(ctx.authed, ctx.projectKey, "PW9 子", parentItemId = parentId)["itemId"].asText()
+        listOf(parentId, childId).forEach { id ->
+            ctx.authed
+                .put()
+                .uri("/api/items/$id/assignee")
+                .body(mapOf("assigneeItemId" to ctx.meId))
+                .exchange()
+                .expectStatus()
+                .isOk()
+            moveTo(ctx, id, 1).expectStatus().isOk()
+        }
+        // 父票不计数 → 第 3 张(叶)开工放行(叶满 2:子 + 这张)
+        val third = createItem(ctx.authed, ctx.projectKey, "PW9 叶一")["itemId"].asText()
+        ctx.authed
+            .put()
+            .uri("/api/items/$third/assignee")
+            .body(mapOf("assigneeItemId" to ctx.meId))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        moveTo(ctx, third, 1).expectStatus().isOk()
+        // 第 4 张(叶)被拦:两张叶已满额
+        val fourth = createItem(ctx.authed, ctx.projectKey, "PW9 叶二")["itemId"].asText()
+        ctx.authed
+            .put()
+            .uri("/api/items/$fourth/assignee")
+            .body(mapOf("assigneeItemId" to ctx.meId))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        moveTo(ctx, fourth, 1).expectStatus().isEqualTo(409)
+    }
+
     @Test
     fun `额度内正常开工不受影响`() {
         val ctx = setup("PW8")

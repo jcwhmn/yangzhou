@@ -641,6 +641,8 @@ class ItemService(
                     .count {
                         it.projectObjectId == projectObjectId &&
                             it.objectId != current.objectId &&
+                            // YPJ-525(用户 2026-12-18 拍板):伞票=有未删子票的父票,自己无实现,不占额度
+                            !itemRepo.existsByParentObjectIdAndDeletedAtIsNull(it.objectId!!) &&
                             statuses.findByProjectObjectIdOrderByPosition(projectObjectId)
                                 .find { s -> s.objectId == it.statusObjectId }?.statusType == StatusType.ACTIVE
                     }
