@@ -27,6 +27,7 @@ export function MonthGrid({
   // YPJ-516(spec 0302 §2.1):拖拽。条 draggable 上报源;格许可 drop + 高亮。
   dragActive = false,
   onDragStartRow,
+  onDragEnd,
   onDropCell,
   // YPJ-413(spec 0303):标记层
   markers,
@@ -41,6 +42,7 @@ export function MonthGrid({
   weekStartDay?: number;
   dragActive?: boolean;
   onDragStartRow?: (row: CalendarRow) => void;
+  onDragEnd?: () => void;
   onDropCell?: (day: string) => void;
   /** YPJ-413(spec 0303):按日旗标(dayKey → markers) */
   markers?: Map<string, DayMarker[]>;
@@ -170,6 +172,7 @@ export function MonthGrid({
                     title={`${row.number} ${row.title}`}
                     draggable={!!onDragStartRow}
                     onDragStart={() => onDragStartRow?.(row)}
+                    onDragEnd={onDragEnd}
                     sx={{
                       display: "block",
                       mt: 0.5,
@@ -180,6 +183,10 @@ export function MonthGrid({
                       // YPJ-413(spec 0303):overdue 红边框(不覆盖三色语义)
                       ...(row.overdue
                         ? { border: "1px solid", borderColor: "error.main" }
+                        : {}),
+                      // 可拖提示:抓手光标 + 禁文本选中(拖完不会陷「选择模式」)
+                      ...(onDragStartRow
+                        ? { cursor: "grab", userSelect: "none" }
                         : {}),
                     }}
                   >

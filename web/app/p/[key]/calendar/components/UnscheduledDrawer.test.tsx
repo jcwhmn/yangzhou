@@ -68,4 +68,105 @@ describe("UnscheduledDrawer", () => {
     );
     expect(screen.getByText("老")).toBeTruthy();
   });
+
+  // YPJ-517(spec 0302 §2.1):抽屉行拖入 + due-only 尾条
+  it("D5 有预估行可拖并上报 dragStart;无预估行不可拖(归 518)", () => {
+    const seen: string[] = [];
+    render(
+      <UnscheduledDrawer
+        open
+        onClose={vi.fn()}
+        rows={[
+          row({ itemId: "est", estimateValue: 3, estimateUnit: "hour" }),
+          row({ itemId: "noest" }),
+        ]}
+        onDragStartRow={(r) => seen.push(r.itemId)}
+      />,
+    );
+    const rows = screen.getAllByTestId("calendar-unscheduled-row");
+    expect(rows[0].getAttribute("draggable")).toBe("true");
+    expect(rows[1].getAttribute("draggable")).toBe("false");
+    fireEvent.dragStart(rows[0]);
+    expect(seen).toEqual(["est"]);
+  });
+
+  it("D6 未传 onDragStartRow:一律不可拖", () => {
+    render(
+      <UnscheduledDrawer
+        open
+        rows={[row({ estimateValue: 3, estimateUnit: "hour" })]}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByTestId("calendar-unscheduled-row").getAttribute("draggable"),
+    ).toBe("false");
+  });
+
+  it("D7 due-only 尾条:灰显分组 + 「缺开始日期」标签 + 不可拖,不进 N", () => {
+    render(
+      <UnscheduledDrawer
+        open
+        rows={[row({ itemId: "a", number: "YPJ-1" })]}
+        dueOnly={[row({ itemId: "d", number: "YPJ-9", startDate: null })]}
+        onClose={vi.fn()}
+        onDragStartRow={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByTestId("calendar-unscheduled-title").textContent,
+    ).toContain("未排期 (1)");
+    const tail = screen.getByTestId("calendar-dueonly-row");
+    expect(tail.textContent).toContain("YPJ-9");
+    expect(tail.textContent).toContain("缺开始日期");
+    expect(tail.getAttribute("draggable")).toBeNull(); // 尾条不挂 draggable
+  });
+
+  it("D8 无 due-only:不渲染尾部分组", () => {
+    render(<UnscheduledDrawer open rows={[row()]} onClose={vi.fn()} />);
+    expect(screen.queryByTestId("calendar-dueonly-row")).toBeNull();
+  });
+
+  it("D9 打开时不得渲染 Modal 根(否则全屏拦事件,网格收不到 drop)", () => {
+    render(<UnscheduledDrawer open rows={[row()]} onClose={vi.fn()} />);
+    // temporary 抽屉会渲染 .MuiModal-root(position:fixed;inset:0;无 pointer-events:none)
+    expect(document.querySelector(".MuiModal-root")).toBeNull();
+    expect(screen.getByTestId("calendar-unscheduled-row")).toBeTruthy();
+  });
+
+  it("D10 dragEnd 上报(拖完不清状态 → 后续拖拽卡住)", () => {
+    const onDragEnd = vi.fn();
+    render(
+      <UnscheduledDrawer
+        open
+        onClose={vi.fn()}
+        rows={[row({ estimateValue: 3, estimateUnit: "hour" })]}
+        onDragStartRow={vi.fn()}
+        onDragEnd={onDragEnd}
+      />,
+    );
+    fireEvent.dragEnd(screen.getByTestId("calendar-unscheduled-row"));
+    expect(onDragEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("D11 抓手标识仅可拖行有;无预估行无抓手", () => {
+    render(
+      <UnscheduledDrawer
+        open
+        onClose={vi.fn()}
+        rows={[
+          row({ itemId: "est", estimateValue: 3, estimateUnit: "hour" }),
+          row({ itemId: "noest" }),
+        ]}
+        onDragStartRow={vi.fn()}
+      />,
+    );
+    const rows = screen.getAllByTestId("calendar-unscheduled-row");
+    expect(
+      rows[0].querySelector('[data-testid="calendar-drag-handle"]'),
+    ).toBeTruthy();
+    expect(
+      rows[1].querySelector('[data-testid="calendar-drag-handle"]'),
+    ).toBeNull();
+  });
 });

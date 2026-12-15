@@ -66,3 +66,62 @@ test("S6a 月视图整条平移:落位目标格 + 时长保持 + 原格消失", 
     })
     .toBe(`${d(7)}|${d(9)}`);
 });
+
+// YPJ-517(spec 0302 §2.6):S6b 抽屉拖入 —— 有预估条拖到月格,start 落 workdayStart、due 铺算、离抽屉。
+// 用 S0 项目 + onBoard 标记(无组项目 board = 非 backlog 全量):挂组会被 sprint 拉入铺算日期,票就不在抽屉了。
+test.describe("S6b 抽屉拖入", () => {
+  test.use({ s0: true });
+
+  test("S6b 抽屉有预估条拖入月格:落位 + 离抽屉 + N-1", async ({
+    page,
+    projectKey,
+  }) => {
+    const title = `E2E 拖入条 ${Date.now()}`;
+    const itemId = await apiCreateItem(projectKey, title, { estimate: true });
+    await apiCall("PUT", `/api/items/${itemId}/board-membership`, {
+      onBoard: true,
+    });
+
+    await page.goto(`/p/${projectKey}/calendar`);
+    await page.getByTestId("calendar-unscheduled-toggle").click();
+    const rowEl = page
+      .getByTestId("calendar-unscheduled-row")
+      .filter({ hasText: title });
+    await expect(rowEl).toBeVisible();
+    const before = await page
+      .getByTestId("calendar-unscheduled-toggle")
+      .textContent();
+
+    const dst = page.locator(`[data-day="${d(3)}"]`);
+    await rowEl.dispatchEvent("dragstart");
+    await dst.dispatchEvent("dragover");
+    await dst.dispatchEvent("drop");
+
+    // 落位即时(wall 项目 workdayStart=00:00 → 目标日 T00:00),条离抽屉、N 减一
+    await expect(
+      page.locator(`[data-day="${d(3)}"]`, { hasText: title }),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("calendar-unscheduled-row").filter({ hasText: title }),
+    ).toHaveCount(0);
+    await expect
+      .poll(
+        async () =>
+          (await page
+            .getByTestId("calendar-unscheduled-toggle")
+            .textContent()) ?? "",
+      )
+      .not.toBe(before);
+
+    // 服务端:start 落目标日;due 由后端按预估铺算(非空)
+    await expect
+      .poll(async () => {
+        const it = await apiCall<{
+          startDate: string | null;
+          dueDate: string | null;
+        }>("GET", `/api/items/${itemId}`);
+        return `${it.startDate?.slice(0, 10)}|${!!it.dueDate}`;
+      })
+      .toBe(`${d(3)}|true`);
+  });
+});

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   applyCalendarFilters,
+  dueOnlyOf,
   groupStartOf,
+  hasEstimate,
   initialOf,
   unscheduledOf,
   type CalendarFilter,
@@ -201,5 +203,38 @@ describe("groupStartOf / initialOf", () => {
     expect(initialOf("  Bob ")).toBe("B");
     expect(initialOf(null)).toBe("");
     expect(initialOf("  ")).toBe("");
+  });
+
+  // YPJ-517(spec 0302 §1.1 / SRS §12-D1)
+  it("F12 dueOnlyOf:有 due 无 start 的叶行入尾条;父行/无日期/正常条不入", () => {
+    const rows = [
+      row({ itemId: "dirty", number: "YPJ-2", startDate: null }),
+      row({ itemId: "ok" }),
+      row({ itemId: "none", startDate: null, dueDate: null }),
+      row({ itemId: "parent", startDate: null }),
+      row({ itemId: "kid", parentItemId: "parent" }),
+    ];
+    expect(dueOnlyOf(rows).map((r) => r.itemId)).toEqual(["dirty"]);
+  });
+
+  it("F13 dueOnlyOf 按 number 自然序;与 unscheduledOf 互斥(N 不变)", () => {
+    const rows = [
+      row({ itemId: "a", number: "YPJ-10", startDate: null }),
+      row({ itemId: "b", number: "YPJ-9", startDate: null }),
+      row({ itemId: "c", number: "YPJ-1", startDate: null, dueDate: null }),
+    ];
+    expect(dueOnlyOf(rows).map((r) => r.number)).toEqual(["YPJ-9", "YPJ-10"]);
+    expect(unscheduledOf(rows).map((r) => r.itemId)).toEqual(["c"]);
+  });
+
+  it("F14 hasEstimate:值与单位都齐才算(517 可拖条件)", () => {
+    expect(hasEstimate(row({ estimateValue: 3, estimateUnit: "hour" }))).toBe(
+      true,
+    );
+    expect(hasEstimate(row({ estimateValue: null }))).toBe(false);
+    expect(hasEstimate(row({ estimateValue: 3, estimateUnit: null }))).toBe(
+      false,
+    );
+    expect(hasEstimate(row())).toBe(false); // 字段缺省 = 无预估
   });
 });

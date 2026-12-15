@@ -25,6 +25,9 @@ export type CalendarRow = {
   actualEnd: string | null;
   /** YPJ-413(spec 0303):后端已算(now>due 且非 FINAL);红边框+⚠ 前缀 */
   overdue: boolean;
+  // YPJ-517(spec 0302 §1.1):抽屉拖入判定「有无预估」;null/缺 = 无预估
+  estimateValue?: number | null;
+  estimateUnit?: string | null;
 };
 
 /** 格内最多平铺的条数;超出才出「+N」(spec 0295 §2.3) */

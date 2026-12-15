@@ -28,7 +28,8 @@ import { WeekGrid } from "./components/WeekGrid";
 import { FilterBar } from "./components/FilterBar";
 import { UnscheduledDrawer } from "./components/UnscheduledDrawer";
 import { applyCalendarFilters, type CalendarFilter } from "./utils/filters";
-import { buildMovePatch, dropDateTime } from "./utils/drag";
+import { buildMovePatch, dropDateTime, localStamp } from "./utils/drag";
+import { hasEstimate } from "./utils/filters";
 import type { CalendarRow } from "./utils/monthGrid";
 import {
   buildWeekColumns,
@@ -102,6 +103,7 @@ export default function CalendarPage() {
   const {
     rows,
     unscheduled,
+    dueOnly,
     tiers,
     statuses,
     sprintOpts,
@@ -115,11 +117,12 @@ export default function CalendarPage() {
     mutateRowLocal,
   } = useCalendarData(key, scope);
 
-  // YPJ-516(spec 0302 §2.1):拖拽源状态(page 持有,不经 dataTransfer——jsdom/e2e 不友好)。
-  // 516 范围 = 整条平移(kind 固定 move);抽屉拖入归 517/518。
-  const [drag, setDrag] = useState<{ itemId: string; row: CalendarRow } | null>(
-    null,
-  );
+  // YPJ-516/517(spec 0302 §2.1/§2.2):拖拽源状态(page 持有,不经 dataTransfer——jsdom/e2e 不友好)。
+  // kind:move = 网格条整条平移;unscheduled = 抽屉拖入设 start。
+  const [drag, setDrag] = useState<{
+    kind: "move" | "unscheduled";
+    row: CalendarRow;
+  } | null>(null);
   const dragActive = drag !== null;
   // toast(详情页同款双枚:错误/警告)
   const [errToast, setErrToast] = useState<string | null>(null);
@@ -135,8 +138,14 @@ export default function CalendarPage() {
       hour ?? null,
       proj?.workdayStart ?? "00:00",
     );
-    const patch = buildMovePatch(row, dropDt);
-    if (!patch) return; // start 缺失/坏值:不产生载荷
+    // 抽屉拖入(0302 §2.2):只发 startDate,后端果随因铺 due(恒发 due → 双显式 400)
+    const patch =
+      cur.kind === "unscheduled"
+        ? hasEstimate(row)
+          ? { startDate: localStamp(dropDt) }
+          : null // 无预估归 518 弹窗;本切片不可拖
+        : buildMovePatch(row, dropDt);
+    if (!patch) return; // 无载荷:start 缺失/坏值 或无预估
     mutateRowLocal(row.itemId, patch); // 乐观移位(时长保持)
     try {
       const res = await api<{ warnings?: string[] }>(
@@ -379,7 +388,8 @@ export default function CalendarPage() {
               tiers={tiers}
               weekStartDay={weekStartDay}
               dragActive={dragActive}
-              onDragStartRow={(row) => setDrag({ itemId: row.itemId, row })}
+              onDragStartRow={(row) => setDrag({ kind: "move", row })}
+              onDragEnd={() => setDrag(null)}
               onDropCell={(day) => void onDropCell(day)}
               markers={markers}
               bandDays={bandDays}
@@ -392,7 +402,8 @@ export default function CalendarPage() {
               rows={visibleRows}
               tiers={tiers}
               dragActive={dragActive}
-              onDragStartRow={(row) => setDrag({ itemId: row.itemId, row })}
+              onDragStartRow={(row) => setDrag({ kind: "move", row })}
+              onDragEnd={() => setDrag(null)}
               onDropCell={(day, hour) => void onDropCell(day, hour)}
               markers={markers}
               bandDays={bandDays}
@@ -431,6 +442,9 @@ export default function CalendarPage() {
       <UnscheduledDrawer
         open={drawerOpen}
         rows={unscheduled}
+        dueOnly={dueOnly}
+        onDragStartRow={(row) => setDrag({ kind: "unscheduled", row })}
+        onDragEnd={() => setDrag(null)}
         onClose={() => setDrawerOpen(false)}
       />
 

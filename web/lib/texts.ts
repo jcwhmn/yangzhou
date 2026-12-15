@@ -943,5 +943,8 @@ export const t = {
     filteredEmptyHint: "放宽或清除筛选条件后重试。",
     // YPJ-516(spec 0302):拖拽平移
     dragFailed: "拖拽失败:",
+    // YPJ-517(spec 0302 §1.1 / SRS §12-D1):due-only 尾条
+    dueOnlyGroup: "缺开始日期(due-only 历史数据,请到详情页修正)",
+    missingStart: "缺开始日期",
   },
 };
