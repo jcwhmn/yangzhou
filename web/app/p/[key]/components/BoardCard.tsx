@@ -23,7 +23,7 @@ import { AssignPopover } from "@/components/AssignPopover";
 import { ItemCodeTrail } from "@/components/ItemCodeTrail";
 import { MemberAvatar } from "@/components/MemberAvatar";
 import { memberColor } from "@/lib/memberAvatar";
-import { glyphCount, overdueDays, shortNumber } from "@/lib/cardDensity";
+import { abbrevGroupName, overdueDays, shortNumber } from "@/lib/cardDensity";
 import { signalColor } from "@/components/Verdict";
 import { tokens } from "@/lib/tokens";
 import type { CloseReason } from "@/lib/closeReason";
@@ -307,6 +307,7 @@ export default function BoardCard({
                   />
                 )}
                 {it.sprintName && (
+                  // spec 0307 追加:组名缩略(V39 插队缓冲区 → V39);不含数字的命名回退 ellipsis
                   <Tooltip title={it.sprintName}>
                     <Typography
                       component="span"
@@ -315,12 +316,12 @@ export default function BoardCard({
                       aria-label={it.sprintName}
                       sx={{
                         color: "text.secondary",
-                        maxWidth: 96,
+                        maxWidth: 64,
                         overflow: "hidden",
                         textOverflow: "ellipsis",
                       }}
                     >
-                      {it.sprintName}
+                      {abbrevGroupName(it.sprintName)}
                     </Typography>
                   </Tooltip>
                 )}

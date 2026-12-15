@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { glyphCount, overdueDays, shortNumber } from "./cardDensity";
+import {
+  abbrevGroupName,
+  glyphCount,
+  overdueDays,
+  shortNumber,
+} from "./cardDensity";
 
 /** spec 0307(YPJ-521):卡面密度纯函数。 */
 describe("shortNumber", () => {
@@ -37,5 +42,23 @@ describe("glyphCount", () => {
     expect(glyphCount(3)).toBe("3");
     expect(glyphCount(0)).toBe("");
     expect(glyphCount(-1)).toBe("");
+  });
+});
+
+describe("abbrevGroupName", () => {
+  it("CD6:首个 token 含数字 → 用它(本项目 V 系列命名)", () => {
+    expect(abbrevGroupName("V39 插队缓冲区")).toBe("V39");
+    expect(abbrevGroupName("V15-V17")).toBe("V15-V17");
+    expect(abbrevGroupName("V37 Calendar视图")).toBe("V37");
+  });
+
+  it("CD7:首 token 无数字 → 原样(避免 Sprint 1/Sprint 2 撞名)", () => {
+    expect(abbrevGroupName("Sprint 2-1")).toBe("Sprint 2-1");
+    expect(abbrevGroupName("甘特图2")).toBe("甘特图2");
+  });
+
+  it("CD8:空/空白 → 空串", () => {
+    expect(abbrevGroupName(null)).toBe("");
+    expect(abbrevGroupName("   ")).toBe("");
   });
 });

@@ -123,4 +123,11 @@ describe("BoardCard density", () => {
     expect(screen.getByText("← 2")).toBeTruthy();
     expect(screen.queryByText(/← 1\b/)).toBeNull(); // 祖先(YPJ-1)不出现
   });
+
+  it("BC8:sprint 名缩略为 V 前缀短号,tooltip 给全名", () => {
+    setup({ it: { ...base, sprintName: "V39 插队缓冲区" } });
+    const el = screen.getByText("V39");
+    expect(el.getAttribute("aria-label")).toBe("V39 插队缓冲区");
+    expect(screen.queryByText("V39 插队缓冲区")).toBeNull();
+  });
 });

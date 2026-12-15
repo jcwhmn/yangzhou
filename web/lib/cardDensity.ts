@@ -28,3 +28,15 @@ export function overdueDays(
 export function glyphCount(n: number): string {
   return n > 0 ? String(n) : "";
 }
+
+/**
+ * 组名缩略(只用于看板卡):首个空白分隔 token **含数字**才采用(`V39 插队缓冲区`→`V39`)。
+ * 不含数字时原样返回 —— `Sprint 2-1` 会缩成 `Sprint`,撞名即歧义,故回退交给 ellipsis 兜。
+ */
+export function abbrevGroupName(name: string | null): string {
+  const s = (name ?? "").trim();
+  if (!s) return "";
+  const first = s.split(/\s+/)[0]!;
+  const distinct = /\d/.test(first) && first.length <= 8;
+  return distinct ? first : s;
+}
