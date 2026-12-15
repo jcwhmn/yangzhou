@@ -103,3 +103,9 @@
 - [ ] 卡片左上恒定显示负责人头像,不被 chips 行挤压
 - [ ] 不同 member 头像颜色不同、首字可辨;点头像可改派
 - [ ] 未指派卡显示占位,点击可指派
+## As-built(2026-12-17 回填,PR #467 已合并)
+
+- 交付面:`web/lib/memberAvatar.ts`(memberInitials/memberColor 派生,6 单测)+ `web/components/MemberAvatar.tsx`(4 单测)+ `tokens.memberPalette`(16 色,裸色值合规入白名单文件)+ `texts.assign.avatarTitle`/`assigneeDisabledSuffix` + `BoardCard` 两列布局(头像独立左列 = 改派锚点;移除 👤 chip,停用 chip 保留)。
+- **架构偏离落地情况**:卡片左边框与头像统一用 name 派生色(不再读 `assigneeColor`);后端 `member.color` 字段保持原样,未动数据。是否回迁后端属另立票(未开)。
+- 用户手测 6 项回填「通过」;vitest 1039 / tsc 0 / ratio 14.77 / visual-lint 6 绿。
+- 遗留:16 色板为手选,视觉走查若需调只改 `tokens.memberPalette` 一处;>16 成员必然撞色(与后端 8 色同性质),真痛再上后端稳定着色。
