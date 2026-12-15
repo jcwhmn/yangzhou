@@ -119,4 +119,52 @@ describe("MonthGrid", () => {
     // 无负责人:条仍在,首字母不在(Avatar 无)
     expect(container.textContent).toContain("YPJ-7");
   });
+
+  // YPJ-516(spec 0302 §2.1):拖拽平移基建
+  it("C5 条 dragStart 上报行;未传 onDragStartRow 不可拖", () => {
+    const seen: unknown[] = [];
+    const { container, rerender } = render(
+      <MonthGrid
+        year={2026}
+        month={11}
+        rows={[row()]}
+        onDragStartRow={(r) => seen.push(r.itemId)}
+      />,
+    );
+    fireEvent.dragStart(screen.getByTitle("YPJ-7 示例"));
+    expect(seen).toEqual(["i1"]);
+    rerender(<MonthGrid year={2026} month={11} rows={[row()]} />);
+    expect(screen.getByTitle("YPJ-7 示例").getAttribute("draggable")).toBe(
+      "false",
+    );
+    expect(container).toBeTruthy();
+  });
+
+  it("C6 dragActive:dragOver 许可 + 落点高亮 + drop 上报日键;非 dragActive 不响应", () => {
+    const drops: string[] = [];
+    const { container } = render(
+      <MonthGrid
+        year={2026}
+        month={11}
+        rows={[]}
+        dragActive
+        onDropCell={(day) => drops.push(day)}
+      />,
+    );
+    const cell = container.querySelector('[data-day="2026-12-17"]')!;
+    fireEvent.dragOver(cell);
+    expect(cell.getAttribute("data-drop-hover")).toBe("1");
+    fireEvent.drop(cell);
+    expect(drops).toEqual(["2026-12-17"]);
+    expect(cell.getAttribute("data-drop-hover")).toBeNull();
+  });
+
+  it("C7 未传 onDropCell:格无 drop handler,dragOver 不许可 drop", () => {
+    const { container } = render(
+      <MonthGrid year={2026} month={11} rows={[]} dragActive />,
+    );
+    const cell = container.querySelector('[data-day="2026-12-17"]')!;
+    fireEvent.dragOver(cell);
+    expect(cell.getAttribute("data-drop-hover")).toBeNull();
+  });
 });

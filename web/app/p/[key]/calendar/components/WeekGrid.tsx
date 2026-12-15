@@ -34,11 +34,18 @@ export function WeekGrid({
   weekRows,
   rows,
   tiers,
+  // YPJ-516(spec 0302 §2.1):拖拽。条段任一段可拖(取行数据非段);落点按 y 定位小时行。
+  dragActive = false,
+  onDragStartRow,
+  onDropCell,
 }: {
   columns: Date[];
   weekRows: WeekRow[];
   rows: CalendarRow[];
   tiers?: { map: Map<string, number>; count: number };
+  dragActive?: boolean;
+  onDragStartRow?: (row: CalendarRow) => void;
+  onDropCell?: (day: string, hour: number) => void;
 }) {
   const placed = useMemo(
     () => placeWeekBars(rows, weekRows, columns),
@@ -63,6 +70,31 @@ export function WeekGrid({
   }, [nowMin, weekRows]);
 
   const total = weekRows.length * WEEK_ROW_H;
+  // 落点高亮(0302 §2.1):拖拽进行中,悬停列 data-drop-hover
+  const [hoverDay, setHoverDay] = useState<string | null>(null);
+  // 落点 y → 小时行(压缩格不响应,SRS §5.4 注 4);越界回 null
+  const hourAt = (e: React.DragEvent<HTMLElement>): number | null => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const idx = Math.floor((e.clientY - rect.top) / WEEK_ROW_H);
+    const r = weekRows[idx];
+    return r && r.kind === "hour" ? (r.hour as number) : null;
+  };
+  const dropHandlers = (key: string) =>
+    dragActive && onDropCell
+      ? {
+          onDragOver: (e: React.DragEvent<HTMLElement>) => {
+            e.preventDefault(); // 许可 drop(HTML5 规范必需)
+            setHoverDay(key);
+          },
+          onDragLeave: () => setHoverDay((d) => (d === key ? null : d)),
+          onDrop: (e: React.DragEvent<HTMLElement>) => {
+            e.preventDefault();
+            setHoverDay(null);
+            const hour = hourAt(e);
+            if (hour !== null) onDropCell(key, hour);
+          },
+        }
+      : {};
 
   return (
     <Box data-testid="week-grid">
@@ -149,12 +181,17 @@ export function WeekGrid({
             <Box
               key={key}
               data-day={key}
+              data-drop-hover={dragActive && hoverDay === key ? "1" : undefined}
+              {...dropHandlers(key)}
               sx={{
                 position: "relative",
                 height: total,
                 borderRight: 1,
                 borderColor: "divider",
                 bgcolor: isToday ? "action.hover" : undefined,
+                outline: dragActive && hoverDay === key ? 2 : undefined,
+                outlineColor: "primary.main",
+                outlineOffset: -2,
               }}
             >
               {weekRows.map((_, i) => (
@@ -191,6 +228,8 @@ export function WeekGrid({
                     }}
                   >
                     <Box
+                      draggable={!!onDragStartRow}
+                      onDragStart={() => onDragStartRow?.(seg.row)}
                       sx={{
                         height: "100%",
                         bgcolor: tint ?? "action.selected", // 三色(§5.5);null/未知 → 410 中性色

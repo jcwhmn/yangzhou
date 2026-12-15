@@ -37,6 +37,11 @@ export type CalendarData = {
   loading: boolean;
   error: string | null;
   reload: () => void;
+  /** YPJ-516(spec 0302 §2.2):拖拽乐观更新,就地改 allRows(叶/父同源派生,抽屉 N/网格随之) */
+  mutateRowLocal: (
+    itemId: string,
+    dates: { startDate?: string; dueDate?: string },
+  ) => void;
 };
 
 const toRow = (r: GanttRow): CalendarRow => ({
@@ -186,5 +191,11 @@ export default function useCalendarData(
     loading: rows === null && error === null,
     error,
     reload: load,
+    mutateRowLocal: (itemId, dates) =>
+      setAllRows((all) =>
+        all
+          ? all.map((r) => (r.itemId === itemId ? { ...r, ...dates } : r))
+          : all,
+      ),
   };
 }
