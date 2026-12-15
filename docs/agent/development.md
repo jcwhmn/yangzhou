@@ -8,7 +8,7 @@
 
 ## 每票实现前三件套(2026-10-09 立)
 
-spec 增量节含:①需求(写细,含范围/非目标)②详细设计(代码级修改计划:改哪些文件、怎么改、否决的备选)③手工测试用例(供用户 build/debug 阶段执行);用户过目后才编码。**凡涉前端设计,②必须附「操作流程(状态×动作真值表)+ 页面示意图(ASCII,贴合实况)」**(2026-11-09 定,自 YPJ-164/spec 0115 起)。
+spec 增量节含:①需求(写细,含范围/非目标)②详细设计(代码级修改计划:改哪些文件、怎么改、否决的备选)③手工测试用例(供 QA/manual test 阶段执行,条目进票面验证清单);用户过目后才编码。**凡涉前端设计,②必须附「操作流程(状态×动作真值表)+ 页面示意图(ASCII,贴合实况)」**(2026-11-09 定,自 YPJ-164/spec 0115 起)。
 
 ## 影响面清单(2026-12-06 立,YPJ-161 复盘;spec 前置硬门)
 
@@ -37,18 +37,19 @@ spec 增量节含:①需求(写细,含范围/非目标)②详细设计(代码级
 
 backend `gradle ktlintFormat`、web `pnpm run format`;CI 有 format check,格式不对 build 红。行尾纪律真相源 = `.gitattributes`(默认 LF,ps1/bat/cmd CRLF)。
 
-## 验证与停等边界(2026-11-22 澄清)
+## 验证与停等边界(2026-11-22 立;2026-12-17 按 YPJ-478 五段流程改版)
 
 - **agent 编码阶段验证 = 代码自证**:tsc/单测/format/相关 gradle 验证,就地 commit 绿点
-- **用户验收 = 环境验证**:build/debug + 手工测试 + e2e——agent 本地绿不能替代
-- 验收过 → agent 开 PR → 用户审阅合并 → agent 走合并回合(workflow.md)
+- **QA 阶段 = 环境验证**:e2e / api.http(只打 8082)+ manual test——agent 本地绿不能替代
+- 开发验证绿 → 票面追加 `## 验证清单` → `yz items move N "QA"` + assign QA Agent,**到此停手**(不建 PR、不跑 e2e/api.http,workflow.md §5)
+- 手工测试结果由用户写票 comment,原开发者验证后建 PR → 用户审阅合并 → agent 走合并回合(workflow.md §7–10)
 - 后端「验证绿」定义:`gradle build` + `integrationTest` 绿 + bootRun 能启动(临时端口验证,起后即停;integrationTest 需 Docker,CI 兕底 nightly)
-- 编码完成后**停**:功能代码+测试代码写完即停,等用户 build/debug,通过后再 PR
-- **交付前自检 = 只信跑过的检查**(2026-11-28,YPJ-299):停之前跑完廉价项——backend `gradle ktlintFormat` + `compileTestKotlin`、web `pnpm run format`;没跑的检查必然把红漏到用户端(ktlint 格式错实锤一次)
+- 编码完成后**停**:功能代码+测试代码写完即停,交 QA(不直接交用户、不自行 PR)
+- **交付前自检 = 只信跑过的检查**(2026-11-28,YPJ-299):停之前跑完廉价项——backend `gradle ktlintFormat` + `compileTestKotlin`、web `pnpm run format`;没跑的检查必然把红漏到 QA 端(ktlint 格式错实锤一次)
 
 ## 手工测试用例落档(2026-11-20 定,YPJ-244 验收复盘)
 
-除一眼可见的冒烟验证,每个任务(票)的手工测试用例落档到 `docs/testing/manual-cases/<日期>-<票号>.md` 并维护(**每票一文件,只追加不改别人的**;头四行 `item/spec/date/tags`,规矩与查看器用法见该目录 `README.md`,汇总视图 `node scripts/manual-cases.mjs`):开工时立文件,交付用户时给勾选清单,验收逐条勾(`[ ]`未验/`[x]`过/`[!]`红未解,红例记台账),As-built 同步结果;历史用例不删留作回归。环境 dev 3001;验收前先确认 dev 容器跑的是含目标票代码的镜像(容器 Image sha 对比 `docker images` 最新,曾实锤旧镜像导致误报)。
+除一眼可见的冒烟验证,每个任务(票)的手工测试用例落档到 `docs/testing/manual-cases/<日期>-<票号>.md` 并维护(**每票一文件,只追加不改别人的**;头四行 `item/spec/date/tags`,规矩与查看器用法见该目录 `README.md`,汇总视图 `node scripts/manual-cases.mjs`):开工时立文件,进 QA 时给勾选清单(票面验证清单引用手测档 case),QA/手工测试逐条勾(`[ ]`未验/`[x]`过/`[!]`红未解,红例记台账),As-built 同步结果;历史用例不删留作回归。环境 dev 3001;验收前先确认 dev 容器跑的是含目标票代码的镜像(容器 Image sha 对比 `docker images` 最新,曾实锤旧镜像导致误报)。
 
 **例外(2026-11-22)**:纯文档/调研票、纯结构零语义重构且 e2e 已覆盖回归、无任何 UI/行为变化的内部调整 → 可免落档,PR 描述注明理由;其余功能票一律落档。
 
