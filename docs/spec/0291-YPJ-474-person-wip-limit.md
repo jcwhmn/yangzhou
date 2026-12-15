@@ -32,7 +32,7 @@
 
 ### 2.1 「进行中」口径
 
-assignee 名下、**项目内**、非删除、状态为 `StatusType.ACTIVE` 的 item 数。(START/FINAL 不计。)
+assignee 名下、**项目内**、非删除、状态为 `StatusType.ACTIVE` 的 item 数。(START/FINAL 不计;YPJ-525/spec 0308:**有未删子票的父票不计**)
 
 跨项目不累计:人在 A 项目开满 2 张,不妨碍在 B 项目开工(各项目独立额度)。
 
