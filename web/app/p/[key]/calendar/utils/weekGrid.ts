@@ -85,13 +85,16 @@ export function buildHourCols(
   const hourMin = segs
     .filter((s) => s.kind === "hour")
     .reduce((a, s) => a + (s.toMin - s.fromMin), 0);
-  const pxPerMin = hourMin > 0 ? Math.max((availPx - compW) / hourMin, 0.5) : 1;
+  // 下限 = 24h 档恰好 44px:任意窗宽最稀刻度也能全部放下(QA 实锤 0.5 下限致窄窗右缘截断,YPJ-526)
+  const pxPerMin =
+    hourMin > 0 ? Math.max((availPx - compW) / hourMin, 44 / 1440) : 1;
   const segW = (s: HourSeg) =>
     s.kind === "compressed"
       ? HOUR_COL_COMP_W
       : (s.toMin - s.fromMin) * pxPerMin;
   const timeW = segs.reduce((a, s) => a + segW(s), 0);
-  const stepHours = [1, 2, 4, 6, 12].find((h) => h * 60 * pxPerMin >= 44) ?? 12;
+  const stepHours =
+    [1, 2, 4, 6, 12, 24].find((h) => h * 60 * pxPerMin >= 44) ?? 24;
   const ticks: { fromMin: number; label: string }[] = [];
   for (const s of segs) {
     if (s.kind !== "hour") continue;

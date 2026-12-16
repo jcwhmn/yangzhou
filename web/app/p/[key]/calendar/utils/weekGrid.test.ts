@@ -298,10 +298,10 @@ describe("buildHourCols", () => {
     expect(wide.ticks.length).toBe(9); // 09:00–17:00
     const mid = buildHourCols(work918, 400); // 9h 列均摊 ≈39px/h <44 → 2h 档
     expect(mid.stepHours).toBe(2);
-    const narrow = buildHourCols(work918, 120); // pxPerMin 触 0.5 下限 → 2h(60px)仍可读
-    expect(narrow.stepHours).toBe(2);
-    // 总宽守恒:timeW ≈ 2×24 + 540×pxPerMin;pxPerMin ≥ 0.5 下限
-    expect(narrow.timeW).toBeGreaterThanOrEqual(48 + 540 * 0.5 - 1);
+    const narrow = buildHourCols(work918, 120); // ≈0.13px/min → 6h 档
+    expect(narrow.stepHours).toBe(6);
+    // 总宽守恒:最稀档下 timeW 仍 ≤ availPx(QA 实锤:0.5 下限曾致窄窗右缘截断)
+    expect(narrow.timeW).toBeLessThanOrEqual(120);
   });
   it("minToX/xToMin 双向:压缩列定宽 24,小时段线性;越界钳位", () => {
     const p = buildHourCols(work918, 1128); // (1128-48)/540 = 2px/min
@@ -329,7 +329,9 @@ describe("buildHourCols", () => {
   it("极窄:pxPerMin 0.5 下限不产生负宽", () => {
     const p = buildHourCols(work918, 10);
     expect(p.timeW).toBeGreaterThanOrEqual(48);
-    // pxPerMin 0.5 下限下 2h 档恒可读(60px);12h 档仅理论更低密度触达,梯子保留占位
-    expect(p.stepHours).toBe(2);
+    // 44/1440 下限:24h 档恒可读(44px),任意窗宽不截断
+    expect(p.stepHours).toBe(24);
+    // 下限保证:时间区总宽 ≤ 压缩列 + 一个 44px 刻度(退化窗宽除外)
+    expect(p.timeW).toBeLessThanOrEqual(48 + 44);
   });
 });
