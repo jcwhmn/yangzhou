@@ -12,15 +12,17 @@ import { waitUnlocked } from "./lock.mjs";
 import { notify } from "./notify.mjs";
 import { run } from "./proc.mjs";
 import { alreadyDone, buildQueue, pickRunnable, recordEnvFailure } from "./queue.mjs";
-import { cachedSteps, loadState, markDone, markStep, saveState } from "./state.mjs";
+import { bumpAnomaly, cachedSteps, loadState, markDone, markStep, saveState } from "./state.mjs";
 import { resetTestDb, runApiHttp, runE2e } from "./verify.mjs";
 import { ACTION, decide } from "./verdict.mjs";
-import { createPr, failureComment, prBody, successComment, zeroDiffComment } from "./writeback.mjs";
+import { anomalyComment, createPr, failureComment, prBody, successComment, zeroDiffComment } from "./writeback.mjs";
 
 const QA = "QA";
 const MANUAL = "Manual Test";
 const IN_PROGRESS = "In Progress";
 const DONE = "Done";
+// YPJ-547(spec 0318):同一票同类动作异常连续达此时 → 停手回派 In Progress
+const ANOMALY_LIMIT = 2;
 
 const argv = process.argv.slice(2);
 const once = argv.includes("--once");
@@ -69,7 +71,11 @@ async function main() {
     try {
       await runOne({ api, cfg, state, row, me, statusId });
     } catch (e) {
-      qerr(`${row.number} 运行异常:${e.message}`);
+      // YPJ-547(spec 0318):异常不再只进 console —— run.log/票面/通知三处落痕,本轮停手(防无限重跑)
+      await recordAnomaly(
+        { api, cfg, state, row, log: row.log ?? ((m) => qerr(`${row.number} ${m}`)), relDir: row.relDir ?? "", done: row.done },
+        { step: "run", detail: e.message },
+      );
     }
     if (once) break;
   }
@@ -116,6 +122,8 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
     markDone(state, { itemId: row.itemId, entryAt: row.entryAt, runDir: relDir, action });
     saveState(cfg.runsDir, state);
   };
+  // YPJ-547(spec 0318):主循环 catch 需要日志出口与标记 —— 异常可能发生在本函数内部任意处
+  Object.assign(row, { log, relDir, done });
 
   log(`开始(返工=${row.rework} branch=${row.branch ?? "无"})`);
 
@@ -306,24 +314,52 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   }
 
   // createPr:已有 open PR 则不重复建(F6)
-  const existing = await hasOpenPr(cfg.repoRoot, row.branch);
-  const prUrl = existing?.url ?? (await createPr({
-    api, itemId: row.itemId, number: row.number, title: row.title, branch: row.branch, sha,
-    body: prBody({
-      number: row.number, title: row.title, branch: row.branch, sha, plan, e2e, apiHttp,
-      diffStat: await diffStat(cfg.repoRoot), runRelDir: relDir,
-    }),
-    cwd: cfg.repoRoot,
-  }));
-  if (e2e || apiHttp) {
-    await api.comment(row.itemId, successComment({ number: row.number, branch: row.branch, sha, plan, e2e, apiHttp, prUrl, runRelDir: relDir }));
+  // YPJ-547(spec 0318):动作步整体兑底 —— 535 实锤就是 gh pr create 报错落进外层洞
+  try {
+    const existing = await hasOpenPr(cfg.repoRoot, row.branch);
+    const prUrl = existing?.url ?? (await createPr({
+      api, itemId: row.itemId, number: row.number, title: row.title, branch: row.branch, sha,
+      body: prBody({
+        number: row.number, title: row.title, branch: row.branch, sha, plan, e2e, apiHttp,
+        diffStat: await diffStat(cfg.repoRoot), runRelDir: relDir,
+      }),
+      cwd: cfg.repoRoot,
+    }));
+    if (e2e || apiHttp) {
+      await api.comment(row.itemId, successComment({ number: row.number, branch: row.branch, sha, plan, e2e, apiHttp, prUrl, runRelDir: relDir }));
+    }
+    // 路径出口通知(YPJ-483):PR 已建/已存在 → 下一动作在用户(审阅合并)
+    await notify(cfg, {
+      title: `${row.number} PR 已建,待审阅`,
+      lines: [row.title, prUrl],
+    }).catch(() => {});
+    return done("create-pr");
+  } catch (e) {
+    return recordAnomaly({ api, cfg, state, row, log, relDir, done }, { step: "create-pr", detail: e.message });
   }
-  // 路径出口通知(YPJ-483):PR 已建/已存在 → 下一动作在用户(审阅合并)
-  await notify(cfg, {
-    title: `${row.number} PR 已建,待审阅`,
-    lines: [row.title, prUrl],
-  }).catch(() => {});
-  return done("create-pr");
+}
+
+/**
+ * YPJ-547(spec 0318):异常唯一出口 —— run.log + 票面 comment + 通知 + 本轮不再重试;
+ * 同一票同类连续达 ANOMALY_LIMIT → 回派 In Progress(不继续循环)。
+ */
+async function recordAnomaly({ api, cfg, state, row, log, relDir, done }, { step, detail }) {
+  log(`动作失败:${step} ${detail}`);
+  try {
+    await api.comment(row.itemId, anomalyComment({ number: row.number, step, detail, runRelDir: relDir }));
+  } catch (e) {
+    log(`回写失败 comment 失败(不阻断):${e.message}`);
+  }
+  await notify(cfg, { title: `${row.number} 动作失败:${step}`, lines: [detail] }).catch(() => {});
+  const strikes = bumpAnomaly(state, row.itemId, step);
+  if (strikes >= ANOMALY_LIMIT) {
+    try {
+      await sendBack(api, cfg, row, IN_PROGRESS, `${step} 连续异常 ${strikes} 次`);
+    } catch (e) {
+      log(`回派失败(不阻断):${e.message}`);
+    }
+  }
+  done?.(`anomaly-${step}`);
 }
 
 /** F7:回派原开发者 + 通知用户 + 列顶(YPJ-483:决策 1/2)。置顶失败不阻断——状态迁移优先。 */

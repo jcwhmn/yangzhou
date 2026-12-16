@@ -61,6 +61,21 @@ export function zeroDiffComment({ number, branch, sha, plan, e2e, apiHttp, runRe
     .join("\n");
 }
 
+/** YPJ-547(spec 0318):动作失败回写 —— 不静默,带步名与原文摘要。 */
+export function anomalyComment({ number, step, detail, runRelDir }) {
+  return [
+    `[QA Runner] 动作失败:${step}(${number} 自动执行)`,
+    "",
+    `- 分支/步骤:${step}`,
+    `- 原文:\n${indent(tail(detail, 20))}`,
+    runRelDir ? `- 运行记录:${runRelDir}/` : null,
+    "",
+    "判定:Runner 自身动作失败(非代码问题) → 本轮已停手,不回派;连续同类失败会自动回 In Progress。",
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+}
+
 /** F1/F6:已开 PR 不重复建(返回已有链接)。 */
 export async function createPr({ api, itemId, number, title, branch, sha, body, cwd }) {
   const file = path.join(mkdtempSync(path.join(os.tmpdir(), "qa-pr-")), "body.md");
