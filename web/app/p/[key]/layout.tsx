@@ -807,40 +807,23 @@ export default function ProjectLayout({
         >
           {/* YPJ-276(用户拍板):详情页不渲染顶栏(工时/收藏/设置三 icon 撤离,右栏顶到页首);其余页(quick-add 槽)保持整条 */}
           {/* YPJ-319(spec 0196):面包屑——非 item 页并入 toolbar 左槽;item 页无 toolbar,以细条挂页首(编号取 URL 段) */}
-          {/* YPJ-534:收起态 → 左上角悬浮展开钮 */}
-          {!navOpen && (
-            <IconButton
-              size="small"
-              aria-label="展开侧栏"
-              data-testid="nav-expand"
-              onClick={toggleNav}
-              sx={{
-                position: "fixed",
-                left: 4,
-                top: 4,
-                zIndex: 1200,
-                bgcolor: "background.paper",
-                border: "1px solid",
-                borderColor: "divider",
-              }}
-            >
-              <ChevronRightIcon fontSize="small" />
-            </IconButton>
-          )}
+          {/* YPJ-534(用户反馈定稿):收起/展开钮同位——固定在面包屑行左端;收起后钮仍在原位,图标 ‹/› 随态切换 */}
           {/^\/p\/[^/]+\/i\/[^/]+$/.test(pathname) && (
             <Box sx={{ px: 3, pt: 1 }}>
               <ProjectBreadcrumbs
                 leading={
-                  navOpen ? (
-                    <IconButton
-                      size="small"
-                      aria-label="收起侧栏"
-                      data-testid="nav-collapse"
-                      onClick={toggleNav}
-                    >
+                  <IconButton
+                    size="small"
+                    aria-label={navOpen ? "收起侧栏" : "展开侧栏"}
+                    data-testid={navOpen ? "nav-collapse" : "nav-expand"}
+                    onClick={toggleNav}
+                  >
+                    {navOpen ? (
                       <ChevronLeftIcon fontSize="small" />
-                    </IconButton>
-                  ) : undefined
+                    ) : (
+                      <ChevronRightIcon fontSize="small" />
+                    )}
+                  </IconButton>
                 }
                 projectKey={String(key)}
                 projectName={projName}
@@ -862,17 +845,19 @@ export default function ProjectLayout({
                   alignItems="center"
                   sx={{ minWidth: 0 }}
                 >
-                  {navOpen && (
-                    <IconButton
-                      size="small"
-                      aria-label="收起侧栏"
-                      data-testid="nav-collapse"
-                      onClick={toggleNav}
-                      sx={{ flexShrink: 0 }}
-                    >
+                  <IconButton
+                    size="small"
+                    aria-label={navOpen ? "收起侧栏" : "展开侧栏"}
+                    data-testid={navOpen ? "nav-collapse" : "nav-expand"}
+                    onClick={toggleNav}
+                    sx={{ flexShrink: 0 }}
+                  >
+                    {navOpen ? (
                       <ChevronLeftIcon fontSize="small" />
-                    </IconButton>
-                  )}
+                    ) : (
+                      <ChevronRightIcon fontSize="small" />
+                    )}
+                  </IconButton>
                   <ProjectBreadcrumbs
                     projectKey={String(key)}
                     projectName={projName}
