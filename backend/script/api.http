@@ -781,7 +781,10 @@ Content-Type: application/json
   "typeKey": "sprint",
   "name": "Sprint 42",
   "startDate": "2026-10-01",
-  "endDate": "2026-10-15"
+  "endDate": "2026-10-15",
+  "theme": "安全收口",
+  "capacityValue": 120,
+  "capacityUnit": "hour"
 }
 
 > {%
@@ -864,12 +867,16 @@ GET {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}/timeline
 Authorization: Bearer {{token}}
 
 ### 开始 Sprint(动作端点:planned→active;PATCH 不再管 status)
+### spec 0315(YPJ-464):start 可同时录入主题/容量(theme 空串=清空;capacityUnit 仅 hour|day)
 POST {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}/actions/start
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "status": "active"
+  "status": "active",
+  "theme": "安全收口",
+  "capacityValue": 120,
+  "capacityUnit": "hour"
 }
 ### (0237/YPJ-116 rollover 场景见文件尾自包含段:409 确认制探针 / to-new 收尾迁移 / closeActive=false 并行)
 
@@ -968,6 +975,7 @@ GET {{host}}/api/projects/{{pkey}}/groups?type={{gtypeKey}}
 Authorization: Bearer {{token}}
 
 ### 改通用组(状态 active)
+### spec 0315(YPJ-464):PATCH 也可改主题/容量(theme null=不动、空串=清空;capacityValue null=不动)
 PATCH {{host}}/api/projects/{{pkey}}/groups/{{groupIdCustom}}
 Authorization: Bearer {{token}}
 Content-Type: application/json

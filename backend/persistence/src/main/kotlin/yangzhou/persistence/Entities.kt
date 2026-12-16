@@ -624,6 +624,10 @@ data class ItemGroup(
     val endDate: LocalDate? = null,
     /** spec 0111(YPJ-111):父组(level-2);固定两层,叶层组可挂父,父层组必为 null。 */
     val parentObjectId: UUID? = null,
+    /** spec 0315(YPJ-464):sprint 主题与容量(开跑录入;planned 可空;形状对齐 item 预估 V61)。 */
+    val theme: String? = null,
+    val capacityValue: Double? = null,
+    val capacityUnit: String? = null,
     @CreatedDate
     var createdAt: Instant = Instant.now(),
     @LastModifiedDate

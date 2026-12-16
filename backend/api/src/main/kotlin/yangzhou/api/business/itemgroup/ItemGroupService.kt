@@ -93,6 +93,10 @@ class ItemGroupService(
         val completedAt: String? = null,
         val firstItemStartedAt: String? = null,
         val lastItemCompletedAt: String? = null,
+        /** spec 0315(YPJ-464):主题与容量(开跑录入;planned 可空;存量恒 null)。 */
+        val theme: String? = null,
+        val capacityValue: Double? = null,
+        val capacityUnit: String? = null,
     )
 
     /** YPJ-284(spec 0175):组时间线行——kind=status(组迁移)/member(成员进出)/group(组级事件,YPJ-387);统一时间列,DESC 出参。
@@ -121,6 +125,10 @@ class ItemGroupService(
         val endDate: String? = null,
         /** 仅非顶层组可挂;父组类型须邻层(level=自身+1)且自身无父(spec 0114 泛化)。 */
         val parentGroupId: String? = null,
+        /** spec 0315(YPJ-464):planned 建组可留空,开跑时再录。 */
+        val theme: String? = null,
+        val capacityValue: Double? = null,
+        val capacityUnit: String? = null,
     )
 
     data class UpdateGroupRequest(
@@ -128,6 +136,10 @@ class ItemGroupService(
         val startDate: String? = null,
         val endDate: String? = null,
         val parentGroupId: String? = null, // spec 0113:null=不动;非空=改挂该父(两级项目不提供置空)
+        // spec 0315(YPJ-464):null=不动(与 name/startDate 同语义);空串=清空 theme
+        val theme: String? = null,
+        val capacityValue: Double? = null,
+        val capacityUnit: String? = null,
     )
 
     data class MembershipRequest(
@@ -140,6 +152,10 @@ class ItemGroupService(
         val dispositions: List<DispositionLine> = emptyList(),
         val closeActive: Boolean? = null,
         val carryOver: String? = null,
+        /** spec 0315(YPJ-464):start 动作时录入主题/容量(null=不动)。 */
+        val theme: String? = null,
+        val capacityValue: Double? = null,
+        val capacityUnit: String? = null,
     )
 
     data class DispositionLine(
@@ -160,7 +176,23 @@ class ItemGroupService(
         endDate = endDate?.toString(),
         parentGroupId = parentObjectId,
         createdAt = createdAt?.toString(),
+        theme = theme,
+        capacityValue = capacityValue,
+        capacityUnit = capacityUnit,
     )
+
+    /** spec 0315(YPJ-464):容量单位封闭枚举(hour/day);空/null 透传,非法 400。 */
+    private fun validateCapacityUnit(unit: String?): String? {
+        val u = unit?.trim()?.takeUnless { it.isEmpty() } ?: return null
+        if (u !in setOf("hour", "day")) throw BadRequestException("capacityUnit 只能是 hour/day")
+        return u
+    }
+
+    /** spec 0315:容量变更留痕的可读串(空=未设)。 */
+    private fun capacityText(
+        value: Double?,
+        unit: String?,
+    ): String? = if (value == null) null else "$value${unit ?: ""}"
 
     private fun parseDate(
         text: String?,
@@ -404,6 +436,10 @@ class ItemGroupService(
                     startDate = parseDate(request.startDate, "startDate"),
                     endDate = parseDate(request.endDate, "endDate"),
                     parentObjectId = parent?.objectId,
+                    // spec 0315(YPJ-464):planned 建组可留空,开跑时再录
+                    theme = request.theme?.trim()?.takeUnless { it.isEmpty() },
+                    capacityValue = request.capacityValue,
+                    capacityUnit = validateCapacityUnit(request.capacityUnit),
                 ),
             )
         recordTransition(t, saved, fromName = null, toName = saved.status, source = "created") // YPJ-269:初始进入史行
@@ -625,11 +661,25 @@ class ItemGroupService(
                     else -> parseDate(request.endDate, "endDate")
                 },
                 parentObjectId = targetParent?.objectId ?: g.parentObjectId,
+                // spec 0315(YPJ-464):theme null=不动,空串=清空;capacity null=不动
+                theme =
+                when {
+                    request.theme == null -> g.theme
+                    request.theme.isBlank() -> null
+                    else -> request.theme.trim()
+                },
+                capacityValue = request.capacityValue ?: g.capacityValue,
+                capacityUnit = validateCapacityUnit(request.capacityUnit) ?: g.capacityUnit,
                 updatedAt = Instant.now(),
             )
         val saved = groups.save(updated)
         // YPJ-387(spec 0270):组级事件留痕(真实差异才落行)
         if (saved.name != g.name) recordGroupActivity(saved, "renamed", g.name, saved.name)
+        // spec 0315(YPJ-464):主题/容量变更留痕
+        if (saved.theme != g.theme) recordGroupActivity(saved, "theme_changed", g.theme, saved.theme)
+        val oldCap = capacityText(g.capacityValue, g.capacityUnit)
+        val newCap = capacityText(saved.capacityValue, saved.capacityUnit)
+        if (oldCap != newCap) recordGroupActivity(saved, "capacity_changed", oldCap, newCap)
         val oldDates = "${g.startDate ?: "—"} ~ ${g.endDate ?: "—"}"
         val newDates = "${saved.startDate ?: "—"} ~ ${saved.endDate ?: "—"}"
         if (oldDates != newDates) recordGroupActivity(saved, "dates_changed", oldDates, newDates)
@@ -735,8 +785,26 @@ class ItemGroupService(
             applyDispositions(g, dispositions)
             requireNoOpenMembers(g)
         }
-        val saved = groups.save(g.copy(status = target, updatedAt = Instant.now()))
+        // spec 0315(YPJ-464):start 动作可同时录入主题/容量(开跑时确定)
+        val startedTheme = request?.theme?.trim()?.takeUnless { it.isEmpty() }
+        val startedCapValue = request?.capacityValue
+        val startedCapUnit = validateCapacityUnit(request?.capacityUnit)
+        val saved =
+            groups.save(
+                g.copy(
+                    status = target,
+                    theme = startedTheme ?: g.theme,
+                    capacityValue = startedCapValue ?: g.capacityValue,
+                    capacityUnit = startedCapUnit ?: g.capacityUnit,
+                    updatedAt = Instant.now(),
+                ),
+            )
         recordTransition(t, saved, fromName = g.status, toName = target, source = "action") // YPJ-269:动作史行
+        // spec 0315:字段确实变化才留痕(仅 start 路径会带这两项)
+        if (saved.theme != g.theme) recordGroupActivity(saved, "theme_changed", g.theme, saved.theme)
+        val oldCap = capacityText(g.capacityValue, g.capacityUnit)
+        val newCap = capacityText(saved.capacityValue, saved.capacityUnit)
+        if (oldCap != newCap) recordGroupActivity(saved, "capacity_changed", oldCap, newCap)
         // YPJ-387(spec 0270):收尾聚合行(这次完成把 N 条处置到何处)
         if (isFinal && dispositions.isNotEmpty()) {
             val targets =

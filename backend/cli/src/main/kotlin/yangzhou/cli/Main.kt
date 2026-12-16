@@ -56,7 +56,7 @@ private fun usage() {
           items open <KEY-N> [--web URL]               浏览器打开 web 详情页(8080→3000/8081→3001 自动推导)
           items assign <KEY-N|itemId> <sprint名|UUID|backlog>   挂入/移出 sprint(backlog=移出)
           items branch <KEY-N> <分支名> [--base <基线>] [--items YPJ-B,YPJ-C]   # 从票走补挂(主票建分支)
-          sprints create <KEY> <名称>                   建 sprint(planned 起步)
+          sprints create <KEY> <名称> [--theme 主题] [--capacity 120h|5d]   建 sprint(planned 起步;主题/容量可留空到开跑)
           sprints move <KEY> <名|UUID> <planned|active|completed>   改 sprint 状态
           sprints list <KEY> [--json]                       列 sprint(id/名称/状态/起止)
           milestone list <KEY> [--json]                里程碑列表(id/名称/状态/目标日/剩超)
@@ -401,11 +401,15 @@ private fun run(args: List<String>) {
             val body = api.json("GET", "/api/projects/$key/groups?type=" + level1TypeKey(api, key))
             if (flags.containsKey("json")) return printRaw(body.toString())
             if (body.size() == 0) return println("(无 sprint)")
-            println("sprintId                            名称             状态       起止")
+            println("sprintId                            名称             状态       起止                 主题 / 容量")
             body.forEach { s ->
                 val sd = if (s["startDate"].isNull || s["startDate"].isMissingNode) "—" else s["startDate"].asString()
                 val ed = if (s["endDate"].isNull || s["endDate"].isMissingNode) "—" else s["endDate"].asString()
-                println("%-36s %-16s %-10s %s ~ %s".format(s["groupId"].asString(), s["name"].asString(), s["status"].asString(), sd, ed))
+                val theme = s["theme"]?.takeUnless { it.isNull || it.isMissingNode }?.asString() ?: "—"
+                val capValue = s["capacityValue"]?.takeUnless { it.isNull || it.isMissingNode }?.asText()
+                val capUnit = s["capacityUnit"]?.takeUnless { it.isNull || it.isMissingNode }?.asString()
+                val cap = if (capValue == null || capUnit == null) "—" else "$capValue$capUnit"
+                println("%-36s %-16s %-10s %s ~ %s  %s / %s".format(s["groupId"].asString(), s["name"].asString(), s["status"].asString(), sd, ed, theme, cap))
             }
         }
 
@@ -563,7 +567,15 @@ private fun run(args: List<String>) {
             val key = rest.getOrNull(0) ?: error("缺少项目 KEY")
             val name = rest.drop(1).joinToString(" ").trim()
             if (name.isEmpty()) error("缺少 sprint 名称")
-            val body = api.json("POST", "/api/projects/$key/groups", mapOf("typeKey" to level1TypeKey(api, key), "name" to name))
+            // spec 0315(YPJ-464):主题与容量随建组携带(也可留空到开跑)
+            val payload = mutableMapOf<String, Any?>("typeKey" to level1TypeKey(api, key), "name" to name)
+            flags["theme"]?.let { payload["theme"] = it }
+            flags["capacity"]?.let { raw ->
+                val (value, unit) = parseCapacity(raw)
+                payload["capacityValue"] = value
+                payload["capacityUnit"] = unit
+            }
+            val body = api.json("POST", "/api/projects/$key/groups", payload)
             println("已建 sprint:${body["name"].asString()}(${body["status"].asString()})")
         }
 
@@ -758,6 +770,14 @@ private fun memberIdByDisplayName(api: ApiClient, name: String): String? {
 }
 
 /** YPJ-186(spec 0128):--estimate 解析——5h/2d/1w(数字+单位后缀,大小写不敏感)或项目刻度 key/label。 */
+/** spec 0315(YPJ-464):容量解析——仅 hour/day(`120h` / `5d` 或 `120hour`/`5day`)。 */
+private fun parseCapacity(raw: String): Pair<Double, String> {
+    val m = Regex("^([0-9]+(?:\\.[0-9]+)?)(h|d|hour|day)$", RegexOption.IGNORE_CASE).find(raw.trim())
+        ?: error("容量格式应为 120h / 5d,得到:$raw")
+    val unit = if (m.groupValues[2].lowercase().startsWith("h")) "hour" else "day"
+    return m.groupValues[1].toDouble() to unit
+}
+
 private fun resolveEstimate(api: ApiClient, key: String, raw: String): Pair<Double, String> {
     val m = Regex("^([0-9]+(?:\\.[0-9]+)?)([hdw])$", RegexOption.IGNORE_CASE).find(raw.trim())
     if (m != null) {
