@@ -85,4 +85,3 @@ export function dueOnlyOf(rows: CalendarRow[]): CalendarRow[] {
       a.number.localeCompare(b.number, undefined, { numeric: true }),
     );
 }
-
