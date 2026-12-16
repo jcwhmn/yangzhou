@@ -1,6 +1,7 @@
 # workflow — 票务与交付流
 
 > 由 AGENTS.md §真相源 触发加载:开票/推进状态/指派/排期/分支/PR/合并/sprint 收口前必读。
+> **真相源声明(2026-12-19 用户拍板「新流程全面取代旧流程」):本文档 = 唯一流程真相源;`docs/agent/archive/`、各 worktree/checkout 本地笔记与 handoff 副本一律不算数。handoff 只在主 checkout(`D:\code\yangzhou`)`.scratch/handoff/CURRENT.md` 维护一份;worktree 线接班前必须先 `git fetch origin main` 并同步最新 main,再读主 checkout 的 handoff。发现手头流程口径与本文冲突 → 以本文为准并向用户报告差异。**
 > 2026-12-14 改版(YPJ-478):多 agent 并行开发 + 专职 QA 串行收口,状态机扩为五段,新增验证清单约定。
 > 流程图(状态机 + QA Runner 全部出口)= `docs/agent/workflow-flow.puml`(PlantUML;改了流程必须同步)。
 
