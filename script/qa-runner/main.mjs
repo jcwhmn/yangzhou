@@ -11,7 +11,7 @@ import { checkoutDetached, diffStat, fetchPrune, hasOpenPr, headSha, remoteBranc
 import { waitUnlocked } from "./lock.mjs";
 import { notify } from "./notify.mjs";
 import { run } from "./proc.mjs";
-import { alreadyDone, buildQueue, pickRunnable } from "./queue.mjs";
+import { alreadyDone, buildQueue, pickRunnable, recordEnvFailure } from "./queue.mjs";
 import { loadState, markDone, saveState } from "./state.mjs";
 import { resetTestDb, runApiHttp, runE2e } from "./verify.mjs";
 import { ACTION, decide } from "./verdict.mjs";
@@ -38,9 +38,10 @@ const ts = () => {
 const qlog = (msg) => console.log(`[qa] ${ts()} ${msg}`);
 const qerr = (msg) => console.error(`[qa] ${ts()} ${msg}`);
 
-// YPJ-509(spec 0299):环境故障记账,进程生命周期(重启即清,跨进程仍可重试)。
-// 必须模块顶层:alertEnv 是模块级函数,与 pickNext 的过滤共用同一 Set —— 原 bug 即只有读没有写。
-const attempted = new Set();
+// YPJ-509(spec 0299)/YPJ-528(spec 0315):环境故障记账,进程生命周期(重启即清,跨进程仍可重试)。
+// Map<itemId,{attempts,nextAt}>:退避未到期不拾起,3 次重试(1/3/9 分钟)耗尽才拉黑。
+// 必须模块顶层:alertEnv 是模块级函数,与 pickNext 的过滤共用同一 Map。
+const attempted = new Map();
 
 async function main() {
   const cfg = loadConfig();
@@ -326,15 +327,18 @@ async function assignTo(api, cfg, row, target, label) {
   }
 }
 
-/** F5:环境故障——comment + 不改状态不改指派 + 通知用户;并记入 attempted(YPJ-509:同进程不空转)。 */
+/** F5:环境故障——comment + 不改状态不改指派 + 通知用户;并记入 attempted 退避(YPJ-528:1/3/9 分钟,耗尽才拉黑)。 */
 async function alertEnv(api, cfg, row, me, title, detail) {
-  attempted.add(row.itemId); // spec 0299:全部环境故障出口记账,下一轮 pickNext 过滤
+  const rec = recordEnvFailure(attempted, row.itemId); // spec 0299/0315:全部环境故障出口记账
+  const retry = rec.nextAt === null
+    ? `重试耗尽(${rec.attempts} 次),本进程不再跑该票`
+    : `第 ${rec.attempts} 次,约 ${Math.round((rec.nextAt - Date.now()) / 60000)} 分钟后重试`;
   await api.comment(row.itemId, failureComment({
     number: row.number, branch: row.branch, sha: "", verdict: "alert-env", e2e: null, apiHttp: null,
     runRelDir: "", extra: `${title}\n${detail ?? ""}`,
   }));
   await notify(cfg, { title: `${row.number} QA 环境故障`, lines: [title] }).catch(() => {});
-  qerr(`${row.number} 环境故障:${title}`);
+  qerr(`${row.number} 环境故障:${title}(${retry})`);
 }
 
 main().catch((e) => {

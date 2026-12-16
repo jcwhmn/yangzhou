@@ -4,8 +4,10 @@ import test from "node:test";
 import {
   alreadyDone,
   buildQueue,
+  isRunnable,
   pickRunnable,
   qaEntryAt,
+  recordEnvFailure,
   resolveDeveloper,
   reworkCount,
 } from "./queue.mjs";
@@ -92,26 +94,61 @@ test("alreadyDone:A3 同 (itemId, 入口时刻) 已跑过 → 跳过;返工换�
   assert.equal(alreadyDone(state, { itemId: "i2", entryAt: "t1" }), false);
 });
 // YPJ-509(spec 0299):attempted 记账后 pickNext 过滤 —— 环境故障同进程不空转,跨进程仍可重试。
-test("pickRunnable:A1 attempted 命中 → 不返回(同进程不空转)", () => {
+test("pickRunnable:A1 attempted 命中(退避未到期)→ 不返回(同进程不空转)", () => {
   const rows = [{ itemId: "i1", entryAt: "t1" }];
-  assert.equal(pickRunnable(rows, {}, new Set(["i1"])), null);
+  assert.equal(pickRunnable(rows, {}, new Map([["i1", { attempts: 1, nextAt: 5000 }]]), 0), null);
 });
 
 test("pickRunnable:A2 attempted 为空(跨进程重启)→ 返回该票(重试语义)", () => {
   const rows = [{ itemId: "i1", entryAt: "t1" }];
-  assert.deepEqual(pickRunnable(rows, {}, new Set()), rows[0]);
+  assert.deepEqual(pickRunnable(rows, {}, new Map()), rows[0]);
 });
 
 test("pickRunnable:A3 已 done 且 attempted 空 → null(alreadyDone 优先,行为不变)", () => {
   const state = { items: { i1: { qaEntryAt: "t1" } } };
   const rows = [{ itemId: "i1", entryAt: "t1" }];
-  assert.equal(pickRunnable(rows, state, new Set()), null);
+  assert.equal(pickRunnable(rows, state, new Map()), null);
 });
 
-test("pickRunnable:A4 首票 attempted、次票干净 → 返回次票(不误伤队列)", () => {
+test("pickRunnable:A4 首票退避中、次票干净 → 返回次票(不误伤队列)", () => {
   const rows = [
     { itemId: "i1", entryAt: "t1" },
     { itemId: "i2", entryAt: "t2" },
   ];
-  assert.deepEqual(pickRunnable(rows, {}, new Set(["i1"])), rows[1]);
+  assert.deepEqual(pickRunnable(rows, {}, new Map([["i1", { attempts: 1, nextAt: 9000 }]]), 0), rows[1]);
+});
+
+// YPJ-528(spec 0315):环境故障退避 —— 1/3/9 分钟,第 4 次失败才永久拉黑(与 verdict OD7 同口径)。
+test("B1:第 1 次环境故障 → nextAt = now+60s,到时前不拾起、到期后拾起", () => {
+  const attempted = new Map();
+  const rec = recordEnvFailure(attempted, "i1", 1_000_000);
+  assert.deepEqual(rec, { attempts: 1, nextAt: 1_060_000 });
+  const row = { itemId: "i1", entryAt: "t1" };
+  assert.equal(isRunnable(row, {}, attempted, 1_059_999), false);
+  assert.equal(isRunnable(row, {}, attempted, 1_060_000), true);
+});
+
+test("B2:连续第 2/3 次 → 退避 3 分钟 / 9 分钟", () => {
+  const attempted = new Map();
+  const t = 0;
+  recordEnvFailure(attempted, "i1", t);
+  assert.equal(recordEnvFailure(attempted, "i1", t).nextAt, 180_000);
+  assert.equal(recordEnvFailure(attempted, "i1", t).nextAt, 540_000);
+});
+
+test("B3:第 4 次失败 → nextAt=null 永久拉黑(任意未来时刻都不拾起)", () => {
+  const attempted = new Map();
+  for (let i = 0; i < 4; i++) recordEnvFailure(attempted, "i1", 0);
+  assert.deepEqual(attempted.get("i1"), { attempts: 4, nextAt: null });
+  const row = { itemId: "i1", entryAt: "t1" };
+  assert.equal(isRunnable(row, {}, attempted, Number.MAX_SAFE_INTEGER), false);
+});
+
+test("B4:退避记录只影响本票,其他票照跑", () => {
+  const attempted = new Map([["i1", { attempts: 2, nextAt: 9_999 }]]);
+  const rows = [
+    { itemId: "i1", entryAt: "t1" },
+    { itemId: "i2", entryAt: "t2" },
+  ];
+  assert.deepEqual(pickRunnable(rows, {}, attempted, 1_000), rows[1]);
 });

@@ -1,4 +1,5 @@
 // YPJ-481(spec 0292 §5 A/B):取票与前置数据推导——纯函数,全部可单测。
+import { retryDelayMs } from "./verdict.mjs";
 
 /** QA 入口时刻:最近一条 status_changed → QA。 */
 export function qaEntryAt(activities, qaStatusName) {
@@ -68,7 +69,25 @@ export function alreadyDone(state, row) {
   return state.items?.[row.itemId]?.qaEntryAt === row.entryAt;
 }
 
-/** YPJ-509(spec 0299):待跑票 = 未 done 且本进程未 attempted(环境故障同进程不空转)。 */
-export function pickRunnable(rows, state, attempted) {
-  return rows.find((r) => !alreadyDone(state, r) && !attempted.has(r.itemId)) ?? null;
+/** YPJ-509(spec 0299)/ YPJ-528(spec 0315):待跑票判定 —— 未 done 且本进程未在退避/未拉黑。 */
+export function isRunnable(row, state, attempted, now = Date.now()) {
+  if (alreadyDone(state, row)) return false;
+  const rec = attempted.get(row.itemId);
+  if (!rec) return true;
+  return rec.nextAt !== null && rec.nextAt <= now;
+}
+
+export function pickRunnable(rows, state, attempted, now = Date.now()) {
+  return rows.find((r) => isRunnable(r, state, attempted, now)) ?? null;
+}
+
+/**
+ * YPJ-528(spec 0315):环境故障记账 —— retryDelayMs 1/3/9 分钟;第 4 次返回 null → 本进程永久拉黑。
+ * 返回记录供日志用({attempts, nextAt})。
+ */
+export function recordEnvFailure(attempted, itemId, now = Date.now()) {
+  const attempts = (attempted.get(itemId)?.attempts ?? 0) + 1;
+  const delay = retryDelayMs(attempts);
+  attempted.set(itemId, { attempts, nextAt: delay === null ? null : now + delay });
+  return attempted.get(itemId);
 }
