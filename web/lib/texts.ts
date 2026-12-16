@@ -824,6 +824,23 @@ export const t = {
     rolloverCounts: "未完成 item:{unfinished} 个(已完成 {finished} 个留历史段)",
     // spec 0313(YPJ-538):header 规模计数
     itemCount: "{total} 个 item · {done} 完成",
+    // spec 0315(YPJ-464):主题与容量(空显示占位)
+    themeLabel: "主题:{value}",
+    capacityLabel: "容量:{value}",
+    capacityHour: "{n} 小时",
+    capacityDay: "{n} 天",
+    emptyDash: "—",
+    // spec 0315(YPJ-464):开跑录入对话框
+    startTitle: "开始「{name}」",
+    startHint: "主题与容量留空即不设置,可稍后补录。",
+    themeField: "主题",
+    capacityField: "容量",
+    capacityUnitField: "单位",
+    capacityHourUnit: "小时",
+    capacityDayUnit: "天",
+    capacityInvalid: "容量须为正数",
+    startConfirm: "开始",
+    cancelBtn: "取消",
     rolloverOldClose: "旧{type}将收尾为「已完成」,未完成 item 去向:",
     rolloverModeTitle: "方式:",
     rolloverModeRollover: "收尾旧{type}并迁移未完成 item",

@@ -51,6 +51,9 @@ function plain(
     completedAt: null,
     firstItemStartedAt: null,
     lastItemCompletedAt: null,
+    theme: null,
+    capacityValue: null,
+    capacityUnit: null,
   };
 }
 
@@ -89,6 +92,9 @@ function group(
     completedAt: null,
     firstItemStartedAt: null,
     lastItemCompletedAt: null,
+    theme: null,
+    capacityValue: null,
+    capacityUnit: null,
   };
 }
 

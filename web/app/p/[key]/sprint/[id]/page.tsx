@@ -33,6 +33,10 @@ import { AddMembersDialog } from "./components/AddMembersDialog";
 import { ConfirmFlowDialog } from "./components/ConfirmFlowDialog";
 import { DispositionDialog } from "./components/DispositionDialog";
 import { RolloverDialog, type RolloverInfo } from "./components/RolloverDialog";
+import {
+  StartSprintDialog,
+  type LaunchFields,
+} from "./components/StartSprintDialog";
 import { SprintHeader } from "./components/SprintHeader";
 import { SprintItemsTable } from "./components/SprintItemsTable";
 import { GroupSidebar } from "./components/GroupSidebar";
@@ -81,6 +85,9 @@ export default function SprintPage() {
   } | null>(null);
   // 0106:组完成后的非终态成员处置(rows 默认全转入目标组,逐行可覆写回 Backlog;D2/D3)
   const [disp, setDisp] = useState<Disp | null>(null);
+  // spec 0315(YPJ-464):开跑前录入主题/容量
+  const [launchFields, setLaunchFields] = useState<LaunchFields | null>(null);
+  const [launchOpen, setLaunchOpen] = useState(false);
   // 0237(YPJ-116):开始时存在进行中同型组 → rollover 预览(旧组名 + 未完成数 + 去向 radio)
   const [rollover, setRollover] = useState<
     (RolloverInfo & { oldIds: string[] }) | null
@@ -94,7 +101,7 @@ export default function SprintPage() {
       // spec 0200:未知 fn 到已知目标态时按边自身 fn 直发(fnOverride),不走按名解析
       const fn = fnOverride ?? edgeFn(status);
       if (!fn) throw new Error(`当前状态无到 ${status} 的出边`);
-      await sprintAction(key, id, fn);
+      await sprintAction(key, id, fn, launchBody());
       sprintVer.current += 1;
       // YPJ-269:动作响应不派生生命周期值(零物化,仅详情端点算),重拉拿 started/completed
       setSprint(await getSprint(key, id));
@@ -117,7 +124,29 @@ export default function SprintPage() {
   }
 
   // V13-S4:状态单向——开始/完成各一步;开始时若已有进行中 sprint → rollover 预览确认(0237:确认制+收尾迁移,不再是仅提示并存)
+  /** spec 0315(YPJ-464):开跑录入值 → 动作 body(未填不传,后端 null=不动)。 */
+  function launchBody() {
+    if (!launchFields) return {};
+    return {
+      ...(launchFields.theme !== undefined
+        ? { theme: launchFields.theme }
+        : {}),
+      ...(launchFields.capacityValue !== undefined
+        ? {
+            capacityValue: launchFields.capacityValue,
+            capacityUnit: launchFields.capacityUnit,
+          }
+        : {}),
+    };
+  }
   function startSprint() {
+    // spec 0315(YPJ-464):先录主题/容量(可留空),确认后再走冲突判断
+    setLaunchOpen(true);
+    return;
+  }
+  function launchAfterFields(fields: LaunchFields) {
+    setLaunchFields(fields);
+    setLaunchOpen(false);
     const others = groups.filter(
       (s) =>
         s.typeKey === sprint?.typeKey &&
@@ -166,12 +195,10 @@ export default function SprintPage() {
     try {
       const fn = pendingFn ?? edgeFn("active");
       if (!fn) throw new Error("当前状态无开始出边");
-      const s = await sprintAction(
-        key,
-        id,
-        fn,
-        rolloverStartBody(mode, carryOver),
-      );
+      const s = await sprintAction(key, id, fn, {
+        ...rolloverStartBody(mode, carryOver),
+        ...launchBody(),
+      });
       sprintVer.current += 1;
       setSprint(s);
       setItems(await api<Item[]>(`/api/projects/${key}/groups/${id}/items`));
@@ -622,6 +649,14 @@ export default function SprintPage() {
                 onConfirm={confirmDisposition}
               />
               {/* 0237(YPJ-116):开始时存在进行中同型组 → rollover 预览确认(收尾+迁移单事务) */}
+              {/* spec 0315(YPJ-464):开跑录入主题/容量 */}
+              <StartSprintDialog
+                open={launchOpen}
+                sprint={sprint}
+                busy={busy}
+                onClose={() => setLaunchOpen(false)}
+                onConfirm={launchAfterFields}
+              />
               <RolloverDialog
                 info={rollover}
                 typeName={typeName}

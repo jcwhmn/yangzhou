@@ -18,6 +18,9 @@ function makeSprint(over: Partial<Sprint> = {}): Sprint {
     completedAt: null,
     firstItemStartedAt: null,
     lastItemCompletedAt: null,
+    theme: null,
+    capacityValue: null,
+    capacityUnit: null,
     ...over,
   };
 }
@@ -82,5 +85,67 @@ describe("SprintHeader 规模计数(spec 0313)", () => {
   it("全未完成时显示 0 完成", () => {
     renderHeader([makeItem({ status: "To Do" })]);
     expect(screen.getByText("1 个 item · 0 完成")).toBeTruthy();
+  });
+  it("shows theme and capacity, dash when empty(spec 0315)", () => {
+    const { rerender } = render(
+      <SprintHeader
+        sprint={makeSprint({
+          theme: "安全收口",
+          capacityValue: 120,
+          capacityUnit: "hour",
+        })}
+        items={[makeItem()]}
+        wf={wf}
+        l1Key={null}
+        parentSel={null}
+        typeName={null}
+        onReparent={vi.fn()}
+        onAction={vi.fn()}
+        onOpenAdd={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("主题:安全收口")).toBeTruthy();
+    expect(screen.getByText("容量:120 小时")).toBeTruthy();
+
+    rerender(
+      <SprintHeader
+        sprint={makeSprint({
+          theme: null,
+          capacityValue: null,
+          capacityUnit: null,
+        })}
+        items={[makeItem()]}
+        wf={wf}
+        l1Key={null}
+        parentSel={null}
+        typeName={null}
+        onReparent={vi.fn()}
+        onAction={vi.fn()}
+        onOpenAdd={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("主题:—")).toBeTruthy();
+    expect(screen.getByText("容量:—")).toBeTruthy();
+  });
+
+  it("renders day unit capacity(spec 0315)", () => {
+    render(
+      <SprintHeader
+        sprint={makeSprint({
+          theme: null,
+          capacityValue: 5,
+          capacityUnit: "day",
+        })}
+        items={[makeItem()]}
+        wf={wf}
+        l1Key={null}
+        parentSel={null}
+        typeName={null}
+        onReparent={vi.fn()}
+        onAction={vi.fn()}
+        onOpenAdd={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("容量:5 天")).toBeTruthy();
   });
 });

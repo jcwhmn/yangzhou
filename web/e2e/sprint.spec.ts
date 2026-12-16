@@ -78,6 +78,11 @@ test("V12-S3 Sprint 全链路——建/指派/开始/完成/backlog/历史 @smok
     0,
   ); // V13-S4:下拉已移除
   await page.getByRole("button", { name: "▶ 开始 Sprint" }).click();
+  // spec 0315(YPJ-464):开始先弹主题/容量录入(可留空),确认后才提交 start
+  const launch = page.getByRole("dialog");
+  await expect(launch).toBeVisible();
+  await launch.getByRole("button", { name: "开始", exact: true }).click();
+  await expect(launch).toBeHidden();
   await expect(
     page.getByRole("button", { name: "✓ 完成 Sprint" }),
   ).toBeVisible();
@@ -166,6 +171,11 @@ test("V13-S4 状态单向按钮——开始时多进行中提示 + 完成", asyn
     .first()
     .click();
   await page.getByRole("button", { name: "▶ 开始 Sprint" }).click();
+  // spec 0315(YPJ-464):开跑先录主题/容量(可留空)
+  const launchA = page.getByRole("dialog");
+  await expect(launchA).toBeVisible();
+  await launchA.getByRole("button", { name: "开始", exact: true }).click();
+  await expect(launchA).toBeHidden();
   await expect(
     page.getByRole("button", { name: "✓ 完成 Sprint" }),
   ).toBeVisible();
@@ -175,6 +185,11 @@ test("V13-S4 状态单向按钮——开始时多进行中提示 + 完成", asyn
     .first()
     .click();
   await page.getByRole("button", { name: "▶ 开始 Sprint" }).click();
+  // spec 0315(YPJ-464):先过录入框,确认后才出 rollover
+  const launchB = page.getByRole("dialog");
+  await expect(launchB).toBeVisible();
+  await launchB.getByRole("button", { name: "开始", exact: true }).click();
+  await expect(launchB).toBeHidden();
   const rollover = page.getByRole("dialog");
   await expect(
     rollover.getByText(/检测到进行中的 Sprint:「Sprint A」/),

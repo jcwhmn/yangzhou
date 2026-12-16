@@ -11,6 +11,19 @@ import {
   Typography,
 } from "@mui/material";
 import { t } from "@/lib/texts";
+
+/** spec 0315(YPJ-464):容量显示(空=—;整数去尾零)。 */
+function capacityText(s: Sprint): string {
+  if (s.capacityValue == null || s.capacityUnit == null)
+    return t.sprintPage.emptyDash;
+  const n = s.capacityValue;
+  const num = Number.isInteger(n) ? String(n) : n.toFixed(1);
+  const unit =
+    s.capacityUnit === "hour"
+      ? t.sprintPage.capacityHour.replace("{n}", num)
+      : t.sprintPage.capacityDay.replace("{n}", num);
+  return unit;
+}
 import { wfFnIcon, wfFnLabel } from "@/lib/groupWorkflow";
 import { SignalChip, type Signal } from "@/components/Verdict";
 import { type Item, type Sprint, type TypeWorkflow } from "../types";
@@ -125,6 +138,16 @@ export function SprintHeader({
             })()}
           </Typography>
         )}
+        {/* spec 0315(YPJ-464):主题与容量(空显示 —;存量 sprint 全空) */}
+        <Typography color="text.secondary" variant="body2">
+          {t.sprintPage.themeLabel.replace(
+            "{value}",
+            sprint.theme ?? t.sprintPage.emptyDash,
+          )}
+        </Typography>
+        <Typography color="text.secondary" variant="body2">
+          {t.sprintPage.capacityLabel.replace("{value}", capacityText(sprint))}
+        </Typography>
         {/* spec 0113/0114:有上层类型才渲染;悬空组显示占位但不可选回(无置空语义) */}
         {parentSel && parentSel.options.length > 0 && (
           <FormControl size="small" sx={{ minWidth: 160 }}>
