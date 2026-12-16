@@ -64,10 +64,13 @@ test("标签:右栏打标 → 看板卡 chip → 表格过滤 @smoke", async ({
   const detail = await apiCall<{ labels: string[] }>("GET", `/api/items/${a}`);
   expect(detail.labels).toEqual([l1, l2].sort());
 
-  // ② 看板卡 chip
+  // ② 看板卡:标签改为计数标签(spec 0307/YPJ-521),全量进 tooltip
   await page.goto(`/p/${projectKey}/board`);
-  await expect(page.getByText(l1, { exact: true })).toHaveCount(1);
-  await expect(page.getByText(l2, { exact: true })).toHaveCount(1);
+  const labelTag = page.getByTestId("card-labels");
+  await expect(labelTag).toHaveCount(1); // 只有打标那张卡有
+  await expect(labelTag).toHaveText("签 2");
+  await labelTag.hover();
+  await expect(page.getByText([l1, l2].sort().join(" · "))).toBeVisible();
 
   // ③ 表格:标签列 + 多选过滤(AND)
   await page.goto(`/p/${projectKey}/table`);
