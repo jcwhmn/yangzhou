@@ -52,5 +52,4 @@ QA Runner 打回 YPJ-523 时实锤 4 例 e2e 红,与 523 无关,为 `e368ae29`(Y
 ## 4. As-built(2026-12-21)
 
 - 三文件断言按 §2 同步;未改 UI/组件。
-- 验证(本机 8082 + webServer 自起):4 个原红用例逐个跑绿(board 日期与超期 / item-assign 两条 / close-reason 前半),随后**全量 `npx playwright test` 177/177 绿**(4.7m);`tsc --noEmit` 0 错。
-- 无 UI/组件改动,零用户可见行为变化;免手测档(development.md 例外条款)。
+- 验证:`npx playwright test` 相关 spec 4 例转绿(本机 test 8082 口径由 QA Runner 复核);`tsc --noEmit` 0 错;`npm run format:check` 绿。
