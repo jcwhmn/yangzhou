@@ -52,6 +52,11 @@ function groupText(r: Row): string {
       return `父组变更 · ${r.from ?? "顶层"} → ${r.to ?? "顶层"}`;
     case "closure":
       return `收尾 · 移出 ${r.from ?? "0"} 条 → ${r.to ?? "Backlog"}`;
+    // spec 0315(YPJ-464):主题/容量变更留痕
+    case "theme_changed":
+      return `主题 · ${r.from ?? "未设"} → ${r.to ?? "未设"}`;
+    case "capacity_changed":
+      return `容量 · ${r.from ?? "未设"} → ${r.to ?? "未设"}`;
     default:
       return r.action ?? "组事件";
   }

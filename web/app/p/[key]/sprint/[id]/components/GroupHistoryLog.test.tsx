@@ -120,4 +120,26 @@ describe("GroupHistoryLog", () => {
       expect(screen.getAllByText(/row-\d+/)).toHaveLength(50),
     );
   });
+  it("renders theme/capacity change rows(spec 0315)", async () => {
+    renderLog([
+      makeRow({
+        objectId: "t1",
+        kind: "group",
+        action: "theme_changed",
+        from: "旧主题",
+        to: "新主题",
+      }),
+      makeRow({
+        objectId: "c1",
+        kind: "group",
+        action: "capacity_changed",
+        from: "40.0hour",
+        to: "120.0hour",
+      }),
+    ]);
+    await waitFor(() =>
+      expect(screen.getByText(/主题 · 旧主题 → 新主题/)).toBeTruthy(),
+    );
+    expect(screen.getByText(/容量 · 40.0hour → 120.0hour/)).toBeTruthy();
+  });
 });
