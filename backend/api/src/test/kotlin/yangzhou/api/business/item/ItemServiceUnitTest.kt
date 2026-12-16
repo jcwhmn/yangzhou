@@ -985,45 +985,42 @@ class ItemServiceUnitTest {
             assertEquals("开始日期不能晚于截止日期", e.message)
         }
 
-        // ---------- YPJ-245(spec 0152 §12.5):due-only 废除——due 有而 start 无 → 400 ----------
+        // ---------- YPJ-523(spec 0312):due-only 合法化(推翻 YPJ-245 §12.5;start/due 独立,唯一不变量双有时 start ≤ due) ----------
 
         @Test
-        fun `due 显式且无 start——400 须先填开始日期(YPJ-245)`() {
-            val e =
-                assertFailsWith<BadRequestException> {
-                    service.update(
-                        itemOid,
-                        title = null,
-                        description = null,
-                        type = null,
-                        statusItemId = null,
-                        parentItemId = null,
-                        dueDateText = "2026-11-25",
-                    )
-                }
+        fun `due 显式且无 start——合法 due-only,警告不反推预估(YPJ-523)`() {
+            val dto =
+                service.update(
+                    itemOid,
+                    title = null,
+                    description = null,
+                    type = null,
+                    statusItemId = null,
+                    parentItemId = null,
+                    dueDateText = "2026-11-25",
+                )
 
-            assertEquals("须先填开始日期", e.message)
-            assertNull(row.dueDate)
+            assertNull(row.startDate)
+            assertEquals(LocalDateTime.parse("2026-11-25T23:59:59"), row.dueDate)
+            assertTrue(dto.warnings.any { "无开始日期" in it })
         }
 
         @Test
-        fun `清 start 残留 due——400(YPJ-245 结果态判定)`() {
+        fun `清 start 残留 due——合法降为 due-only(YPJ-523 独立字段)`() {
             row = row.copy(startDate = LocalDateTime.parse("2026-11-23T09:00"), dueDate = LocalDateTime.parse("2026-11-25T18:00"))
 
-            val e =
-                assertFailsWith<BadRequestException> {
-                    service.update(
-                        itemOid,
-                        title = null,
-                        description = null,
-                        type = null,
-                        statusItemId = null,
-                        parentItemId = null,
-                        startDateText = "",
-                    )
-                }
+            service.update(
+                itemOid,
+                title = null,
+                description = null,
+                type = null,
+                statusItemId = null,
+                parentItemId = null,
+                startDateText = "",
+            )
 
-            assertEquals("须先填开始日期", e.message)
+            assertNull(row.startDate)
+            assertEquals(LocalDateTime.parse("2026-11-25T18:00"), row.dueDate)
         }
 
         @Test
@@ -1194,19 +1191,17 @@ class ItemServiceUnitTest {
         }
 
         @Test
-        fun `due 后写——无 start 400(SRS 12-5,YPJ-245 推翻旧只警告语义)`() {
-            row = row.copy(startDate = null)
+        fun `due 后写——无 start 仅警告不反推预估(YPJ-523 推翻 YPJ-245 400)`() {
+            row = row.copy(startDate = null, estimateValue = 3.0, estimateUnit = "hour")
 
-            val e =
-                assertFailsWith<BadRequestException> {
-                    service.update(
-                        itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null,
-                        dueDateText = "2026-11-23T14:00",
-                    )
-                }
+            val dto =
+                service.update(
+                    itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null,
+                    dueDateText = "2026-11-23T14:00",
+                )
 
-            assertEquals("须先填开始日期", e.message)
-            assertNull(row.estimateValue)
+            assertTrue(dto.warnings.any { "无开始日期" in it })
+            assertEquals(3.0, row.estimateValue)
         }
 
         @Test
@@ -1347,16 +1342,16 @@ class ItemServiceUnitTest {
         }
 
         @Test
-        fun `改预估加显式 due 且无 start——不互算,结果态 400`() {
+        fun `改预估加显式 due 且无 start——双存不互算(YPJ-523 因无 start 跳过 H1)`() {
             row = row.copy(estimateValue = 3.0, estimateUnit = "hour")
-            val e =
-                assertFailsWith<BadRequestException> {
-                    service.update(
-                        itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null,
-                        dueDateText = "2026-11-24T13:00", estimateValueText = "5", estimateUnitText = "hour",
-                    )
-                }
-            assertEquals("须先填开始日期", e.message)
+            val dto =
+                service.update(
+                    itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null,
+                    dueDateText = "2026-11-24T13:00", estimateValueText = "5", estimateUnitText = "hour",
+                )
+            assertEquals(5.0, row.estimateValue)
+            assertEquals(LocalDateTime.parse("2026-11-24T13:00"), row.dueDate)
+            assertTrue(dto.warnings.isEmpty())
         }
 
         @Test

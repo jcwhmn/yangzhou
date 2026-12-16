@@ -880,8 +880,10 @@ class ItemService(
                                 warnings += String.format(W_EST_FROM_DATES, estimateText(value, "hour"))
                             }
                         }
+                    } else {
+                        warnings += W_NO_START_DUE
                     }
-                    // start == null 已被上方 §12.5 400 拦截(YPJ-245),W_NO_START_DUE 死代码删除
+                    // YPJ-523(spec 0312):due-only 合法化,无 start 时预估不反推,仅警告
                 }
                 // 双显式(H1):due+estimate 同请求都变 → 双存不互算;冲突仅警告(后写者为准由前端发送顺序保证)
                 estimateChanged && dueExplicit && start != null && estHours != null -> {
@@ -894,8 +896,7 @@ class ItemService(
                     if (recalc != due) due = recalc
                 }
             }
-            // SRS v4 §12.5(YPJ-245):due-only 废除——**结果态** due 有而 start 无 → 400
-            if (due != null && resultStart == null) throw BadRequestException("须先填开始日期")
+            // YPJ-523(spec 0312):推翻 §12.5(YPJ-245)due-only 废除——start/due 独立字段,唯一不变量 = 双有时 start ≤ due
             if (start != null && due != null && start > due) throw BadRequestException("开始日期不能晚于截止日期")
             if (resultStart != current.startDate || due != current.dueDate) {
                 val old = "${current.startDate ?: "—"} ~ ${current.dueDate ?: "—"}"
@@ -1748,6 +1749,7 @@ internal fun workdayWindowMinutes(ws: LocalTime, we: LocalTime): Long = if (ws =
 // YPJ-243(spec 0150):互算警告文案集中(中文,前端 toast 原文展示)
 private const val W_DUE_FROM_ESTIMATE = "截止时间已按预估重算"
 private const val W_NO_START_ESTIMATE = "无开始日期,截止时间未铺算"
+private const val W_NO_START_DUE = "无开始日期,预估未按起止反推"
 private const val W_DUE_CLEAR_BACKFILL = "截止时间已按预估回填(清除被推算覆盖)"
 private const val W_EST_FROM_DATES = "预估已按起止重算:%s"
 private const val W_EST_CLAMP = "预估超出上限 999,已钳制"
