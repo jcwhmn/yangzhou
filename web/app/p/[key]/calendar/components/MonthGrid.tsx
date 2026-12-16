@@ -14,6 +14,7 @@ import {
   type CalendarRow,
 } from "../utils/monthGrid";
 import { initialOf } from "../utils/filters";
+import { memberColor } from "@/lib/memberAvatar";
 import { statusTint } from "../../gantt/statusTint";
 import type { DayMarker } from "../utils/markers";
 import CalendarFlags from "./CalendarFlags";
@@ -164,6 +165,10 @@ export function MonthGrid({
                   tier,
                   tiers?.count ?? 0,
                 );
+                // YPJ-533(spec 0310):条色 = 负责人色(推翻 §5.5 三色承载,用户拍板);无负责人维持状态色
+                const barColor = row.assigneeName
+                  ? memberColor(row.assigneeName)
+                  : (tint ?? "action.selected");
                 return (
                   <Typography
                     key={`${row.itemId}-${key}`}
@@ -174,13 +179,16 @@ export function MonthGrid({
                     onDragStart={() => onDragStartRow?.(row)}
                     onDragEnd={onDragEnd}
                     sx={{
-                      display: "block",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 0.25,
                       mt: 0.5,
                       px: 0.5,
-                      bgcolor: tint ?? "action.selected", // 三色(§5.5);null/未知 → 410 中性色
+                      bgcolor: barColor,
+                      ...(row.assigneeName ? { color: "#fff" } : {}),
                       borderRadius: 0.5,
                       fontSize: tokens.font.xs,
-                      // YPJ-413(spec 0303):overdue 红边框(不覆盖三色语义)
+                      // YPJ-413(spec 0303):overdue 红边框(不覆盖条色语义)
                       ...(row.overdue
                         ? { border: "1px solid", borderColor: "error.main" }
                         : {}),
@@ -190,8 +198,7 @@ export function MonthGrid({
                         : {}),
                     }}
                   >
-                    {row.overdue ? "⚠ " : ""}
-                    {row.number} {row.title}
+                    {/* YPJ-533:负责人 icon 前置(icon,code,topic 左右排) */}
                     {row.assigneeName && (
                       <Avatar
                         component="span"
@@ -199,13 +206,20 @@ export function MonthGrid({
                           width: 16,
                           height: 16,
                           fontSize: tokens.font.xxs,
-                          ml: 0.5,
-                          verticalAlign: "middle",
+                          bgcolor: "inherit",
+                          flexShrink: 0,
                         }}
                       >
                         {initialOf(row.assigneeName)}
                       </Avatar>
                     )}
+                    <Box
+                      component="span"
+                      sx={{ overflow: "hidden", textOverflow: "ellipsis" }}
+                    >
+                      {row.overdue ? "⚠ " : ""}
+                      {row.number} {row.title}
+                    </Box>
                   </Typography>
                 );
               })}

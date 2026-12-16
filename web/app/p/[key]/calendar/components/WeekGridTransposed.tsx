@@ -18,6 +18,7 @@ import {
   type WeekRow,
 } from "../utils/weekGrid";
 import { initialOf } from "../utils/filters";
+import { memberColor } from "@/lib/memberAvatar";
 import { statusTint } from "../../gantt/statusTint";
 import type { DayMarker } from "../utils/markers";
 import CalendarFlags from "./CalendarFlags";
@@ -279,6 +280,10 @@ export function WeekGridTransposed({
                   tiers?.map.get(seg.row.statusName) ?? null,
                   tiers?.count ?? 0,
                 );
+                // YPJ-533(spec 0310):条色 = 负责人色(推翻 §5.5,用户拍板);无负责人维持状态色
+                const barColor = seg.row.assigneeName
+                  ? memberColor(seg.row.assigneeName)
+                  : (tint ?? "action.selected");
                 const left = plan.minToX(weekRows[seg.rowFrom].fromMin);
                 const width = Math.max(
                   plan.minToX(weekRows[seg.rowTo - 1].toMin) - left,
@@ -303,9 +308,11 @@ export function WeekGridTransposed({
                       onDragEnd={onDragEnd}
                       sx={{
                         height: "100%",
-                        bgcolor: tint ?? "action.selected",
+                        bgcolor: barColor,
+                        ...(seg.row.assigneeName ? { color: "#fff" } : {}),
                         borderRadius: 0.5,
                         px: 0.5,
+                        gap: 0.25,
                         overflow: "hidden",
                         display: "flex",
                         alignItems: "center",
@@ -317,14 +324,16 @@ export function WeekGridTransposed({
                           : {}),
                       }}
                     >
-                      <Typography
-                        variant="caption"
-                        noWrap
-                        title={`${seg.row.overdue ? "⚠ " : ""}${seg.row.number} ${seg.row.title}`}
-                        sx={{ fontSize: tokens.font.xs }}
+                      <Box
+                        component="span"
+                        sx={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 0.25,
+                          minWidth: 0,
+                        }}
                       >
-                        {seg.row.overdue ? "⚠ " : ""}
-                        {seg.row.number} {seg.row.title}
+                        {/* YPJ-533:负责人 icon 前置(icon,code,topic 左右排) */}
                         {seg.row.assigneeName && (
                           <Avatar
                             component="span"
@@ -332,14 +341,23 @@ export function WeekGridTransposed({
                               width: 16,
                               height: 16,
                               fontSize: tokens.font.xxs,
-                              ml: 0.5,
-                              verticalAlign: "middle",
+                              bgcolor: "inherit",
+                              flexShrink: 0,
                             }}
                           >
                             {initialOf(seg.row.assigneeName)}
                           </Avatar>
                         )}
-                      </Typography>
+                        <Typography
+                          variant="caption"
+                          noWrap
+                          title={`${seg.row.overdue ? "⚠ " : ""}${seg.row.number} ${seg.row.title}`}
+                          sx={{ fontSize: tokens.font.xs, overflow: "hidden" }}
+                        >
+                          {seg.row.overdue ? "⚠ " : ""}
+                          {seg.row.number} {seg.row.title}
+                        </Typography>
+                      </Box>
                     </Box>
                   </Box>
                 );
