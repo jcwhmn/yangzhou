@@ -54,6 +54,8 @@ import {
   Settings as SettingsIcon,
   Tune as TuneIcon,
   Label as LabelIcon,
+  ChevronLeft as ChevronLeftIcon,
+  ChevronRight as ChevronRightIcon,
 } from "@mui/icons-material";
 import type { Signal } from "@/components/Verdict";
 
@@ -97,6 +99,25 @@ export default function ProjectLayout({
     }[]
   >([]);
   const [releasesExpanded, setReleasesExpanded] = useState(false);
+  // YPJ-534(spec 0311):左侧栏收起/展开;localStorage 全局持久,默认展开(SSR 安全坏值回展开)
+  const [navOpen, setNavOpen] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("yz.nav.collapsed") === "1") setNavOpen(false);
+    } catch {
+      /* 坏值回展开 */
+    }
+  }, []);
+  const toggleNav = () => {
+    setNavOpen((v) => {
+      try {
+        localStorage.setItem("yz.nav.collapsed", v ? "1" : "0");
+      } catch {
+        /* 静默 */
+      }
+      return !v;
+    });
+  };
   // spec 0249:「全部 sprint」展开态(纯展示态,不持久化)
   const [showAll, setShowAll] = useState(false);
   // spec 0112:两级树——null = 平面模式(无 level-2 类型,现状);expanded = 用户手动开合的父层组集合
@@ -443,7 +464,13 @@ export default function ProjectLayout({
       <Box sx={{ display: "flex", minHeight: "100vh" }}>
         <Box
           component="nav"
-          sx={{ width: 210, flexShrink: 0, bgcolor: "grey.50" }}
+          sx={{
+            width: navOpen ? 210 : 0,
+            flexShrink: 0,
+            bgcolor: "grey.50",
+            overflow: "hidden", // YPJ-534 收起态内容不溢出
+            transition: "width 0.15s",
+          }}
         >
           <Box
             sx={{
@@ -780,9 +807,41 @@ export default function ProjectLayout({
         >
           {/* YPJ-276(用户拍板):详情页不渲染顶栏(工时/收藏/设置三 icon 撤离,右栏顶到页首);其余页(quick-add 槽)保持整条 */}
           {/* YPJ-319(spec 0196):面包屑——非 item 页并入 toolbar 左槽;item 页无 toolbar,以细条挂页首(编号取 URL 段) */}
+          {/* YPJ-534:收起态 → 左上角悬浮展开钮 */}
+          {!navOpen && (
+            <IconButton
+              size="small"
+              aria-label="展开侧栏"
+              data-testid="nav-expand"
+              onClick={toggleNav}
+              sx={{
+                position: "fixed",
+                left: 4,
+                top: 4,
+                zIndex: 1200,
+                bgcolor: "background.paper",
+                border: "1px solid",
+                borderColor: "divider",
+              }}
+            >
+              <ChevronRightIcon fontSize="small" />
+            </IconButton>
+          )}
           {/^\/p\/[^/]+\/i\/[^/]+$/.test(pathname) && (
             <Box sx={{ px: 3, pt: 1 }}>
               <ProjectBreadcrumbs
+                leading={
+                  navOpen ? (
+                    <IconButton
+                      size="small"
+                      aria-label="收起侧栏"
+                      data-testid="nav-collapse"
+                      onClick={toggleNav}
+                    >
+                      <ChevronLeftIcon fontSize="small" />
+                    </IconButton>
+                  ) : undefined
+                }
                 projectKey={String(key)}
                 projectName={projName}
                 current={(
@@ -797,11 +856,29 @@ export default function ProjectLayout({
               fav={fav}
               onToggleFav={toggleFav}
               crumb={
-                <ProjectBreadcrumbs
-                  projectKey={String(key)}
-                  projectName={projName}
-                  current={pageNameOf(pathname)}
-                />
+                <Stack
+                  direction="row"
+                  spacing={0.5}
+                  alignItems="center"
+                  sx={{ minWidth: 0 }}
+                >
+                  {navOpen && (
+                    <IconButton
+                      size="small"
+                      aria-label="收起侧栏"
+                      data-testid="nav-collapse"
+                      onClick={toggleNav}
+                      sx={{ flexShrink: 0 }}
+                    >
+                      <ChevronLeftIcon fontSize="small" />
+                    </IconButton>
+                  )}
+                  <ProjectBreadcrumbs
+                    projectKey={String(key)}
+                    projectName={projName}
+                    current={pageNameOf(pathname)}
+                  />
+                </Stack>
               }
             />
           )}
