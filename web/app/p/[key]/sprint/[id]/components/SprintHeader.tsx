@@ -109,6 +109,22 @@ export function SprintHeader({
         <Typography color="text.secondary" variant="body2">
           {sprint.startDate ?? "—"} ~ {sprint.endDate ?? "—"}
         </Typography>
+        {/* spec 0313(YPJ-538):规模计数——数据取页内 items,完成 = FINAL 状态票数;未载/空不渲染 */}
+        {items !== null && items.length > 0 && (
+          <Typography color="text.secondary" variant="body2">
+            {(() => {
+              const finalNames = new Set(
+                wf.filter((s) => s.statusType === "FINAL").map((s) => s.name),
+              );
+              return t.sprintPage.itemCount
+                .replace("{total}", String(items.length))
+                .replace(
+                  "{done}",
+                  String(items.filter((i) => finalNames.has(i.status)).length),
+                );
+            })()}
+          </Typography>
+        )}
         {/* spec 0113/0114:有上层类型才渲染;悬空组显示占位但不可选回(无置空语义) */}
         {parentSel && parentSel.options.length > 0 && (
           <FormControl size="small" sx={{ minWidth: 160 }}>
