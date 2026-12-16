@@ -29,6 +29,15 @@ const intervalArg = argv.indexOf("--interval");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const stamp = () => new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 
+/** YPJ-527(spec 0314):控制台行时间前缀——给人看的本地时刻;run.log 仍走 UTC ISO（机器比对）。 */
+const ts = () => {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+const qlog = (msg) => console.log(`[qa] ${ts()} ${msg}`);
+const qerr = (msg) => console.error(`[qa] ${ts()} ${msg}`);
+
 // YPJ-509(spec 0299):环境故障记账,进程生命周期(重启即清,跨进程仍可重试)。
 // 必须模块顶层:alertEnv 是模块级函数,与 pickNext 的过滤共用同一 Set —— 原 bug 即只有读没有写。
 const attempted = new Set();
@@ -46,7 +55,7 @@ async function main() {
     if (!hit) throw new Error(`项目 ${cfg.project} 无状态列「${name}」`);
     return hit.statusId;
   };
-  console.log(`[qa] 账号 ${me.displayName} · 项目 ${cfg.project} · ${cfg.baseUrl}${dryRun ? " · DRY-RUN" : ""}`);
+  qlog(`账号 ${me.displayName} · 项目 ${cfg.project} · ${cfg.baseUrl}${dryRun ? " · DRY-RUN" : ""}`);
 
   for (;;) {
     const row = await pickNext(api, cfg, state, me.displayName, attempted);
@@ -58,7 +67,7 @@ async function main() {
     try {
       await runOne({ api, cfg, state, row, me, statusId });
     } catch (e) {
-      console.error(`[qa] ${row.number} 运行异常:${e.message}`);
+      qerr(`${row.number} 运行异常:${e.message}`);
     }
     if (once) break;
   }
@@ -84,7 +93,7 @@ async function pickNext(api, cfg, state, selfName, attempted) {
     for (const r of rows) {
       const plan = parseChecklist(entries.find((e) => e.item.itemId === r.itemId).item.description);
       console.log(
-        `[dry-run] ${r.number} 返工=${r.rework} entry=${r.entryAt} branch=${r.branch} dev=${r.developer?.name ?? "?"} ` +
+        `[dry-run] ${ts()} ${r.number} 返工=${r.rework} entry=${r.entryAt} branch=${r.branch} dev=${r.developer?.name ?? "?"} ` +
           `plan=${JSON.stringify(plan)} 已完成=${alreadyDone(state, r)}`,
       );
     }
@@ -98,7 +107,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   mkdirSync(runDir, { recursive: true });
   const relDir = path.relative(cfg.repoRoot, runDir).replace(/\\/g, "/");
   const log = (msg) => {
-    console.log(`[qa] ${row.number} ${msg}`);
+    qlog(`${row.number} ${msg}`);
     appendFileSync(path.join(runDir, "run.log"), `${new Date().toISOString()} ${msg}\n`);
   };
   const done = (action) => {
@@ -302,7 +311,7 @@ async function pinTop(api, cfg, row, statusName) {
       .map((i) => i.itemId);
     await api.applyBoardOrder(cfg.project, [row.itemId, ...rest]);
   } catch (e) {
-    console.log(`[qa] ${row.number} 置顶失败(不阻断):${e.message}`);
+    qlog(`${row.number} 置顶失败(不阻断):${e.message}`);
   }
 }
 
@@ -325,10 +334,10 @@ async function alertEnv(api, cfg, row, me, title, detail) {
     runRelDir: "", extra: `${title}\n${detail ?? ""}`,
   }));
   await notify(cfg, { title: `${row.number} QA 环境故障`, lines: [title] }).catch(() => {});
-  console.error(`[qa] ${row.number} 环境故障:${title}`);
+  qerr(`${row.number} 环境故障:${title}`);
 }
 
 main().catch((e) => {
-  console.error(`[qa] 致命:${e.stack ?? e.message}`);
+  qerr(`致命:${e.stack ?? e.message}`);
   process.exit(1);
 });
