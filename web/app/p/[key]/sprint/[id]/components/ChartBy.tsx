@@ -38,7 +38,14 @@ export function ChartBy({
       height={260}
       layout="horizontal"
       yAxis={[{ scaleType: "band", data: rows.map((r) => r.name) }]}
-      series={[{ label: t.sprintCharts.count, data: rows.map((r) => r.count) }]}
+      // YPJ-537(spec 0312):条形末端显数值,免读者用长度估数
+      series={[
+        {
+          label: t.sprintCharts.count,
+          data: rows.map((r) => r.count),
+          barLabel: "value",
+        },
+      ]}
       {...rest}
     />
   );
