@@ -138,3 +138,10 @@
 
 - 卡片视觉风格重做(配色/圆角/字体阶)、看板列宽改造、表格密度、甘特行高。
 - 「重要性」改为用户可配置(将来若需,走 Attribute/项目设置,另立票)。
+## As-built(2026-12-18 回填,PR #476 已合并)
+
+- 交付面:`lib/cardDensity.ts`(shortNumber/abbrevGroupName/cardDateLabel/overdueDays/glyphCount,10 单测)+ `components/MemberAvatar.tsx`(519)+ `components/ItemCodeTrail.tsx`(520;0307 加可选 `shorten` 与 `numberAs="strong"`)+ `tokens.memberPalette`/`tokens.font.cardTitle` + `texts.board.card*` 文案键 + `BoardCard` 三行重写(13 组件用例 BC1-BC13)。
+- 与 §3 定稿的两处实现细节偏差(均属细化,非行为变更):①降级带日期打头(`12/26 · 超N天 · 2天`,红色只压日期+超期)——走查②采纳后的最终形态;②阻塞源 ≤2 并**缩略号**常显(`阻塞 5、7`),>2 只写「阻塞」。
+- 7 轮走查追加全程在同分支(9693deb7 定版 → d1af628a 组名缩略 → e303db80 左贴边 → bd59f15b 视觉追加 → 8e2d8a86 sprint 复位 → 9c5ee615 走查 4 条 → 2b3731b8 e2e 断言跟新)。
+- 首轮 CI e2e 红:`label.spec.ts` 断言「标签名上卡面」与 0307 有意行为冲突 → 断言跟新为「计数标签 + tooltip 全量」(`2b3731b8`);其余 backend/web/ratio 全程绿。
+- 用户手测 15 条(M1-M15)回填「全部通过」。**prod 观察项**:Done 卡省组名/预估、头像同首字母撞名、阻塞 3+ 前置并号换行、标签计数可读性、长标题 2 行是否够。
