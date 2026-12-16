@@ -4,7 +4,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { YzApi } from "./api.mjs";
-import { portBusy, rebuildTest } from "./build.mjs";
+import { portBusy, rebuildTest, waitHealthy } from "./build.mjs";
 import { parseChecklist } from "./checklist.mjs";
 import { loadConfig } from "./config.mjs";
 import { checkoutDetached, diffStat, fetchPrune, hasOpenPr, headSha, remoteBranchExists } from "./git.mjs";
@@ -12,7 +12,7 @@ import { waitUnlocked } from "./lock.mjs";
 import { notify } from "./notify.mjs";
 import { run } from "./proc.mjs";
 import { alreadyDone, buildQueue, pickRunnable, recordEnvFailure } from "./queue.mjs";
-import { loadState, markDone, saveState } from "./state.mjs";
+import { cachedSteps, loadState, markDone, markStep, saveState } from "./state.mjs";
 import { resetTestDb, runApiHttp, runE2e } from "./verify.mjs";
 import { ACTION, decide } from "./verdict.mjs";
 import { createPr, failureComment, prBody, successComment } from "./writeback.mjs";
@@ -161,30 +161,48 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   }
   const sha = await headSha(cfg.repoRoot);
   log(`分支就绪 ${row.branch}@${sha}`);
-  // pnpm 是 .cmd:Windows 直接 spawn 会 EINVAL;经 cmd.exe 显式调(参数为常量,无注入面)
-  const inst = await run(
-    process.platform === "win32" ? "cmd.exe" : "pnpm",
-    process.platform === "win32"
-      ? ["/d", "/s", "/c", "pnpm install --frozen-lockfile"]
-      : ["install", "--frozen-lockfile"],
-    { cwd: path.join(cfg.repoRoot, "web"), timeoutMs: cfg.timeouts.install },
-  );
-  if (inst.code !== 0) {
-    await alertEnv(api, cfg, row, me, "pnpm install 失败", inst.stderr || inst.stdout);
-    return;
-  }
-  const build = await rebuildTest({ repoRoot: cfg.repoRoot, mainRepoRoot: cfg.mainRepoRoot, timeouts: cfg.timeouts, log });
-  if (!build.ok) {
-    if (build.faultClass === "build") {
-      await api.comment(row.itemId, failureComment({
-        number: row.number, branch: row.branch, sha, verdict: "return-dev", e2e: null, apiHttp: null,
-        runRelDir: relDir, extra: build.detail,
-      }));
-      await sendBack(api, cfg, row, IN_PROGRESS, "编译/构建错");
-      return done("build-fault");
+  // YPJ-530(spec 0317):同 headSha 已绿阶段不重跑(rework 从失败点续跑;sha 变自动作废)
+  const steps = cachedSteps(state, row.itemId, sha);
+  const stepLog = (name) => log(`${name} 同 sha 已绿,跳过`);
+  const mark = (step, value) => {
+    markStep(state, row.itemId, sha, step, value);
+    saveState(cfg.runsDir, state);
+  };
+  if (steps.install) stepLog("pnpm install");
+  else {
+    // pnpm 是 .cmd:Windows 直接 spawn 会 EINVAL;经 cmd.exe 显式调(参数为常量,无注入面)
+    const inst = await run(
+      process.platform === "win32" ? "cmd.exe" : "pnpm",
+      process.platform === "win32"
+        ? ["/d", "/s", "/c", "pnpm install --frozen-lockfile"]
+        : ["install", "--frozen-lockfile"],
+      { cwd: path.join(cfg.repoRoot, "web"), timeoutMs: cfg.timeouts.install },
+    );
+    if (inst.code !== 0) {
+      await alertEnv(api, cfg, row, me, "pnpm install 失败", inst.stderr || inst.stdout);
+      return;
     }
-    await alertEnv(api, cfg, row, me, "重建 test 容器失败", build.detail);
-    return;
+    mark("install", true);
+  }
+  // 缓存命中但容器已被停/换掉 → 不拿健康假设充数,照常重建
+  let buildGreen = Boolean(steps.build);
+  if (buildGreen) buildGreen = await waitHealthy(5_000);
+  if (buildGreen) stepLog("重建 test");
+  else {
+    const build = await rebuildTest({ repoRoot: cfg.repoRoot, mainRepoRoot: cfg.mainRepoRoot, timeouts: cfg.timeouts, log });
+    if (!build.ok) {
+      if (build.faultClass === "build") {
+        await api.comment(row.itemId, failureComment({
+          number: row.number, branch: row.branch, sha, verdict: "return-dev", e2e: null, apiHttp: null,
+          runRelDir: relDir, extra: build.detail,
+        }));
+        await sendBack(api, cfg, row, IN_PROGRESS, "编译/构建错");
+        return done("build-fault");
+      }
+      await alertEnv(api, cfg, row, me, "重建 test 容器失败", build.detail);
+      return;
+    }
+    mark("build", true);
   }
   writeFileSync(path.join(runDir, "build.log"), "ok");
 
@@ -198,9 +216,14 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   log(`清单 ${JSON.stringify(plan)}`);
 
   // E:执行(e2e 与 api.http 独立,任红仍跑另一项以聚合信息)
-  let e2e = null;
-  let apiHttp = null;
-  if (plan.e2e) {
+  // YPJ-530(spec 0317):e2e/api.http 的缓存额外要求 planKey 一致——清单过滤串变了不得拿旧结果的绿充数
+  const planKey = `${plan.e2e ?? ""}|${plan.apiHttp ? "1" : "0"}`;
+  const planCached = steps.planKey === planKey;
+  let e2e = planCached && steps.e2e ? steps.e2e : null;
+  let apiHttp = planCached && steps.apiHttp ? steps.apiHttp : null;
+  if (e2e) stepLog(`e2e(${plan.e2e})`);
+  if (apiHttp) stepLog("api.http");
+  if (plan.e2e && !e2e) {
     log(`跑 e2e(${plan.e2e})`);
     e2e = await runE2e({
       repoRoot: cfg.repoRoot, spec: plan.e2e, frontPort: cfg.e2eFrontPort,
@@ -212,8 +235,10 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
       return;
     }
     log(`e2e ${e2e.ok ? "绿" : "红"}:通过 ${e2e.passed}/${e2e.total}`);
+    mark("planKey", planKey);
+    mark("e2e", e2e.ok ? { ok: true, passed: e2e.passed, total: e2e.total, failed: [] } : null);
   }
-  if (plan.apiHttp) {
+  if (plan.apiHttp && !apiHttp) {
     // api.http 非幂等(实锤:同库连跑两次,第二次固定 8 处红) → 每次尝试都必须先清库补种,
     // 否则"重跑一次"只是在脏库上再红一遍,白费 3 分钟。
     for (let attempt = 1; attempt <= 2 && !apiHttp?.ok; attempt++) {
@@ -233,6 +258,8 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
       if (!r.ok) log(`api.http 第 ${attempt} 次红${attempt === 1 ? ",清库重跑一次" : ""}`);
     }
     log(`api.http ${apiHttp.ok ? "绿" : "红"}`);
+    mark("planKey", planKey);
+    mark("apiHttp", apiHttp.ok ? { ok: true, summary: apiHttp.summary } : null);
   }
 
   // F:判定
