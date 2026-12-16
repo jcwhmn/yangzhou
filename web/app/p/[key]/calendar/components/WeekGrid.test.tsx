@@ -285,4 +285,22 @@ describe("WeekGrid", () => {
     expect(col?.textContent).toContain("R1");
     expect(container.querySelector('[data-day="2026-12-08"]')).not.toBeNull();
   });
+
+  it("C? 周条是链接:?from=calendar,外层 Box 保拖拽(YPJ-531)", () => {
+    const cols = buildWeekColumns(new Date(2026, 11, 8), 1);
+    const { container } = render(
+      <WeekGrid
+        projectKey="P"
+        columns={cols}
+        weekRows={buildWeekRows(proj)}
+        rows={[row()]}
+        onDragStartRow={vi.fn()}
+      />,
+    );
+    const seg = container.querySelector('[data-day="2026-12-08"] [data-seg]');
+    const a = seg?.querySelector("a");
+    expect(a?.getAttribute("href")).toBe("/p/P/i/YPJ-7?from=calendar");
+    expect(a?.getAttribute("draggable")).toBe("false");
+    expect(seg?.querySelector("[draggable='true']")).not.toBeNull();
+  });
 });

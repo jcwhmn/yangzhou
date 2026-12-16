@@ -3,6 +3,7 @@
 // YPJ-412(spec 0298 §2.3):右侧未排期抽屉(SRS §4.4)。本期只读(拖入归 415)。
 // N = 全量口径计数(SRS §3.9,与甘特未排期组一致),不受网格筛选影响。
 import { Avatar, Box, Button, Drawer, Typography } from "@mui/material";
+import Link from "next/link";
 import { t } from "@/lib/texts";
 import { tokens } from "@/lib/tokens";
 import { initialOf } from "../utils/filters";
@@ -12,12 +13,15 @@ export function UnscheduledDrawer({
   open,
   rows,
   dueOnly = [],
+  projectKey,
   onClose,
   onDragStartRow,
   onDragEnd,
 }: {
   open: boolean;
   rows: CalendarRow[];
+  /** YPJ-531:条目链接进详情 */
+  projectKey: string;
   /** due-only 历史坏数据(SRS §12-D1):尾部灰显、不可拖、不计入 N */
   dueOnly?: CalendarRow[];
   onClose: () => void;
@@ -97,12 +101,29 @@ export function UnscheduledDrawer({
                 ⠿
               </Box>
             )}
-            <Typography variant="caption" sx={{ minWidth: 72 }} noWrap>
-              {r.number}
-            </Typography>
-            <Typography variant="body2" noWrap sx={{ flex: 1 }} title={r.title}>
-              {r.title}
-            </Typography>
+            <Link
+              href={`/p/${projectKey}/i/${r.number}?from=calendar`}
+              draggable={false}
+              style={{
+                display: "flex",
+                flex: 1,
+                minWidth: 0,
+                alignItems: "center",
+                color: "inherit",
+              }}
+            >
+              <Typography variant="caption" sx={{ minWidth: 72 }} noWrap>
+                {r.number}
+              </Typography>
+              <Typography
+                variant="body2"
+                noWrap
+                sx={{ flex: 1 }}
+                title={r.title}
+              >
+                {r.title}
+              </Typography>
+            </Link>
             {r.assigneeName && (
               <Avatar sx={{ width: 20, height: 20, fontSize: tokens.font.xs }}>
                 {initialOf(r.assigneeName)}

@@ -5,6 +5,7 @@
 // 刷新粒度 = 进视图 + 每 5 分钟,SRS §12 D5 实现定口径)。
 import { useEffect, useMemo, useState } from "react";
 import { Avatar, Box, Typography } from "@mui/material";
+import Link from "next/link";
 import { t } from "@/lib/texts";
 import { tokens } from "@/lib/tokens";
 import { dayKey, type CalendarRow } from "../utils/monthGrid";
@@ -282,38 +283,49 @@ export function WeekGrid({
                           : {}),
                       }}
                     >
-                      <Typography
-                        variant="caption"
-                        // YPJ-507 用户需求:条上编号/标题换行显示;单格条高度不足仍单行,跨格条两行截断
-                        noWrap={seg.rowTo - seg.rowFrom < 2}
-                        {...(seg.rowTo - seg.rowFrom >= 2
-                          ? {
-                              display: "-webkit-box",
-                              WebkitBoxOrient: "vertical",
-                              WebkitLineClamp: 2,
-                              overflow: "hidden",
-                            }
-                          : {})}
-                        title={`${seg.row.overdue ? "⚠ " : ""}${seg.row.number} ${seg.row.title}`}
-                        sx={{ fontSize: tokens.font.xs }}
+                      <Link
+                        href={`/p/${projectKey}/i/${seg.row.number}?from=calendar`}
+                        draggable={false}
+                        style={{
+                          display: "block",
+                          minWidth: 0,
+                          flex: 1,
+                          color: "inherit",
+                        }}
                       >
-                        {seg.row.overdue ? "⚠ " : ""}
-                        {seg.row.number} {seg.row.title}
-                        {seg.row.assigneeName && (
-                          <Avatar
-                            component="span"
-                            sx={{
-                              width: 16,
-                              height: 16,
-                              fontSize: tokens.font.xxs,
-                              ml: 0.5,
-                              verticalAlign: "middle",
-                            }}
-                          >
-                            {initialOf(seg.row.assigneeName)}
-                          </Avatar>
-                        )}
-                      </Typography>
+                        <Typography
+                          variant="caption"
+                          // YPJ-507 用户需求:条上编号/标题换行显示;单格条高度不足仍单行,跨格条两行截断
+                          noWrap={seg.rowTo - seg.rowFrom < 2}
+                          {...(seg.rowTo - seg.rowFrom >= 2
+                            ? {
+                                display: "-webkit-box",
+                                WebkitBoxOrient: "vertical",
+                                WebkitLineClamp: 2,
+                                overflow: "hidden",
+                              }
+                            : {})}
+                          title={`${seg.row.overdue ? "⚠ " : ""}${seg.row.number} ${seg.row.title}`}
+                          sx={{ fontSize: tokens.font.xs }}
+                        >
+                          {seg.row.overdue ? "⚠ " : ""}
+                          {seg.row.number} {seg.row.title}
+                          {seg.row.assigneeName && (
+                            <Avatar
+                              component="span"
+                              sx={{
+                                width: 16,
+                                height: 16,
+                                fontSize: tokens.font.xxs,
+                                ml: 0.5,
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              {initialOf(seg.row.assigneeName)}
+                            </Avatar>
+                          )}
+                        </Typography>
+                      </Link>
                     </Box>
                   </Box>
                 );
