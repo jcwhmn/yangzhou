@@ -65,6 +65,13 @@ function memberSuffix(r: Row): string {
   return `${r.from ? ` · ← 来自 ${r.from}` : ""} · ${reason}`;
 }
 
+/** spec 0314(YPJ-539):item 级工作时刻——开始/完成工作;带票号可回链详情。 */
+function itemText(projectKey: string, r: Row): string {
+  const code = r.itemNumber != null ? `${projectKey}-${r.itemNumber} ` : "";
+  const when = r.action === "completed" ? "完成工作" : "开始工作";
+  return `${code}${r.itemTitle ?? "—"} · ${when}`;
+}
+
 export function GroupHistoryLog({
   projectKey,
   groupId,
@@ -111,9 +118,11 @@ export function GroupHistoryLog({
                 }${r.itemTitle ?? "—"}${memberSuffix(r)}`
               : r.kind === "group"
                 ? groupText(r)
-                : r.to
-                  ? `${SOURCE_ZH[r.source ?? ""] ?? r.source} · ${r.from ?? "—"} → ${r.to}`
-                  : (SOURCE_ZH[r.source ?? ""] ?? r.source ?? "")}
+                : r.kind === "item"
+                  ? itemText(projectKey, r)
+                  : r.to
+                    ? `${SOURCE_ZH[r.source ?? ""] ?? r.source} · ${r.from ?? "—"} → ${r.to}`
+                    : (SOURCE_ZH[r.source ?? ""] ?? r.source ?? "")}
           </Typography>
         ))}
         {all.length > shown.length && (
