@@ -44,6 +44,8 @@ export function ChartBy({
           label: t.sprintCharts.count,
           data: rows.map((r) => r.count),
           barLabel: "value",
+          // 横向条形默认标签在条内居中,短条看不清 → 挪到条外右侧
+          barLabelPlacement: "outside",
         },
       ]}
       {...rest}
