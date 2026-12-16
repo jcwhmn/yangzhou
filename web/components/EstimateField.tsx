@@ -64,7 +64,12 @@ export function EstimateField({
   }
 
   return (
-    <Stack direction="row" spacing={1} alignItems="center">
+    <Stack
+      direction="row"
+      spacing={1}
+      alignItems="center"
+      sx={{ flexWrap: "wrap" }}
+    >
       <TextField
         select
         label={t.estimate.label}
