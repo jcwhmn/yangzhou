@@ -964,8 +964,8 @@ export const t = {
     filteredEmptyHint: "放宽或清除筛选条件后重试。",
     // YPJ-516(spec 0302):拖拽平移
     dragFailed: "拖拽失败:",
-    // YPJ-517(spec 0302 §1.1 / SRS §12-D1):due-only 尾条
-    dueOnlyGroup: "缺开始日期(due-only 历史数据,请到详情页修正)",
+    // YPJ-517(spec 0302 §1.1 / SRS §12-D1):due-only 尾条;YPJ-523 起为合法形态,文案去「历史数据/修正」口径
+    dueOnlyGroup: "仅截止日期(未填开始日期)",
     missingStart: "缺开始日期",
     // YPJ-518(spec 0302 §1.1 / SRS §6.4 Q-D):无预估拖入必须先收预估,拒绝则不落位
     estPromptTitle: "拖入前先填预估",

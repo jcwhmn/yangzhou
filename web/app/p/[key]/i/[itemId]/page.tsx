@@ -572,18 +572,13 @@ export default function ItemDetailPage() {
           }),
       priority,
     };
-    // YPJ-282:即时保存下用户可能先填 due(due-only 会被后端 400 拒,§12.5);
-    // start 空时随 due 同日占位(提交者可见:同请求双显式,不走互算),与保存按钮行为一致。
     // YPJ-507 走查实锤:start 非空时必须带时刻(曾返回纯日期覆盖 base 的完整拼接,后端 date-only 静默补 workdayStart)。
+    // YPJ-523(spec 0312):due-only 合法化,start 空 → 显式空串,不再以 due 同日占位(后端承认无 start 的 due-only)。
     const effectiveStart = startDate
       ? startTime
         ? `${startDate}T${startTime}`
         : startDate
-      : dueDate
-        ? startTime
-          ? `${dueDate}T${startTime}`
-          : dueDate
-        : "";
+      : "";
     const startPart = startIncomplete ? {} : { startDate: effectiveStart };
     const duePart = {
       dueDate: dueDate ? (dueTime ? `${dueDate}T${dueTime}` : dueDate) : "",

@@ -3713,14 +3713,18 @@ Content-Type: application/json
     client.global.set("item245", response.body.itemId);
 %}
 
-### [负例] 只带 due 无 start → 400「须先填开始日期」(存量 due-only 行不受影响)
+### [正例] 只带 due 无 start → 200 due-only 合法(YPJ-523/spec 0312,推翻 YPJ-245 400;date-only due = 当日日末 23:59:59,warnings 含「无开始日期」)
 PATCH {{host}}/api/items/{{item245}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "dueDate": "2026-12-01" }
 
-> {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.startDate === null, "预期 startDate null,实际 " + response.body.startDate);
+    client.assert((response.body.warnings || []).some(w => w.includes("无开始日期")), "预期含「无开始日期」警告");
+%}
 
 ### [正例] start+due 同发 → 200(排期窗口;date-only due = 当日日末 23:59:59)
 PATCH {{host}}/api/items/{{item245}}
@@ -3743,14 +3747,18 @@ Content-Type: application/json
     client.log("start 保持 ✓ due=2026-12-02T23:59:59 ✓");
 %}
 
-### [负例] 清 start 残留 due → 400(结果态判定)
+### [正例] 清 start 残留 due → 200 降为 due-only(YPJ-523:两字段独立,同一合法终态不因到达路径区别对待)
 PATCH {{host}}/api/items/{{item245}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "startDate": "" }
 
-> {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.startDate === null, "预期 startDate null");
+    client.assert(response.body.dueDate === "2026-12-02T23:59:59", "预期 due 保持,实际 " + response.body.dueDate);
+%}
 
 ### 清场:删一次性项目(.force 物理删)
 DELETE {{host}}/api/projects/{{key245}}?force=true

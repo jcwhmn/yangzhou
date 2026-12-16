@@ -108,7 +108,7 @@ Group Anchor 不是 Parent 的独立时间线;它只决定符合条件的叶 Ite
 `anchor = startDate ?? 依赖锚`;显式 start 永远优先。
 
 ### 5.2 互斥场景(计划层,未开始/进行中/完成同形)
-**主线保证必有 startDate**(sprint 拉入占位 = sprint 开始,§13;due 无 start 契约拒绝,§12.5)——case1/case2 在主线数据中**不发生**;规则保留仅作历史/坏数据兜底。
+**主线保证必有 startDate**(sprint 拉入占位 = sprint 开始,§13;due-only 合法形态见下)——case1/case2 仅无日期坏数据触发,规则保留作兜底。
 
 | Case | Estimate | 锚 | Due | 渲染 |
 |---|---|---|---|---|
@@ -118,7 +118,7 @@ Group Anchor 不是 Parent 的独立时间线;它只决定符合条件的叶 Ite
 | 3b | 无 | 有 | 无 | 蓝点 @ 锚 |
 | 4 | 有 | 有 | 有 | 蓝条 start→due(due 缺省由 Estimate 铺算,互算语义一般已存储) |
 
-- **due-only(无 start 有 due)已废除**(2026-11-21 拍板):创建/更新时 dueDate 有而 startDate 无 → 400「须先填开始日期」(§12.5);菱形渲染规则仅为历史数据兼容保留,新数据不会再产生。
+- **due-only(无 start 有 due)合法**(2026-12-21 YPJ-523 拍板,推翻 2026-11-21 废除):dueDate 有而 startDate 无可创建/更新;菱形渲染规则 = 常态路径(不再是历史兼容)。唯一不变量 = 双有时 start ≤ due(§12.5)。
 
 ### 5.3 Group Anchor 借锚(兜底路径,主线不触发)
 仅用于 case1/2 兜底;借锚 = 父链上溯最近祖先的 startDate;全链无 → 未排期组;借锚来源在 Hover 卡中解释。
@@ -276,8 +276,8 @@ Milestone/Release 时点画成贯穿行区竖线(今日线同族):**虚线=计�
 ### 12.4 清空 due
 显式清 due 且 Estimate 有 → due 立即铺算回填 + 警告;无 start 时 Estimate 只存不铺算。
 
-### 12.5 异常与校验(2026-11-21 拍板)
-- **dueDate 有而 startDate 无 → 400「须先填开始日期」**(due-only 废除;无论 Estimate 与否)。
+### 12.5 异常与校验(2026-12-21 YPJ-523 修订,推翻 2026-11-21 口径)
+- **due-only 合法**(YPJ-523/spec 0312:start/due 独立字段,四种填/清组合全部成立;无 start 时 due 后写不反推 Estimate,仅警告「无开始日期,预估未按起止反推」)。
 - due<start → 400;反推 0h → 条零时长最小 3px。
 - PATCH 响应可带 warnings(前端 Snackbar toast 展示)。**契约现状 = `warnings: string[]`(中文文案,前端原文展示);code/field/severity 结构化升级另票,升级前前端不得依赖解析文案判断类型(§14)。**
 
