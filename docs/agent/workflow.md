@@ -93,6 +93,8 @@ QA 一次只做一张,取队列时按:
 
 ## 接班/停手前自检:先扫自己的三张表(2026-12-17 定,用户拍板)
 
+> **接班第一动作(2026-12-18 用户拍板)**:`git fetch` 后重读 **origin/main** 的 `docs/agent/workflow.md`(及关联 agent 文档)+ **主 checkout** `D:\code\yangzhou\.scratch\handoff\CURRENT.md`;**不信任本地 `.scratch` 里的 handoff 副本**(per-checkout 目录,可能过期)。
+
 **任何 agent 在停手(收口/handoff/等待用户)之前,必须先做这三项检查**,顺序固定,结果写进 handoff:
 
 1. **Manual Test 列里指派给自己的票**:逐张读最近 comment——
