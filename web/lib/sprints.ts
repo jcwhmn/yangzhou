@@ -18,6 +18,10 @@ export type Sprint = {
   completedAt: string | null;
   firstItemStartedAt: string | null;
   lastItemCompletedAt: string | null;
+  /** spec 0315(YPJ-464):主题与容量(开跑录入;planned 可空;存量 null)。 */
+  theme: string | null;
+  capacityValue: number | null;
+  capacityUnit: string | null;
 };
 
 /** spec 0112:树节点(非叶层组带 isParent 标记);spec 0252 增 level/childTypeKey。 */
@@ -64,6 +68,9 @@ type GroupDto = {
   completedAt: string | null;
   firstItemStartedAt: string | null;
   lastItemCompletedAt: string | null;
+  theme?: string | null;
+  capacityValue?: number | null;
+  capacityUnit?: string | null;
 };
 
 type GroupTypeDto = { typeKey: string; name: string; level: number | null };
@@ -98,6 +105,10 @@ function toSprint(g: GroupDto): Sprint {
     completedAt: g.completedAt,
     firstItemStartedAt: g.firstItemStartedAt,
     lastItemCompletedAt: g.lastItemCompletedAt,
+    // spec 0315(YPJ-464):列表端点已回字段;缺失(旧后端/其他调用)按 null 兜底
+    theme: g.theme ?? null,
+    capacityValue: g.capacityValue ?? null,
+    capacityUnit: g.capacityUnit ?? null,
   };
 }
 

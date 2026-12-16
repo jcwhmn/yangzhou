@@ -14,6 +14,10 @@ export type Sprint = {
   completedAt: string | null;
   firstItemStartedAt: string | null;
   lastItemCompletedAt: string | null;
+  /** spec 0315(YPJ-464):主题与容量。 */
+  theme: string | null;
+  capacityValue: number | null;
+  capacityUnit: string | null;
 };
 export type Item = {
   itemId: string;
