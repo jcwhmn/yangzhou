@@ -1,6 +1,6 @@
 // YPJ-516(spec 0302 §2.6):拖拽纯函数。落点三口径、平移双日期/start-only、坏值。
 import { describe, expect, it } from "vitest";
-import { buildMovePatch, dropDateTime, localStamp } from "./drag";
+import { buildMovePatch, dropDateTime, localStamp, planDrop } from "./drag";
 
 describe("localStamp", () => {
   it("本地串 YYYY-MM-DDTHH:mm(分钟精度,不 toISOString)", () => {
@@ -70,5 +70,76 @@ describe("buildMovePatch", () => {
         new Date(2026, 11, 10, 9, 0),
       ),
     ).toEqual({ startDate: "2026-12-10T09:00" });
+  });
+});
+
+// YPJ-518(spec 0302 §2.2 真值表):落点决策——有预估直接 PATCH,无预估转弹窗,平移走 buildMovePatch
+describe("planDrop", () => {
+  it("抽屉·有预估 → 只发 startDate(后端果随因铺 due)", () => {
+    expect(
+      planDrop(
+        "unscheduled",
+        {
+          startDate: null,
+          dueDate: null,
+          estimateValue: 3,
+          estimateUnit: "hour",
+        },
+        "2026-12-17",
+        null,
+        "09:00",
+      ),
+    ).toEqual({ kind: "patch", patch: { startDate: "2026-12-17T09:00" } });
+  });
+  it("抽屉·无预估 → prompt 带上落点时刻(不产生 PATCH)", () => {
+    expect(
+      planDrop(
+        "unscheduled",
+        {
+          startDate: null,
+          dueDate: null,
+          estimateValue: null,
+          estimateUnit: null,
+        },
+        "2026-12-17",
+        14,
+        "09:00",
+      ),
+    ).toEqual({ kind: "prompt", startDate: "2026-12-17T14:00" });
+  });
+  it("平移 → buildMovePatch 载荷(双日期同移)", () => {
+    expect(
+      planDrop(
+        "move",
+        {
+          startDate: "2026-12-10T09:00",
+          dueDate: "2026-12-12T18:00",
+          estimateValue: 2,
+          estimateUnit: "day",
+        },
+        "2026-12-17",
+        null,
+        "09:00",
+      ),
+    ).toEqual({
+      kind: "patch",
+      patch: { startDate: "2026-12-17T09:00", dueDate: "2026-12-19T18:00" },
+    });
+  });
+  it("平移·start 缺失 → null(无载荷)", () => {
+    expect(
+      planDrop(
+        "move",
+        {
+          startDate: null,
+          dueDate: null,
+          estimateValue: null,
+          estimateUnit: null,
+        },
+        "2026-12-17",
+        null,
+        "09:00",
+      ),
+    ).toBeNull();
   });
 });

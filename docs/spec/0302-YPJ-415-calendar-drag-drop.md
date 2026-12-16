@@ -133,3 +133,17 @@ onDropCell(day, hour?)
 - [ ] U9 due-only 条在抽屉尾部灰显、不可拖;N 计数不含它
 
 ## 4. As-built(完工后补)
+
+### 4.1 S6a/S6b(YPJ-516 / YPJ-517,已合并 #470 / #473)
+
+- 落点真值表与 §2.1/§2.2 一致;`utils/drag.ts` 三纯函数(`localStamp`/`dropDateTime`/`buildMovePatch`)落地。
+- 抽屉因 MUI `temporary` Drawer 全屏拦事件,改 `variant="persistent"`(守卫 `UnscheduledDrawer.test.tsx D9`)。
+
+### 4.2 S6c(YPJ-518,2026-12-18)
+
+- **决策抽成纯函数** `planDrop(source,row,day,hour,workdayStart)` → `{kind:"patch",patch} | {kind:"prompt",startDate} | null`:page 只做分支分发(§2.2 真值表逐行可测),弹窗/平移共用 `applyPatch`(乐观 + warnings/失败 toast)。
+- **弹窗** `components/EstimatePromptDialog.tsx`:`Dialog + EstimateField`,确认钮在 est 空/非法时禁用;每次打开重置(防上一张残值);取消 = `onCancel` → page 清暂存落点,**零 PATCH**(条留抽屉)。
+- **载荷**:确认笔 = `{startDate, estimateValue, estimateUnit}` 同一 PATCH(后写者铺 due);§2.3 真值表「落位 + est 落库」由此一行覆盖。
+- **抽屉放开**:`UnscheduledDrawer` 原「仅有效预估行可拖」门撤除(518 起无预估行也可拖,由弹窗补 est);抓手标识随之全行显示。连带 `filters.hasEstimate` 变成死代码 → 删除(含 F14 用例)。
+- 测试:新增 `EstimatePromptDialog.test.tsx` E1–E4;`drag.test.ts` 补 planDrop 4 例(有预估/无预估 prompt/平移双日期/平移 start 缺失);`UnscheduledDrawer.test.tsx` D5/D11 改为「全行可拖」口径。
+- **未做**:e2e 未新增(§2.5 e2e 两例仍由 516/517 的 `calendar-drag.spec.ts` 覆盖;518 的分支由纯函数 + 组件测试兜住,页面级编排走同文件既有例)。

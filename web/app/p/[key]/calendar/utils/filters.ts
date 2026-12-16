@@ -85,8 +85,3 @@ export function dueOnlyOf(rows: CalendarRow[]): CalendarRow[] {
       a.number.localeCompare(b.number, undefined, { numeric: true }),
     );
 }
-
-/** 有预估(拖入需预估,SRS §6.4;517 仅放开有预估条,无预估归 518) */
-export function hasEstimate(row: CalendarRow): boolean {
-  return row.estimateValue != null && row.estimateUnit != null;
-}

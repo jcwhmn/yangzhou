@@ -966,5 +966,11 @@ export const t = {
     // YPJ-517(spec 0302 §1.1 / SRS §12-D1):due-only 尾条
     dueOnlyGroup: "缺开始日期(due-only 历史数据,请到详情页修正)",
     missingStart: "缺开始日期",
+    // YPJ-518(spec 0302 §1.1 / SRS §6.4 Q-D):无预估拖入必须先收预估,拒绝则不落位
+    estPromptTitle: "拖入前先填预估",
+    estPromptHint:
+      "未排期条目没有预估。填写后确认即落位,截止日期按预估自动铺算;取消则条留抽屉、不改任何数据。",
+    estPromptConfirm: "落位",
+    estPromptCancel: "取消",
   },
 };
