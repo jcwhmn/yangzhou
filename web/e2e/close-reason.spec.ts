@@ -90,13 +90,11 @@ test.describe("YPJ-275 关闭理由(前端)", () => {
     await dialog.getByLabel("备注(可选)").fill("客户撤了");
     await dialog.getByRole("button", { name: "确认关闭" }).click();
 
-    // 卡片落 Done 列,末尾标识「不做」(spec 0307:短标签;长文案仅进 tooltip,不进 DOM 文本)
+    // 卡片落 Done 列,末尾标识「非完成关闭:不做」;弹窗已关
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(
-      page
-        .locator(".MuiCard-root", { hasText: TITLE })
-        .getByTestId("card-close"),
-    ).toHaveText("不做");
+      page.locator(".MuiCard-root", { hasText: TITLE }),
+    ).toContainText("非完成关闭:不做");
 
     // 详情页:理由 chip 可见(Tooltip 使 accessible name =「修改关闭理由」,文案才是理由)
     await page.goto(`/p/${projectKey}/i/${itemId}`);

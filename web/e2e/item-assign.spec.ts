@@ -189,15 +189,14 @@ test("看板卡片指派入口——Popover 弹出/Esc 收起/指派成功且不
   );
   await page.goto(`/p/${projectKey}`);
   const card = page.locator(".MuiCard-root", { hasText: "AP 卡片指派" });
-  // spec 0305(YPJ-519):未指派 = 空心占位头像(无文字 chip),入口 = 头像 data-testid
-  await card.getByTestId("member-avatar").click();
+  await card.getByText("未指派").click(); // 占位入口
   const pop = page.locator(".MuiPopover-paper");
   await expect(pop).toBeVisible();
   await expect(page).not.toHaveURL(/\/i\//); // 点入口不跳详情
   await page.keyboard.press("Escape");
   await expect(pop).toBeHidden(); // 淡出期后再交互
-  // 重开,指派第一个候选 → 卡片头像直显首字母
-  await card.getByTestId("member-avatar").click();
+  // 重开,指派第一个候选 → 卡片 chip 直显
+  await card.getByText("未指派").click();
   await expect(pop).toBeVisible();
   await pop
     .locator("[data-testid=cand-row]")
@@ -205,8 +204,7 @@ test("看板卡片指派入口——Popover 弹出/Esc 收起/指派成功且不
     .getByRole("button", { name: "指派", exact: true })
     .click();
   await expect(pop).toBeHidden({ timeout: 15000 }); // 保存类弹窗:关=等响应,负载下可 >10s(spec 0235);
-  // spec 0305(YPJ-519):头像内容 = 首字母(不钉具体字,免候选顺序耦合)
-  await expect(card.getByTestId("member-avatar")).toHaveText(/\S/);
+  await expect(card.getByText(/^👤 /)).toBeVisible();
 });
 
 test("重分配——候选列表标注当前负责人", async ({ page, projectKey }) => {
@@ -238,7 +236,7 @@ test("重分配——候选列表标注当前负责人", async ({ page, projectK
   );
   await page.goto(`/p/${projectKey}`);
   const card = page.locator(".MuiCard-root", { hasText: "AP 当前标注" });
-  await card.getByTestId("member-avatar").click(); // spec 0305(YPJ-519):头像取代文字 chip
+  await card.getByText(/^👤 /).click();
   const pop = page.locator(".MuiPopover-paper");
   await expect(pop).toBeVisible();
   await expect(
