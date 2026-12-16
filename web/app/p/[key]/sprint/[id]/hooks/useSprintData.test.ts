@@ -163,4 +163,19 @@ describe("useSprintData", () => {
     await waitFor(() => expect(second.result.current.sprint).not.toBeNull());
     await waitFor(() => expect(second.result.current.parentSel).toBeNull());
   });
+  it("setError 写入后,下一次重载成功即清空(spec 0319/YPJ-551)", async () => {
+    const { result, rerender } = renderHook(() => useSprintData("P", "G"));
+    await waitFor(() => expect(result.current.sprint).not.toBeNull());
+
+    // 模拟动作失败留下的报错
+    result.current.setError("数据约束冲突");
+    rerender();
+    await waitFor(() => expect(result.current.error).toBe("数据约束冲突"));
+
+    // 重进/重载页面(projectKey/groupId 变化触发 effect)→ 成功拉取后清空
+    rerender();
+    const reloaded = renderHook(() => useSprintData("P", "G2"));
+    await waitFor(() => expect(reloaded.result.current.sprint).not.toBeNull());
+    expect(reloaded.result.current.error).toBe("");
+  });
 });
