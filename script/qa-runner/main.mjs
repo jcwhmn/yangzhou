@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // YPJ-481(spec 0292):QA Runner 主循环。确定性:轮询 QA 票 → 切分支 → 重建 test → 跑清单 → 回写。
 // 用法:node script/qa-runner/main.mjs [--once] [--dry-run] [--interval <ms>]
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { YzApi } from "./api.mjs";
 import { portBusy, rebuildTest, waitHealthy } from "./build.mjs";
@@ -9,6 +9,7 @@ import { parseChecklist } from "./checklist.mjs";
 import { loadConfig } from "./config.mjs";
 import { branchDiffEmpty, checkoutDetached, diffStat, fetchPrune, hasOpenPr, headSha, remoteBranchExists } from "./git.mjs";
 import { waitUnlocked } from "./lock.mjs";
+import { consoleWriter, makeLogger } from "./log.mjs";
 import { notify } from "./notify.mjs";
 import { run } from "./proc.mjs";
 import { alreadyDone, buildQueue, pickRunnable, recordEnvFailure } from "./queue.mjs";
@@ -38,8 +39,11 @@ const ts = () => {
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 };
-const qlog = (msg) => console.log(`[qa] ${ts()} ${msg}`);
-const qerr = (msg) => console.error(`[qa] ${ts()} ${msg}`);
+// YPJ-548(spec 0319):控制台写不阻塞主循环(终端停读 → 丢弃控制台行,run.log 已先行落盘)
+const outLine = consoleWriter(process.stdout);
+const errLine = consoleWriter(process.stderr);
+const qlog = (msg) => outLine(`[qa] ${ts()} ${msg}\n`);
+const qerr = (msg) => errLine(`[qa] ${ts()} ${msg}\n`);
 
 // YPJ-509(spec 0299)/YPJ-528(spec 0315):环境故障记账,进程生命周期(重启即清,跨进程仍可重试)。
 // Map<itemId,{attempts,nextAt}>:退避未到期不拾起,3 次重试(1/3/9 分钟)耗尽才拉黑。
@@ -114,10 +118,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   const runDir = path.join(cfg.runsDir, `${stamp()}-${row.number}`);
   mkdirSync(runDir, { recursive: true });
   const relDir = path.relative(cfg.repoRoot, runDir).replace(/\\/g, "/");
-  const log = (msg) => {
-    qlog(`${row.number} ${msg}`);
-    appendFileSync(path.join(runDir, "run.log"), `${new Date().toISOString()} ${msg}\n`);
-  };
+  const log = makeLogger({ runDir, qlog: (msg) => qlog(`${row.number} ${msg}`) });
   const done = (action) => {
     markDone(state, { itemId: row.itemId, entryAt: row.entryAt, runDir: relDir, action });
     saveState(cfg.runsDir, state);
