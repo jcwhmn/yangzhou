@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Box,
   Card,
   CardContent,
   Chip,
@@ -17,18 +18,68 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
 import { estimateText } from "@/lib/estimate";
-import { fmtDate } from "@/lib/dates";
 import { AssignPopover } from "@/components/AssignPopover";
 import { ItemCodeTrail } from "@/components/ItemCodeTrail";
 import { MemberAvatar } from "@/components/MemberAvatar";
 import { memberColor } from "@/lib/memberAvatar";
-import { BlockedChip } from "@/components/BlockedChip";
+import {
+  abbrevGroupName,
+  cardDateLabel,
+  overdueDays,
+  shortNumber,
+} from "@/lib/cardDensity";
 import { signalColor } from "@/components/Verdict";
 import { tokens } from "@/lib/tokens";
 import type { CloseReason } from "@/lib/closeReason";
 import type { Item } from "../types";
 
-/** 看板卡:chips 行/标题/due+est/requirements;移出内置(原 page setBoardItem(false) 随迁,onRemoved 上行),drag dataTransfer 键名逐字节保留。 */
+/** 编号名单按号序排列(`YPJ-4、YPJ-1` → `YPJ-1、YPJ-4`),渲染层与 tooltip 共用。 */
+const sortNumbers = (list: string[]): string[] =>
+  [...list].sort((a, b) => {
+    const n = (s: string) => Number(s.split("-").pop()) || 0;
+    return n(a) - n(b);
+  });
+
+/** 非完成关闭的中文短标签(spec 0307 视觉追加:替 emoji 图标) */
+const CLOSE_CHIP: Record<CloseReason, string> = {
+  done: "",
+  wontfix: "不做",
+  expired: "过期",
+  duplicate: "重复",
+  superseded: "被取代",
+};
+
+/** 降级带叶子:中文单字标签 + tooltip 全量(统一字号/颜色,渲染层不各写一遍)。 */
+function Tag({
+  label,
+  tooltip,
+  color,
+  testId,
+}: {
+  label: string;
+  tooltip: string;
+  color?: string;
+  testId?: string;
+}) {
+  return (
+    <Tooltip title={tooltip}>
+      <Typography
+        component="span"
+        variant="caption"
+        data-testid={testId}
+        aria-label={tooltip}
+        sx={{ color: color ?? "text.secondary", whiteSpace: "nowrap" }}
+      >
+        {label}
+      </Typography>
+    </Tooltip>
+  );
+}
+
+/**
+ * 看板卡(spec 0307/YPJ-521 定稿):三行固定 —— ①头像+编号 ②标题(clamp 2) ③降级带(图标+tooltip)。
+ * 缩略只在本卡生效;移出内置(原 page setBoardItem(false) 随迁,onRemoved 上行),drag dataTransfer 键名逐字节保留。
+ */
 export default function BoardCard({
   it,
   projectKey,
@@ -47,6 +98,21 @@ export default function BoardCard({
   onDown?: () => void;
 }) {
   const router = useRouter();
+  const short = (full: string) => shortNumber(full, projectKey);
+  const reqs = it.requirements.map((r) =>
+    r.minLevel ? `${r.attribute}≥${r.minLevel}` : r.attribute,
+  );
+  const labels = it.labels ?? [];
+  const overdueN = it.overdue ? overdueDays(it.dueDate) : null;
+  const due = it.dueDate ? cardDateLabel(it.dueDate) : "";
+  const dueTooltip = it.overdue
+    ? overdueN !== null
+      ? t.board.cardOverdue(overdueN, due)
+      : t.board.cardDue(due)
+    : it.dueSoon
+      ? t.board.cardDueSoon(due)
+      : t.board.cardDue(due);
+
   return (
     <Card
       draggable
@@ -60,10 +126,13 @@ export default function BoardCard({
         "&:hover": {
           boxShadow: 6,
           borderColor: "primary.main",
+          // spec 0307:移出按钮 hover 才现(键盘 Tab 聚焦同样显示)
+          "& .yz-card-remove": { opacity: 1 },
         },
+        "&:focus-within .yz-card-remove": { opacity: 1 },
       }}
     >
-      <CardContent sx={{ py: 1.5, "&:last-child": { pb: 1.5 } }}>
+      <CardContent sx={{ py: 0.75, px: 1, "&:last-child": { pb: 0.75 } }}>
         <Stack direction="row" spacing={1} alignItems="flex-start">
           {/* spec 0305(YPJ-519):头像独立左列 → 永远不被 chips 行挤压;本身即改派入口 */}
           <AssignPopover
@@ -75,14 +144,57 @@ export default function BoardCard({
               <MemberAvatar
                 name={it.assignee}
                 disabled={!!it.assigneeDisabled}
+                size={20}
                 onClick={onClick}
               />
             )}
           </AssignPopover>
-          <Stack spacing={0.5} sx={{ flex: 1, minWidth: 0 }}>
-            <Stack direction="row" spacing={1} alignItems="center">
+          <Stack spacing={0.25} sx={{ flex: 1, minWidth: 0 }}>
+            <Stack
+              direction="row"
+              spacing={0.75}
+              alignItems="center"
+              useFlexGap
+              flexWrap="wrap"
+              sx={{ rowGap: 0.25 }}
+            >
+              <ItemCodeTrail
+                numberAs="strong"
+                number={it.number}
+                parentNumber={it.parentNumber}
+                parentHref={
+                  it.parentNumber
+                    ? `/p/${projectKey}/i/${it.parentItemId}`
+                    : undefined
+                }
+                shorten={short}
+              />
+              {it.sprintName && (
+                // spec 0307 定版:组名缩略并**右对齐**(2026-12-16 用户拍板;编号独占左侧锚点)
+                <Tooltip title={it.sprintName}>
+                  <Typography
+                    component="span"
+                    variant="caption"
+                    noWrap
+                    aria-label={it.sprintName}
+                    sx={{
+                      ml: "auto", // 首行唯一的 auto 边距:组名靠右
+                      color: "text.secondary",
+                      maxWidth: 72,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {abbrevGroupName(it.sprintName)}
+                  </Typography>
+                </Tooltip>
+              )}
               {(onUp || onDown) && (
-                <Stack direction="column" sx={{ mr: 0.5 }}>
+                <Stack
+                  direction="row"
+                  onClick={(e) => e.stopPropagation()}
+                  sx={it.sprintName ? undefined : { ml: "auto" }}
+                >
                   <IconButton
                     size="small"
                     aria-label="上移"
@@ -111,129 +223,196 @@ export default function BoardCard({
                   </IconButton>
                 </Stack>
               )}
-              <ItemCodeTrail
-                numberAs="chip"
-                number={it.number}
-                parentNumber={it.parentNumber}
-                parentHref={
-                  it.parentNumber
-                    ? `/p/${projectKey}/i/${it.parentItemId}`
-                    : undefined
-                }
-              />
-              {it.feasSignal && it.feasSignal !== "GREEN" && (
-                <Chip
-                  size="small"
-                  label={t.signal[it.feasSignal]}
-                  color={signalColor[it.feasSignal]}
-                />
-              )}
-              {it.blocked && <BlockedChip variant="outlined" />}
-              {it.blocked && (it.blockedBy?.length ?? 0) > 0 && (
-                /* YPJ-472(spec 0290 §3.3):卡片标出等谁,不用翻依赖 */
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  label={`等 ${it.blockedBy!.join("、")}`}
-                />
-              )}
-              {it.sprintName && (
-                <Chip size="small" variant="outlined" label={it.sprintName} />
-              )}
-              {/* spec 0305(YPJ-519):负责人改由左上头像承载(原 chip 被行满挤出卡面);停用标记仍留行内 */}
-              {it.assignee && it.assigneeDisabled && (
-                <Chip
-                  size="small"
-                  color="error"
-                  variant="outlined"
-                  label={t.assign.assigneeDisabled}
-                />
-              )}
-              {it.closeReason && it.closeReason !== "done" && (
-                // YPJ-275:非完成关闭标识(spec 0167 §7.3;done 不加,现状零打挪)
-                <Chip
-                  size="small"
-                  color="warning"
-                  variant="outlined"
-                  label={t.closeReason.reasonLabel(
-                    t.closeReason[it.closeReason as CloseReason],
-                  )}
-                />
-              )}
               {removable && (
-                <Tooltip title={t.board.remove}>
-                  <IconButton
-                    size="small"
-                    aria-label={t.board.remove}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      api(`/api/items/${it.itemId}/board-membership`, {
-                        method: "PUT",
-                        body: JSON.stringify({ onBoard: false }),
-                      }).then(onRemoved);
-                    }}
-                    sx={{ alignSelf: "center", mr: -0.5 }}
-                  >
-                    <UndoOutlined fontSize="inherit" />
-                  </IconButton>
-                </Tooltip>
+                <Box
+                  className="yz-card-remove"
+                  sx={{
+                    opacity: 0,
+                    transition: "opacity .15s",
+                    ...(it.sprintName || onUp || onDown ? {} : { ml: "auto" }),
+                  }}
+                >
+                  <Tooltip title={t.board.remove}>
+                    <IconButton
+                      size="small"
+                      aria-label={t.board.remove}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        api(`/api/items/${it.itemId}/board-membership`, {
+                          method: "PUT",
+                          body: JSON.stringify({ onBoard: false }),
+                        }).then(onRemoved);
+                      }}
+                      sx={{ py: 0 }}
+                    >
+                      <UndoOutlined sx={{ fontSize: tokens.font.base }} />
+                    </IconButton>
+                  </Tooltip>
+                </Box>
               )}
             </Stack>
             <Link
               href={`/p/${projectKey}/i/${it.number}`}
               style={{ textDecoration: "none", color: "inherit" }}
             >
-              <Typography variant="body2" sx={{ wordBreak: "break-word" }}>
+              {/* spec 0307:标题至多两行,全文由原生 title 属性兜底(不叠 Tooltip,避免 MUI 警告) */}
+              <Typography
+                variant="body2"
+                title={it.title}
+                sx={{
+                  fontSize: tokens.font.cardTitle,
+                  fontWeight: 500,
+                  lineHeight: 1.35,
+                  wordBreak: "break-word",
+                  display: "-webkit-box",
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: "vertical",
+                  overflow: "hidden",
+                }}
+              >
                 {it.title}
               </Typography>
             </Link>
+            {/* spec 0307:降级带 —— 图标 + tooltip,一行收完,窄列自动换行不裁切 */}
             {(it.dueDate ||
-              it.overdue ||
-              it.dueSoon ||
-              it.estimateValue != null) && (
-              <Typography
-                variant="caption"
-                sx={{
-                  color: it.overdue
-                    ? "error.main"
-                    : it.dueSoon
-                      ? "warning.main"
-                      : "text.secondary",
-                  fontWeight: it.overdue || it.dueSoon ? 700 : 400,
-                }}
+              it.estimateValue != null ||
+              it.blocked ||
+              (it.feasSignal && it.feasSignal !== "GREEN") ||
+              reqs.length > 0 ||
+              labels.length > 0 ||
+              (it.closeReason && it.closeReason !== "done")) && (
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                flexWrap="wrap"
+                alignItems="center"
+                sx={{ rowGap: 0.25 }}
               >
-                {it.estimateValue != null && (
-                  <Typography
-                    component="span"
-                    variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                      fontWeight: 400,
-                    }}
-                  >
-                    {estimateText(it.estimateValue, it.estimateUnit)}
-                    {it.dueDate ? " · " : ""}
-                  </Typography>
+                {(it.dueDate || it.estimateValue != null) && (
+                  <Tooltip title={it.dueDate ? dueTooltip : ""}>
+                    <Typography
+                      component="span"
+                      variant="caption"
+                      aria-label={it.dueDate ? dueTooltip : undefined}
+                      sx={{ whiteSpace: "nowrap" }}
+                    >
+                      {/* spec 0307:日期打头做锚点(扫视位置固定);红/橙只压「日期 + 超期/将至」 */}
+                      {it.dueDate && (
+                        <Box
+                          component="span"
+                          sx={{
+                            color: it.overdue
+                              ? "error.main"
+                              : it.dueSoon
+                                ? "warning.main"
+                                : "text.secondary",
+                            fontWeight: it.overdue || it.dueSoon ? 700 : 400,
+                          }}
+                        >
+                          {due}
+                        </Box>
+                      )}
+                      {it.overdue && overdueN !== null && (
+                        <Box
+                          component="span"
+                          sx={{ color: "error.main", fontWeight: 700 }}
+                        >
+                          {it.dueDate ? " · " : ""}
+                          {t.board.cardOverdueChip(overdueN)}
+                        </Box>
+                      )}
+                      {!it.overdue && it.dueSoon && (
+                        <Box
+                          component="span"
+                          sx={{ color: "warning.main", fontWeight: 700 }}
+                        >
+                          {it.dueDate ? " · " : ""}
+                          {t.board.cardDueSoonChip}
+                        </Box>
+                      )}
+                      {it.estimateValue != null && (
+                        <Box
+                          component="span"
+                          sx={{ color: "text.secondary", fontWeight: 400 }}
+                        >
+                          {(it.dueDate || it.overdue || it.dueSoon) && " · "}
+                          {estimateText(it.estimateValue, it.estimateUnit)}
+                        </Box>
+                      )}
+                    </Typography>
+                  </Tooltip>
                 )}
-                {it.dueDate &&
-                  (it.overdue ? "⚠ 超期 " : it.dueSoon ? "⏳ 将到期 " : "📅 ")}
-                {it.dueDate ? fmtDate(it.dueDate) : ""}
-              </Typography>
-            )}
-            {it.requirements.length > 0 && (
-              <Typography variant="caption" color="text.secondary">
-                {it.requirements
-                  .map((r) =>
-                    r.minLevel ? `${r.attribute}≥${r.minLevel}` : r.attribute,
-                  )
-                  .join(" · ")}
-              </Typography>
-            )}
-            {(it.labels ?? []).length > 0 && (
-              <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">
-                {it.labels!.map((l) => (
-                  <Chip key={l} size="small" variant="outlined" label={l} />
-                ))}
+                {it.feasSignal && it.feasSignal !== "GREEN" && (
+                  <Tooltip title={t.signal[it.feasSignal]}>
+                    <Box
+                      component="span"
+                      aria-label={t.signal[it.feasSignal]}
+                      sx={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: "50%",
+                        bgcolor: signalColor[it.feasSignal],
+                        display: "inline-block",
+                      }}
+                    />
+                  </Tooltip>
+                )}
+                {it.blocked && (
+                  <Tag
+                    label={
+                      (it.blockedBy?.length ?? 0) <= 2
+                        ? t.board.cardBlockedLabel(
+                            sortNumbers(it.blockedBy ?? []).map(short),
+                          )
+                        : t.board.cardBlockedChip
+                    }
+                    tooltip={t.board.cardBlocked(
+                      sortNumbers(it.blockedBy ?? []),
+                    )}
+                    color="warning.main"
+                    testId="card-blocked"
+                  />
+                )}
+                {reqs.length > 0 && (
+                  // spec 0307:单条需求直接显示名称(有信息量),多条才退成计数
+                  <Tag
+                    label={
+                      reqs.length === 1
+                        ? reqs[0]!
+                        : t.board.cardReqChip(reqs.length)
+                    }
+                    tooltip={t.board.cardRequirements(reqs)}
+                    testId="card-req"
+                  />
+                )}
+                {labels.length > 0 && (
+                  <Tag
+                    label={t.board.cardLabelChip(labels.length)}
+                    tooltip={t.board.cardLabels(labels)}
+                    testId="card-labels"
+                  />
+                )}
+                {it.closeReason && it.closeReason !== "done" && (
+                  // YPJ-275:非完成关闭标识(spec 0167 §7.3);spec 0307 改中文短标签
+                  <Tag
+                    label={CLOSE_CHIP[it.closeReason as CloseReason] ?? "关闭"}
+                    tooltip={t.closeReason.reasonLabel(
+                      t.closeReason[it.closeReason as CloseReason],
+                    )}
+                    color="warning.main"
+                    testId="card-close"
+                  />
+                )}
+                {it.assignee && it.assigneeDisabled && (
+                  // YPJ-311(spec 0191):负责人停用标记(头像 tooltip 已注明,卡内保留短标签)
+                  <Tag
+                    label={t.board.cardDisabledChip}
+                    tooltip={t.assign.assigneeDisabled}
+                    color="error.main"
+                    testId="card-assignee-disabled"
+                  />
+                )}
               </Stack>
             )}
           </Stack>
