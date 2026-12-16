@@ -14,6 +14,19 @@ web/       Next.js + MUI + TS,瘦客户端
 docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/ · testing/
 ```
 
+## 流程硬门(六步,每步都有自检句;细节见 `docs/agent/workflow.md`)
+
+> 2026-12-21 立(流程审计,`docs/planning/2026-12-21-流程审计.md`)。**为何单独放这里**:硬门原先散在 workflow.md 六个小节 + development.md + 两个 skill 里,靠记忆执行必然漏;此处只放**顺序与自检句**,细节仍按 §真相源 查。
+
+1. **看票**:`yz items show YPJ-N` —— 回读 状态/指派/sprint;**看板 To Do 序为准**,不信 handoff 快照。自检:票挂在当前 sprint(悬空票 = 违规)。
+2. **指派自己**:`yz assign YPJ-N 老大|老二`(**这是顶层命令**;`yz items assign` 是挂 sprint,同名陷阱);建票时**不 assign**,**永不用 `me`**。自检:`items show` 的指派 = 你的 agent 名。
+3. **分支经 yz 建**:`yz items branch YPJ-N <branch> --base main` → `git fetch origin <branch> && git switch <branch>`。**禁 `git checkout -b`**(票面 `gitRefs` 会空、`yz items log` 断链 = 事故)。自检:`items show` 能看到分支。
+4. **spec 先于代码**:功能/行为票先立 `docs/spec/00NN`(三件套 + 用户过目);**spec commit 必须是本分支第一个 commit**。编号现场取:`ls docs/spec | tail -3`(不写死数字于任何笔记)。
+5. **验证 → commit → push → 才 move QA**:验证绿 → `commit` → `git push` → `git ls-remote origin <branch>` 回读 sha == 本地 HEAD → 才 `move QA`。**顺序不可换**:Runner 入库瞬间 `fetch` + `detach origin/<branch>`,push 晚一步它测的就是旧 commit(535 实锤)。
+6. **验证清单先落票面**:`## 验证清单`(**不是「验收清单」**,解析器只认前者)+ 每条 `- [ ]` + `e2e:all` 或 `e2e:web/e2e/x.spec.ts`(**整行只写路径,任何括号注释都会被当过滤正则 → 0 执行**)或 `api.http:<说明>` 或 `manual test:<可独立照做的步骤>`。自检:跑 `D:\code\yangzhou-qa\script\qa-runner\checklist.mjs` 的 `parseChecklist` + `planSummary`(e2e 正确、unknown 空;有 manual 条目 → 转人工而非建 PR)。
+
+**交票即停手**:开发 agent 到 `move QA` 为止;e2e/api.http 归 QA,不建 PR(PR 由 Runner 或原开发者在手测通过后建)。
+
 ## 真相源(动笔前按触发条件读)
 
 **领域与需求:**
@@ -33,6 +46,8 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 - **排 sprint/切 sprint/中途插入票/定 sprint 类型与容量前** → `docs/agent/sprint-rules.md`(主题 vs 周期、插入门、建票默认 backlog、收口账本)
 - **写 spec/设计/实现/交付/验收/诊断前** → `docs/agent/development.md`
 - **写或跑任何测试(单元/集成/E2E/api.http)或手工验收前** → `docs/agent/testing.md`;写/改后端测试、新建迁移、动 AbstractApiTest、跑 gradle 验证另必读 skill `.agents/skills/backend-testing/SKILL.md`;写/改前端测试、新增前端功能、动 vitest 配置/覆盖率阈值另必读 skill `.agents/skills/frontend-testing/SKILL.md`
+
+**层级规则(2026-12-21 明确)**:规则冲突优先序 = **用户口述 > 本文件(AGENTS.md)> `workflow.md`/专项文档 > `.scratch/handoff`**。**handoff 只存状态快照,不存规则**——handoff 里任何「以本节为准」「第 N 条口径」一律无效,规则看 `workflow.md`;发现冲突 → 按 workflow.md 执行并上报用户(台账 A117)。
 - **起停容器/查端口/动数据库/杀进程/CLI 中文乱码** → `docs/agent/environment.md`
 - **测试红/bug/异常行为,处理前** → `docs/agent/troubleshooting.md`(处理后必记台账)
 
@@ -63,7 +78,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 - 票即计划;无 spec 不开工;外科手术式改动,不顺手重构无关代码
 - 最简可行实现,不加投机抽象;非平凡行为变更必须带测试
 - 格式化走工具链(backend `gradle ktlintFormat`、web `pnpm run format`;CI 有 format check)
-- 声称完成前跑通相关验证(后端 = `gradle build` + `integrationTest` 绿 + bootRun 能启动);验证绿 → 票面追加 `## 验证清单`(先落票面再移) → `move QA` + 指派留在开发者本人名下(2026-12-18 用户修,不派 QA Agent/me),**到此停手**——e2e/api.http 归 QA,开发不跑、不建 PR(PR 由 QA/原开发者按 workflow.md 出;**agent 本地验证 ≠ QA/用户验收**)
+- 声称完成前跑通相关验证(后端 = `gradle build` + `integrationTest` 绿 + bootRun 能启动);验证绿 → commit → **push** → 票面追加 `## 验证清单` → `move QA` + 指派留在开发者本人名下(2026-12-18 用户修,不派 QA Agent/me),**到此停手**——e2e/api.http 归 QA,开发不跑、不建 PR(PR 由 QA/原开发者按 workflow.md 出;**agent 本地验证 ≠ QA/用户验收**)
 - **架构破坏必须显要标注**:凡偏离 ADR/既定架构处,在 spec/PR/报告中专节置顶 + 加粗,不得混在设计细节里带过(2026-10-17 定)
 - 每验证绿点就地 commit(消息带票号);PR squash 进 main,本地分支永久保留不删
 
