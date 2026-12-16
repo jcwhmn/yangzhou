@@ -45,6 +45,22 @@ export function successComment({ number, branch, sha, plan, e2e, apiHttp, prUrl,
     .join("\n");
 }
 
+/** YPJ-529(spec 0316):零差异分支 —— 跳过 PR 直推 Done 的回写文案。 */
+export function zeroDiffComment({ number, branch, sha, plan, e2e, apiHttp, runRelDir }) {
+  return [
+    `[QA Runner] 验证通过(${number} 自动执行)`,
+    "",
+    `- 分支:${branch ?? "(无)"}${sha ? ` @ ${sha}` : ""}`,
+    e2e ? `- e2e:通过 ${e2e.passed}/${e2e.total}` : "- e2e:未要求",
+    apiHttp?.summary ? `- api.http:全绿(执行 ${apiHttp.summary.executed})` : "- api.http:未要求",
+    plan?.manualTests?.length ? `- manual test:${plan.manualTests.length} 项(转人工)` : null,
+    "- **分支与 main 零差异(无代码改动)→ 未建 PR,按通过直推 Done**",
+    runRelDir ? `- 运行记录:${runRelDir}/` : null,
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+}
+
 /** F1/F6:已开 PR 不重复建(返回已有链接)。 */
 export async function createPr({ api, itemId, number, title, branch, sha, body, cwd }) {
   const file = path.join(mkdtempSync(path.join(os.tmpdir(), "qa-pr-")), "body.md");

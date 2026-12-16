@@ -7,7 +7,7 @@ import { YzApi } from "./api.mjs";
 import { portBusy, rebuildTest } from "./build.mjs";
 import { parseChecklist } from "./checklist.mjs";
 import { loadConfig } from "./config.mjs";
-import { checkoutDetached, diffStat, fetchPrune, hasOpenPr, headSha, remoteBranchExists } from "./git.mjs";
+import { branchDiffEmpty, checkoutDetached, diffStat, fetchPrune, hasOpenPr, headSha, remoteBranchExists } from "./git.mjs";
 import { waitUnlocked } from "./lock.mjs";
 import { notify } from "./notify.mjs";
 import { run } from "./proc.mjs";
@@ -15,11 +15,12 @@ import { alreadyDone, buildQueue, pickRunnable } from "./queue.mjs";
 import { loadState, markDone, saveState } from "./state.mjs";
 import { resetTestDb, runApiHttp, runE2e } from "./verify.mjs";
 import { ACTION, decide } from "./verdict.mjs";
-import { createPr, failureComment, prBody, successComment } from "./writeback.mjs";
+import { createPr, failureComment, prBody, successComment, zeroDiffComment } from "./writeback.mjs";
 
 const QA = "QA";
 const MANUAL = "Manual Test";
 const IN_PROGRESS = "In Progress";
+const DONE = "Done";
 
 const argv = process.argv.slice(2);
 const once = argv.includes("--once");
@@ -264,6 +265,16 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
       lines: [row.title, ...plan.manualTests.map((t) => `· ${t}`)],
     }).catch(() => {});
     return done("manual-test");
+  }
+
+  // YPJ-529(spec 0316):零差异分支(无代码改动票)不建 PR —— gh 必报 No commits 并引发重跑循环;按判过直推 Done
+  const diff = await branchDiffEmpty(cfg.repoRoot);
+  if (diff.ok && diff.empty) {
+    log("零差异(无代码改动)→ 跳过 PR,直推 Done");
+    await api.setStatus(row.itemId, statusId(DONE));
+    await api.comment(row.itemId, zeroDiffComment({ number: row.number, branch: row.branch, sha, plan, e2e, apiHttp, runRelDir: relDir }));
+    await notify(cfg, { title: `${row.number} 零差异跳过 PR,已 Done`, lines: [row.title] }).catch(() => {});
+    return done("zero-diff");
   }
 
   // createPr:已有 open PR 则不重复建(F6)

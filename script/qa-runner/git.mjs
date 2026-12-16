@@ -31,6 +31,16 @@ export async function diffStat(cwd) {
   return r.code === 0 ? r.stdout.trim() : "";
 }
 
+/**
+ * YPJ-529(spec 0316):分支相对 main 零差异。—— `A...B` 即 merge-base 起算,
+ * main 已前进时不会把别人的提交算成差异。code 1 = 有差异,其余非 0 视为未知(调用方不跳过)。
+ */
+export async function branchDiffEmpty(cwd) {
+  const r = await git(cwd, ["diff", "--quiet", "origin/main...HEAD"]);
+  if (r.code > 1) return { ok: false, empty: false, detail: tail(r.stderr || r.stdout) };
+  return { ok: true, empty: r.code === 0, detail: "" };
+}
+
 export async function hasOpenPr(cwd, branch) {
   const r = await run(
     "gh",
