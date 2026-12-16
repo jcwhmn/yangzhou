@@ -333,18 +333,23 @@ class ItemDateApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `due-only 契约拒绝——due 有而 start 无 400(SRS 12-5,YPJ-245)`() {
+    fun `due-only 合法——无 start 只写 due 200,清 start 降为 due-only(YPJ-523 spec 0312,推翻 YPJ-245)`() {
         val (authed, itemId) = setup()
 
-        // 1) 显式设 due、无 start → 400,存量未写
-        authed
+        // 1) 显式设 due、无 start → 200 due-only(warnings 含「无开始日期」),start 保持空
+        val r1 = authed
             .patch()
             .uri("/api/items/$itemId")
             .body(mapOf("dueDate" to "2026-12-01"))
             .exchange()
             .expectStatus()
-            .isBadRequest()
-        assertTrue(detail(authed, itemId)["dueDate"].isNull)
+            .isOk()
+            .expectBody()
+            .returnResult()
+        assertTrue(String(r1.responseBody, Charsets.UTF_8).contains("无开始日期"))
+        val d1 = detail(authed, itemId)
+        assertTrue(d1["startDate"].isNull)
+        assertEquals("2026-12-01T23:59:59", d1["dueDate"].asText())
 
         // 2) start+due 同发 → 合法(排期窗口)
         authed
@@ -367,17 +372,16 @@ class ItemDateApiTest : AbstractApiTest() {
         assertEquals("2026-11-23T00:00", d2["startDate"].asText())
         assertEquals("2026-12-02T23:59:59", d2["dueDate"].asText())
 
-        // 3) 清 start 残留 due → 400(结果态判定)
+        // 3) 清 start 残留 due → 200 降为 due-only(YPJ-523:两字段独立,合法终态不因到达路径区别对待)
         authed
             .patch()
             .uri("/api/items/$itemId")
             .body(mapOf("startDate" to ""))
             .exchange()
             .expectStatus()
-            .isBadRequest()
-        // 400 回滚:dates 未落库(start 仍在、due 未动)
+            .isOk()
         val d = detail(authed, itemId)
-        assertEquals("2026-11-23T00:00", d["startDate"].asText())
+        assertTrue(d["startDate"].isNull)
         assertEquals("2026-12-02T23:59:59", d["dueDate"].asText())
     }
 

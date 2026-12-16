@@ -62,3 +62,12 @@
 | T3  | 有 start+due 的 item → 只清开始日期(截止日期保留)      | 成功;终态 = due-only;出现「未填开始日期,预估未按起止反推」警告(有预估时)  |
 | T4  | 只清截止日期(开始日期保留)                             | 成功;终态 = start-only(既有合法路径回归)                                  |
 | T5  | 无 start item 只填 due(有预估)→ 查活动日志/警告        | 落 `dates_changed`;出现「未填开始日期,预估未按起止反推」警告;预估数值不变 |
+
+## 4. As-built(2026-12-21)
+
+- 后端:`ItemService.kt` 删 §12.5 无条件 400(唯一不变量 = 双有时 start ≤ due);due 后写无 start → `W_NO_START_DUE`「无开始日期,预估未按起止反推」。
+- 集成测试:`ItemDateApiTest` due-only 用例改写为 200 断言(PATCH 响应 warnings 含「无开始日期」;清 start 残留 due → 200 降为 due-only)——首轮全量跑红 1 例即此处,漏搜 integrationTest 源集,已补。
+- 前端:`page.tsx` 删 `effectiveStart` 的 dueDate 同日占位 fallback;`texts.ts` `dueOnlyGroup` → 「仅截止日期(未填开始日期)」(行内徽标 `missingStart` 未动,D7 断言不涉组头)。
+- 手测:T1–T6 见 `docs/testing/manual-cases/2026-12-21-YPJ-523.md`(待 QA 勾)。
+- 验证绿实录:backend `gradle test` 1534 用例绿 + `gradle build` 绿 + 全量 `integrationTest` 567 绿 + bootRun 启动 OK(prod.env 凭据 + 临时端口 18099,起后即停);web `tsc` 0 错 + `npm test` 1128 绿(阈值过)+ `ratio` 15.04 + visual-lint 绿 + `next build` 绿。
+- 额度外发现:bootRun 冒烟需 `YANGZHOU_JWT_SECRET`(≥256 位)+ DB + 附件存储凭据,default profile 三重 fail-fast;本地冒烟 = `set -a; . infra/compose/prod.env` 后加临时 JWT 密钥。
