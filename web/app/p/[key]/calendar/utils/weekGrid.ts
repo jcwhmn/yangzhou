@@ -40,6 +40,100 @@ export type WeekSeg = {
   lanes: number;
 };
 
+// ─── YPJ-526(spec 0309):转置布局时间轴列模型 ───
+// 行模型(分钟域)→ 横轴段/刻度/双向映射;渲染换轴,占位语义(§5.3/§5.4)不变。
+
+/** 压缩列固定宽(px);小时列宽 = 分钟 × pxPerMin(自适应步长后 ≥44px/刻度) */
+export const HOUR_COL_COMP_W = 24;
+
+export type HourSeg = {
+  kind: "hour" | "compressed";
+  fromMin: number;
+  toMin: number;
+  hour: number | null;
+};
+
+export type HourColPlan = {
+  segs: HourSeg[];
+  ticks: { fromMin: number; label: string }[];
+  stepHours: number;
+  /** 分钟 → x(px,相对时间区左缘);x ∈ [0,timeW] */
+  minToX: (m: number) => number;
+  /** x → 分钟;落在压缩列 → 段起点(kind 由调用方查 segs 判 hour) */
+  xToMin: (x: number) => number;
+  /** 时间区总宽(px) */
+  timeW: number;
+};
+
+/**
+ * 时间轴列模型:weekRows(分钟域)→ 段序列 + 刻度(步长梯子 12/6/4/2/1h,
+ * 取「刻度间距 ≥ 44px」的最大档;用户拍板 2026-12-18:不全显,可接受 2/4/6/12h)+ 双向映射。
+ * availPx = 时间区实测宽;小时列均摊剩余宽,压缩列固定 HOUR_COL_COMP_W。
+ */
+export function buildHourCols(
+  weekRows: WeekRow[],
+  availPx: number,
+): HourColPlan {
+  const segs: HourSeg[] = weekRows.map((r) => ({
+    kind: r.kind === "hour" ? "hour" : "compressed",
+    fromMin: r.fromMin,
+    toMin: r.toMin,
+    hour: r.hour,
+  }));
+  const compW =
+    segs.filter((s) => s.kind === "compressed").length * HOUR_COL_COMP_W;
+  const hourMin = segs
+    .filter((s) => s.kind === "hour")
+    .reduce((a, s) => a + (s.toMin - s.fromMin), 0);
+  // 下限 = 24h 档恰好 44px:任意窗宽最稀刻度也能全部放下(QA 实锤 0.5 下限致窄窗右缘截断,YPJ-526)
+  const pxPerMin =
+    hourMin > 0 ? Math.max((availPx - compW) / hourMin, 44 / 1440) : 1;
+  const segW = (s: HourSeg) =>
+    s.kind === "compressed"
+      ? HOUR_COL_COMP_W
+      : (s.toMin - s.fromMin) * pxPerMin;
+  const timeW = segs.reduce((a, s) => a + segW(s), 0);
+  const stepHours =
+    [1, 2, 4, 6, 12, 24].find((h) => h * 60 * pxPerMin >= 44) ?? 24;
+  const ticks: { fromMin: number; label: string }[] = [];
+  for (const s of segs) {
+    if (s.kind !== "hour") continue;
+    const first = Math.ceil(s.fromMin / (stepHours * 60)) * stepHours * 60;
+    for (let m = first; m < s.toMin; m += stepHours * 60)
+      ticks.push({
+        fromMin: m,
+        label: `${String(Math.floor(m / 60)).padStart(2, "0")}:00`,
+      });
+  }
+  const minToX = (m: number) => {
+    const c = Math.max(0, Math.min(1440, m));
+    let x = 0;
+    for (const s of segs) {
+      if (c >= s.toMin) {
+        x += segW(s);
+        continue;
+      }
+      if (c > s.fromMin && s.kind === "hour") x += (c - s.fromMin) * pxPerMin;
+      break; // 压缩列内/之前 → 段起点(与占位「画进压缩行」口径一致)
+    }
+    return x;
+  };
+  const xToMin = (x: number) => {
+    const c = Math.max(0, Math.min(timeW, x));
+    let acc = 0;
+    for (const s of segs) {
+      const w = segW(s);
+      if (c < acc + w) {
+        if (s.kind === "compressed") return s.fromMin;
+        return s.fromMin + (c - acc) / pxPerMin;
+      }
+      acc += w;
+    }
+    return 1440;
+  };
+  return { segs, ticks, stepHours, minToX, xToMin, timeW };
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 选中日期所在周的 7 列(横轴,列序按周起始日,SRS §4.3) */

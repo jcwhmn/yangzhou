@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dayKey, type CalendarRow } from "./monthGrid";
 import {
+  buildHourCols,
   buildWeekColumns,
   buildWeekRows,
   normalizeWeekStartDay,
@@ -271,5 +272,66 @@ describe("placeWeekBars", () => {
       ).get("2026-12-08") ?? [];
     expect(segs).toHaveLength(1);
     expect(segs[0].rowTo).toBe(segs[0].rowFrom + 1);
+  });
+});
+
+// ─── YPJ-526(spec 0309):buildHourCols 转置时间轴列模型 ───
+describe("buildHourCols", () => {
+  const work918 = buildWeekRows(proj()); // 09:00–18:00 无 break:9 小时行 + 窗前/窗后压缩
+  it("段序列 = 行模型同构;压缩段 kind=compressed", () => {
+    const p = buildHourCols(work918, 1000);
+    expect(p.segs.map((s) => s.kind)).toEqual([
+      "compressed",
+      ...Array(9).fill("hour"),
+      "compressed",
+    ]);
+    expect(p.segs[1]).toMatchObject({
+      kind: "hour",
+      fromMin: 540,
+      toMin: 600,
+      hour: 9,
+    });
+  });
+  it("宽度充足 → 1h 步长;窄 → 2h 档(梯子升序取最细可读档);总宽守恒", () => {
+    const wide = buildHourCols(work918, 5000);
+    expect(wide.stepHours).toBe(1);
+    expect(wide.ticks.length).toBe(9); // 09:00–17:00
+    const mid = buildHourCols(work918, 400); // 9h 列均摊 ≈39px/h <44 → 2h 档
+    expect(mid.stepHours).toBe(2);
+    const narrow = buildHourCols(work918, 120); // ≈0.13px/min → 6h 档
+    expect(narrow.stepHours).toBe(6);
+    // 总宽守恒:最稀档下 timeW 仍 ≤ availPx(QA 实锤:0.5 下限曾致窄窗右缘截断)
+    expect(narrow.timeW).toBeLessThanOrEqual(120);
+  });
+  it("minToX/xToMin 双向:压缩列定宽 24,小时段线性;越界钳位", () => {
+    const p = buildHourCols(work918, 1128); // (1128-48)/540 = 2px/min
+    expect(p.minToX(0)).toBe(0);
+    expect(p.minToX(540)).toBe(24); // 窗前列 24px
+    expect(p.minToX(600)).toBe(24 + 60 * 2); // +1h
+    expect(p.minToX(1440)).toBe(p.timeW); // 窗后钳到末
+    expect(p.xToMin(24)).toBe(540);
+    expect(p.xToMin(24 + 120)).toBe(600);
+    expect(p.xToMin(24 + 60)).toBe(570);
+    expect(p.xToMin(-5)).toBe(540 - 540 * 2 < 0 ? 0 : p.xToMin(0)); // 左越界 → 0(压缩段起点)
+    expect(p.xToMin(99999)).toBe(1440);
+  });
+  it("压缩列 xToMin → 段起点(break 列)", () => {
+    const withBreak = buildWeekRows(
+      proj({ workdayBreakStart: "12:00", workdayBreakEnd: "13:00" }),
+    );
+    const p = buildHourCols(withBreak, 1000);
+    const breakSeg = p.segs.find(
+      (s) => s.kind === "compressed" && s.fromMin === 720,
+    )!;
+    expect(p.xToMin(p.minToX(720) + 5)).toBe(720);
+    expect(breakSeg.hour).toBeNull();
+  });
+  it("极窄:pxPerMin 0.5 下限不产生负宽", () => {
+    const p = buildHourCols(work918, 10);
+    expect(p.timeW).toBeGreaterThanOrEqual(48);
+    // 44/1440 下限:24h 档恒可读(44px),任意窗宽不截断
+    expect(p.stepHours).toBe(24);
+    // 下限保证:时间区总宽 ≤ 压缩列 + 一个 44px 刻度(退化窗宽除外)
+    expect(p.timeW).toBeLessThanOrEqual(48 + 44);
   });
 });
