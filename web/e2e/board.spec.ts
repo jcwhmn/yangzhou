@@ -118,9 +118,13 @@ test("日期与超期标识——详情设置日期,看板红标,甘特可见", 
       { timeout: 15000 },
     )
     .toBe("2020-01-15T12:30");
-  // 看板红标(active sprint → 根页 = 看板)
+  // 看板红标(active sprint → 根页 = 看板);spec 0307/YPJ-521 三行定版后文案 = 「日期 · 超 N天」
   await page.goto(`/p/${projectKey}`); // 红标在板卡上(item ∈ active sprint)
-  await expect(page.getByText("⚠ 超期 2020-01-15")).toBeVisible();
+  const overdueCard = page.locator(".MuiCard-root", {
+    hasText: "E2E 超期 item",
+  });
+  await expect(overdueCard).toContainText("20/01/15");
+  await expect(overdueCard).toContainText(/超 \d+天/); // 天数随当日漂移,不钉死
   // 甘特:行可见 + 未排期组存在(缺省 board 会滤掉裸 backlog item,切「全部」复现全量语义,YPJ-220)
   await page.goto(`/p/${projectKey}/gantt`);
   await page.getByTestId("gantt-scope").click();
