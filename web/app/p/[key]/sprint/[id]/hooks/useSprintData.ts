@@ -34,6 +34,8 @@ export function useSprintData(projectKey: string, groupId: string) {
 
   useEffect(() => {
     const ver = ++sprintVer.current;
+    // spec 0351(YPJ-551):重载成功即清上一次报错(失败由 catch 覆写)
+    setError("");
     Promise.all([
       getSprint(projectKey, groupId),
       api<Item[]>(`/api/projects/${projectKey}/groups/${groupId}/items`),
