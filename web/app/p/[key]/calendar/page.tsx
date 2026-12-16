@@ -25,6 +25,7 @@ import { ApiError, api } from "@/lib/api";
 import useCalendarData, { type ScopeSel } from "./hooks/useCalendarData";
 import { MonthGrid } from "./components/MonthGrid";
 import { WeekGrid } from "./components/WeekGrid";
+import { WeekGridTransposed } from "./components/WeekGridTransposed";
 import { FilterBar } from "./components/FilterBar";
 import { UnscheduledDrawer } from "./components/UnscheduledDrawer";
 import { EstimatePromptDialog } from "./components/EstimatePromptDialog";
@@ -45,6 +46,8 @@ const WEEK_WINDOW = 12;
 /** 位置记忆键(全局,gantt ppd 同款;SRS §4.5) */
 const LS_VIEW = "yz.calendar.view";
 const LS_ANCHOR = "yz.calendar.anchor";
+/** 周视图布局选项(YPJ-526 spec 0309;D3=a 默认经典) */
+const LS_WEEK_LAYOUT = "yz.calendar.weekLayout";
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 const addDays = (d: Date, n: number) => {
@@ -183,12 +186,18 @@ export default function CalendarPage() {
 
   // 视图模式 + 锚点日期(月/周共用;切换保留选中日期,SRS §4.5)
   const [view, setView] = useState<"month" | "week">("month");
+  // 周视图布局(经典/转置;SSR 安全回读,坏值回经典)
+  const [weekLayout, setWeekLayout] = useState<"classic" | "transposed">(
+    "classic",
+  );
   const [anchor, setAnchor] = useState<Date>(() => dayStart(new Date()));
   // 位置记忆回读(SSR 安全;坏值静默缺省,spec 0299 §2.3)
   useEffect(() => {
     try {
       const v = localStorage.getItem(LS_VIEW);
       if (v === "month" || v === "week") setView(v);
+      const l = localStorage.getItem(LS_WEEK_LAYOUT);
+      if (l === "classic" || l === "transposed") setWeekLayout(l);
       const a = localStorage.getItem(LS_ANCHOR);
       if (a) {
         const [y, m, d] = a.split("-").map(Number);
@@ -202,10 +211,11 @@ export default function CalendarPage() {
     try {
       localStorage.setItem(LS_VIEW, view);
       localStorage.setItem(LS_ANCHOR, dayKey(anchor));
+      localStorage.setItem(LS_WEEK_LAYOUT, weekLayout);
     } catch {
       /* 私有模式等:静默 */
     }
-  }, [view, anchor]);
+  }, [view, anchor, weekLayout]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -289,6 +299,24 @@ export default function CalendarPage() {
           <ToggleButton value="month">{t.calendar.viewMonth}</ToggleButton>
           <ToggleButton value="week">{t.calendar.viewWeek}</ToggleButton>
         </ToggleButtonGroup>
+        {/* 周布局切换(YPJ-526 spec 0309;D3=a 默认经典,仅周视图可见) */}
+        {view === "week" && (
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            data-testid="week-layout-toggle"
+            value={weekLayout}
+            onChange={(_, v) => v && setWeekLayout(v)}
+            sx={{ mr: 2 }}
+          >
+            <ToggleButton value="classic" aria-label="经典布局">
+              经典
+            </ToggleButton>
+            <ToggleButton value="transposed" aria-label="转置布局">
+              转置
+            </ToggleButton>
+          </ToggleButtonGroup>
+        )}
         <Typography variant="h5" sx={{ mr: 2 }}>
           {view === "month"
             ? t.calendar.monthTitle(anchor.getFullYear(), anchor.getMonth())
@@ -410,6 +438,20 @@ export default function CalendarPage() {
               onDragStartRow={(row) => setDrag({ kind: "move", row })}
               onDragEnd={() => setDrag(null)}
               onDropCell={(day) => onDropCell(day)}
+              markers={markers}
+              bandDays={bandDays}
+              projectKey={key}
+            />
+          ) : weekLayout === "transposed" ? (
+            <WeekGridTransposed
+              columns={weekColumns}
+              weekRows={weekRows}
+              rows={visibleRows}
+              tiers={tiers}
+              dragActive={dragActive}
+              onDragStartRow={(row) => setDrag({ kind: "move", row })}
+              onDragEnd={() => setDrag(null)}
+              onDropCell={(day, hour) => onDropCell(day, hour)}
               markers={markers}
               bandDays={bandDays}
               projectKey={key}
