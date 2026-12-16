@@ -88,7 +88,7 @@ export default function SprintPage() {
 
   async function changeStatus(status: string, fnOverride?: string) {
     if (!sprint) return;
-    // spec 0351(YPJ-551):入口清上一次报错,失败由 catch 覆写
+    // spec 0319(YPJ-551):入口清上一次报错,失败由 catch 覆写
     setError("");
     try {
       // spec 0097 S2/YPJ-120:状态变更按当前状态到目标态的出边 function 名走
@@ -109,7 +109,7 @@ export default function SprintPage() {
   /** spec 0113:改挂父 epic;成功后广播侧栏重拉 + 刷新本页。置空不存在(选择器无空选项,后端兜底 400)。 */
   async function reparent(target: string) {
     if (!sprint || !target) return;
-    // spec 0351(YPJ-551):入口清上一次报错,失败由 catch 覆写
+    // spec 0319(YPJ-551):入口清上一次报错,失败由 catch 覆写
     setError("");
     try {
       await updateGroupParent(key, id, target);
@@ -167,7 +167,7 @@ export default function SprintPage() {
   async function confirmRollover(mode: RolloverMode, carryOver: CarryOver) {
     if (!rollover || busy || !sprint) return;
     setBusy(true);
-    // spec 0351(YPJ-551):入口清上一次报错,失败由 catch 覆写
+    // spec 0319(YPJ-551):入口清上一次报错,失败由 catch 覆写
     setError("");
     try {
       const fn = pendingFn ?? edgeFn("active");
@@ -260,7 +260,7 @@ export default function SprintPage() {
     const { actives, planned, pick } = disp;
     setBusy(true);
     let target: string | null = null;
-    // spec 0351(YPJ-551):入口清上一次报错,失败由 catch 覆写
+    // spec 0319(YPJ-551):入口清上一次报错,失败由 catch 覆写
     setError("");
     try {
       if (actives.length > 0) {
@@ -323,7 +323,7 @@ export default function SprintPage() {
   async function doBacklogAll() {
     if (!disp || busy) return;
     setBusy(true);
-    // spec 0351(YPJ-551):入口清上一次报错,失败由 catch 覆写
+    // spec 0319(YPJ-551):入口清上一次报错,失败由 catch 覆写
     setError("");
     try {
       const s = await sprintAction(key, id, disp.fn ?? finalFnOf(), {
@@ -400,7 +400,7 @@ export default function SprintPage() {
 
   // spec 0200:退回(backward 出边,active→planned)——纯状态迁移,成员与历史不变
   async function doBackward() {
-    // spec 0351(YPJ-551):入口清上一次报错,失败由 catch 覆写
+    // spec 0319(YPJ-551):入口清上一次报错,失败由 catch 覆写
     setError("");
     try {
       const s = await sprintAction(key, id, "backward");
@@ -418,7 +418,7 @@ export default function SprintPage() {
     setGenericFlow(null);
     setConfirmFlow(null);
     if (!fn) return;
-    // spec 0351(YPJ-551):入口清上一次报错,失败由 catch 覆写
+    // spec 0319(YPJ-551):入口清上一次报错,失败由 catch 覆写
     setError("");
     try {
       const s = await sprintAction(key, id, fn);
@@ -471,7 +471,7 @@ export default function SprintPage() {
     estimates: Record<string, { v: string; u: string }> = {},
   ) {
     setBusy(true);
-    // spec 0351(YPJ-551):入口清上一次报错,失败由 catch 覆写
+    // spec 0319(YPJ-551):入口清上一次报错,失败由 catch 覆写
     setError("");
     try {
       for (const [itemId, e] of Object.entries(estimates)) {

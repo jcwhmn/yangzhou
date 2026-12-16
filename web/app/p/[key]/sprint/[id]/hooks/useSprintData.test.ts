@@ -163,7 +163,7 @@ describe("useSprintData", () => {
     await waitFor(() => expect(second.result.current.sprint).not.toBeNull());
     await waitFor(() => expect(second.result.current.parentSel).toBeNull());
   });
-  it("setError 写入后,下一次重载成功即清空(spec 0351/YPJ-551)", async () => {
+  it("setError 写入后,下一次重载成功即清空(spec 0319/YPJ-551)", async () => {
     const { result, rerender } = renderHook(() => useSprintData("P", "G"));
     await waitFor(() => expect(result.current.sprint).not.toBeNull());
 
