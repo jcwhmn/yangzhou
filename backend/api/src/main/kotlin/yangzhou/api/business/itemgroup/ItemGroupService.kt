@@ -558,6 +558,45 @@ class ItemGroupService(
                     )
                 }
             }
+            // spec 0314(YPJ-539):第四源——item 级工作时刻(started/completed)。事件扫描,多轮天然支持
+            if (ids.isNotEmpty()) {
+                val pStatuses = statuses.findByProjectObjectIdOrderByPosition(g.projectObjectId)
+                val startIds = pStatuses.filter { it.statusType == StatusType.START }.mapNotNull { it.objectId }.toSet()
+                val finalIds = pStatuses.filter { it.statusType == StatusType.FINAL }.mapNotNull { it.objectId }.toSet()
+                itemStatusHistories
+                    .findByItemObjectIdInOrderByCreatedAtAscIdAsc(ids)
+                    .groupBy { it.itemObjectId }
+                    .forEach { (itemId, hs) ->
+                        val it0 = titles[itemId]
+                        hs.forEach { h ->
+                            val from = h.fromStatusObjectId
+                            val to = h.toStatusObjectId
+                            // 起点:迁出 START 或迁出 FINAL(重开算新一轮);迁回 START 不算
+                            if (from != null && (from in startIds || from in finalIds) && to !in startIds) {
+                                rows += GroupTimelineDto(
+                                    objectId = h.objectId,
+                                    kind = "item",
+                                    createdAt = h.createdAt.toString(),
+                                    itemTitle = it0?.title,
+                                    itemNumber = it0?.number,
+                                    action = "started",
+                                    source = h.source,
+                                )
+                            }
+                            if (to in finalIds) {
+                                rows += GroupTimelineDto(
+                                    objectId = h.objectId,
+                                    kind = "item",
+                                    createdAt = h.createdAt.toString(),
+                                    itemTitle = it0?.title,
+                                    itemNumber = it0?.number,
+                                    action = "completed",
+                                    source = h.source,
+                                )
+                            }
+                        }
+                    }
+            }
         }
         // 存量组无 created 史行:从实体 createdAt 合成创建行(不造 from→to,显示仅「创建」)
         if (rows.none { it.source == "created" }) {

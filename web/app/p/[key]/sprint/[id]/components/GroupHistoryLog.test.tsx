@@ -142,4 +142,29 @@ describe("GroupHistoryLog", () => {
     );
     expect(screen.getByText(/容量 · 40.0hour → 120.0hour/)).toBeTruthy();
   });
+
+  it("renders item lifecycle rows(spec 0314)", async () => {
+    renderLog([
+      makeRow({
+        objectId: "i1",
+        kind: "item",
+        action: "started",
+        itemTitle: "票A",
+        itemNumber: 12,
+        createdAt: "2026-12-09T10:00:00Z",
+      }),
+      makeRow({
+        objectId: "i2",
+        kind: "item",
+        action: "completed",
+        itemTitle: "票B",
+        itemNumber: 13,
+        createdAt: "2026-12-09T11:00:00Z",
+      }),
+    ]);
+    await waitFor(() =>
+      expect(screen.getByText(/YPJ-12 票A · 开始工作/)).toBeTruthy(),
+    );
+    expect(screen.getByText(/YPJ-13 票B · 完成工作/)).toBeTruthy();
+  });
 });
