@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MonthGrid } from "./MonthGrid";
 import { buildDayMarkers } from "../utils/markers";
 import type { MilestoneMarker } from "../../gantt/types";
@@ -233,5 +233,40 @@ describe("MonthGrid", () => {
       cell?.querySelector('[data-testid="calendar-flags"]'),
     ).not.toBeNull();
     expect(cell?.textContent).toContain("M1");
+  });
+
+  it("C10 条目是链接:?from=calendar 进详情,拖拽属性保留在条上(YPJ-531)", () => {
+    const { container } = render(
+      <MonthGrid
+        projectKey="P"
+        year={2026}
+        month={11}
+        rows={[row()]}
+        onDragStartRow={vi.fn()}
+      />,
+    );
+    const link = container
+      .querySelector('[data-day="2026-12-10"] a')
+      ?.getAttribute("href");
+    expect(link).toBe("/p/P/i/YPJ-7?from=calendar");
+    const bar = container.querySelector('[data-day="2026-12-10"] a > *');
+    expect(bar?.getAttribute("draggable")).toBe("true");
+    expect(
+      container
+        .querySelector('[data-day="2026-12-10"] a')
+        ?.getAttribute("draggable"),
+    ).toBe("false");
+  });
+
+  it("C11 溢出菜单条目也是链接(YPJ-531)", () => {
+    const rows = Array.from({ length: 5 }, (_, i) =>
+      row({ itemId: `i${i}`, number: `YPJ-${10 + i}`, title: `条目${i}` }),
+    );
+    render(<MonthGrid projectKey="P" year={2026} month={11} rows={rows} />);
+    fireEvent.click(screen.getByRole("button", { name: "+2" }));
+    const link = screen
+      .getAllByRole("link")
+      .find((a) => a.getAttribute("href")?.includes("YPJ-14"));
+    expect(link?.getAttribute("href")).toBe("/p/P/i/YPJ-14?from=calendar");
   });
 });

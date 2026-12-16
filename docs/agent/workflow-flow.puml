@@ -17,7 +17,7 @@ state "Done" as Done
 
 ToDo --> InProgress : dev agent 开工\n先 assign 再 move(无主 409)
 
-InProgress --> QA : dev 门禁全绿(build+itest+test)\n票面追加 ## 验证清单\nassign QA Agent
+InProgress --> QA : dev 门禁全绿(build+itest+test)\n票面追加 ## 验证清单(先落票面再移,顺序反了 Runner 打回)\n指派留在开发者本人名下(2026-12-18 用户修:不派 QA Agent)
 
 QA --> InReview : runner 全绿 + 清单无 manual\n建 PR → webhook pr_opened\n【Slack: PR 已建,待审阅】483
 

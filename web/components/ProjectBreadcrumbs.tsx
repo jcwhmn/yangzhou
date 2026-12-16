@@ -10,11 +10,14 @@ export function ProjectBreadcrumbs({
   projectKey,
   projectName,
   current,
+  leading,
 }: {
   projectKey: string;
   projectName: string | null;
   /** 当前页名;null = 未知路由段,不渲染末节点 */
   current: string | null;
+  /** YPJ-534:面包屑前置元素(如侧栏收起钮);不参与省略 */
+  leading?: React.ReactNode;
 }) {
   return (
     <Breadcrumbs
@@ -25,6 +28,7 @@ export function ProjectBreadcrumbs({
         "& .MuiBreadcrumbs-li": { fontSize: tokens.font.base },
       }}
     >
+      {leading}
       <MuiLink component={Link} href="/" underline="hover" color="inherit">
         {t.nav.home}
       </MuiLink>

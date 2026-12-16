@@ -5,6 +5,7 @@
 // 刷新粒度 = 进视图 + 每 5 分钟,SRS §12 D5 实现定口径)。
 import { useEffect, useMemo, useState } from "react";
 import { Avatar, Box, Typography } from "@mui/material";
+import Link from "next/link";
 import { t } from "@/lib/texts";
 import { tokens } from "@/lib/tokens";
 import { dayKey, type CalendarRow } from "../utils/monthGrid";
@@ -289,13 +290,16 @@ export function WeekGrid({
                           : {}),
                       }}
                     >
-                      <Box
-                        component="span"
-                        sx={{
+                      <Link
+                        href={`/p/${projectKey}/i/${seg.row.number}?from=calendar`}
+                        draggable={false}
+                        style={{
                           display: "flex",
                           alignItems: "center",
-                          gap: 0.25,
+                          gap: 4,
                           minWidth: 0,
+                          flex: 1,
+                          color: "inherit",
                         }}
                       >
                         {/* YPJ-533:负责人 icon 前置(icon,code,topic 左右排) */}
@@ -326,12 +330,17 @@ export function WeekGrid({
                               }
                             : {})}
                           title={`${seg.row.overdue ? "⚠ " : ""}${seg.row.number} ${seg.row.title}`}
-                          sx={{ fontSize: tokens.font.xs, overflow: "hidden" }}
+                          sx={{
+                            fontSize: tokens.font.xs,
+                            overflow: "hidden",
+                            flex: 1,
+                            minWidth: 0,
+                          }}
                         >
                           {seg.row.overdue ? "⚠ " : ""}
                           {seg.row.number} {seg.row.title}
                         </Typography>
-                      </Box>
+                      </Link>
                     </Box>
                   </Box>
                 );

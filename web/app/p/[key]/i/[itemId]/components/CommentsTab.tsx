@@ -129,6 +129,73 @@ export function CommentsTab({
         评论
       </Typography>
 
+      {/* YPJ-532:输入区置顶(评论多时输入框首屏可见);发送后新评论入列 */}
+      <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
+        <TextField
+          size="small"
+
+          placeholder="写评论…"
+
+          value={newComment}
+
+          onChange={(e) => onCommentChange(e.target.value)}
+
+          fullWidth
+
+          multiline
+
+          minRows={4}
+
+          maxRows={8}
+
+          inputProps={{
+            onPaste: (e: React.ClipboardEvent) => {
+              const files = e.clipboardData?.files;
+              if (files && files.length > 0) {
+                e.preventDefault();
+                onPasteFiles(files);
+              }
+            },
+          }}
+
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && newComment.trim()) {
+              e.preventDefault();
+
+              onAdd();
+            }
+          }}
+        />
+
+        <Button
+          variant="outlined"
+          onClick={onAdd}
+          disabled={!newComment.trim() || blockSend}
+        >
+          发送
+        </Button>
+      </Stack>
+
+      {drafts.length > 0 && (
+        <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
+          {drafts.map((d) => (
+            <Chip
+              key={d.key}
+              size="small"
+              color={d.status === "failed" ? "error" : "default"}
+              label={`${d.filename} ${
+                d.status === "uploading"
+                  ? t.item.attachmentsDraftUploading
+                  : d.status === "failed"
+                    ? t.item.attachmentsDraftFailed
+                    : ""
+              }`}
+              onDelete={() => onRemoveDraft(d.key)}
+            />
+          ))}
+        </Stack>
+      )}
+
       <Stack spacing={1} sx={{ mb: 0 }}>
         {comments.map((c) => (
           <Box
@@ -177,72 +244,6 @@ export function CommentsTab({
           </Box>
         ))}
       </Stack>
-
-      <Stack direction="row" spacing={1}>
-        <TextField
-          size="small"
-
-          placeholder="写评论…"
-
-          value={newComment}
-
-          onChange={(e) => onCommentChange(e.target.value)}
-
-          fullWidth
-
-          multiline
-
-          minRows={4}
-
-          maxRows={8}
-
-          inputProps={{
-            onPaste: (e: React.ClipboardEvent) => {
-              const files = e.clipboardData?.files;
-              if (files && files.length > 0) {
-                e.preventDefault();
-                onPasteFiles(files);
-              }
-            },
-          }}
-
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && newComment.trim()) {
-              e.preventDefault();
-
-              onAdd();
-            }
-          }}
-        />
-
-        <Button
-          variant="outlined"
-          onClick={onAdd}
-          disabled={!newComment.trim() || blockSend}
-        >
-          发送
-        </Button>
-      </Stack>
-
-      {drafts.length > 0 && (
-        <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-          {drafts.map((d) => (
-            <Chip
-              key={d.key}
-              size="small"
-              color={d.status === "failed" ? "error" : "default"}
-              label={`${d.filename} ${
-                d.status === "uploading"
-                  ? t.item.attachmentsDraftUploading
-                  : d.status === "failed"
-                    ? t.item.attachmentsDraftFailed
-                    : ""
-              }`}
-              onDelete={() => onRemoveDraft(d.key)}
-            />
-          ))}
-        </Stack>
-      )}
     </>
   );
 }

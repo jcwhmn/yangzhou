@@ -504,6 +504,7 @@ export default function CalendarPage() {
         open={drawerOpen}
         rows={unscheduled}
         dueOnly={dueOnly}
+        projectKey={key}
         onDragStartRow={(row) => setDrag({ kind: "unscheduled", row })}
         onDragEnd={() => setDrag(null)}
         onClose={() => setDrawerOpen(false)}

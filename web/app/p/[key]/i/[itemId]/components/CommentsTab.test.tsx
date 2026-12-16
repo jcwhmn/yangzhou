@@ -176,4 +176,15 @@ describe("CommentsTab", () => {
     await waitFor(() => expect(screen.getByText("bug.png")).toBeTruthy());
     expect(container.querySelector("img")).toBe(null);
   });
+
+  it("CM10:输入区在评论列表上方(YPJ-532 置顶)", () => {
+    const { container } = setup({ comments: [comment()] });
+    const input = screen.getByPlaceholderText("写评论…");
+    const firstCard = container.querySelector(".MuiBox-root");
+    // 输入框所在 Stack 在任一评论卡之前(文档序)
+    expect(
+      input.closest(".MuiStack-root")!.compareDocumentPosition(firstCard!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

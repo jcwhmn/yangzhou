@@ -4,6 +4,7 @@
 // YPJ-412(spec 0298 §2.3):条色 = statusTint(spec 0165 真相源);条尾负责人首字母。
 import { useState } from "react";
 import { Avatar, Box, Button, Menu, MenuItem, Typography } from "@mui/material";
+import Link from "next/link";
 import { t } from "@/lib/texts";
 import { tokens } from "@/lib/tokens";
 import {
@@ -170,57 +171,64 @@ export function MonthGrid({
                   ? memberColor(row.assigneeName)
                   : (tint ?? "action.selected");
                 return (
-                  <Typography
+                  <Link
                     key={`${row.itemId}-${key}`}
-                    variant="caption"
-                    noWrap
-                    title={`${row.number} ${row.title}`}
-                    draggable={!!onDragStartRow}
-                    onDragStart={() => onDragStartRow?.(row)}
-                    onDragEnd={onDragEnd}
-                    sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 0.25,
-                      mt: 0.5,
-                      px: 0.5,
-                      bgcolor: barColor,
-                      ...(row.assigneeName ? { color: "#fff" } : {}),
-                      borderRadius: 0.5,
-                      fontSize: tokens.font.xs,
-                      // YPJ-413(spec 0303):overdue 红边框(不覆盖条色语义)
-                      ...(row.overdue
-                        ? { border: "1px solid", borderColor: "error.main" }
-                        : {}),
-                      // 可拖提示:抓手光标 + 禁文本选中(拖完不会陷「选择模式」)
-                      ...(onDragStartRow
-                        ? { cursor: "grab", userSelect: "none" }
-                        : {}),
+                    href={`/p/${projectKey}/i/${row.number}?from=calendar`}
+                    draggable={false}
+                    // YPJ-531(对齐甘特 YPJ-220):整条可点进详情;禁锢原生拖拽,
+                    // mousedown 落到父条 draggable → 拖入/平移不回归(spec 0302 补)
+                    style={{
+                      display: "block",
+                      marginTop: 4,
+                      color: "inherit",
                     }}
                   >
-                    {/* YPJ-533:负责人 icon 前置(icon,code,topic 左右排) */}
-                    {row.assigneeName && (
-                      <Avatar
-                        component="span"
-                        sx={{
-                          width: 16,
-                          height: 16,
-                          fontSize: tokens.font.xxs,
-                          bgcolor: "inherit",
-                          flexShrink: 0,
-                        }}
-                      >
-                        {initialOf(row.assigneeName)}
-                      </Avatar>
-                    )}
-                    <Box
-                      component="span"
-                      sx={{ overflow: "hidden", textOverflow: "ellipsis" }}
+                    <Typography
+                      variant="caption"
+                      noWrap
+                      title={`${row.number} ${row.title}`}
+                      draggable={!!onDragStartRow}
+                      onDragStart={() => onDragStartRow?.(row)}
+                      onDragEnd={onDragEnd}
+                      sx={{
+                        display: "block",
+                        mt: 0.5,
+                        px: 0.5,
+                        // YPJ-533(spec 0310):条色 = 负责人色(推翻 §5.5,用户拍板);无负责人回退状态色
+                        bgcolor: barColor,
+                        ...(row.assigneeName ? { color: "#fff" } : {}),
+                        borderRadius: 0.5,
+                        fontSize: tokens.font.xs,
+                        // YPJ-413(spec 0303):overdue 红边框(不覆盖条色语义)
+                        ...(row.overdue
+                          ? { border: "1px solid", borderColor: "error.main" }
+                          : {}),
+                        // 可拖提示:抓手光标 + 禁文本选中(拖完不会陷「选择模式」)
+                        ...(onDragStartRow
+                          ? { cursor: "grab", userSelect: "none" }
+                          : {}),
+                      }}
                     >
+                      {/* YPJ-533:负责人 icon 前置(icon,code,topic 左右排) */}
+                      {row.assigneeName && (
+                        <Avatar
+                          component="span"
+                          sx={{
+                            width: 16,
+                            height: 16,
+                            fontSize: tokens.font.xxs,
+                            bgcolor: "inherit",
+                            mr: 0.5,
+                            verticalAlign: "middle",
+                          }}
+                        >
+                          {initialOf(row.assigneeName)}
+                        </Avatar>
+                      )}
                       {row.overdue ? "⚠ " : ""}
                       {row.number} {row.title}
-                    </Box>
-                  </Typography>
+                    </Typography>
+                  </Link>
                 );
               })}
               {overflow.length > 0 && (
@@ -260,7 +268,12 @@ export function MonthGrid({
         </MenuItem>
         {(more?.rows ?? []).map((row) => (
           <MenuItem key={row.itemId} onClick={() => setMore(null)}>
-            {row.number} {row.title}
+            <Link
+              href={`/p/${projectKey}/i/${row.number}?from=calendar`}
+              style={{ color: "inherit", textDecoration: "none" }}
+            >
+              {row.number} {row.title}
+            </Link>
           </MenuItem>
         ))}
       </Menu>

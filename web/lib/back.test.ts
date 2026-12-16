@@ -71,6 +71,13 @@ describe("resolveBack(详情页返回目标,YPJ-31 白名单)", () => {
     });
   });
 
+  it("calendar → 项目日历", () => {
+    expect(resolveBack("calendar", KEY)).toEqual({
+      href: `/p/${KEY}/calendar`,
+      label: t.item.backTo.calendar,
+    });
+  });
+
   it("sprint-<id> → 剥前缀拼 sprint 详情", () => {
     expect(resolveBack("sprint-abc-1", KEY)).toEqual({
       href: `/p/${KEY}/sprint/abc-1`,
