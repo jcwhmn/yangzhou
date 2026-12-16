@@ -4,6 +4,7 @@
 // YPJ-412(spec 0298 §2.3):条色 = statusTint(spec 0165 真相源);条尾负责人首字母。
 import { useState } from "react";
 import { Avatar, Box, Button, Menu, MenuItem, Typography } from "@mui/material";
+import Link from "next/link";
 import { t } from "@/lib/texts";
 import { tokens } from "@/lib/tokens";
 import {
@@ -165,48 +166,60 @@ export function MonthGrid({
                   tiers?.count ?? 0,
                 );
                 return (
-                  <Typography
+                  <Link
                     key={`${row.itemId}-${key}`}
-                    variant="caption"
-                    noWrap
-                    title={`${row.number} ${row.title}`}
-                    draggable={!!onDragStartRow}
-                    onDragStart={() => onDragStartRow?.(row)}
-                    onDragEnd={onDragEnd}
-                    sx={{
+                    href={`/p/${projectKey}/i/${row.number}?from=calendar`}
+                    draggable={false}
+                    // YPJ-531(对齐甘特 YPJ-220):整条可点进详情;禁锦原生拖拽,
+                    // mousedown 落到父条 draggable → 拖入/平移不回归(spec 0302 补)
+                    style={{
                       display: "block",
-                      mt: 0.5,
-                      px: 0.5,
-                      bgcolor: tint ?? "action.selected", // 三色(§5.5);null/未知 → 410 中性色
-                      borderRadius: 0.5,
-                      fontSize: tokens.font.xs,
-                      // YPJ-413(spec 0303):overdue 红边框(不覆盖三色语义)
-                      ...(row.overdue
-                        ? { border: "1px solid", borderColor: "error.main" }
-                        : {}),
-                      // 可拖提示:抓手光标 + 禁文本选中(拖完不会陷「选择模式」)
-                      ...(onDragStartRow
-                        ? { cursor: "grab", userSelect: "none" }
-                        : {}),
+                      marginTop: 4,
+                      color: "inherit",
                     }}
                   >
-                    {row.overdue ? "⚠ " : ""}
-                    {row.number} {row.title}
-                    {row.assigneeName && (
-                      <Avatar
-                        component="span"
-                        sx={{
-                          width: 16,
-                          height: 16,
-                          fontSize: tokens.font.xxs,
-                          ml: 0.5,
-                          verticalAlign: "middle",
-                        }}
-                      >
-                        {initialOf(row.assigneeName)}
-                      </Avatar>
-                    )}
-                  </Typography>
+                    <Typography
+                      variant="caption"
+                      noWrap
+                      title={`${row.number} ${row.title}`}
+                      draggable={!!onDragStartRow}
+                      onDragStart={() => onDragStartRow?.(row)}
+                      onDragEnd={onDragEnd}
+                      sx={{
+                        display: "block",
+                        mt: 0.5,
+                        px: 0.5,
+                        bgcolor: tint ?? "action.selected", // 三色(§5.5);null/未知 → 410 中性色
+                        borderRadius: 0.5,
+                        fontSize: tokens.font.xs,
+                        // YPJ-413(spec 0303):overdue 红边框(不覆盖三色语义)
+                        ...(row.overdue
+                          ? { border: "1px solid", borderColor: "error.main" }
+                          : {}),
+                        // 可拖提示:抓手光标 + 禁文本选中(拖完不会陷「选择模式」)
+                        ...(onDragStartRow
+                          ? { cursor: "grab", userSelect: "none" }
+                          : {}),
+                      }}
+                    >
+                      {row.overdue ? "⚠ " : ""}
+                      {row.number} {row.title}
+                      {row.assigneeName && (
+                        <Avatar
+                          component="span"
+                          sx={{
+                            width: 16,
+                            height: 16,
+                            fontSize: tokens.font.xxs,
+                            ml: 0.5,
+                            verticalAlign: "middle",
+                          }}
+                        >
+                          {initialOf(row.assigneeName)}
+                        </Avatar>
+                      )}
+                    </Typography>
+                  </Link>
                 );
               })}
               {overflow.length > 0 && (
@@ -246,7 +259,12 @@ export function MonthGrid({
         </MenuItem>
         {(more?.rows ?? []).map((row) => (
           <MenuItem key={row.itemId} onClick={() => setMore(null)}>
-            {row.number} {row.title}
+            <Link
+              href={`/p/${projectKey}/i/${row.number}?from=calendar`}
+              style={{ color: "inherit", textDecoration: "none" }}
+            >
+              {row.number} {row.title}
+            </Link>
           </MenuItem>
         ))}
       </Menu>

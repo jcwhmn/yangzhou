@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Box, Typography } from "@mui/material";
+import Link from "next/link";
 import { t } from "@/lib/texts";
 import { tokens } from "@/lib/tokens";
 import { dayKey, type CalendarRow } from "../utils/monthGrid";
@@ -317,29 +318,40 @@ export function WeekGridTransposed({
                           : {}),
                       }}
                     >
-                      <Typography
-                        variant="caption"
-                        noWrap
-                        title={`${seg.row.overdue ? "⚠ " : ""}${seg.row.number} ${seg.row.title}`}
-                        sx={{ fontSize: tokens.font.xs }}
+                      <Link
+                        href={`/p/${projectKey}/i/${seg.row.number}?from=calendar`}
+                        draggable={false}
+                        style={{
+                          display: "block",
+                          minWidth: 0,
+                          flex: 1,
+                          color: "inherit",
+                        }}
                       >
-                        {seg.row.overdue ? "⚠ " : ""}
-                        {seg.row.number} {seg.row.title}
-                        {seg.row.assigneeName && (
-                          <Avatar
-                            component="span"
-                            sx={{
-                              width: 16,
-                              height: 16,
-                              fontSize: tokens.font.xxs,
-                              ml: 0.5,
-                              verticalAlign: "middle",
-                            }}
-                          >
-                            {initialOf(seg.row.assigneeName)}
-                          </Avatar>
-                        )}
-                      </Typography>
+                        <Typography
+                          variant="caption"
+                          noWrap
+                          title={`${seg.row.overdue ? "⚠ " : ""}${seg.row.number} ${seg.row.title}`}
+                          sx={{ fontSize: tokens.font.xs }}
+                        >
+                          {seg.row.overdue ? "⚠ " : ""}
+                          {seg.row.number} {seg.row.title}
+                          {seg.row.assigneeName && (
+                            <Avatar
+                              component="span"
+                              sx={{
+                                width: 16,
+                                height: 16,
+                                fontSize: tokens.font.xxs,
+                                ml: 0.5,
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              {initialOf(seg.row.assigneeName)}
+                            </Avatar>
+                          )}
+                        </Typography>
+                      </Link>
                     </Box>
                   </Box>
                 );

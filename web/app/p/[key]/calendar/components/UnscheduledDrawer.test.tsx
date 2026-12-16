@@ -25,6 +25,7 @@ describe("UnscheduledDrawer", () => {
   it("D1 open=true:标题含 N;列表按传入序(排序在 unscheduledOf)", () => {
     render(
       <UnscheduledDrawer
+        projectKey="P"
         open
         onClose={vi.fn()}
         rows={[
@@ -48,19 +49,29 @@ describe("UnscheduledDrawer", () => {
 
   it("D2 关闭钮触发 onClose", () => {
     const onClose = vi.fn();
-    render(<UnscheduledDrawer open rows={[row()]} onClose={onClose} />);
+    render(
+      <UnscheduledDrawer
+        projectKey="P"
+        open
+        rows={[row()]}
+        onClose={onClose}
+      />,
+    );
     fireEvent.click(screen.getByTestId("calendar-unscheduled-close"));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("D3 空抽屉给空文案;无负责人不渲染首字母", () => {
-    render(<UnscheduledDrawer open rows={[]} onClose={vi.fn()} />);
+    render(
+      <UnscheduledDrawer projectKey="P" open rows={[]} onClose={vi.fn()} />,
+    );
     expect(screen.getByText("没有未排期的条目")).toBeTruthy();
   });
 
   it("D4 负责人首字母渲染", () => {
     render(
       <UnscheduledDrawer
+        projectKey="P"
         open
         rows={[row({ assigneeName: "老大" })]}
         onClose={vi.fn()}
@@ -74,6 +85,7 @@ describe("UnscheduledDrawer", () => {
     const seen: string[] = [];
     render(
       <UnscheduledDrawer
+        projectKey="P"
         open
         onClose={vi.fn()}
         rows={[
@@ -94,6 +106,7 @@ describe("UnscheduledDrawer", () => {
   it("D6 未传 onDragStartRow:一律不可拖", () => {
     render(
       <UnscheduledDrawer
+        projectKey="P"
         open
         rows={[row({ estimateValue: 3, estimateUnit: "hour" })]}
         onClose={vi.fn()}
@@ -107,6 +120,7 @@ describe("UnscheduledDrawer", () => {
   it("D7 due-only 尾条:灰显分组 + 「缺开始日期」标签 + 不可拖,不进 N", () => {
     render(
       <UnscheduledDrawer
+        projectKey="P"
         open
         rows={[row({ itemId: "a", number: "YPJ-1" })]}
         dueOnly={[row({ itemId: "d", number: "YPJ-9", startDate: null })]}
@@ -124,12 +138,26 @@ describe("UnscheduledDrawer", () => {
   });
 
   it("D8 无 due-only:不渲染尾部分组", () => {
-    render(<UnscheduledDrawer open rows={[row()]} onClose={vi.fn()} />);
+    render(
+      <UnscheduledDrawer
+        projectKey="P"
+        open
+        rows={[row()]}
+        onClose={vi.fn()}
+      />,
+    );
     expect(screen.queryByTestId("calendar-dueonly-row")).toBeNull();
   });
 
   it("D9 打开时不得渲染 Modal 根(否则全屏拦事件,网格收不到 drop)", () => {
-    render(<UnscheduledDrawer open rows={[row()]} onClose={vi.fn()} />);
+    render(
+      <UnscheduledDrawer
+        projectKey="P"
+        open
+        rows={[row()]}
+        onClose={vi.fn()}
+      />,
+    );
     // temporary 抽屉会渲染 .MuiModal-root(position:fixed;inset:0;无 pointer-events:none)
     expect(document.querySelector(".MuiModal-root")).toBeNull();
     expect(screen.getByTestId("calendar-unscheduled-row")).toBeTruthy();
@@ -139,6 +167,7 @@ describe("UnscheduledDrawer", () => {
     const onDragEnd = vi.fn();
     render(
       <UnscheduledDrawer
+        projectKey="P"
         open
         onClose={vi.fn()}
         rows={[row({ estimateValue: 3, estimateUnit: "hour" })]}
@@ -153,6 +182,7 @@ describe("UnscheduledDrawer", () => {
   it("D11 抓手标识：可拖行都有(有/无预估;518 起无预估也可拖)", () => {
     render(
       <UnscheduledDrawer
+        projectKey="P"
         open
         onClose={vi.fn()}
         rows={[
@@ -169,5 +199,27 @@ describe("UnscheduledDrawer", () => {
     expect(
       rows[1].querySelector('[data-testid="calendar-drag-handle"]'),
     ).toBeTruthy();
+  });
+
+  it("D10 行是链接:?from=calendar 进详情,拖拽属性保留(YPJ-531)", () => {
+    render(
+      <UnscheduledDrawer
+        projectKey="P"
+        open
+        rows={[row()]}
+        onClose={vi.fn()}
+        onDragStartRow={vi.fn()}
+      />,
+    );
+    const a = screen
+      .getAllByTestId("calendar-unscheduled-row")[0]
+      .querySelector("a");
+    expect(a?.getAttribute("href")).toBe("/p/P/i/YPJ-1?from=calendar");
+    expect(a?.getAttribute("draggable")).toBe("false");
+    expect(
+      screen
+        .getAllByTestId("calendar-unscheduled-row")[0]
+        .getAttribute("draggable"),
+    ).toBe("true");
   });
 });

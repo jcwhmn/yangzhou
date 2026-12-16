@@ -131,4 +131,22 @@ describe("WeekGridTransposed", () => {
     expect(area.getAttribute("data-drop-hover")).toBeNull(); // 未 hover 无高亮
     expect(onDropCell).not.toHaveBeenCalled();
   });
+
+  it("T5 转置条是链接:?from=calendar,拖拽层保留(YPJ-531)", () => {
+    const cols = buildWeekColumns(new Date(2026, 11, 8), 1);
+    const { container } = render(
+      <WeekGridTransposed
+        projectKey="P"
+        columns={cols}
+        weekRows={buildWeekRows(proj)}
+        rows={[row()]}
+        onDragStartRow={vi.fn()}
+      />,
+    );
+    const seg = container.querySelector("[data-seg]");
+    const a = seg?.querySelector("a");
+    expect(a?.getAttribute("href")).toBe("/p/P/i/YPJ-7?from=calendar");
+    expect(a?.getAttribute("draggable")).toBe("false");
+    expect(seg?.querySelector("[draggable='true']")).not.toBeNull();
+  });
 });

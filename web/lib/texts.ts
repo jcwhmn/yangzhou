@@ -222,6 +222,7 @@ export const t = {
       backlog: "← 返回 Backlog",
       table: "← 返回表格",
       gantt: "← 返回甘特图",
+      calendar: "← 返回日历",
       sprint: "← 返回 Sprint",
       search: "← 返回搜索",
     },
