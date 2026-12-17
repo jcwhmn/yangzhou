@@ -8,9 +8,37 @@ const PATH = `/api/items/${ITEM}/attachments/${ATT}`;
 
 /** YPJ-515(spec 0324,方案 B):正文规范附件 URL 的切段。 */
 describe("parseAttachmentRefs", () => {
-  it("无引用——纯文本单段", () => {
-    expect(parseAttachmentRefs("普通文字 https://example.com/a/b")).toEqual([
-      { kind: "text", value: "普通文字 https://example.com/a/b" },
+  it("通用 http(s) URL 切出 url 段(YPJ-564)", () => {
+    expect(
+      parseAttachmentRefs("普通文字 https://example.com/a/b 后文"),
+    ).toEqual([
+      { kind: "text", value: "普通文字 " },
+      { kind: "url", value: "https://example.com/a/b" },
+      { kind: "text", value: " 后文" },
+    ]);
+  });
+
+  it("javascript: 伪协议不切 url 段(防注入)", () => {
+    expect(parseAttachmentRefs("点我 javascript:alert(1) 结束")).toEqual([
+      { kind: "text", value: "点我 javascript:alert(1) 结束" },
+    ]);
+  });
+
+  it("规范附件 URL 优先于通用 URL——同位置只出 ref", () => {
+    expect(parseAttachmentRefs(`前 https://x.example.com${PATH} 后`)).toEqual([
+      { kind: "text", value: "前 " },
+      { kind: "ref", attachmentId: ATT },
+      { kind: "text", value: " 后" },
+    ]);
+  });
+
+  it("三型混排——段序保持", () => {
+    expect(parseAttachmentRefs(`甲${PATH}乙https://e.com/1丙`)).toEqual([
+      { kind: "text", value: "甲" },
+      { kind: "ref", attachmentId: ATT },
+      { kind: "text", value: "乙" },
+      { kind: "url", value: "https://e.com/1" },
+      { kind: "text", value: "丙" },
     ]);
   });
 
