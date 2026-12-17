@@ -303,6 +303,102 @@ class ItemServiceUnitTest {
     // ---------- create ----------
 
     @Nested
+    inner class PropagateActiveToAncestors {
+        // YPJ-553(spec 0320):公共桩——项目三态(To Do / In Progress / Done);链由用例自搭
+        private val activeStatus = Status(id = 300, projectObjectId = projectObjectId, name = "In Progress", statusType = StatusType.ACTIVE, position = 1)
+
+        private fun aItem(oid: UUID, statusOid: UUID, parentOid: UUID? = null) = Item(id = oid.hashCode().toLong(), objectId = oid, projectObjectId = projectObjectId, number = 1, title = "t", statusObjectId = statusOid, parentObjectId = parentOid)
+
+        private fun stubProject(vararg all: Status) {
+            // relaxed 泛型返回会炸 ClassCast / 触发 save 判定,显式钉死
+            every { boardOrders.findByProjectObjectIdAndItemObjectId(any(), any()) } returns null
+            every { boardOrders.findByItemObjectIdIn(any<Collection<UUID>>()) } returns emptyList()
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns all.toList()
+            every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, any()) } answers {
+                all.firstOrNull { it.objectId == secondArg<UUID>() }
+            }
+        }
+
+        @Test
+        fun `should move start parent to first active status with auto_child history`() {
+            stubProject(startStatus, activeStatus, doneStatus)
+            val parentOid = UUID(0, 22)
+            every { itemRepo.findByObjectId(parentOid) } returns aItem(parentOid, startStatus.objectId)
+            val child = aItem(UUID(0, 21), activeStatus.objectId, parentOid)
+
+            service.propagateActiveToAncestors(child, projectObjectId, me.objectId)
+
+            verify {
+                itemRepo.save(match { it.objectId == parentOid && it.statusObjectId == activeStatus.objectId })
+                historyRepo.save(match { it.source == "auto_child" })
+            }
+        }
+
+        @Test
+        fun `should walk up to grandparent`() {
+            stubProject(startStatus, activeStatus, doneStatus)
+            val child = aItem(UUID(0, 31), activeStatus.objectId, UUID(0, 32))
+            val parent = aItem(UUID(0, 32), startStatus.objectId, UUID(0, 33))
+            val grand = aItem(UUID(0, 33), startStatus.objectId, null)
+            every { itemRepo.findByObjectId(parent.objectId) } returns parent
+            every { itemRepo.findByObjectId(grand.objectId) } returns grand
+
+            service.propagateActiveToAncestors(child, projectObjectId, me.objectId)
+
+            verify {
+                itemRepo.save(match { it.objectId == parent.objectId && it.statusObjectId == activeStatus.objectId })
+                itemRepo.save(match { it.objectId == grand.objectId && it.statusObjectId == activeStatus.objectId })
+            }
+        }
+
+        @Test
+        fun `should not touch final parent`() {
+            stubProject(startStatus, activeStatus, doneStatus)
+            val parentOid = UUID(0, 41)
+            every { itemRepo.findByObjectId(parentOid) } returns aItem(parentOid, doneStatus.objectId)
+
+            every { itemRepo.save(any()) } throws AssertionError("终态父票不得被 save")
+            service.propagateActiveToAncestors(aItem(UUID(0, 42), activeStatus.objectId, parentOid), projectObjectId, me.objectId)
+        }
+
+        @Test
+        fun `should not touch already active parent`() {
+            stubProject(startStatus, activeStatus, doneStatus)
+            val parentOid = UUID(0, 51)
+            every { itemRepo.findByObjectId(parentOid) } returns aItem(parentOid, activeStatus.objectId)
+
+            every { itemRepo.save(any()) } throws AssertionError("已 ACTIVE 父票不得被 save")
+            service.propagateActiveToAncestors(aItem(UUID(0, 52), activeStatus.objectId, parentOid), projectObjectId, me.objectId)
+        }
+
+        @Test
+        fun `should stop silently when parent missing`() {
+            stubProject(startStatus, activeStatus, doneStatus)
+            val missing = UUID(0, 61)
+            every { itemRepo.findByObjectId(missing) } returns null
+            every { itemRepo.save(any()) } throws AssertionError("父缺失不得 save")
+
+            service.propagateActiveToAncestors(aItem(UUID(0, 62), activeStatus.objectId, missing), projectObjectId, me.objectId)
+        }
+
+        @Test
+        fun `should return early when project has no active status`() {
+            stubProject(startStatus, doneStatus)
+            every { itemRepo.findByObjectId(any()) } throws AssertionError("无 ACTIVE 态不得向上遍历")
+
+            service.propagateActiveToAncestors(aItem(UUID(0, 71), activeStatus.objectId, UUID(0, 72)), projectObjectId, me.objectId)
+        }
+
+        @Test
+        fun `should no-op for top level item`() {
+            stubProject(startStatus, activeStatus, doneStatus)
+            every { itemRepo.findByObjectId(any()) } throws AssertionError("顶层票无祖先,不得向上遍历")
+
+            service.propagateActiveToAncestors(aItem(UUID(0, 81), activeStatus.objectId, null), projectObjectId, me.objectId)
+        }
+    }
+
+    @Nested
     inner class Create {
         @Test
         fun `主路径——取号进起始态写状态历史 source=created`() {
