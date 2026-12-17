@@ -189,7 +189,8 @@ test("V13-S4 状态单向按钮——开始时多进行中提示 + 完成", asyn
   const launchB = page.getByRole("dialog");
   await expect(launchB).toBeVisible();
   await launchB.getByRole("button", { name: "开始", exact: true }).click();
-  await expect(launchB).toBeHidden();
+  // spec 0315(YPJ-464):确认后 rollover 在同一 React 批次顶掉录入弹窗,dialog 链不断——不能断言 hidden,
+  // 直接等 rollover 内容(YPJ-513 QA 实锤:toBeHidden 与换弹窗竞态,快机器必红)
   const rollover = page.getByRole("dialog");
   await expect(
     rollover.getByText(/检测到进行中的 Sprint:「Sprint A」/),
