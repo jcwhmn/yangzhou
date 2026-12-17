@@ -672,6 +672,19 @@ private fun run(args: List<String>) {
                     .firstOrNull { it["name"].asString().equals(statusName, ignoreCase = true) }
                     ?.get("statusId")?.asString()
                     ?: error("项目无此状态:$statusName(可用:${project["statuses"].joinToString("/") { s -> s["name"].asString() }})")
+            // YPJ-542(spec 0322):move QA 双前置守卫(清单可解析 + 远端 sha==本地 HEAD);拒绝则不调 PATCH
+            if (statusName.equals("QA", ignoreCase = true)) {
+                val problems = qaGuardProblems(api, item)
+                if (problems.isNotEmpty()) {
+                    if (flags.containsKey("force")) {
+                        println("--force 跳过守卫:${problems.joinToString("; ")}")
+                    } else {
+                        System.err.println("move QA 被守卫拦截:")
+                        problems.forEach { System.err.println("  - $it") }
+                        kotlin.system.exitProcess(2)
+                    }
+                }
+            }
             val body =
                 api.json(
                     "PATCH", "/api/items/$itemId",
@@ -818,6 +831,56 @@ private fun level1TypeKey(api: ApiClient, key: String): String {
 }
 
 /** KEY-N(如 CHE-1)→ itemId;直接给 UUID 也认。 */
+/**
+ * YPJ-542(spec 0322):move QA 前置守卫,返回问题清单(空 = 放行)。
+ * 规则与 Runner checklist.mjs 等价(真相源在 Runner;改规则两边同票同步)。
+ */
+private fun qaGuardProblems(api: ApiClient, item: tools.jackson.databind.JsonNode): List<String> {
+    val problems = mutableListOf<String>()
+    val desc = item["description"]?.takeUnless { it.isNull }?.asString() ?: ""
+    val lines = desc.lines()
+    val sectionStart = lines.indexOfFirst { it.trim().equals("## 验证清单", ignoreCase = true) }
+    if (sectionStart < 0) {
+        // 段落不存在 = 纯文档票:放行(G1),提醒不拦截
+        System.err.println("提示:无 ## 验证清单 段,按纯文档票放行")
+        return problems
+    }
+    val section = lines.drop(sectionStart + 1).takeWhile { !it.trim().startsWith("## ") }
+    val unknown = mutableListOf<String>()
+    for (line in section) {
+        val t = line.trim().removePrefix("- [ ]").trim()
+        if (t.isEmpty()) continue
+        val ok =
+            t.startsWith("e2e:all") ||
+                t.startsWith("api.http:") ||
+                t.startsWith("manual test:") ||
+                Regex("^e2e:web/e2e/[A-Za-z0-9._/-]+\\.spec\\.ts$").matches(t)
+        if (!ok) unknown.add(t)
+        else if (t.startsWith("e2e:web/") && (t.contains(' ') || t.contains('('))) {
+            problems.add("e2e 行只写 all 或裸路径(括号/空格会被当过滤正则 → 0 执行):$t")
+        }
+    }
+    if (unknown.isNotEmpty()) problems.add("清单含不可解析行:${unknown.joinToString("; ")}")
+    // G3:远端分支 sha == 本地 HEAD
+    val branch = item["gitRefs"]?.firstOrNull { it["kind"].asString() == "branch" }?.get("ref")?.asString()
+    if (branch == null) {
+        problems.add("票无 branch gitRef(须用 yz items branch 建分支)")
+    } else {
+        fun git(vararg args: String): String {
+            val p = ProcessBuilder("git", *args).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText().trim()
+            p.waitFor()
+            return out
+        }
+        val head = git("rev-parse", "HEAD")
+        val remote = git("ls-remote", "origin", branch).substringBefore("\t")
+        if (remote.isEmpty() || !head.startsWith(remote)) {
+            problems.add("远端 origin/$branch != 本地 HEAD($remote != $head);先 commit + push")
+        }
+    }
+    return problems
+}
+
 private fun resolveItemId(api: ApiClient, ref: String): String {
     if (ref.contains('-') && !ref.contains(' ')) {
         val key = ref.substringBefore('-')
