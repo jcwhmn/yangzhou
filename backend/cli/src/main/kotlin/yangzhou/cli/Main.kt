@@ -825,7 +825,6 @@ private fun level1TypeKey(api: ApiClient, key: String): String {
     return hit?.get("typeKey")?.asString() ?: error("项目 $key 未配置 level-1 组类型(Web 类型管理加 level)")
 }
 
-
 /** YPJ-541(spec 0321):items branch 建完远端后,当前克隆自动 fetch+switch 跟踪。失败/脏区只降级为提示,不影响命令主责(远端分支已建)。 */
 private fun checkoutLocalBranch(branch: String) {
     fun git(vararg args: String): Pair<Int, String> {
@@ -850,8 +849,11 @@ private fun checkoutLocalBranch(branch: String) {
         return
     }
     val sw = git("switch", "--track", "origin/$branch")
-    if (sw.first == 0) println("已切到 $branch")
-    else println("警告:git switch 失败:${sw.second.takeLines(2)};请手动:git switch $branch")
+    if (sw.first == 0) {
+        println("已切到 $branch")
+    } else {
+        println("警告:git switch 失败:${sw.second.takeLines(2)};请手动:git switch $branch")
+    }
 }
 
 private fun String.takeLines(n: Int) = lineSequence().take(n).joinToString("; ")
