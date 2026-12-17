@@ -46,13 +46,25 @@ class AttachmentService(
             throw BadRequestException("文件大小超限(最大 ${props.maxSizeMb}MB)")
         }
         val objectId = UUID.randomUUID()
-        val key = "attachments/$objectId/${name.replace(Regex("[/\\\\]"), "_").trim('.')}"
+        // YPJ-554(spec 0323):剪贴板通用名(image.png 等)→ 可读名「截图-时间戳-短码」,短码取 objectId 前 4 位防同秒连贴冲突;真名不动
+        val displayName =
+            if (name.lowercase() in CLIPBOARD_GENERIC_NAMES) {
+                val ts =
+                    java.time.format.DateTimeFormatter
+                        .ofPattern("yyyyMMdd-HHmmss")
+                        .withZone(java.time.ZoneId.systemDefault())
+                        .format(java.time.Instant.now())
+                "截图-$ts-${objectId.toString().take(4)}.$ext"
+            } else {
+                name
+            }
+        val key = "attachments/$objectId/${displayName.replace(Regex("[/\\\\]"), "_").trim('.')}"
         val entity =
             attachments.save(
                 Attachment(
                     objectId = objectId,
                     itemObjectId = item.objectId!!,
-                    filename = name,
+                    filename = displayName,
                     contentType = contentType,
                     sizeBytes = sizeBytes,
                     objectKey = key,
@@ -60,7 +72,7 @@ class AttachmentService(
             )
         return AttachmentUploadedResponse(
             attachmentId = entity.objectId,
-            filename = name,
+            filename = displayName,
             contentType = contentType,
             sizeBytes = sizeBytes,
             uploadUrl = storage.presignPut(key, contentType),
@@ -167,6 +179,10 @@ class AttachmentService(
     private fun thumbnailKeyOf(objectKey: String): String = objectKey.substringBeforeLast('/') + "/thumbnail-" + objectKey.substringAfterLast('/')
 
     internal companion object {
+        /** spec 0323:浏览器剪贴板粘贴截图的默认文件名(大小写不敏感)。 */
+        internal val CLIPBOARD_GENERIC_NAMES =
+            setOf("image.png", "image.jpg", "image.jpeg", "image.gif", "image.webp")
+
         /** spec 0320:缩略图最大边长(px);只缩小不放大。 */
         internal const val THUMBNAIL_MAX_SIDE = 256
 
