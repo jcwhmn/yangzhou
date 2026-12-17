@@ -1,4 +1,4 @@
-// spec 0334(YPJ-546):comment @mention 解析纯函数单测——精确显示名/长名优先/代码块屏蔽/去重/未知静默。
+// spec 0335(YPJ-546):comment @mention 解析纯函数单测——精确显示名/长名优先/代码块屏蔽/去重/未知静默。
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import yangzhou.api.business.notification.NotificationService

@@ -21,7 +21,7 @@ const val KIND_STATUS = "status_changed"
 const val KIND_ASSIGNED = "assigned"
 const val KIND_COMMENTED = "commented"
 const val KIND_PARENT_PROMOTED = "parent_promoted" // spec 0247(YPJ-161):随父完成升为顶层
-const val KIND_MENTIONED = "mentioned" // spec 0334(YPJ-546):comment 里 @<精确显示名>
+const val KIND_MENTIONED = "mentioned" // spec 0335(YPJ-546):comment 里 @<精确显示名>
 
 /**
  * V7-S1:站内通知。触发方(ItemService/CommentService/GithubSyncService)只管喊,
@@ -83,7 +83,7 @@ class NotificationService(
         assigneeName: String?,
     ) = save(actorMemberObjectId, item, KIND_ASSIGNED, actorMemberObjectId, null, assigneeName)
 
-    /** spec 0334(YPJ-546):@ 到的人只收 mentioned(语义更强、同为唤醒源);其余收件人照旧 commented。
+    /** spec 0335(YPJ-546):@ 到的人只收 mentioned(语义更强、同为唤醒源);其余收件人照旧 commented。
      *  解析用**全文**(take(200) 可能截断 @),通知正文仍截 200。 */
     fun notifyComment(
         item: Item,
@@ -150,7 +150,7 @@ class NotificationService(
         private val INLINE_CODE = Regex("`[^`\\n]*`")
 
         /**
-         * spec 0334(YPJ-546):comment 里 `@<精确显示名>` → 收件人。
+         * spec 0335(YPJ-546):comment 里 `@<精确显示名>` → 收件人。
          * 只认精确显示名(不猜拼音/别名);长名优先(「QA Agent」不被「QA」抢);@ 一次消费掉,重叠不重复计;
          * 围栏块与行内反引号内的 @ 不解析(防误触发)。未知名字自然不命中,静默忽略。
          */

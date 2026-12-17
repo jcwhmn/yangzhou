@@ -226,7 +226,7 @@ class NotificationApiTest : AbstractApiTest() {
         assertEquals(0, (rows[0]["c"] as Number).toInt())
     }
 
-    // spec 0334(YPJ-546):comment @<精确显示名> → 该成员收 mentioned;未被 @ 的相关人照旧 commented;操作者不收。
+    // spec 0335(YPJ-546):comment @<精确显示名> → 该成员收 mentioned;未被 @ 的相关人照旧 commented;操作者不收。
     @Test
     fun `评论 @ 提及——被 @ 者只收 mentioned,旁观的负责人收 commented`() {
         val authed = bootstrapAndAuth()
