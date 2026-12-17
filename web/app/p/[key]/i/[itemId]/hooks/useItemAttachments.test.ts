@@ -33,6 +33,21 @@ afterEach(() => {
 });
 
 describe("useItemAttachments", () => {
+  // YPJ-567(spec 0332):reload 重拉覆盖列表(评论发送后附件区即时刷新的底座)
+  it("reload 重新 GET 并覆盖列表", async () => {
+    apiMock.mockImplementation(async (url) =>
+      url === "/api/items/I1/attachments" ? [att("a1")] : undefined,
+    );
+    const { result } = renderHook(() => useItemAttachments("I1"));
+    await waitFor(() => expect(result.current.attachments).toHaveLength(1));
+
+    apiMock.mockImplementation(async (url) =>
+      url === "/api/items/I1/attachments" ? [att("a1"), att("a2")] : undefined,
+    );
+    await result.current.reload();
+    await waitFor(() => expect(result.current.attachments).toHaveLength(2));
+  });
+
   it("首拉落列表;itemId 为空不发请求", async () => {
     apiMock.mockImplementation(async (url) =>
       url === "/api/items/I1/attachments" ? [att("a1")] : undefined,

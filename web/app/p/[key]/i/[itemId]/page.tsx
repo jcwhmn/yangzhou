@@ -403,6 +403,7 @@ export default function ItemDetailPage() {
     upload: uploadAttachment,
     remove: removeAttachment,
     downloadUrl: openAttachment,
+    reload: reloadAttachments,
   } = useItemAttachments(itemId);
 
   const { releases, releaseId, setReleaseMembership } = useItemRelease(
@@ -1022,7 +1023,11 @@ export default function ItemDetailPage() {
               newComment={newComment}
               drafts={drafts}
               onCommentChange={setNewComment}
-              onAdd={addComment}
+              onAdd={async () => {
+                // YPJ-567(spec 0332):评论发送成功后重拉附件区(评论链 register 的附件行即时可见)
+                await addComment();
+                void reloadAttachments();
+              }}
               onRemove={removeComment}
               onPasteFiles={uploadDrafts}
               onRemoveDraft={removeDraft}
