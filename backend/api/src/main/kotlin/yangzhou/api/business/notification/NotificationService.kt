@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.business.member.MemberService
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Item
+import yangzhou.persistence.Member
 import yangzhou.persistence.Notification
 import yangzhou.persistence.repository.CommentRepository
 import yangzhou.persistence.repository.ItemRepository
@@ -20,6 +21,7 @@ const val KIND_STATUS = "status_changed"
 const val KIND_ASSIGNED = "assigned"
 const val KIND_COMMENTED = "commented"
 const val KIND_PARENT_PROMOTED = "parent_promoted" // spec 0247(YPJ-161):随父完成升为顶层
+const val KIND_MENTIONED = "mentioned" // spec 0335(YPJ-546):comment 里 @<精确显示名>
 
 /**
  * V7-S1:站内通知。触发方(ItemService/CommentService/GithubSyncService)只管喊,
@@ -81,11 +83,24 @@ class NotificationService(
         assigneeName: String?,
     ) = save(actorMemberObjectId, item, KIND_ASSIGNED, actorMemberObjectId, null, assigneeName)
 
+    /** spec 0335(YPJ-546):@ 到的人只收 mentioned(语义更强、同为唤醒源);其余收件人照旧 commented。
+     *  解析用**全文**(take(200) 可能截断 @),通知正文仍截 200。 */
     fun notifyComment(
         item: Item,
         actorMemberObjectId: UUID,
-        excerpt: String,
-    ) = notify(item, KIND_COMMENTED, actorMemberObjectId, null, excerpt)
+        body: String,
+    ) {
+        val mentioned = mentionIds(item, body) - actorMemberObjectId
+        val excerpt = body.take(200)
+        val commentedRecipients = baseRecipients(item) - setOfNotNull(actorMemberObjectId) - mentioned
+        commentedRecipients.forEach { save(it, item, KIND_COMMENTED, actorMemberObjectId, null, excerpt) }
+        mentioned.forEach { save(it, item, KIND_MENTIONED, actorMemberObjectId, null, excerpt) }
+    }
+
+    private fun mentionIds(item: Item, body: String): Set<UUID> {
+        val workspace = projects.findByObjectId(item.projectObjectId)?.workspaceObjectId ?: return emptySet()
+        return extractMentions(body, members.findByWorkspaceObjectId(workspace))
+    }
 
     /** spec 0247 D3(2026-12-06 拍板):被升为顶层的子条目——只通知该条目负责人(creator/评论者不惊动),自己操作自己就跳过。 */
     fun notifyParentPromoted(
@@ -128,6 +143,33 @@ class NotificationService(
                 newValue = newValue,
             ),
         )
+    }
+
+    companion object {
+        private val FENCED = Regex("```[\\s\\S]*?```")
+        private val INLINE_CODE = Regex("`[^`\\n]*`")
+
+        /**
+         * spec 0335(YPJ-546):comment 里 `@<精确显示名>` → 收件人。
+         * 只认精确显示名(不猜拼音/别名);长名优先(「QA Agent」不被「QA」抢);@ 一次消费掉,重叠不重复计;
+         * 围栏块与行内反引号内的 @ 不解析(防误触发)。未知名字自然不命中,静默忽略。
+         */
+        fun extractMentions(body: String, directory: List<Member>): Set<UUID> {
+            val text = INLINE_CODE.replace(FENCED.replace(body, " "), " ")
+            val ids = mutableSetOf<UUID>()
+            var rest = text
+            directory
+                .filter { it.displayName.isNotBlank() && it.objectId != null }
+                .sortedByDescending { it.displayName.length }
+                .forEach { m ->
+                    val token = "@" + m.displayName
+                    if (rest.contains(token)) {
+                        ids += m.objectId!!
+                        rest = rest.replace(token, "@") // 消费:避免「QA Agent」与「QA」重复命中同一处
+                    }
+                }
+            return ids
+        }
     }
 
     private fun baseRecipients(item: Item): Set<UUID> {

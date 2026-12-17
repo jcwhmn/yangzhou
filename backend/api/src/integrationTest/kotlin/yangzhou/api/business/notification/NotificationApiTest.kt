@@ -226,6 +226,99 @@ class NotificationApiTest : AbstractApiTest() {
         assertEquals(0, (rows[0]["c"] as Number).toInt())
     }
 
+    // spec 0335(YPJ-546):comment @<精确显示名> → 该成员收 mentioned;未被 @ 的相关人照旧 commented;操作者不收。
+    @Test
+    fun `评论 @ 提及——被 @ 者只收 mentioned,旁观的负责人收 commented`() {
+        val authed = bootstrapAndAuth()
+        authed
+            .post()
+            .uri("/api/members")
+            .body(mapOf("displayName" to "被提及"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+        authed
+            .post()
+            .uri("/api/members")
+            .body(mapOf("displayName" to "旁观负责人"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+        val members = jdbc.queryForList("select object_id, display_name, username from member")
+        val mentioned = members.first { it["display_name"] == "被提及" }
+        val bystander = members.first { it["display_name"] == "旁观负责人" }
+        val me = members.first { it["username"] == "me" }
+
+        createProject(authed, "CHE")
+        addPoolMember(authed, "CHE", mentioned["object_id"].toString())
+        addPoolMember(authed, "CHE", bystander["object_id"].toString())
+        val itemId = createItem(authed, "CHE", "x")["itemId"].asText()
+        authed
+            .put()
+            .uri("/api/items/$itemId/assignee")
+            .body(mapOf("assigneeItemId" to bystander["object_id"].toString()))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        authed
+            .post()
+            .uri("/api/items/$itemId/comments")
+            .body(mapOf("body" to "@被提及 请复核这处改动"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+
+        // 被 @ 者 → 只一条 mentioned,不重复收 commented
+        val theirs = jdbc.queryForList(
+            "select kind, new_value from notification where recipient_member_object_id = '${mentioned["object_id"]}'",
+        )
+        assertEquals(1, theirs.size, "被 @ 者的通知行:$theirs")
+        assertEquals("mentioned", theirs[0]["kind"])
+        assertTrue((theirs[0]["new_value"] as String).contains("@被提及"))
+
+        // 负责人未被 @ → 照旧 commented
+        val bystanderRows = jdbc.queryForList(
+            "select kind from notification where recipient_member_object_id = '${bystander["object_id"]}' and kind = 'commented'",
+        )
+        assertEquals(1, bystanderRows.size, "负责人应恰收一条 commented")
+
+        // 操作者本人 → 评论文档不通知自己(指派的 claimed 回执不属本票范围,排除)
+        val mine = jdbc.queryForList(
+            "select kind from notification where recipient_member_object_id = '${me["object_id"]}' and kind in ('commented', 'mentioned')",
+        )
+        assertEquals(0, mine.size)
+    }
+
+    @Test
+    fun `评论 @ 在代码块内不算提及 - 无 mentioned 通知`() {
+        val authed = bootstrapAndAuth()
+        authed
+            .post()
+            .uri("/api/members")
+            .body(mapOf("displayName" to "被提及二"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+        val members = jdbc.queryForList("select object_id, display_name from member")
+        val target = members.first { it["display_name"] == "被提及二" }
+
+        createProject(authed, "CHE")
+        addPoolMember(authed, "CHE", target["object_id"].toString())
+        val itemId = createItem(authed, "CHE", "x")["itemId"].asText()
+        authed
+            .post()
+            .uri("/api/items/$itemId/comments")
+            .body(mapOf("body" to "```\n@被提及二\n```\n以及行内 `@被提及二`"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+
+        val rows = jdbc.queryForList(
+            "select count(*) as c from notification where kind = 'mentioned'",
+        )
+        assertEquals(0, (rows[0]["c"] as Number).toInt())
+    }
+
     private fun unreadCount(authed: org.springframework.test.web.servlet.client.RestTestClient): Int = json
         .readTree(
             authed
