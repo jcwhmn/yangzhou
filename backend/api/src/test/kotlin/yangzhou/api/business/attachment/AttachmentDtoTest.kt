@@ -68,14 +68,14 @@ class AttachmentDtoTest {
     }
 
     @Test
-    fun `RegisterRequest 的 sizeBytes 被 Positive 拒`() {
-        val x = RegisterRequest(
-            filename = "s",
-            contentType = "s",
-            sizeBytes = -1,
-        )
-        val violations = validator.validate(x)
-        assertTrue(violations.any { it.propertyPath.toString() == "sizeBytes" })
+    fun `RegisterRequest 的 sizeBytes 不再挂 Positive——0 由 service 细分文案(YPJ-563 spec 0327)`() {
+        val x =
+            RegisterRequest(
+                filename = "s",
+                contentType = "s",
+                sizeBytes = 0L,
+            )
+        assertTrue(validator.validate(x).isEmpty())
     }
 
     @Test

@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
-import jakarta.validation.constraints.Positive
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
@@ -65,5 +64,6 @@ class AttachmentController(
 data class RegisterRequest(
     @field:NotBlank val filename: String?,
     @field:NotBlank val contentType: String?,
-    @field:NotNull @field:Positive val sizeBytes: Long?,
+    // YPJ-563(spec 0327):不放 @Positive——0/负数由 service 细分文案(空文件 ≠ 超限),Bean Validation 笼统话兜底不了
+    @field:NotNull val sizeBytes: Long?,
 )

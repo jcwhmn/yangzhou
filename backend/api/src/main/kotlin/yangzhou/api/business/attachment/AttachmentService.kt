@@ -42,7 +42,8 @@ class AttachmentService(
         if (ext.isEmpty() || ext !in props.allowedExtensions) {
             throw BadRequestException("不允许的文件类型")
         }
-        if (sizeBytes <= 0 || sizeBytes > props.maxSizeMb * 1024 * 1024) {
+        if (sizeBytes <= 0) throw BadRequestException("文件不能为空") // YPJ-563(spec 0327):空/负体积与超限分开说人话
+        if (sizeBytes > props.maxSizeMb * 1024 * 1024) {
             throw BadRequestException("文件大小超限(最大 ${props.maxSizeMb}MB)")
         }
         val objectId = UUID.randomUUID()

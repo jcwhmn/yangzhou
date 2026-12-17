@@ -18,6 +18,7 @@ import java.io.ByteArrayOutputStream
 import java.util.UUID
 import javax.imageio.ImageIO
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -69,8 +70,13 @@ class AttachmentServiceUnitTest {
 
         @Test
         fun sizeBoundsRejected() {
-            assertFailsWith<BadRequestException> { service.register(item.objectId, "a.pdf", "app", 0) }
-            assertFailsWith<BadRequestException> { service.register(item.objectId, "a.pdf", "app", 1024 * 1024 + 1) }
+            // YPJ-563(spec 0327):空体积与超限分开说人话
+            val empty =
+                assertFailsWith<BadRequestException> { service.register(item.objectId, "a.pdf", "app", 0) }
+            assertEquals("文件不能为空", empty.message)
+            val over =
+                assertFailsWith<BadRequestException> { service.register(item.objectId, "a.pdf", "app", 1024 * 1024 + 1) }
+            assertContains(over.message ?: "", "文件大小超限")
         }
 
         @Test
