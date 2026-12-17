@@ -850,15 +850,13 @@ private fun qaGuardProblems(api: ApiClient, item: tools.jackson.databind.JsonNod
     for (line in section) {
         val t = line.trim().removePrefix("- [ ]").trim()
         if (t.isEmpty()) continue
+        // e2e 行只认整行 all 或裸路径;任何括号/空格都会被 Runner 当过滤正则 → 0 执行(A113),一律 unknown
         val ok =
-            t.startsWith("e2e:all") ||
+            t == "e2e:all" ||
                 t.startsWith("api.http:") ||
                 t.startsWith("manual test:") ||
                 Regex("^e2e:web/e2e/[A-Za-z0-9._/-]+\\.spec\\.ts$").matches(t)
         if (!ok) unknown.add(t)
-        else if (t.startsWith("e2e:web/") && (t.contains(' ') || t.contains('('))) {
-            problems.add("e2e 行只写 all 或裸路径(括号/空格会被当过滤正则 → 0 执行):$t")
-        }
     }
     if (unknown.isNotEmpty()) problems.add("清单含不可解析行:${unknown.joinToString("; ")}")
     // G3:远端分支 sha == 本地 HEAD
