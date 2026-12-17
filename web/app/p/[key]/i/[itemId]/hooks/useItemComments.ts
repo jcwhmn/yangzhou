@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 
+import { t } from "@/lib/texts";
+
 import type { AttachmentUploaded, CommentDto } from "../types";
 
 export type DraftAttachment = {
@@ -10,6 +12,8 @@ export type DraftAttachment = {
   attachmentId?: string;
   filename: string;
   status: "uploading" | "done" | "failed";
+  /** YPJ-563(spec 0327):失败原因(后端 message / 空文件预拦),chip 直接显示 */
+  error?: string;
 };
 
 export function useItemComments(itemId: string) {
@@ -60,6 +64,19 @@ export function useItemComments(itemId: string) {
       if (!files) return;
       for (const file of Array.from(files)) {
         const key = `${Date.now()}-${Math.random()}`;
+        // YPJ-563(spec 0327):0 字节不发请求,前置拦截
+        if (file.size === 0) {
+          setDrafts((prev) => [
+            ...prev,
+            {
+              key,
+              filename: file.name,
+              status: "failed",
+              error: t.item.attachmentEmptyFile,
+            },
+          ]);
+          continue;
+        }
         setDrafts((prev) => [
           ...prev,
           { key, filename: file.name, status: "uploading" },
@@ -91,9 +108,18 @@ export function useItemComments(itemId: string) {
                 : d,
             ),
           );
-        } catch {
+        } catch (e) {
+          // YPJ-563(spec 0327):透出后端 message(api() 抛 ApiError(message))
           setDrafts((prev) =>
-            prev.map((d) => (d.key === key ? { ...d, status: "failed" } : d)),
+            prev.map((d) =>
+              d.key === key
+                ? {
+                    ...d,
+                    status: "failed",
+                    error: e instanceof Error ? e.message : String(e),
+                  }
+                : d,
+            ),
           );
         }
       }

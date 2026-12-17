@@ -38,6 +38,11 @@ export function AttachmentsTab({
     setError("");
     try {
       for (const file of Array.from(files)) {
+        // YPJ-563(spec 0327):0 字节前置拦截,不发起请求
+        if (file.size === 0) {
+          showError(new Error(t.item.attachmentEmptyFile));
+          continue;
+        }
         await onUpload(file);
       }
     } catch (e) {
