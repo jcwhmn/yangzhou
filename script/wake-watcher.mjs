@@ -23,6 +23,8 @@ const THROTTLE_MS = 5 * 60_000;
 const WAKE_TIMEOUT_MS = 30 * 60_000; // 挂死封顶:超时按失败计,防单飞永久占锁
 const BACKOFF_MS = [1, 2, 4].map((m) => m * 60_000);
 const DRY = process.env.WAKE_DRY === "1"; // 只轮询记日志,不真 spawn(自检用)
+// 唤醒命令可替换:手测用替身验证 spawn/stdin 链路,不动真 agent(生产默认 pi --print)
+const PI_CMD = process.env.WAKE_PI_CMD ?? "pi --print";
 
 // ---------- 纯函数(单测覆盖) ----------
 
@@ -152,7 +154,7 @@ function wake(agent, summary) {
       return;
     }
     // .cmd 需经 cmd.exe;唤醒语走 stdin(pi --print 支持读 stdin),避开引号转义
-    const child = spawn("cmd.exe", ["/d", "/s", "/c", "pi --print"], {
+    const child = spawn("cmd.exe", ["/d", "/s", "/c", PI_CMD], {
       cwd: agent.cwd,
       stdio: ["pipe", "inherit", "inherit"],
     });
@@ -212,7 +214,8 @@ async function processAgent(agent, state, lock) {
 
 function markFailure(agent, state, reason) {
   state.failCount = (state.failCount ?? 0) + 1;
-  if (state.failCount >= BACKOFF_MS.length + 1) {
+  // spec 0332 §3.4 / 票面验收:失败 3 次即落死信,不无限重试(528 病根同型)
+  if (state.failCount >= BACKOFF_MS.length) {
     state.dead = true;
     const deadFile = mailboxPath(agent).replace(/\.jsonl$/, ".dead.jsonl");
     mkdirSync(MAILBOX_DIR, { recursive: true });
