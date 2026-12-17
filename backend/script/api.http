@@ -7358,3 +7358,163 @@ GET {{host}}/api/items/{{propParentId}}
 Authorization: Bearer {{token}}
 
 > {% client.assert(response.body.status === "In Progress", "父票应联动 In Progress,实际 " + response.body.status); %}
+
+### ============ YPJ-559(spec 0330)人 WIP 修正:父票直进 + In Review 豁免 ============
+
+### YPJ-559:取状态 id(In Progress = statuses[1],In Review = statuses[4])
+GET {{host}}/api/projects/{{pkey}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.global.set("wip559Prog", response.body.statuses[1].statusId);
+    client.global.set("wip559Review", response.body.statuses[4].statusId);
+ %}
+
+### YPJ-559:建两张普通票并指派小李、开工(占满额度 2)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "WIP559 占位A{{run}}",
+  "estimateValue": "1",
+  "estimateUnit": "hour"
+}
+
+> {% client.global.set("wip559A", response.body.itemId); %}
+
+### YPJ-559:占位B
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "WIP559 占位B{{run}}",
+  "estimateValue": "1",
+  "estimateUnit": "hour"
+}
+
+> {% client.global.set("wip559B", response.body.itemId); %}
+
+### YPJ-559:指派小李 ×2
+PUT {{host}}/api/items/{{wip559A}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{memberId1}}"
+}
+
+### YPJ-559:指派小李 B
+PUT {{host}}/api/items/{{wip559B}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{memberId1}}"
+}
+
+### YPJ-559:两票开工(小李 WIP = 2)
+PATCH {{host}}/api/items/{{wip559A}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Prog}}"
+}
+
+### YPJ-559:B 开工
+PATCH {{host}}/api/items/{{wip559B}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Prog}}"
+}
+
+### YPJ-559:第三张普通票 → 开工应 409(额度满)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "WIP559 占位C{{run}}",
+  "estimateValue": "1",
+  "estimateUnit": "hour"
+}
+
+> {% client.global.set("wip559C", response.body.itemId); %}
+
+### YPJ-559:C 指派小李
+PUT {{host}}/api/items/{{wip559C}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{memberId1}}"
+}
+
+### YPJ-559:C 开工 → 409(2/2 满,现状守卫)
+PATCH {{host}}/api/items/{{wip559C}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Prog}}"
+}
+
+> {% client.assert(response.status === 409, "额度满应 409,实际 " + response.status); %}
+
+### YPJ-559:A 转 In Review(豁免口径:出列不回填)
+PATCH {{host}}/api/items/{{wip559A}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Review}}"
+}
+
+> {% client.assert(response.status === 200, "满额进 In Review 应放行,实际 " + response.status); %}
+
+### YPJ-559:C 再开工 → 200(In Review 不计入,额度只剩 1)
+PATCH {{host}}/api/items/{{wip559C}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Prog}}"
+}
+
+> {% client.assert(response.status === 200, "In Review 豁免后 C 应放行,实际 " + response.status); %}
+
+### YPJ-559:父票(伞票)满额直进 → 200
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "WIP559 父票{{run}}",
+  "container": true
+}
+
+> {% client.global.set("wip559Parent", response.body.itemId); %}
+
+### YPJ-559:父票指派小李
+PUT {{host}}/api/items/{{wip559Parent}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{memberId1}}"
+}
+
+### YPJ-559:父票开工 → 200(伞票跳过人 WIP 检查;此时小李名下 B、C 在飞 = 满)
+PATCH {{host}}/api/items/{{wip559Parent}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Prog}}"
+}
+
+> {% client.assert(response.status === 200, "伞票满额应直进,实际 " + response.status); %}
