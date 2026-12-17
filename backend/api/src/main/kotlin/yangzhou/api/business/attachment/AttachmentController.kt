@@ -5,6 +5,7 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -52,6 +53,15 @@ class AttachmentController(
         @PathVariable itemId: UUID,
         @PathVariable objectId: UUID,
     ): AttachmentThumbnailResponse = service.thumbnailUrl(itemId, objectId)
+
+    /** YPJ-515(spec 0324):稳定规范 URL——正文引用形态,302 到 presigned(临时签名永不进正文)。 */
+    @GetMapping("/items/{itemId}/attachments/{objectId}")
+    fun reference(
+        @PathVariable itemId: UUID,
+        @PathVariable objectId: UUID,
+    ): ResponseEntity<Void> = ResponseEntity.status(HttpStatus.FOUND)
+        .location(java.net.URI.create(service.downloadUrl(itemId, objectId).downloadUrl))
+        .build<Void>()
 
     @DeleteMapping("/items/{itemId}/attachments/{objectId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

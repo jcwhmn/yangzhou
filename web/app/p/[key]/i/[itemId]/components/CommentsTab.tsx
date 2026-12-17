@@ -5,6 +5,7 @@ import { Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
 
 import { t } from "@/lib/texts";
 
+import { AttachmentRefBody } from "./AttachmentRefBody";
 import type { AttachmentDto, CommentDto } from "../types";
 import type { DraftAttachment } from "../hooks/useItemComments";
 
@@ -245,9 +246,8 @@ export function CommentsTab({
               </Button>
             </Stack>
 
-            <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
-              {c.body}
-            </Typography>
+            {/* YPJ-515(spec 0324):正文规范 URL 渲染为行内附件引用 */}
+            <AttachmentRefBody text={c.body} onGetUrl={onGetUrl} />
 
             {c.attachments.length > 0 && (
               <Stack direction="row" spacing={1} sx={{ mt: 1 }}>

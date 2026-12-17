@@ -64,6 +64,38 @@ describe("CommentsTab", () => {
     expect(props.onRemove).toHaveBeenCalledWith("c2");
   });
 
+  it("YPJ-515:正文规范 URL 渲染行内附件 chip;普通 URL 不渲染", () => {
+    setup({
+      comments: [
+        comment({
+          body: `看这个 http://localhost:3000/api/items/11111111-2222-3333-4444-555555555555/attachments/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee 和 https://example.com/other`,
+        }),
+      ],
+    });
+    expect(screen.getAllByText("📎 附件")).toHaveLength(1);
+    expect(screen.getByText(/和 https:\/\/example.com\/other/)).toBeTruthy();
+  });
+
+  it("YPJ-515:引用 chip 点击走 onGetUrl 打开下载", async () => {
+    const onGetUrl = vi.fn().mockResolvedValue("http://s3/get");
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    setup({
+      comments: [
+        comment({
+          body: `ref /api/items/11111111-2222-3333-4444-555555555555/attachments/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee`,
+        }),
+      ],
+      onGetUrl,
+    });
+    fireEvent.click(screen.getByText("📎 附件"));
+    await waitFor(() => {
+      expect(onGetUrl).toHaveBeenCalledWith(
+        "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      );
+      expect(openSpy).toHaveBeenCalledWith("http://s3/get", "_blank");
+    });
+  });
+
   it("CM2:空列表只有输入区", () => {
     setup();
     expect(screen.getByText("评论")).toBeTruthy();

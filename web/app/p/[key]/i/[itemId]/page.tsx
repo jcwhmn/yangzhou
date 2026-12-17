@@ -55,6 +55,8 @@ import {
 } from "./types";
 import { RequirementsDialog } from "./components/RequirementsDialog";
 import { AttachmentsTab } from "./components/AttachmentsTab";
+import { AttachmentRefBody } from "./components/AttachmentRefBody";
+import { parseAttachmentRefs } from "@/lib/attachmentRefs";
 import { CommentsTab } from "./components/CommentsTab";
 import { ActivityTab } from "./components/ActivityTab";
 import { FeasibilityTab } from "./components/FeasibilityTab";
@@ -896,6 +898,16 @@ export default function ItemDetailPage() {
               disabled={saving}
             />
 
+            {/* YPJ-515(spec 0324):description 引用预览——仅正文含规范附件 URL 时渲染(方案 B) */}
+            {parseAttachmentRefs(description).some((s) => s.kind === "ref") && (
+              <Box sx={{ mt: 1 }}>
+                <AttachmentRefBody
+                  text={description}
+                  onGetUrl={openAttachment}
+                />
+              </Box>
+            )}
+
             {/* spec 0279(YPJ-424):主列显式保存——右栏即时区一个按钮都没有,分区靠位置自明 */}
             <Stack direction="row" spacing={1} alignItems="center">
               <Button
@@ -952,6 +964,7 @@ export default function ItemDetailPage() {
             <Box sx={{ mb: 2 }}>
               <AttachmentsTab
                 attachments={attachments}
+                itemId={itemId}
                 onUpload={uploadAttachment}
                 onRemove={removeAttachment}
                 onDownload={openAttachment}
