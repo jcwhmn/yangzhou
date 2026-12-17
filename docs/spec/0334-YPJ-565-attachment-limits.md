@@ -81,6 +81,8 @@
 | **D1** | 白名单新增哪些扩展名 | ①**文本/配置族**:`log json jsonl yaml yml` ②**代码族**:`sh py js ts` ③**标记族**:`xml html` ④不加任何(`svg` 已排除:矢量图可携带脚本,且经 presigned URL 由存储端点直接渲染) | ①② 全加 + ③ 的 `xml`,`html` 由你定(纯文件预览价值低,且存储端点会当网页渲染) |
 | **D2** | 体积上限 | ①`128`(覆盖 120M 摘抄 + 余量)②`100` ③维持 `20`(要求拆分文件) | **128**——唯一能覆盖用户实际 120M 用例且留余量;代价是单次上传流量整形风险(见下) |
 
+**决策结果(2026-12-18 用户拍板):D1 = ①②全加 + `xml`(不加 `html`);D2 = `128`。** 白名单 13 → 23 项。
+
 风险备注(供决策,不阻塞):
 
 - 上限抬到 128MB 后,presigned PUT 由浏览器直传,后端不中转字节 → 服务器带宽/内存压力主要在存储侧;`register` 阶段只校验声明的 `sizeBytes`,**实际字节数不被后端复核**(现状即如此,由 S3 侧限制兜底)。
@@ -96,4 +98,9 @@
 
 ## 7. As-built
 
-(编码后补)
+- `AttachmentProperties.maxSizeMb = 128`;`allowedExtensions` 原 13 项顺序不动,追加 `log json jsonl yaml yml sh py js ts xml`(共 23)。`html`/`svg` 按决策不加——代码里带注释说明理由。
+- 校验代码零改动(常量驱动);`api.http` 注释同步为 128MB。
+- 测试:`AttachmentPropertiesTest` 缺省值断言改 128 + 23 项全表;`AttachmentServiceUnitTest.Register` 新增两例——`newTypeAcceptedWhenWhitelisted`(白名单含 `json` 时 `抄摘.JSON` 放行,验证小写化)/ `sizeLimitInclusiveAtBoundary`(恰等于上限放行,上限 + 1 拒且文案插值「最大 1MB」)。
+- 坑:relaxed mockk 的 `attachments.save` 返回 Object → 成功路径会 ClassCastException,必须 `every { attachments.save(any()) } answers { firstArg<Attachment>() }`(既有成功用例都这么写,新例照拄)。
+- 门禁:`gradle build`(1m48s)+ `gradle integrationTest` 全量(12m22s)绿;`bootRun --spring.profiles.active=test --server.port=8092` 10.7s 启动成功(起后即杀,无残留)。
+- 未做:前端体积/类型预校验(非目标);content-type 嗅探(非目标,§5 风险留档)。
