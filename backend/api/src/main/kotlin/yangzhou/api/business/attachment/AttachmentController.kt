@@ -60,10 +60,9 @@ class AttachmentController(
     fun reference(
         @PathVariable itemId: UUID,
         @PathVariable objectId: UUID,
-    ): ResponseEntity<Void> =
-        ResponseEntity.status(HttpStatus.FOUND)
-            .location(java.net.URI.create(service.downloadUrl(itemId, objectId).downloadUrl))
-            .build<Void>()
+    ): ResponseEntity<Void> = ResponseEntity.status(HttpStatus.FOUND)
+        .location(java.net.URI.create(service.downloadUrl(itemId, objectId).downloadUrl))
+        .build<Void>()
 
     @DeleteMapping("/items/{itemId}/attachments/{objectId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
