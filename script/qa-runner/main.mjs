@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 // YPJ-481(spec 0292):QA Runner 主循环。确定性:轮询 QA 票 → 切分支 → 重建 test → 跑清单 → 回写。
 // 用法:node script/qa-runner/main.mjs [--once] [--dry-run] [--interval <ms>]
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { YzApi } from "./api.mjs";
 import { portBusy, rebuildTest, waitHealthy } from "./build.mjs";
 import { parseChecklist } from "./checklist.mjs";
 import { loadConfig } from "./config.mjs";
 import { branchDiffEmpty, checkoutDetached, diffStat, fetchPrune, hasOpenPr, headSha, remoteBranchExists } from "./git.mjs";
+import { lockFile, pidAlive } from "../../web/e2e/setup-lock.mjs";
 import { waitUnlocked } from "./lock.mjs";
 import { notify } from "./notify.mjs";
 import { run } from "./proc.mjs";
 import { alreadyDone, buildQueue, pickRunnable, recordEnvFailure } from "./queue.mjs";
+import { acquireLock, releaseLock } from "./singleton.mjs";
 import { bumpAnomaly, cachedSteps, loadState, markDone, markStep, saveState } from "./state.mjs";
 import { resetTestDb, runApiHttp, runE2e } from "./verify.mjs";
 import { ACTION, decide } from "./verdict.mjs";
@@ -52,6 +54,13 @@ async function main() {
   const api = new YzApi(cfg);
   const state = loadState(cfg.runsDir);
 
+  // YPJ-562(spec 0331):单例守卫 —— 活实例拒双开;死 PID 覆写自愈;退出时清自己的锁
+  const singletonLock = path.join(cfg.runsDir, "qa-runner.lock");
+  const acquired = acquireLock(singletonLock, process.pid, pidAlive);
+  if (!acquired.ok) {
+    qerr(`Runner 已在运行(PID ${acquired.owner}),拒绝双开`);
+    process.exit(1);
+  }
   const me = await api.request("GET", "/api/members/me");
   const project = await api.project(cfg.project);
   const statusId = (name) => {
@@ -60,6 +69,10 @@ async function main() {
     return hit.statusId;
   };
   qlog(`账号 ${me.displayName} · 项目 ${cfg.project} · ${cfg.baseUrl}${dryRun ? " · DRY-RUN" : ""}`);
+
+  // YPJ-562(spec 0331):空转心跳 —— 无票可拾时每 5 分钟一行,活着一眼可见
+  const IDLE_BEAT_MS = 5 * 60_000;
+  let lastBeat = Date.now();
 
   for (;;) {
     // YPJ-558(spec 0329):扫板在单票 try 之外 —— fetch 抖动不再沿顶层 catch exit(1),记日志进下一轮
@@ -74,9 +87,14 @@ async function main() {
     }
     if (!row) {
       if (once) break;
+      if (Date.now() - lastBeat >= IDLE_BEAT_MS) {
+        qlog("idle poll…");
+        lastBeat = Date.now();
+      }
       await sleep(cfg.pollIntervalMs);
       continue;
     }
+    lastBeat = Date.now();
     try {
       await runOne({ api, cfg, state, row, me, statusId });
     } catch (e) {
@@ -424,7 +442,11 @@ async function alertEnv(api, cfg, row, me, title, detail) {
   qerr(`${row.number} 环境故障:${title}(${retry})`);
 }
 
-main().catch((e) => {
+main().catch(async (e) => {
   qerr(`致命:${e.stack ?? e.message}`);
+  // YPJ-562(spec 0331):致命出口清自己的锁,免得下个启动者探活误判(锁文件本就支持死 PID 自愈,这里清是省一轮)
+  try {
+    releaseLock(path.join(loadConfig().runsDir, "qa-runner.lock"), process.pid);
+  } catch {}
   process.exit(1);
 });
