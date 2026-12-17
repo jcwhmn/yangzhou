@@ -88,6 +88,8 @@ function CommentThumb({
 export function CommentsTab({
   comments,
 
+  attachments,
+
   newComment,
 
   drafts,
@@ -105,6 +107,8 @@ export function CommentsTab({
   onGetUrl,
 }: {
   comments: CommentDto[];
+
+  attachments: AttachmentDto[];
 
   newComment: string;
 
@@ -246,8 +250,12 @@ export function CommentsTab({
               </Button>
             </Stack>
 
-            {/* YPJ-515(spec 0324):正文规范 URL 渲染为行内附件引用 */}
-            <AttachmentRefBody text={c.body} onGetUrl={onGetUrl} />
+            {/* YPJ-515/564(spec 0324/0333):切段三型渲染,文件名查 item 级附件列表 */}
+            <AttachmentRefBody
+              text={c.body}
+              onGetUrl={onGetUrl}
+              attachments={attachments}
+            />
 
             {c.attachments.length > 0 && (
               <Stack direction="row" spacing={1} sx={{ mt: 1 }}>

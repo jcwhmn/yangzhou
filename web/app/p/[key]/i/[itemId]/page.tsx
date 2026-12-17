@@ -905,6 +905,7 @@ export default function ItemDetailPage() {
                 <AttachmentRefBody
                   text={description}
                   onGetUrl={openAttachment}
+                  attachments={attachments}
                 />
               </Box>
             )}
@@ -1020,6 +1021,7 @@ export default function ItemDetailPage() {
           {tab === 0 && (
             <CommentsTab
               comments={comments}
+              attachments={attachments}
               newComment={newComment}
               drafts={drafts}
               onCommentChange={setNewComment}

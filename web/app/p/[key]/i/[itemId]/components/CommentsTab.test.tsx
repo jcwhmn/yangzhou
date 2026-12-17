@@ -26,6 +26,7 @@ type Props = Parameters<typeof CommentsTab>[0];
 function setup(over: Partial<Props> = {}) {
   const props: Props = {
     comments: [],
+    attachments: [],
     newComment: "",
     drafts: [],
     onCommentChange: vi.fn(),
@@ -66,14 +67,26 @@ describe("CommentsTab", () => {
 
   it("YPJ-515:正文规范 URL 渲染行内附件 chip;普通 URL 不渲染", () => {
     setup({
+      attachments: [
+        {
+          attachmentId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+          filename: "抄摘.md",
+          contentType: "text/markdown",
+          sizeBytes: 1,
+        },
+      ],
       comments: [
         comment({
           body: `看这个 http://localhost:3000/api/items/11111111-2222-3333-4444-555555555555/attachments/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee 和 https://example.com/other`,
         }),
       ],
     });
-    expect(screen.getAllByText("📎 附件")).toHaveLength(1);
-    expect(screen.getByText(/和 https:\/\/example.com\/other/)).toBeTruthy();
+    // YPJ-564:引用显文件名 link;普通 URL 不再是纯文本但也只是链接,不混入引用形态
+    expect(screen.getByRole("button", { name: "抄摘.md" })).toBeTruthy();
+    expect(screen.queryByText("📎 附件")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "https://example.com/other" }),
+    ).toBeTruthy();
   });
 
   it("YPJ-515:引用 chip 点击走 onGetUrl 打开下载", async () => {
@@ -87,7 +100,8 @@ describe("CommentsTab", () => {
       ],
       onGetUrl,
     });
-    fireEvent.click(screen.getByText("📎 附件"));
+    // YPJ-564:附件列表未命中 → 降级短 id,点击仍走 onGetUrl,失败出 missing
+    fireEvent.click(screen.getByRole("button", { name: "aaaaaaaa" }));
     await waitFor(() => {
       expect(onGetUrl).toHaveBeenCalledWith(
         "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
