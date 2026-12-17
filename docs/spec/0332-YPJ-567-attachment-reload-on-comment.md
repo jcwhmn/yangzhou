@@ -33,4 +33,6 @@
 
 ## 4. As-built
 
-(完工后补)
+- `reload` 复用首拉实现(useCallback + useEffect 依赖 reload);upload/remove 路径零改动。page 组装层 `onAdd = await addComment() → void reloadAttachments()`。
+- 坑:hook 测试改状态后断言要跟 `waitFor`(React 19 批处理,await 后立读是旧值);用 git checkout 重写测试文件比增量补丁稳。
+- 门禁:vitest 1147 绿(全量)/ visual-lint 绿 / tsc 0 错。纯前端票,后端零改动(无 gradle 面)。
