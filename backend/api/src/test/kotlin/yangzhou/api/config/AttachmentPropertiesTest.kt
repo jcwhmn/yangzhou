@@ -15,8 +15,14 @@ class AttachmentPropertiesTest {
         assertEquals("", x.bucket)
         assertEquals("", x.accessKey)
         assertEquals("", x.secretKey)
-        assertEquals(20, x.maxSizeMb)
-        assertEquals(listOf("pdf", "png", "jpg", "jpeg", "gif", "webp", "txt", "md", "csv", "xlsx", "docx", "pptx", "zip"), x.allowedExtensions)
+        assertEquals(128, x.maxSizeMb)
+        assertEquals(
+            listOf(
+                "pdf", "png", "jpg", "jpeg", "gif", "webp", "txt", "md", "csv", "xlsx", "docx", "pptx", "zip",
+                "log", "json", "jsonl", "yaml", "yml", "sh", "py", "js", "ts", "xml",
+            ),
+            x.allowedExtensions,
+        )
     }
 
     @Test

@@ -2547,7 +2547,7 @@ Authorization: Bearer {{token}}
 GET {{host}}/api/items/{{itemId}}/attachments/{{attachmentId}}/thumbnail-url
 Authorization: Bearer {{token}}
 
-### [预期 400] 超限(sizeBytes > max-size-mb,默认 20MB)
+### [预期 400] 超限(sizeBytes > max-size-mb,默认 128MB;YPJ-565)
 POST {{host}}/api/items/{{itemId}}/attachments
 Authorization: Bearer {{token}}
 Content-Type: application/json

@@ -11,7 +11,7 @@ data class AttachmentProperties(
     val bucket: String = "",
     val accessKey: String = "",
     val secretKey: String = "",
-    val maxSizeMb: Long = 20,
+    val maxSizeMb: Long = 128,
     val allowedExtensions: List<String> =
         listOf(
             "pdf",
@@ -27,5 +27,16 @@ data class AttachmentProperties(
             "docx",
             "pptx",
             "zip",
+            // YPJ-565(spec 0334):文本/配置族、代码族、xml(html 未入选——存储端点会当网页渲染)
+            "log",
+            "json",
+            "jsonl",
+            "yaml",
+            "yml",
+            "sh",
+            "py",
+            "js",
+            "ts",
+            "xml",
         ),
 )
