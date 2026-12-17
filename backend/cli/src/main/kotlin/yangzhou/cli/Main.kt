@@ -708,6 +708,13 @@ private fun run(args: List<String>) {
                 }
             }
 
+            // YPJ-541(spec 0321):已在同名分支 → 幂等直接返回(先于远端创建,免撞重名错误)
+            val curBranch = ProcessBuilder("git", "branch", "--show-current").redirectErrorStream(true).start().inputStream.bufferedReader().readText().trim()
+            if (curBranch == name) {
+                println("已在 $name,跳过(幂等)")
+                return Unit
+            }
+
             val item = api.json("GET", "/api/items/$itemId")
             val projectKey = item["number"].asString().substringBefore("-")
             val repos = api.json("GET", "/api/projects/$projectKey/repos")
