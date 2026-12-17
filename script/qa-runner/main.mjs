@@ -9,7 +9,7 @@ import { parseChecklist } from "./checklist.mjs";
 import { loadConfig } from "./config.mjs";
 import { branchDiffEmpty, checkoutDetached, diffStat, fetchPrune, hasOpenPr, headSha, remoteBranchExists } from "./git.mjs";
 import { waitUnlocked } from "./lock.mjs";
-import { consoleWriter, makeLogger } from "./log.mjs";
+import { consoleSink, makeLogger } from "./log.mjs";
 import { notify } from "./notify.mjs";
 import { run } from "./proc.mjs";
 import { alreadyDone, buildQueue, pickRunnable, recordEnvFailure } from "./queue.mjs";
@@ -39,11 +39,11 @@ const ts = () => {
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 };
-// YPJ-548(spec 0319):控制台写不阻塞主循环(终端停读 → 丢弃控制台行,run.log 已先行落盘)
-const outLine = consoleWriter(process.stdout);
-const errLine = consoleWriter(process.stderr);
+// YPJ-548(spec 0319):控制台写永不阻塞主循环 —— TTY 走 tee 子进程,其余非阻塞写(终端停读只丢控制台行,run.log 完整)
+const outLine = consoleSink();
+// stderr 行并入同一出口:QuickEdit 同样会堵 stderr;重定向 `> log 2>&1` 时无差异
 const qlog = (msg) => outLine(`[qa] ${ts()} ${msg}\n`);
-const qerr = (msg) => errLine(`[qa] ${ts()} ${msg}\n`);
+const qerr = (msg) => outLine(`[qa] ${ts()} ${msg}\n`);
 
 // YPJ-509(spec 0299)/YPJ-528(spec 0315):环境故障记账,进程生命周期(重启即清,跨进程仍可重试)。
 // Map<itemId,{attempts,nextAt}>:退避未到期不拾起,3 次重试(1/3/9 分钟)耗尽才拉黑。
@@ -104,9 +104,9 @@ async function pickNext(api, cfg, state, selfName, attempted) {
   if (dryRun) {
     for (const r of rows) {
       const plan = parseChecklist(entries.find((e) => e.item.itemId === r.itemId).item.description);
-      console.log(
+      outLine(
         `[dry-run] ${ts()} ${r.number} 返工=${r.rework} entry=${r.entryAt} branch=${r.branch} dev=${r.developer?.name ?? "?"} ` +
-          `plan=${JSON.stringify(plan)} 已完成=${alreadyDone(state, r)}`,
+          `plan=${JSON.stringify(plan)} 已完成=${alreadyDone(state, r)}\n`,
       );
     }
     return null;
