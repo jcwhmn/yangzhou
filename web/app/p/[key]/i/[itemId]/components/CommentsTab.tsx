@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
 
 import { t } from "@/lib/texts";
@@ -122,6 +122,8 @@ export function CommentsTab({
   onGetUrl: (attachmentId: string) => Promise<string>;
 }) {
   const blockSend = drafts.some((d) => d.status !== "done");
+  // YPJ-514(spec 0322):点选本地文件按钮——0301 设计了隐式 input 但未接线,本票补上(粘贴链不动)
+  const pickInput = useRef<HTMLInputElement>(null);
 
   return (
     <>
@@ -167,6 +169,23 @@ export function CommentsTab({
           }}
         />
 
+        <Button
+          variant="outlined"
+          onClick={() => pickInput.current?.click()}
+          aria-label={t.item.attachmentsPick}
+        >
+          📎
+        </Button>
+        <input
+          ref={pickInput}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            onPasteFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
         <Button
           variant="outlined"
           onClick={onAdd}

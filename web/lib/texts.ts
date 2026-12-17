@@ -188,6 +188,7 @@ export const t = {
     itemAttributes: "自定义属性",
     attachmentsTitle: "附件",
     attachmentsUpload: "上传附件",
+    attachmentsPick: "点选文件",
     attachmentsEmpty: "暂无附件",
     attachmentsDownload: "下载",
     attachmentsDelete: "删除",

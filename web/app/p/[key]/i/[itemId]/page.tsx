@@ -19,7 +19,7 @@ import {
 } from "@mui/material";
 import { PageShell } from "@/components/PageShell";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { resolveBack } from "@/lib/back";
 import { numberPrefix } from "@/lib/subitemNumber";
@@ -190,6 +190,22 @@ export default function ItemDetailPage() {
   const [milestones, setMilestones] = useState<MilestoneLite[]>([]);
 
   const [saved, setSaved] = useState(false);
+  // YPJ-514(spec 0322):description 旁点选直传 item 级附件
+  const descPickInput = useRef<HTMLInputElement>(null);
+  const [uploadingDesc, setUploadingDesc] = useState(false);
+  async function handleDescFiles(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setUploadingDesc(true);
+    try {
+      for (const file of Array.from(files)) {
+        await uploadAttachment(file);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "上传失败");
+    } finally {
+      setUploadingDesc(false);
+    }
+  }
   const [saving, setSaving] = useState(false); // YPJ-310(A53):保存→load() 回填期间锁基础字段,窗口内键入不再被覆盖
 
   // YPJ-275:关闭理由弹窗——mode move=转终态(带目标状态) / edit=终态票改理由
@@ -889,6 +905,24 @@ export default function ItemDetailPage() {
               >
                 {t.item.save}
               </Button>
+              {/* YPJ-514(spec 0322):description 附件入口——点选直传 item 级附件区(与正文引用解耦,515 另设计) */}
+              <Button
+                variant="outlined"
+                disabled={uploadingDesc}
+                onClick={() => descPickInput.current?.click()}
+              >
+                {uploadingDesc ? "上传中…" : t.item.attachmentsUpload}
+              </Button>
+              <input
+                ref={descPickInput}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => {
+                  void handleDescFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
               {saved && (
                 <Typography variant="body2" color="text.secondary">
                   {t.item.saved}
