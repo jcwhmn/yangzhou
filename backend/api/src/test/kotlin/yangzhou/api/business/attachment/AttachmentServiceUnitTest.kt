@@ -79,6 +79,36 @@ class AttachmentServiceUnitTest {
             assertContains(over.message ?: "", "文件大小超限")
         }
 
+        // YPJ-565(spec 0334):白名单与上限可配——新类型在列表内即放行
+        @Test
+        fun newTypeAcceptedWhenWhitelisted() {
+            every { attachments.save(any()) } answers { firstArg<Attachment>() }
+            val svc =
+                AttachmentService(
+                    attachments,
+                    items,
+                    storage,
+                    props.copy(allowedExtensions = props.allowedExtensions + "json"),
+                    mockk(relaxed = true),
+                )
+            svc.register(item.objectId, "抄摘.JSON", "application/json", 1024)
+            verify { attachments.save(withArg { assertEquals("抄摘.JSON", it.filename) }) }
+        }
+
+        @Test
+        fun sizeLimitInclusiveAtBoundary() {
+            every { attachments.save(any()) } answers { firstArg<Attachment>() }
+            // > 比较:恰等于上限放行,多 1 字节拒(文案插值 maxSizeMb)
+            service.register(item.objectId, "a.pdf", "app", propLimitBytes())
+            val over =
+                assertFailsWith<BadRequestException> {
+                    service.register(item.objectId, "a.pdf", "app", propLimitBytes() + 1)
+                }
+            assertContains(over.message ?: "", "最大 1MB")
+        }
+
+        private fun propLimitBytes(): Long = props.maxSizeMb * 1024 * 1024
+
         @Test
         fun keySanitizedAndPresigned() {
             every { attachments.save(any()) } answers { firstArg<Attachment>() }
