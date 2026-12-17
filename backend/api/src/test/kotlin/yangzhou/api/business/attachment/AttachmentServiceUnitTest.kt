@@ -82,6 +82,24 @@ class AttachmentServiceUnitTest {
             verify { storage.presignPut(withArg { assertTrue(it.endsWith("a_b_c.PDF")) }, "application/pdf") }
             verify { attachments.save(withArg { assertEquals(100, it.sizeBytes) }) }
         }
+
+        @Test
+        fun `clipboard generic name rewritten to readable name (spec 0323)`() {
+            every { attachments.save(any()) } answers { firstArg<Attachment>() }
+            every { storage.presignPut(any(), any()) } returns "http://put"
+            val dto = service.register(item.objectId, "image.PNG", "image/png", 100)
+            assertTrue(dto.filename.matches(Regex("截图-\\d{8}-\\d{6}-[0-9a-f]{4}\\.png")), dto.filename)
+            verify { attachments.save(withArg { assertEquals(dto.filename, it.filename) }) }
+        }
+
+        @Test
+        fun `two generic rewrites in same second differ by short code (spec 0323)`() {
+            every { attachments.save(any()) } answers { firstArg<Attachment>() }
+            every { storage.presignPut(any(), any()) } returns "http://put"
+            val a = service.register(item.objectId, "image.png", "image/png", 1)
+            val b = service.register(item.objectId, "image.png", "image/png", 1)
+            org.junit.jupiter.api.Assertions.assertNotEquals(a.filename, b.filename)
+        }
     }
 
     @Nested
