@@ -2527,6 +2527,10 @@ Content-Type: application/json
 GET {{host}}/api/items/{{itemId}}/attachments
 Authorization: Bearer {{token}}
 
+### [YPJ-515/spec 0324] 规范引用 URL——302 重定向到 presigned(正文引用形态;附件不存在 = 404)
+GET {{host}}/api/items/{{itemId}}/attachments/{{attachmentId}}
+Authorization: Bearer {{token}}
+
 ### 取下载 URL(curl -o 取回:"<downloadUrl>")
 GET {{host}}/api/items/{{itemId}}/attachments/{{attachmentId}}/download-url
 Authorization: Bearer {{token}}

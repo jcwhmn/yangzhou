@@ -99,6 +99,45 @@ class AttachmentApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `规范引用 URL——302 到 presigned,不存在 = 404——spec 0324`() {
+        val itemId = setup()
+
+        val created =
+            json.readTree(
+                authed
+                    .post()
+                    .uri("/api/items/$itemId/attachments")
+                    .body(mapOf("filename" to "shot.png", "contentType" to "image/png", "sizeBytes" to 10))
+                    .exchange()
+                    .expectStatus()
+                    .isCreated()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        val objectId = created["attachmentId"].asText()
+
+        val result =
+            authed
+                .get()
+                .uri("/api/items/$itemId/attachments/$objectId")
+                .exchange()
+                .expectStatus()
+                .isFound()
+                .expectBody(Void::class.java)
+                .returnResult()
+        assertEquals("http://fake/get/${fake.puts[0].first}", result.responseHeaders.location!!.toString())
+
+        val unknown = UUID.randomUUID()
+        authed
+            .get()
+            .uri("/api/items/$itemId/attachments/$unknown")
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+    }
+
+    @Test
     fun `负例——404 未知 item 与未知附件、400 超限与非法扩展`() {
         val itemId = setup()
         val unknown = UUID.randomUUID().toString()
