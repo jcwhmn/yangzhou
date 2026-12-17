@@ -19,6 +19,7 @@ type Props = Parameters<typeof AttachmentsTab>[0];
 function setup(over: Partial<Props> = {}) {
   const props: Props = {
     attachments: [],
+    itemId: "it-1",
     onUpload: vi.fn().mockResolvedValue(undefined),
     onRemove: vi.fn().mockResolvedValue(undefined),
     onDownload: vi.fn().mockResolvedValue("http://s3/get"),
@@ -45,6 +46,18 @@ describe("AttachmentsTab", () => {
     expect(screen.getByText("bug.png(2 KB)")).toBeTruthy();
     expect(screen.getByRole("button", { name: "下载" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "删除" })).toBeTruthy();
+  });
+
+  it("YPJ-515:复制链接——剪贴板写入规范引用 URL", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    setup({ attachments: [att({ attachmentId: "att-9" })] });
+    fireEvent.click(screen.getByRole("button", { name: "复制链接" }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        "http://localhost:3000/api/items/it-1/attachments/att-9",
+      ),
+    );
   });
 
   it("上传:file input change 逐文件调 onUpload;失败显错误 Alert", async () => {

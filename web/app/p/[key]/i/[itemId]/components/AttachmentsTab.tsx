@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Alert, Button, Stack, Typography } from "@mui/material";
 
+import { attachmentRefUrl } from "@/lib/attachmentRefs";
 import { t } from "@/lib/texts";
 
 import type { AttachmentDto } from "../types";
@@ -16,11 +17,14 @@ function sizeLabel(bytes: number): string {
 /** YPJ-500 S1:item 级附件 tab(上传 presign 直传/下载/删除;数据自 useItemAttachments 上行) */
 export function AttachmentsTab({
   attachments,
+  itemId,
   onUpload,
   onRemove,
   onDownload,
 }: {
   attachments: AttachmentDto[];
+  /** YPJ-515(spec 0324):复制规范引用 URL 用 */
+  itemId: string;
   onUpload: (file: File) => Promise<void>;
   onRemove: (attachmentId: string) => Promise<void>;
   onDownload: (attachmentId: string) => Promise<string>;
@@ -94,6 +98,16 @@ export function AttachmentsTab({
             <Typography variant="body2" sx={{ flex: 1 }}>
               {a.filename}({sizeLabel(a.sizeBytes)})
             </Typography>
+            <Button
+              size="small"
+              onClick={() =>
+                void navigator.clipboard.writeText(
+                  attachmentRefUrl(itemId, a.attachmentId),
+                )
+              }
+            >
+              {t.item.attachmentsCopyLink}
+            </Button>
             <Button size="small" onClick={() => void handleDownload(a)}>
               {t.item.attachmentsDownload}
             </Button>

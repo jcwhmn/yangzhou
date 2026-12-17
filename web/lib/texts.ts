@@ -191,6 +191,10 @@ export const t = {
     attachmentsPick: "点选文件",
     attachmentsEmpty: "暂无附件",
     attachmentsDownload: "下载",
+    // YPJ-515(spec 0324):正文内附件引用(方案 B:稳定 URL 直贴)
+    attachmentsCopyLink: "复制链接",
+    attachmentRefChip: "📎 附件",
+    attachmentRefMissing: "附件不存在或已删除",
     attachmentsDelete: "删除",
     attachmentsDeleteConfirm: (filename: string) =>
       `删除附件 ${filename}?文件将从存储一并删除,不可恢复`,
