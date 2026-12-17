@@ -44,7 +44,7 @@ private fun usage() {
           projects create <KEY> [名称]                 建项目(自动带三态 workflow)
           projects delete <KEY>... [--force]           删项目(多 KEY,可直接粘贴 login 列表;默认预览,--force 物理删)
           projects list [--json]                       项目列表
-          items create <KEY> <标题> [--desc 文本] [--sprint 名称|UUID] [--req 属性[>=N]]... [--container] [--json]   建 item(需求可分级;--container 声明父票免预估)
+          items create <KEY> <标题> [--desc 文本|--desc-file 路径] [--estimate <5h|2d|1w|刻度key>] [--sprint 名称|UUID] [--req 属性[>=N]]... [--container] [--json]   建 item(非容器票必带预估;--desc-file 读文件全文避 cmd 截断;--container 声明父票免预估)
           items list <KEY> [--json]                    项目 item 列表
           items move <ITEM_ID> <状态名> [--reason done|wontfix|expired|duplicate|superseded] [--note 文本]   改状态(经 workflow 校验;转终态可带关闭理由,缺省 done)
           items boardorder <KEY-N> <目标序号>          看板列内排序到目标序号(1-based;目标位及其后整体后延)
@@ -458,6 +458,18 @@ private fun run(args: List<String>) {
         "items create" -> {
             val key = rest.getOrNull(0) ?: error("缺少项目 KEY")
             val title = rest.getOrNull(1) ?: error("缺少标题")
+            // YPJ-543(spec 0328):建票完整性前置——非容器票预估必填;desc 二选一;多行截断警告
+            val descFile = flags["desc-file"]
+            require(descFile == null || flags["desc"] == null) { "--desc 与 --desc-file 二选一" }
+            val descFromFile = descFile?.let { path ->
+                java.io.File(path).takeIf { it.exists() }?.readText() ?: error("--desc-file 不存在:$path")
+            }
+            flags["desc"]?.takeIf { it.contains('\n') || it.contains('\r') }?.let {
+                System.err.println("警告:--desc 含换行,经 cmd.exe 会截断;建议改用 --desc-file")
+            }
+            if (flags["estimate"] == null && !flags.containsKey("container")) {
+                error("建票必带预估(workflow §票卡排期纪律);纯父票加 --container")
+            }
             val estimate = flags["estimate"]?.let { resolveEstimate(api, key, it) } // YPJ-186
             val requirements = reqs.map { raw ->
                 val m = Regex("^(.+?)(?:>=(\\d))?$").find(raw.trim()) ?: error("需求格式:属性 或 属性>=N,得到:$raw")
@@ -473,7 +485,7 @@ private fun run(args: List<String>) {
                 "/api/projects/$key/items",
                 mapOf(
                     "title" to title,
-                    "description" to flags["desc"],
+                    "description" to (descFromFile ?: flags["desc"]),
                     "sprintId" to flags["sprint"]?.let { resolveSprintId(api, key, it) },
                     "estimateValue" to estimate?.first?.toString(),
                     "estimateUnit" to estimate?.second,
@@ -482,7 +494,11 @@ private fun run(args: List<String>) {
                 ),
             )
             printJson(body, flags)
+            // YPJ-543(spec 0328):回读打印 预估/sprint/指派——静默覆盖可见
+            val est = body["estimateValue"]?.takeUnless { it.isNull }?.asText() ?: "—"
+            val unit = body["estimateUnit"]?.takeUnless { it.isNull }?.asText() ?: ""
             println("已创建 ${body["number"].asString()}:${body["title"].asString()}")
+            println("回读:预估=$est${if (unit.isNotEmpty()) " $unit" else ""} · sprint=${body["sprintName"]?.takeUnless { it.isNull }?.asText() ?: "—"} · 指派=${body["assignee"]?.takeUnless { it.isNull }?.asText() ?: "未指派"}")
         }
 
         "items list" -> {
@@ -819,6 +835,8 @@ private fun level1TypeKey(api: ApiClient, key: String): String {
 
 /** KEY-N(如 CHE-1)→ itemId;直接给 UUID 也认。 */
 private fun resolveItemId(api: ApiClient, ref: String): String {
+    // YPJ-543(spec 0328):纯 UUID(8-4-4-4-12)直接透传,别当 KEY-N 解析
+    if (Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").matches(ref)) return ref
     if (ref.contains('-') && !ref.contains(' ')) {
         val key = ref.substringBefore('-')
         runCatching {
