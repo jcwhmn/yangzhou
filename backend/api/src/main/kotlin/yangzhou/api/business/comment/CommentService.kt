@@ -74,7 +74,7 @@ class CommentService(
         }
         val saved = comments.save(Comment(itemObjectId = item.objectId!!, authorMemberObjectId = member.objectId!!, body = body.trim()))
         linked.forEach { attachments.save(it.copy(commentObjectId = saved.objectId)) }
-        notificationService.notifyComment(item, member.objectId!!, saved.body.take(200))
+        notificationService.notifyComment(item, member.objectId!!, saved.body) // spec 0334:@ 解析需全文,take(200) 由通知侧做
         return CommentDto(saved.objectId, saved.body, member.displayName, saved.createdAt.toString(), linked.map(::toRef))
     }
 

@@ -167,7 +167,7 @@ class NotificationServiceUnitTest {
 
         @Test
         fun `评论通知——摘要入 newValue,actor 不收自己`() {
-            service.notifyComment(item, actorMemberObjectId = creatorObjectId, excerpt = "看这个")
+            service.notifyComment(item, actorMemberObjectId = creatorObjectId, body = "看这个")
 
             val slots = mutableListOf<Notification>()
             verify { notifications.save(capture(slots)) }

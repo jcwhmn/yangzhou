@@ -609,6 +609,7 @@ export const t = {
       status_changed: "状态变更",
       assigned: "被指派",
       commented: "评论",
+      mentioned: "提到我", // spec 0334(YPJ-546):comment 里 @ 到我
 
       parent_promoted: "随父完成升为顶层", // spec 0247(YPJ-161)
     } as Record<string, string>,
