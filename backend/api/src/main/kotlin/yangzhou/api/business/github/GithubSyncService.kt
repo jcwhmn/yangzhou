@@ -37,6 +37,7 @@ class GithubSyncService(
     private val members: yangzhou.persistence.repository.MemberRepository,
     private val projectMembers: yangzhou.api.business.projectmember.ProjectMemberService,
     private val notificationService: yangzhou.api.business.notification.NotificationService,
+    private val itemService: yangzhou.api.business.item.ItemService, // YPJ-553:转 ACTIVE 联动祖先(单一实现在 ItemService)
     private val gateway: VcsGateway,
     private val activityEvents: yangzhou.api.business.time.WorkActivityEventService,
 ) {
@@ -261,6 +262,10 @@ class GithubSyncService(
             ),
         )
         notificationService.notifyStatusChange(saved, null, current?.name, target.name)
+        // YPJ-553(spec 0320):webhook 自动转 ACTIVE 同样联动祖先(与 update() 同口径;否则 branch_created 自动开工漏联动)
+        if (target.statusType == yangzhou.persistence.StatusType.ACTIVE) {
+            itemService.propagateActiveToAncestors(saved, projectObjectId, actorId = null)
+        }
     }
 
     /**

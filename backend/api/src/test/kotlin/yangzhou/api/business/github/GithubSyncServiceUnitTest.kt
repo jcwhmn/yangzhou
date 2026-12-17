@@ -6,6 +6,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
+import yangzhou.api.business.item.ItemService
 import yangzhou.api.business.notification.NotificationService
 import yangzhou.api.business.projectmember.ProjectMemberService
 import yangzhou.api.business.time.WorkActivityEventService
@@ -52,6 +53,7 @@ class GithubSyncServiceUnitTest {
     private val members = mockk<MemberRepository>(relaxed = true)
     private val projectMembers = mockk<ProjectMemberService>(relaxed = true)
     private val notificationService = mockk<NotificationService>(relaxed = true)
+    private val itemService = mockk<ItemService>(relaxed = true)
     private val gateway = mockk<VcsGateway>(relaxed = true)
     private val activityEvents = mockk<WorkActivityEventService>(relaxed = true)
 
@@ -70,6 +72,7 @@ class GithubSyncServiceUnitTest {
             members,
             projectMembers,
             notificationService,
+            itemService,
             gateway,
             activityEvents,
         )
@@ -100,6 +103,7 @@ class GithubSyncServiceUnitTest {
             members,
             projectMembers,
             notificationService,
+            itemService,
             gateway,
             activityEvents,
         )

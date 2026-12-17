@@ -15,7 +15,7 @@ class ItemActivityLogger(
         kind: String,
         oldValue: String?,
         newValue: String?,
-        actorId: UUID,
+        actorId: UUID?, // YPJ-553:联动无人工来源(webhook 路径)允许 null;列可空
         reason: String? = null, // spec 0275(YPJ-417):可选,既有调用点零改
     ) {
         activityRepo.save(

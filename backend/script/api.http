@@ -7317,3 +7317,44 @@ GET {{host}}/api/items/{{claimItemId3}}
 Authorization: Bearer {{claimToken}}
 
 > {% client.assert(response.body.assignee.startsWith("认领人"), "assignee 应为认领人,实际 " + response.body.assignee); %}
+
+### YPJ-553(spec 0320)父子联动:建父票与子票(均 To Do)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "联动父票{{run}}",
+  "container": true
+}
+
+> {% client.global.set("propParentId", response.body.itemId); %}
+
+### YPJ-553:建子票(To Do,挂父票)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "联动子票{{run}}",
+  "parentItemId": "{{propParentId}}"
+}
+
+> {% client.global.set("propChildId", response.body.itemId); %}
+
+### YPJ-553:子票开工 → 父票应联动 In Progress
+PATCH {{host}}/api/items/{{propChildId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{claimActiveStatusId}}"
+}
+
+> {% client.assert(response.status === 200, "子票开工应 200,实际 " + response.status); %}
+
+### YPJ-553 回读:父票状态已联动
+GET {{host}}/api/items/{{propParentId}}
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.body.status === "In Progress", "父票应联动 In Progress,实际 " + response.body.status); %}

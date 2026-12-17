@@ -730,6 +730,10 @@ class ItemService(
                     }
                 }
             }
+            // YPJ-553(spec 0320):子票开工父票联动——进入 ACTIVE 即沿祖先链向上推(向上单向;完成永远手动)
+            if (status.objectId != oldStatus?.objectId && status.statusType == StatusType.ACTIVE) {
+                propagateActiveToAncestors(current, projectObjectId, actorId)
+            }
             // YPJ-184(spec 0125):首次进 FINAL 触发统一后置动作(快照等;best-effort 不阻塞);
             // 重开再完成会再次快照(upsert 幂等,以最后一次 Done 为准)
             if (status.statusType == StatusType.FINAL && oldStatus?.statusType != StatusType.FINAL) {
@@ -1393,6 +1397,38 @@ class ItemService(
         feasibilityService.recomputeProjectSignal(item.projectObjectId)
     }
 
+    /**
+     * YPJ-553(spec 0320):任意后代进入 ACTIVE → 祖先链上仍处 START 的票随之转入该项目 position 最小的 ACTIVE 状态。
+     * 只进不退(R3):祖先已 ACTIVE/FINAL 不动(FINAL 是人拍板的完成,机器不得翻案);完成/回退永远手动。
+     * spec 0307 §7「子票全 Done 父票可自动 Done」同票废止——本联动只覆盖「是否开工」半边。
+     * 非 private:GithubSyncService.applyEvent(webhook 自动转 ACTIVE)同口径复用。
+     */
+    fun propagateActiveToAncestors(item: Item, projectObjectId: UUID, actorId: UUID?) {
+        val activeStatus = statuses.findByProjectObjectIdOrderByPosition(projectObjectId)
+            .firstOrNull { it.statusType == StatusType.ACTIVE } ?: return
+        var parentId = item.parentObjectId
+        while (parentId != null) {
+            val parent = itemRepo.findByObjectId(parentId) ?: break
+            val parentStatus = statuses.findByProjectObjectIdAndObjectId(projectObjectId, parent.statusObjectId)
+            if (parentStatus?.statusType == StatusType.START) {
+                val saved = itemRepo.save(parent.copy(statusObjectId = activeStatus.objectId))
+                repositionAtEnd(projectObjectId, saved.objectId!!, activeStatus.objectId!!)
+                historyRepo.save(
+                    ItemStatusHistory(
+                        itemObjectId = saved.objectId!!, // YPJ-553:联动非人手,actor 留操作者但 source 区分
+                        fromStatusObjectId = parent.statusObjectId,
+                        toStatusObjectId = activeStatus.objectId!!, // source=auto_child:父票联动(非手动/非 github)
+                        source = "auto_child",
+                        actorMemberObjectId = actorId,
+                    ),
+                )
+                logActivity(saved.objectId!!, "status_changed", parentStatus.name, "${activeStatus.name}(子票开工联动)", actorId)
+                notificationService.notifyStatusChange(saved, actorId, parentStatus.name, activeStatus.name)
+            }
+            parentId = parent.parentObjectId
+        }
+    }
+
     private fun actorId(): UUID = memberService.current().objectId!!
 
     /** spec 0247(YPJ-161):阻塞子树判定——直接子中"自身或任一后代非终态"者(web 预检 / GB 留痕 / update 校验共用口径)。 */
@@ -1427,7 +1463,7 @@ class ItemService(
         kind: String,
         oldValue: String?,
         newValue: String?,
-        actorId: UUID,
+        actorId: UUID?, // YPJ-553:联动路径(webhook)无人工来源,允许 null
         reason: String? = null,
     ) {
         activityLogger.log(itemId, kind, oldValue, newValue, actorId, reason)
