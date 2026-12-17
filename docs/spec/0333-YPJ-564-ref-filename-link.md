@@ -76,4 +76,8 @@
 
 ## 6. As-built
 
-(完工后补)
+- 实现与 §2 一致:`attachmentRefs.ts` 两遍切分(先 REF_RE 后 URL_RE);URL_RE 用 RFC 3986 合法字符集(初稿 `\S+` 会吞后随中文,实锤改字符集,单测「三型混排」拦住)。
+- `AttachmentRefBody`:props 加 `attachments: AttachmentDto[]`;ref 段命中显文件名(主色 link,点击 `onGetUrl`),未命中显前 8 位短 id(次要色),取直链失败出既有 missing 提示;url 段 `Box component="a"` + target/rel。`attachmentRefChip` 文案退役(texts.ts 删行,rg 实锤无其他引用)。
+- 接线:page.tsx 两处(description 预览 + CommentsTab)传 `attachments`;CommentsTab 加 prop 下发。
+- 测试:lib 新增 4 用例(URL 切段/javascript: 防注入/ref 优先/三型混排),组件新增 AttachmentRefBody.test.tsx 4 用例,CommentsTab 两个 515 用例改断言新形态;全量 vitest 1160 绿 / ratio 15.42 ≥ 8 / visual-lint fail 0 / tsc 0 错 / format:check 仅生成文件 next-env.d.ts 预存 warn(非本票面)。
+- 门禁探针:改动前基线同 warn,与代码无关。
