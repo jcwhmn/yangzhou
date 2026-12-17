@@ -9,6 +9,9 @@ import {
   shouldWake,
   wakeText,
   baselineRows,
+  prTicket,
+  prSummary,
+  prIdsToResolve,
 } from "./wake-watcher.mjs";
 
 test("mailbox:坏行跳过不抛(半写容错)", () => {
@@ -85,6 +88,38 @@ test("基线:存量未读全标记 resolved 且去重;之后新通知照常产 p
   assert.equal(fresh.length, 1);
   // 基线内 id 不再产 ping
   assert.equal(pingsFromNotifications(unread, base).length, 0);
+});
+
+test("PR:分支提票号 / summary 格式 / 文件截 5", () => {
+  assert.equal(prTicket("feat/YPJ-544-wake-s2"), "YPJ-544");
+  assert.equal(prTicket("chore/misc"), null);
+  const pr = { number: 482, headRefName: "feat/YPJ-544-wake-s2" };
+  assert.equal(prSummary(pr), "PR #482 feat/YPJ-544-wake-s2(YPJ-544) 与 main 冲突");
+  assert.equal(
+    prSummary(pr, ["a.kt", "b.kt"]),
+    "PR #482 feat/YPJ-544-wake-s2(YPJ-544) 与 main 冲突:a.kt, b.kt",
+  );
+  const six = ["1", "2", "3", "4", "5", "6"];
+  assert.ok(!prSummary(pr, six).includes("6"));
+  const noTicket = prSummary({ number: 1, headRefName: "misc" });
+  assert.ok(!noTicket.includes("YPJ"));
+});
+
+// 注意:中文括号间无空格由格式自检保护——上面断言用字面量锁定形状。
+test("PR 消解:仅 MERGEABLE 或已不在 open 列表;CONFLICTING/UNKNOWN 都不消解", () => {
+  const rows = parseMailbox(
+    '{"id":"pr:482:CONFLICTING","summary":"x"}\n{"id":"notif:u-1","summary":"y"}\n{"id":"pr:483:CONFLICTING","resolved":true}',
+  );
+  // 已合/关(不在 open map)→ 消解
+  assert.deepEqual(prIdsToResolve(rows, new Map()), ["pr:482:CONFLICTING"]);
+  // MERGEABLE → 消解
+  assert.deepEqual(prIdsToResolve(rows, new Map([[482, "MERGEABLE"]])), ["pr:482:CONFLICTING"]);
+  // 仍 CONFLICTING → 不消解
+  assert.deepEqual(prIdsToResolve(rows, new Map([[482, "CONFLICTING"]])), []);
+  // UNKNOWN(重算中)→ 不消解(误消解会让该 id 永久不再产 ping)
+  assert.deepEqual(prIdsToResolve(rows, new Map([[482, "UNKNOWN"]])), []);
+  // 未消解的 notif ping 永不被 pr 逻辑碰
+  assert.ok(!prIdsToResolve(rows, new Map()).includes("notif:u-1"));
 });
 
 test("唤醒语:恒定禁区在,摘要行注入", () => {

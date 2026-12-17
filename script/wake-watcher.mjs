@@ -3,7 +3,7 @@
 // 轮询 notification 未读 → ping(幂等)→ 5min 节流 → 单飞串行 → pi --print 冷启。
 // 设计真相源:docs/planning/2026-12-21-唤醒通道设计.md;不按事件分派、不续 TUI session。
 import { readFileSync, appendFileSync, existsSync, mkdirSync } from "node:fs";
-import { spawn } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -16,6 +16,7 @@ const AGENTS = [
     name: "老大",
     cwd: ROOT,
     credFile: path.join(homedir(), ".yangzhou", "sessions", "localhost-8080.json"),
+    prSource: true, // PR 冲突源挂本机 primary agent(冲突唤醒走本机,不给每个 agent 重复一份)
   },
 ];
 const POLL_MS = 30_000;
@@ -109,6 +110,33 @@ export function wakeText(summary) {
    .scratch/handoff/CURRENT.md 的 <线> 段
 3) 无活 → 回一句「无待办」即停
 禁区(必须人做):迁移/发布/删数据/合并 PR/改流程真相源;遇到写票面 comment 请人拍板。`;
+}
+
+/** 分支名提票号(仓内分支约定恒带 YPJ-\d+;取不到返回 null,summary 降级)。 */
+export function prTicket(branch) {
+  const m = /YPJ-\d+/.exec(String(branch ?? ""));
+  return m ? m[0] : null;
+}
+
+/** 冲突 ping summary:PR 号 + 分支(票号)+ 冲突文件前 5;文件拿不到则省略。 */
+export function prSummary(pr, files = null) {
+  const ticket = prTicket(pr.headRefName);
+  const label = ticket ? `(${ticket})` : "";
+  const fileList = files?.length ? `:${files.slice(0, 5).join(", ")}` : "";
+  return `PR #${pr.number} ${pr.headRefName}${label} 与 main 冲突${fileList}`;
+}
+
+/** 待消解的冲突 ping id:pending 里 pr:* 且 PR 已 MERGEABLE 或已不在 open 列表(已合/关)。
+ *  UNKNOWN(重算中)/ CONFLICTING 都不消解——UNKNOWN 误消解会让该 id 永久不再产 ping。 */
+export function prIdsToResolve(rows, mergeableByNumber) {
+  const done = (n) => {
+    const m = mergeableByNumber.get ? mergeableByNumber.get(n) : undefined;
+    return m === undefined || m === "MERGEABLE";
+  };
+  return pendingPings(rows)
+    .filter((p) => /^pr:\d+:CONFLICTING$/.test(p.id))
+    .filter((p) => done(Number(p.id.split(":")[1])))
+    .map((p) => p.id);
 }
 
 // ---------- 守护本体 ----------
@@ -231,6 +259,47 @@ function markFailure(agent, state, reason) {
   }
 }
 
+function gh(args, timeoutMs = 15_000) {
+  return new Promise((resolve, reject) => {
+    execFile("gh", args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout) =>
+      err ? reject(err) : resolve(stdout),
+    );
+  });
+}
+
+/** PR 冲突源:产 ping / 自判消解;gh 故障只记日志,不计 agent 退避(不拖死 notification 唤醒)。 */
+async function processPrSource(agent, state) {
+  const rows = readRows(agent);
+  let prs;
+  try {
+    prs = JSON.parse(await gh(["pr", "list", "--state", "open", "--json", "number,headRefName,mergeable"]));
+  } catch (e) {
+    log(`PR 轮询跳过(gh 故障,不影响通知源):${e.message.split("\n")[0]}`);
+    return;
+  }
+  const conflicting = (prs ?? []).filter((p) => p.mergeable === "CONFLICTING");
+  // 自判消解:变 MERGEABLE 或已合/关(不在 CONFLICTING 集合)→ resolved
+  const mergeableByNumber = new Map((prs ?? []).map((p) => [p.number, p.mergeable]));
+  for (const id of prIdsToResolve(rows, mergeableByNumber)) {
+    appendPing(agent, { id, at: new Date().toISOString(), source: "pr-conflict", resolved: true });
+    log(`${agent.name} pr 消解 ${id}`);
+  }
+  // 产 ping:UNKNOWN 不是冲突;已见过(含已消解)的 pr id 不重复
+  const seen = new Set(rows.map((r) => r.id));
+  for (const pr of conflicting) {
+    const id = `pr:${pr.number}:CONFLICTING`;
+    if (seen.has(id)) continue;
+    let files = null;
+    try {
+      files = JSON.parse(await gh(["pr", "view", String(pr.number), "--json", "files"])).files.map((f) => f.path);
+    } catch {
+      /* 文件拿不到 → summary 省略文件段 */
+    }
+    appendPing(agent, { id, at: new Date().toISOString(), source: "pr-conflict", summary: prSummary(pr, files) });
+    log(`${agent.name} +ping ${id}`);
+  }
+}
+
 async function main() {
   log(`watcher 启动(agent=${AGENTS.map((a) => a.name).join("/")} poll=${POLL_MS / 1000}s throttle=${THROTTLE_MS / 60_000}min${DRY ? " DRY" : ""})`);
   const states = new Map(AGENTS.map((a) => [a.name, {}]));
@@ -238,6 +307,7 @@ async function main() {
   for (;;) {
     for (const agent of AGENTS) {
       try {
+        if (agent.prSource) await processPrSource(agent, states.get(agent.name));
         await processAgent(agent, states.get(agent.name), lock);
       } catch (e) {
         log(`${agent.name} 轮询异常(下一轮继续):${e.message}`);
