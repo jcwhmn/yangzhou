@@ -1,134 +1,236 @@
-# workflow — 票务与交付流
+# workflow — 票务与交付流(v2.0)
 
 > 由 AGENTS.md §真相源 触发加载:开票/推进状态/指派/排期/分支/PR/合并/sprint 收口前必读。
 > **真相源声明(2026-12-19 用户拍板「新流程全面取代旧流程」):本文档 = 唯一流程真相源;`docs/agent/archive/`、各 worktree/checkout 本地笔记与 handoff 副本一律不算数。handoff 只在主 checkout(`D:\code\yangzhou`)`.scratch/handoff/CURRENT.md` 维护一份;worktree 线接班前必须先 `git fetch origin main` 并同步最新 main,再读主 checkout 的 handoff。发现手头流程口径与本文冲突 → 以本文为准并向用户报告差异。**
-> 2026-12-14 改版(YPJ-478):多 agent 并行开发 + 专职 QA 串行收口,状态机扩为五段,新增验证清单约定。
-> 流程图(状态机 + QA Runner 全部出口)= `docs/agent/workflow-flow.puml`(PlantUML;改了流程必须同步)。
+> **v2.0(2026-12-18)**:把「靠记忆的纪律」换成「机械守卫」。v1 的六段流程仍在,但其中四道门已由工具强制执行(CLI 守卫 + QA Runner + 唤醒通道),本文按**现在实际怎么跑**重写;被守卫取代的手工步骤标注「(守卫)」。
+> 流程图 = `docs/agent/workflow-flow.puml`(PlantUML;**改了流程必须同步**;v2.0 版含唤醒通道与守卫)。
 
-## 角色与分工(2026-12-13 用户拍板,日记 workflow v2)
+## 0. 一句话总览
+
+```
+人的意图 → 建票(带预估/挂 sprint) → dev 开工(assign 自己) → spec → 实现+自测
+→ move QA(守卫:清单可解析 + 远端 sha == HEAD) → Runner 跑 e2e/api.http
+→ [手工测试:人做] → dev 建 PR(--head 必带) → 人审阅合并 → webhook 推 Done
+→ dev 合并回合(删远端分支 + 扫父票)
+旁边:watcher 轮询通知/PR 冲突 → 冷启唤醒 agent 扫「三张表 + PR」
+```
+
+**并行边界**:`gradle build` / `integrationTest` / `pnpm test`(vitest)可多 agent 同时跑;**e2e 与 api.http 串行**(8082 单实例),统一收口给 QA Runner;dev(3001)也串行;prod(3000)只在 main 上建。
+
+## 1. 角色与职责
 
 | 角色 | 载体 | 职责边界 |
 | --- | --- | --- |
-| **老大** | 主 checkout `D:\code\yangzhou` | 认领 item,实现到「build + integrationTest + test 全绿」为止,移 QA |
-| **老二** | worktree `D:\code\yangzhou-wt` | 同上 |
-| **QA** | 独立 worktree(见 YPJ-480) | 唯一消耗串行资源(e2e / api.http / 8082)的角色;见 §QA 阶段 |
-| **用户** | — | 手工测试执行与结果回填;PR 审阅合并;所有不可逆决策 |
+| **老大** | 主 checkout `D:\code\yangzhou` | 认领 item,实现到「build + integrationTest + test 全绿」,移 QA,手工测试通过后建 PR |
+| **老二** | worktree `D:\code\yangzhou-wt` | 同上;接班前先 `git fetch origin main` 并同步(本地 `.scratch` 副本不随 main 更新) |
+| **QA Runner** | `script/qa-runner/`(主仓代码;运行时克隆 `D:\code\yangzhou-qa`) | 唯一消耗串行资源(e2e / api.http / 8082)的角色;**单实例**(`qa-runner.lock` 守卫,双开直接拒绝) |
+| **唤醒 watcher** | `script/wake-watcher.mjs` | 轮询通知未读 + PR 冲突 → 写 ping → 节流/退避/单飞 → 冷启 `pi --print` 叫醒 agent |
+| **用户** | — | 手工测试执行与结果回填;PR 审阅合并;全部不可逆决策 |
 
 将来可能加 **Reviewer** agent 专做 PR review,届时插在 QA 与 In Review 之间。
 
-**并行的边界**:`gradle build` / `gradle integrationTest` / `pnpm test`(vitest)彼此独立,多 agent 可同时跑;**e2e 与 api.http 串行**(8082 单实例),dev 也串行(人无法同时看两个 dev),prod 只在 main 上建。故把串行环节整体收口给 QA,开发 agent 不碰。
-
-## 建票与指派规约(2026-12-17 用户拍板)
+## 2. 建票与指派规约(2026-12-17/18 用户拍板)
 
 指派的唯一语义 = **谁当前持球**,不是「归属」:
 
 | 阶段 | 指派给 |
-|---|---|
+| --- | --- |
 | 建票(含子票拆分) | **不 assign**(留空;默认落 `me` 的要改掉) |
-| In Progress / QA / In Review | **开发者自己**(`老大` / `老二`) —— 2026-12-18 用户修:票要能一眼看出是谁的,不派 `QA Agent` 也不派 `me` 掩盖归属;QA Runner 扫 QA 列、审阅合并由人做,都不靠指派认领 |
+| In Progress / QA / In Review | **开发者自己**(`老大` / `老二`)——QA 阶段也留本人名下,Runner 从 **QA 列**取票,不靠指派认领 |
 | Manual Test | **用户(`me`)** —— 手工测试由人做 |
 | Done | 不动 |
 
-- **QA 阶段也留在开发者本人名下**(2026-12-18 用户修:派给 `QA Agent` 后看板上看不出票是谁的,「要靠猜」)。QA Runner 从 **QA 列**按队列取票,不靠指派认领;返工打回同样留在原开发名下(workflow §6/§7)。
+- **建票必带预估**(CLI 守卫,543):不带直接报错「建票必带预估…纯父票加 --container」。预估超一天按 `DATE` 粒度换算。
+- **建票回读**(543):建完自动打印「预估 / sprint / 指派」,静默覆盖一眼可见。
+- **`--desc-file` 才是多行正文的正确开关**(`--desc` 经 cmd 会被截断)。⚠️ 前提:本机 `yz` 跑的是 `backend/cli/build/libs/yz-0.1.0.jar`,**陈旧 jar 会静默忽略未知开关**导致描述为空——建票后必须 `yz items show` 回读确认,丢了就用 API PATCH 补(A123)。
 - 自检句:建完票先 `yz items show YPJ-N` 看指派;出现 `指派:me` 而非「空」= 违反本规约。
+- 开工票**必须挂当前 sprint**(`yz items assign YPJ-N <sprint>`),悬空票 = 违规。
 
-## 状态机
+## 3. 状态机
 
 ```
 To Do → In Progress → QA → [Manual Test] → In Review → Done
                         ↑                    ↑
-                        └── 失败回派 ────────┴─ 手工测试后回原开发者验证
+                        └── 失败回派 ────────┴── 手工测试后回到原开发者验证
 ```
 
 - **Manual Test 为可选段**:验证清单里有 manual test 条目才走。
-- **In Review / Done 仍由 webhook 驱动**:`pr_opened` → In Review,`pr_merged` → Done(2026-12-04 定,见 §收尾)。**例外(YPJ-524,spec 0307)**:目标为终态且该 item 有**未完成子条目** → 不自动转,留痕「跳过自动完成」——与手动路径 409 同一不变量;伞票被文档 PR 标题机械推 Done 的事故见台账 A114。
-- **CI check 红(PR 已开、票在 In Review)= 球回 dev(YPJ-484,spec 0294)**:webhook 收 `check_suite` 失败 → 票面 comment(失败 check 名+链接)+ assign 回原开发 + 站内通知,**状态不动**;状态回退/置顶归 YPJ-485。前置:GitHub 仓库 webhook 需勾 **Check suites** 事件。
-- **QA / Manual Test 两列 statusType 归 IN_PROGRESS 型**,计入 474 人 WIP(默认 2):QA 一次最多挂 2 张,与 8082 串行现实吻合,不需另设规则。列由 YPJ-479 配置落地。**伞票(有未删子票的父票)不计额度**(YPJ-525,spec 0308,2026-12-18 用户拍板:伞票没有实现)。
+- **In Review / Done 由 webhook 驱动**:`pr_opened` → In Review,`pr_merged` → Done。
+  **例外(524 / spec 0307)**:目标为终态且该 item 有**未完成子条目** → 不自动转,留痕「跳过自动完成」——与手动路径 409 同一不变量。伞票被文档 PR 标题机械推 Done 的事故见台账 A114。
+- **CI check 红(PR 已开、票在 In Review)= 球回 dev(484 / spec 0294)**:webhook 收 `check_suite` 失败 → 票面 comment(失败 check 名 + 链接)+ assign 回原开发 + 站内通知,**状态不动**。前置:仓库 webhook 需勾 **Check suites** 事件。
+- **人 WIP 上限 = 2**(474 / spec 0291),进入 ACTIVE 列时校验,超限 409。**两处豁免(559 / spec 0330)**:
+  - **伞票**(有未删子票的父票)**不计、也不受限**:目标票是伞票 → 跳过检查(525 计数侧同判据);
+  - **In Review 列不计**:入列不占额度、计数不计(它占 review/CI 通道,不是开发带宽);打回即回 In Progress,自动恢复计数。
+  - 列名匹配按 **name** 不按索引(`IN_REVIEW_STATUS_NAME`);api.http 取状态 id 一律按 name(A119)。
+- **QA / Manual Test 两列 statusType 归 IN_PROGRESS 型**,故一次最多挂 2 张,与 8082 串行现实吻合。
 
-## 验证清单(票面固定段落,2026-12-13 拍板)
+## 4. 五步开工 → 交付(每步都有守卫自检)
 
-开发 agent 进 QA 前,在票面 `description` 末尾追加固定段落,QA agent 只按此执行,不自行扩大范围:
+> 与 AGENTS.md §流程硬门 六步同构;此处给「怎么跑 + 谁在拦」。
+
+1. **看票** `yz items show YPJ-N` —— 回读状态/指派/sprint;**看板 To Do 序为准**,不信 handoff 快照。
+2. **指派自己** `yz assign YPJ-N 老大|老二` —— 这是**顶层命令**;`yz items assign` 是挂 sprint(同名陷阱);建票时不 assign,永不用 `me`。
+3. **分支经 yz 建** `yz items branch YPJ-N <branch> --base main`
+   - **(守卫,541)**:命令建完远端后自动 `git fetch` + `git switch` 跟踪;**工作区脏或 fetch 失败只降级为提示**——看到「工作区脏未切换」必须手动切,**并 `git branch --show-current` 回读**。
+   - **禁 `git checkout -b`**(票面 `gitRefs` 会空、`yz items log` 断链;542 守卫也会因「票无 branch gitRef」拦下 move QA)。
+   - **叠放分支**:后一票基于前一票未合的分支时,建 `feat/YPJ-B-* --base <前一票分支>`;**前一票合入 main 后必须 `git rebase --onto origin/main <前票基点> <本票分支>`** 再建 PR(否则祖先链带去别人的 commit → A118 事故:PR 永久 `No commits between`)。
+4. **spec 先于代码**:功能/行为票先立 `docs/spec/00NN`(三件套 + 用户过目);**spec commit 必须是本分支第一个 commit**。编号现场取 `ls docs/spec | tail -3`,**全局唯一、一文件一号**(现状警示:A119 迁移/文档编号撞号已实锤两次,取号前必须核对 main 最新)。
+5. **实现 + 自测 → move QA**
+   - 代码自证:`gradle build` + `integrationTest` + 单测绿(`ktlintFormat` / `pnpm run format` 先跑);e2e / api.http **不跑**(归 Runner)。
+   - 票面追加 `## 验证清单`(格式见 §5),**先落票面再迁移**。
+   - `yz items move YPJ-N QA` —— **(守卫,542/spec 0322)** 迁移前校验:
+     ① `## 验证清单` 段存在(Runner 解析器规则):`e2e:all` / `e2e:web/e2e/x.spec.ts`(**整行只写路径,任何括号注释都会被当过滤正则 → 0 执行**)/ `api.http:<说明>` / `manual test:<步骤>`;不可解析行 → 拦下;
+     ② 票有 `branch` gitRef;
+     ③ **远端 `origin/<branch>` sha == 本地 HEAD**(未 push → 拦下;`git ls-remote` 回读)。
+   - 拦下时按提示补齐,不要绕过。
+   - **开发到此停手**:不建 PR、不跑 e2e。
+
+## 5. 验证清单(票面固定段落,2026-12-13 拍板 + 542 守卫)
 
 ```markdown
 ## 验证清单
 
-- [ ] e2e:web/e2e/<文件名>.spec.ts(只打 8082)
+- [ ] e2e:web/e2e/<文件名>.spec.ts
 - [ ] api.http:<api.http 段名>
-- [ ] manual test:<步骤 1>
-- [ ] manual test:<步骤 2>
+- [ ] manual test:<独立可做的步骤:前置数据 + 动作 + 期望>
 ```
 
 - 条目三选一,可多条;**不需要的条目整行不写**(不写 `- [ ] e2e:不需要`)。
-- manual test 条目要能独立照做:前置数据 + 动作 + 期望结果同句写清,不能只写「测一下看板」。
-- **不用依赖清单承载验证任务**:依赖清单是 item 间阻塞关系(472 门禁),塞验证任务属语义超载(2026-12-13 拍板)。验证项结构化需求将来走 Attribute(ADR-0003),跑顺再说。
-- 纯文档票默认三类全不写 = 无验证清单 → QA 直接建 PR。
-- 与 `testing.md` 的分工:本段落只说明「哪些验证要做」;怎么写、怎么跑、判红标准一律看 `testing.md` 与对应 skill。
+- **注释/说明不要写进清单段**:清单段到下一个 `## ` 为止,段内任何不可解析行都会被 542 守卫判红(2026-12-18 实锤:一句「注:As-built…」导致 move QA 被拦)。要说明就写在清单段**之前**。
+- manual test 条目要能独立照做(前置 + 动作 + 期望同句);细节档 `docs/testing/manual-cases/<日期>-<票号>.md`(开工时立,交付时给勾选清单)。
+- 纯文档票默认三类全不写 = 无清单 → 守卫提示「按纯文档票放行」,Runner 直接建 PR。
+- 怎么写、怎么跑、判红标准看 `testing.md` 与对应 skill。
 
-## Issue 工作流(PR 模式;票在 YPJ 项目,2026-10-06 起 Linear 冻结只读)
+## 6. QA 阶段(QA Runner,自动)
 
-1. **开工**:`git checkout main && git pull --ff-only`(分支经 yz 创建,见下);同时 `yz assign YPJ-{N} <自己:老大|老二> && yz items move YPJ-{N} "In Progress"`(开工须有主,未 assign 会被 move 409 拒;**多 agent 后一律 assign 自己的 agent 名,不再用 `me`**——`me` 是登录账号 jcwhmn,不等于 agent 身份,2026-12-17 用户纠正);开工票**必须挂当前 sprint**(`yz items assign YPJ-{N} <当前sprint>`;立票可不挂留 backlog,但开工动作必须含挂 sprint——不允许悬空票:sprint 过程零痕迹=回顾漏计,YPJ-174 裸闭案例,2026-11-13 用户定,废除 10-24「不自动挂」口径);**分支经 yz 创建并关联 item**(2026-10-12 定,YPJ-27 起 CLI 直建:`yz items branch YPJ-{N} <type>/YPJ-{N}[-依赖票号][-英文slug] --base main`,命名=spec 0036 v2(`cwjiang/` 前缀规则已废弃,2026-10-16 用户纠正);`yz log` 依赖该关联;本地对应 `git fetch && git switch` 跟踪远端新分支;**合并动作只从 origin/main 建 remote 分支**,本地 `git checkout -b` 断链);**做哪张票以当前看板 To Do 顺序为准**——handoff/队列快照可能过期,开工前重新核对,不按旧快照径自动工(2026-11-28 YPJ-135 误序教训)
-2. **spec 门(编码硬门,2026-11-28 立;YPJ-284 偷跑、YPJ-135 复发教训)**:读票面判断票性;凡功能/行为变更票,先立 spec(`docs/spec/00NN`,三件套与「用户过目后才编码」见 development.md)并 commit+push;**spec 提交必须先于任何实现提交**。票面标注「spec 编号接续」的 task 票同样先 spec。自检句:本分支第一个代码 commit 之前,spec 文件的 commit 已存在?纯文档/流程票不需要 spec,文档本身即交付物。
-3. **实现带测试**,验证到 **build + integrationTest + test 全绿** 为止(e2e / api.http **留给 QA**,开发 agent 不跑);每个绿点就地 commit(消息带票号)
-4. **写验证清单**:在票面追加 `## 验证清单` 段落(格式见上);清理不该交给 QA 的东西(临时调试数据、未提交的 seed 脚本)
-5. **移 QA**:先按 §验证清单 写进票面 description,**再** `yz items move YPJ-{N} "QA"`;指派留在自己名下(不派 `QA Agent`,2026-12-18 用户定)。**开发 agent 到此停手**,不建 PR、不跑 e2e。顺序不能反:清单未落票面就迁移 → Runner 立即判「缺验证清单」打回(2026-12-18 YPJ-525 实锤)
-6. **QA 阶段**(QA agent 执行,2026-12-13 定):
-   - 按验证清单逐项跑;**e2e / api.http 只打 8082**(规矩见 environment.md 与 testing.md)
-   - 全绿 + 清单无 manual test → 直接建 PR(`gh pr create --base main --head <分支> --title "YPJ-{N}: ..."`,body 用 `--body-file`);webhook 自动推 In Review
-   - **`--head <分支>` 必带**(2026-12-17 事故:worktree 里多个功能分支轮换,漏 `--head` 时 gh 取「当前 checkout 分支」——曾把 A 票的 PR 建在 B 票分支上,标题写 A、合进去的是 B,导致 A 票标 Done 而其实现从未进 main,事后靠重开 PR #469 补救)。建完 PR 立刻 `gh pr view <号> --json headRefName` 回读分支名与票号是否对得上。
-   - 全绿 + 清单有 manual test → `yz items move YPJ-{N} "Manual Test"`,assign 给用户,并发通知(编排器出口)
-   - 任一失败 → 票面留 comment 写清失败项与原始输出摘要,assign 回**原开发 agent**(473 活动记录可查),状态回 In Progress
-7. **手工测试**(用户执行):按清单 case 实测 → **结果写 comment**(通过项 / 失败项 + 复现步骤)→ **不改状态**,`yz assign YPJ-{N} <原开发 agent>`
-8. **原开发者验证手工测试结果**:通过则建 PR(同 §6 无 manual test 分支),开完 PR **指派保持在原开发名下**(2026-12-18 用户修,不再 `assign me`;审阅合并仍由人做,票面归属一眼可辨);不通过则按 comment 修复,回 §3。**搬回 In Progress 时一律置顶**(`POST /projects/{key}/board-order/apply`,与 runner 自动打回同规则,2026-12-14 决策 2)
-9. **PR 开出后停**,等用户审阅合并
-10. **合并后同回合完成**:`git checkout main && git pull --ff-only` → 删远程分支(`git push origin --delete <branch>`;**本地分支永久保留不删**,2026-11-01 定,过程考古走 `git log <本地分支>`;`gh pr merge --delete-branch` 连本地一起删,**禁用**;GitHub 侧 refs/pull/N/head 仍可回溯,YPJ-69)→ **等 webhook 推 Done**(合并秒级触发 pr_merged 规则直推 Done,**不再手动 move**)→ 约 1 分钟后 `yz items show` 核对已 Done;**webhook 未推才手动兜底** `yz items move YPJ-{N} "Done"`,并查 `gh api repos/jcwhmn/yangzhou/hooks/702871620/deliveries`(403 = secret/funnel 链路,见 environment.md webhook 节)→ 扫父 item:子票全 Done 则父票 Done,否则 In Progress。PR 已合而 item 停 In Progress = 流程破损态。
+**取票**:从 QA 列按队列取 —— ① **返工票优先**(进入 QA ≥2 次);② 同批按**最近一次进入 QA 时刻**升序(时间源 = item activity,不靠 comment 时间戳)。
 
-### QA 队列排序(2026-12-13 拍板)
+**单实例纪律(562 / spec 0331)**:`main.mjs` 启动即取 `.qa-runs/qa-runner.lock`;
+- 锁属活进程 → 打印「Runner 已在运行(PID n),拒绝双开」并退出;
+- 锁属死进程 → 覆写自愈(硬杀残留不阻塞);
+- 退出时只清自己的锁;
+- **空转每 5 分钟一行 `idle poll…` 心跳** —— 「无输出 ≠ 挂了」。
 
-QA 一次只做一张,取队列时按:
+**运维口径**:
+- 起停:`cd D:/code/yangzhou-qa && node D:/code/yangzhou/script/qa-runner/main.mjs`(**必须用主仓脚本路径**:运行时克隆的 HEAD 会被 Runner 搬到在飞票分支,直接跑克隆里的脚本会执行旧代码 —— 562 之前实锤过一次「守卫形同不存在」)。
+- 杀进程按 PID,**严禁 `taskkill /IM node.exe`**。
+- 代码改动走主仓分支,**不在运行时克隆里提交**。
 
-1. **返工票优先**(进入 QA ≥2 次):改动小、上下文热,先清掉
-2. 同批内(含返工票之间)**按最近一次进入 QA 的时间升序**
+**一轮的执行与出口**:
 
-时间源 = item activity 端点(`GET /api/items/{itemId}/activity` 取 `kind=status_changed` 且 `newValue` = QA 状态名的最新一条 `createdAt`),不靠票面 comment 时间戳。注意 `item_status_history` 表无公开端点,勿指望它。编排器(MIANYANG-14)按同一规则取票。
+| 情况 | 动作 | 通知 |
+| --- | --- | --- |
+| 无分支引用 / 无清单 | comment + 退回 In Progress + **置顶** | Slack 退回 |
+| 环境故障(setup-lock 拿不到 / 8082 无响应) | `alertEnv`,**不改状态不改指派**(可重试) | Slack 环境故障 |
+| 构建失败(编译/lint) | comment 失败输出 + 退回 + 置顶 | Slack 退回 |
+| 清单项红(e2e/api.http) | comment(失败项 + 输出摘要 + `.qa-runs` 目录)+ 退回 + 置顶 | Slack 退回 |
+| 全绿 + 有 manual test | `move Manual Test` + **assign 用户** | Slack 待手工测试 |
+| 全绿 + 无 manual test | `gh pr create --base main --head <分支> --title "YPJ-N: …" --body-file` | Slack PR 已建 |
 
-## 接班/停手前自检:先扫自己的三张表(2026-12-17 定,用户拍板)
+- **幂等与韧性**:同 `headSha` 已绿的不重复构建(530);fetch 抖动只记日志进下一轮,`exit(1)` 杀进程已修(558);动作失败必须落 run.log/票面,**静默失败 = 无限重跑**(547)。
+- **PR 必带 `--head`**(2026-12-17 事故:漏了曾把 A 票 PR 建在 B 票分支上);建完 `gh pr view <号> --json headRefName` 回读。
 
-**任何 agent 在停手(收口/handoff/等待用户)之前,必须先做这三项检查**,顺序固定,结果写进 handoff:
+## 7. 手工测试(人做)
 
-1. **Manual Test 列里指派给自己的票**:逐张读最近 comment——
-   - 用户回「通过」→ 按 §8 **建 PR**(`gh pr create --base main --head <分支>`),票随 webhook 转 In Review,agent 停。
-   - 用户回「失败 + 复现步骤」→ 按 comment 修复,**移回 In Progress 并置顶**(`POST /projects/{key}/board-order/apply`),回 §3 重新验证。
-   - 无 comment / 只有 QA Runner 那条「转人工」→ 用户还没测,**不动票**,handoff 里写明「等用户手测」。
-2. **In Progress 列里指派给自己的票**:判断是否 **QA 打回的返工票**(看最近 comment 是否有 `[QA Runner] 验证失败` 或失败项说明,且状态刚从 QA/Manual Test 迁回)——是则**最高优先级**,优先于任何 To Do 新票,就地复用热上下文修复;不是(自己正在做的正常开发中票)则继续推进。
+1. 用户在 dev(3001)按清单实测 → **结果写票面 comment**(通过项 / 失败项 + 复现步骤)→ **不改状态**,`yz assign YPJ-N <原开发 agent>`。
+2. 原开发者读到「通过」→ **建 PR**;读到「失败」→ 修复,搬回 In Progress 并**置顶**,回 §4。
+3. 环境注意:dev 镜像落后会骗人 —— 手测前 `script/app-infra.ps1 rebuild dev`(只烤**当前检出**,不 fetch 不 checkout);手测产出(临时项目/成员)测完清理。
 
-3. **In Review 列里指派给自己的票**:逐个查 PR 的 CI 是否红——
-   - `gh pr checks <PR号>` 或 `gh run view <run> --log-failed` 定位失败项;**红即修**(推同分支,票停留 In Review,见 spec 0294 的球回 dev 语义),修完回读 `gh pr checks` 到全绿为止。
-   - 常见四类失败根因:**① jacoco 分支覆盖率门禁**(service 新分支只有集成测试覆盖 → 必须补 `src/test` 单测,集成测试不计入 jacoco);**② `next build` 的 tsc**(`npx tsc --noEmit` 与 `next build` 同口径,但**改了测试文件也要重跑**,否则 Dockerfile 里的 `next build` 先红);**③ 格式门**(ktlint / prettier);**④ 前端 vitest 分组覆盖率阈值**(`vitest.config.mts` 对 `lib/**`、`app/**/hooks/**`、`app/**/utils/**`、`shared.ts`/`filter.ts`/`statusTint.ts` 各要求 lines 95 / branches 90——新纯函数文件要当场把分支打满,`vitest run` 不带 `--coverage` 不查阈值,必须跑 `--coverage`)。
-   - 全绿 = 静默等待用户合并,不重复留言(webhook 已推 In Review)。
+## 8. PR 与合并
 
-**为什么先做这三项**:① 用户手测「通过」的票停在 Manual Test = 交付链断在最后一格,别人看板时以为是自己的活;② 返工票骑在 8082/QA 串行资源上,不先清会让 QA 队列整体停摆(2026-12-17 实录:496 因验证清单格式两次空转);③ CI 红的 PR 只有自己这条线能修,用户看到的是「你的票红了」而不是「CI 在等谁」(同日实录:519 合并、496 backend check 红于 jacoco 分支覆盖率 0.84<0.85,根因是新分支只写了集成测试——skill 明写「service 业务分支 → 单元测试」)。
-**自检结论必须落到持久工件**:handoff 的「下一动作」节首行写「已扫:ManualTest(自己)= X 张 / InProgress(自己)返工 = Y 张 / InReview(自己)CI 红 = Z 张」,空也得写「无」。
+- **PR body 用模板**(Summary / Evidence / Merge Danger),Evidence 必须含票面实测证据。
+- **合并前必查祖先链**:`git log --oneline main..<要合的分支>` **只允许本票 commit**。`--ff-only` 只保证「无分叉」,**不保证只带自己的 commit**(A118:docs 提交从功能分支切出,`merge --ff-only` 把该票两个 commit 一起快进进 main → 该票 PR 永久报 `No commits`)。杂项 docs **直接在 main 上 commit + push**,不借道功能分支。
+- **合并后同回合完成**:
+  1. `git checkout main && git pull --ff-only`;
+  2. 删**远程**分支(`git push origin --delete <branch>`);**本地分支永久保留**(考古用;`gh pr merge --delete-branch` 禁用);
+  3. 等 webhook 推 Done(秒级)→ 约 1 分钟后 `yz items show` 核对;**webhook 未推才手动兜底** `yz items move YPJ-N "Done"`,并查 `gh api repos/jcwhmn/yangzhou/hooks/<id>/deliveries`;
+  4. 扫父票:子票全 Done → 父票 Done,否则 In Progress。
 
-## 票卡排期纪律(2026-11-17 定,用户拍板)
+## 9. 接班/停手前自检:先扫自己的三张表(2026-12-17 定,用户拍板)
 
-① 每个新 item 建票必带预估时长(estimateValue+estimateUnit);② item 进 sprint(backlog 拉入或建票直挂)必设预计开始时间,结束时间 = 开始 + 预估工作时长换算(DATE 粒度:不足一天=当天,跨天进一);③ 这是 dogfood 流程纪律兼未来系统强约束的先行版(甘特计划线需要,见 `docs/requirement/甘特图 SRS.md`);④ CLI 已支撑(2026-11-25 核实):建票 `--estimate 4h/2d/1w`(YPJ-186)、`items schedule`(YPJ-208/0138,due 缺省按 start+estimate 铺算);原缺口票 YPJ-207 已关闭(superseded)。
+**任何 agent 在停手(收口/handoff/等用户)前必须先做这三项**,顺序固定,结果写进 handoff:
 
-## 复杂票拆解(2026-11-22 用户定)
+1. **Manual Test 列里指派给自己的票**:读最近 comment——
+   - 用户回「通过」→ 按 §7 建 PR,停手;
+   - 用户回「失败 + 复现步骤」→ 修复,**搬回 In Progress 并置顶**,回 §4;
+   - 无 comment / 只有 Runner 那条「转人工」→ **不动票**,handoff 写「等用户手测」。
+2. **In Progress 列里指派给自己的票**:核是否 **QA 打回的返工票**(最近 comment 有 `[QA Runner] 验证失败` 且刚迁回)——是则**最高优先级**,就地复用热上下文;否则继续推进。
+3. **In Review 列里指派给自己的票**:查 PR CI(`gh pr checks <PR号>` / `gh run view <run> --log-failed`),**红即修**(推同分支,票停留 In Review)。四类常见根因:
+   ① **jacoco 分支覆盖率门禁**(service 新分支只有集成测试 → 必须补 `src/test` 单测,集成测试不计入);
+   ② **`next build` 的 tsc**(改了测试文件也要重跑);
+   ③ **格式门**(ktlint / prettier);
+   ④ **前端 vitest 分组覆盖率阈值**(必须 `vitest run --coverage`,不带 `--coverage` 不查阈值)。
+   全绿 = 静默等用户合并,不重复留言。
 
-复杂票(多端/多面、预估超一个会话)**用子 item 拆**:父票下建子 item(每子票带预估时长、挂当前 sprint),一子票一分支一 PR,各自走完 In Progress→QA→(Manual Test)→In Review→Done;父票随子票全 Done 而 Done。**不做同票多切片连续 PR**(2026-11-22 YPJ-226 特例获用户同意,仅限该票,不复用)。
+**自检结论必须落持久工件**:handoff「下一动作」首行写「已扫:ManualTest(自己)= X 张 / InProgress(自己)返工 = Y 张 / InReview(自己)CI 红 = Z 张」,空也写「无」。
 
-## sprint 收口
+## 10. 唤醒通道(S2/S3/S4,544/545/546)
 
-> 排/切 sprint、中途插票、类型与容量规矩见 `sprint-rules.md`(2026-12-09 V35 复盘后立)。
+> 设计真相源:`docs/planning/2026-12-21-唤醒通道设计.md`。**定调:事件只当契机,唤醒后 agent 自己扫三张表 + PR 冲突**,不按事件分派动作(否则就是第二套流程真相源)。
 
-sprint 全部票 Done 时,主动提醒用户做 sprint 收口/handoff(由用户执行);handoff 换届将 `.scratch/handoff/CURRENT.md` 挪 `.scratch/handoff/archive/YYYY-MM-DD-YPJ-N.md`,不覆盖。**handoff 只在主 checkout(`D:\code\yangzhou`)执行**:`.scratch/` 是 gitignore 的 per-checkout 目录,worktree 里写出的 handoff 主 agent 看不到、删 worktree 即丢;在 worktree 里必须显式写主 checkout 的绝对路径。切 sprint(rollover)走 YPJ-116 一键 API(`actions/start` + closeActive/carryOver,web 弹窗预览同款),不再手工完成+逐条迁移。
+**mailbox**:`.scratch/mailbox/<agent>.jsonl`,一行一条 ping:
+```json
+{"id":"notif:<notificationId>","at":"…","source":"notification","summary":"YPJ-544 status_changed To Do→QA"}
+{"id":"pr:482:CONFLICTING","at":"…","source":"pr-conflict","summary":"PR #482 feat/YPJ-523-x(YPJ-523) 与 main 冲突:Service.kt, ApiTest.kt"}
+```
+- **幂等键 = `id`**;消解 = 追加 `{"id":…,"resolved":true}`(agent 处理完必须消解,**不消解 = 节流到期后再次唤醒**)。
 
-## 过程档案(2026-11-01 立,YPJ-131 复盘)
+**watcher 每 30s**:
+1. **通知源**:`GET /api/notifications` 未读 → ping。**首启基线**:存量未读先全标 resolved(否则首启会一次产 50 条 ping 洪水),只对之后的新通知产 ping。
+2. **PR 冲突源(S3)**:`gh pr list --state open --json number,headRefName,mergeable`;
+   - `CONFLICTING` → ping(摘要必带 PR 号/分支/票号/冲突文件 ≤5);
+   - `UNKNOWN` **不是冲突**(GH 重算中),既不产 ping 也**不消解**;
+   - 消解自判:仅 `MERGEABLE` 或已不在 open 列表(已合/关);
+   - `gh` 故障只跳过该源,不计 agent 失败退避。
+3. **@mention 源(S4)**:comment 里 `@<精确显示名>` → 该成员收 kind=`mentioned` 通知(即进 mailbox)。
+   - 只认精确显示名(不猜拼音/别名);**长名优先**(「QA Agent」不被「QA」抢);围栏块与行内反引号内的 @ 不解析;@ 自己不通知;未知名字静默;同人多次 @ 只一条;
+   - **被 @ 者只收 `mentioned`,不重复收 `commented`**;其余相关人照旧收 commented。
 
-每个验证绿点就地 commit(消息带票号+绿点说明),不攒「一票一提交」;PR squash 不变——main 干线干净、本地分支留全程细粒度历史。
+**唤醒**:有 pending 且节流 5min 到期且退避到期 → 单飞 spawn `cmd /c "pi --print"`(cwd = 该 agent 检出目录),**唤醒语走 stdin**、恒定模板、含禁区;失败退避 1min→2min→**第 3 次落 `<agent>.dead.jsonl` + toast 并停止唤醒**(删死信文件即复活)。
 
-## 工具速记
+**恒定唤醒语(禁区 = 必须人做)**:
+```text
+【唤醒】<agent>,触发: <summary>
+按 docs/agent/workflow.md §接班/停手前自检 执行:
+1) 扫三张表 + 本人名下 open PR 的冲突/CI
+2) 有活 → 按 workflow 处理,做完把结果写进 .scratch/handoff/CURRENT.md 的 <线> 段
+3) 无活 → 回一句「无待办」即停
+禁区(必须人做):迁移/发布/删数据/合并 PR/改流程真相源;遇到写票面 comment 请人拍板。
+```
 
-- `cmd //c yz …` 直跑;`head -N` 会截断 yz 列表输出,查多票用 `yz items show` 逐票
-- 票务 API 直调模板、session 位置、坑(编号非主键/checklist 单数/409)→ skill `C:\Users\Administrator\.pi\agent\skills\yangzhou\SKILL.md`
-- `script/app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>` 起停容器;**rebuild 前先 `gradle :api:bootJar`**(容器打宿主旧 jar 的坑,见 environment.md)
+**PR 冲突的修法**(唤醒后 agent 做):`git fetch origin && git rebase origin/main` → 解冲突 → 验证 → push,**不改票状态**(冲突解决属返工,票仍 In Review)。
+
+**明确不做**:不按事件分派动作;不续 TUI 已开 session(并发写同一 JSONL);不自动取新票/合并 PR;`To Do 新票`与`PR 待合并审阅`**不产 ping**(人的决策)。
+
+**运维**:`node script/wake-watcher.mjs`;`WAKE_DRY=1` 只决策不 spawn;`WAKE_PI_CMD` 替换唤醒命令(演练用替身,避免拉起第二个自主 agent)。现有配置只有 `老大`(老二无独立凭据 → 读不到它的通知)。
+
+## 11. 票卡排期纪律(2026-11-17 用户拍板)
+
+① 每个新 item 建票必带预估(543 守卫已强制);② item 进 sprint 必设预计开始时间,结束 = 开始 + 预估换算(DATE 粒度:不足一天=当天,跨天进一);③ 甘特计划线依赖此纪律;④ CLI 已支撑(`--estimate`、`items schedule`)。
+
+## 12. 复杂票拆解(2026-11-22 用户定)
+
+复杂票(多端/多面、预估超一个会话)**用子 item 拆**:父票下建子票(带预估、挂当前 sprint),一子票一分支一 PR,各自走完流程;父票随子票全 Done 而 Done。**不做同票多切片连续 PR**(2026-11-22 YPJ-226 特例,不复用)。
+
+## 13. sprint 收口
+
+> 排/切 sprint、插票门、类型与容量见 `sprint-rules.md`(V35 复盘后立)。
+
+- **收口 = 承诺集全 Done + 插入票 Done 或显式移出** → 用系统组动作关闭 sprint;承诺票未完成优先带入下一 sprint,移出必须显式记去向,不得静默丢弃。
+- **账本**(每次收口由 agent 出,模板 = V35 复盘):承诺 / 插入 / 移出 / 完成 / 顺延 + 预估 vs 实际 + 一句话诊断。
+- **sprint 退化为工作日志的预警**:承诺集只占小头、每天都有插入 → 主动提示用户。
+- handoff 换届:`.scratch/handoff/CURRENT.md` 挪 `archive/YYYY-MM-DD-YPJ-N.md`,不覆盖;只在主 checkout 执行(`.scratch` 是 gitignore 的 per-checkout 目录)。
+
+## 14. 过程档案与台账
+
+- **每个绿点就地 commit**(消息带票号 + 绿点说明),不攒「一票一提交」;PR squash 进 main,本地分支留细粒度历史。
+- **诊断类事故必记台账** `docs/planning/问题处理记录.md`(A1xx 编号):症状 / 根因(实锤) / 处置 / 预防。已归档的关键事故:A114(伞票被文档 PR 推 Done)、A118(main 被 ff 快进带入别票 commit)、A119(迁移/文档编号撞号)、A120(Runner 双实例互踩)、A121/A122(打回无 comment / sendBack 同态迁移)、A123(陈旧 jar + 未知开关静默)。
+
+## 15. 工具速记
+
+- `yz` 命令陷阱:`yz assign`(指派)≠ `yz items assign`(挂 sprint);`items move <ID> <状态名>`;`items show --json` 里 itemId 是 UUID(API 只认 UUID)。
+- **CLI jar 陈旧会静默骗人**:`yz` 跑 `backend/cli/build/libs/yz-0.1.0.jar`,改过 CLI 后先 `gradlew :cli:jar`;CLI 对**未知开关静默忽略**(A123)。
+- 容器:`script/app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>`;端口 3000/8080 = prod,**3001/8081 = dev(仅手工)**,8082 = test(唯一自动化主场)。`rebuild` 只烤当前检出:**复验某分支前先在该 worktree checkout 到该分支再 rebuild**。
+- 端口占用先按 PID 找进程,**严禁 `taskkill /IM node.exe`**。
+- git-bash 下 `cmd //c ...`(否则 `/c` 被当路径)。
+- 多行正文/长文本用 `--desc-file`(或 `--n`);`head -N` 会截断 `yz` 列表输出,查多票逐张 `items show`。

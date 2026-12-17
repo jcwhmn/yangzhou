@@ -1,117 +1,184 @@
-@startuml yangzhou-item-lifecycle
-title YPJ item 生命周期(2026-12-14 实况:含 QA 回退 / CI 回退;【】= 通知出口)
+@startuml yangzhou-item-lifecycle-v2
+title YPJ item 生命周期(workflow v2.0,2026-12-18 实况)
+' v2.0 变更:① 六段流程仍成立,但 4 道门由工具强制(标注【守卫】);② 新增唤醒通道(watcher → 冷启);
+'            ③ WIP 两处豁免(伞票 / In Review);④ Runner 单实例 + 心跳;⑤ PR 冲突轮询与 @mention 作为唤醒源。
+' 改了流程必须同步本文件(workflow.md 头部约定)。
 
 skinparam state {
   BackgroundColor #F7F7F5
   BorderColor #555
 }
+skinparam note {
+  BackgroundColor #FFF9E6
+  BorderColor #C9A227
+}
 
 state "To Do" as ToDo
 state "In Progress" as InProgress
-state "QA\n(专职,串行 8082)" as QA
+state "QA\n(QA Runner,串行 8082)" as QA
 state "Manual Test\n(用户)" as ManualTest
 state "In Review" as InReview
 state "Done" as Done
 
-[*] --> ToDo : 建票(CLI/发现即建 → 默认 Backlog)
+[*] --> ToDo : 建票\n【守卫 543】必带预估(纯父票 --container)\n不 assign;可留 backlog
 
-ToDo --> InProgress : dev agent 开工\n先 assign 再 move(无主 409)
+ToDo --> InProgress : dev 开工\n① yz assign 自己(顶层命令,禁 me)\n② 挂当前 sprint(悬空票=违规)\n③ yz items branch(【守卫 541】自动 fetch+switch)
 
-InProgress --> QA : dev 门禁全绿(build+itest+test)\n票面追加 ## 验证清单(先落票面再移,顺序反了 Runner 打回)\n指派留在开发者本人名下(2026-12-18 用户修:不派 QA Agent)
+InProgress --> QA : dev 门禁全绿(build+itest+test)\n票面先追加 ## 验证清单\n【守卫 542】清单可解析 + 有 branch gitRef + 远端 sha==HEAD\n指派留开发者本人名下
 
-QA --> InReview : runner 全绿 + 清单无 manual\n建 PR → webhook pr_opened\n【Slack: PR 已建,待审阅】483
+QA --> InReview : 全绿 + 清单无 manual\n【Runner】gh pr create --head <分支>\nwebhook pr_opened
+QA --> ManualTest : 全绿 + 清单有 manual\n【Runner】move Manual Test + assign 用户
+QA --> InProgress : 红 / 异常(缺分支、缺清单、编译错)\ncomment(失败项+输出摘要+run 目录)+ assign 原 dev + **列顶**
+QA --> QA : 环境故障(setup-lock/8082 不响应)\nalertEnv,**状态与指派都不动**(可重试)\n(同 headSha 已绿则不重复构建)
 
-QA --> ManualTest : runner 全绿 + 清单有 manual\nassign 用户\n【Slack: YPJ-N 待手工测试】
+ManualTest --> InReview : 用户 pass(comment + assign 回原 dev)\ndev 建 PR → webhook
+ManualTest --> InProgress : 用户 fail(comment:失败项+复现)\n用户 assign 原 dev(不改状态)\ndev 修复并**列顶**
 
-QA --> InProgress : runner 红 / 异常(缺分支/缺清单/编译错)\ncomment(失败项+输出摘要)+ assign 原 dev + **列顶**\n【Slack: QA 退回】483
-
-ManualTest --> InReview : 用户 pass(comment + assign 原 dev)\ndev 建 PR → webhook
-
-ManualTest --> InProgress : 用户 fail(comment: 失败项+复现)\n用户 assign 原 dev → dev 搬回并**列顶**\n(用户不改状态)
-
-InReview --> Done : 用户审阅合并 → webhook pr_merged
+InReview --> Done : 用户审阅合并 → webhook pr_merged\n【例外 524】目标终态但有未完成子条目 → 不自动转,留痕\n合并回合:删远程分支(本地永久保留)+ 扫父票
+InReview --> InReview : CI check 红(head 红)\n**状态不动**;comment(失败 check+链接)\nassign 回原开发 + 通知(484)
+InReview --> InProgress : 冲突/check 红需回退 → 置顶(485;未落地前 dev 手工回退走 QA 重验)
 
 Done --> InProgress : 重开(reopen)
 
-InReview --> InReview : CI check 失败(head 红)\n**状态不动**;comment(失败 check 名+链接)\nassign 回原开发 + 站内通知 484\n(无原开发 → 只通知不动指派)
-
-InReview --> InProgress : check 红且需回退【置顶 + 转绿回 In Review】485\n(485 未落地前:dev 手工改源码 → 走 QA 重验;不改源码 → 重跑 check)
-
 note right of QA
-  QA 队列排序(YPJ-481 已实现):
-  1. 返工票优先(进过 QA ≥2 次)
-  2. 同批按最近一次进入 QA 时刻升序
+  Runner 单实例(562):
+  启动取 .qa-runs/qa-runner.lock
+  · 活进程持有 → 「拒绝双开」exit
+  · 死 PID → 覆写自愈
+  · 空转每 5min 打 idle poll… 心跳
+  起法:cd yangzhou-qa && node <主仓>/script/qa-runner/main.mjs
 end note
 
 note bottom of InProgress
-  所有「打回」入口统一:回 In Progress + assign 原 dev + 列顶
-  (2026-12-14 决策 2;483 落地前靠 board-order 手工置顶)
+  人 WIP 上限 2(474);两处豁免(559):
+  · 伞票(有未删子票)= 不计也不受拦
+  · In Review 列 = 不计(入列不占额度)
+  打回即回 In Progress → 自动恢复计数
+end note
+
+note right of ManualTest
+  用户不改状态,只写 comment + assign 回原 dev;
+  dev 读到「通过」才建 PR。
 end note
 
 @enduml
 
 
-@startuml qa-runner-exits
-title QA Runner `--once` 一轮的全部出口(YPJ-481 / 483 补全通知)
+@startuml qa-runner-exits-v2
+title QA Runner 一轮的全部出口(workflow v2.0)
+' v2.0:补单实例守卫、心跳、同 sha 幂等、fetch 韧性(558)、action 失败不静默(547)。
 
 start
+:【单例守卫 562】acquireLock(.qa-runs/qa-runner.lock);
+if (锁被活进程持有?) then (是)
+  :「Runner 已在运行(PID n),拒绝双开」;
+  stop
+else (否 / 死 PID 自愈)
+endif
 :取队首票(返工优先 → QA 入口时刻升序);
-:切 detached 到票分支 + pnpm install;
 
-partition "前置异常(均:退回 In Progress + 列顶 + 【Slack】)" {
-  if (有分支引用?) then (无)
+partition "前置异常(退回 In Progress + 列顶 + Slack)" {
+  if (有 branch gitRef?) then (无)
     :comment「缺分支引用」;
-    :sendBack → In Progress 置顶【483】;
+    :sendBack;
     stop
   endif
   if (有「## 验证清单」段?) then (无)
-    :comment「缺清单」;
-    :sendBack → In Progress 置顶【483】;
+    :按纯文档票放行(无 e2e/api.http/manual);
+  endif
+  if (清单行全部可解析?) then (否)
+    :comment 不可解析行;
+    :sendBack;
     stop
   endif
-  if (setup-lock 10min 内拿到? 且 3004 空闲?) then (否)
-    :alertEnv(不改状态、不改指派);
-    :【Slack: 环境故障】既有;
+  if (setup-lock 10min 内拿到 且 8082 空闲?) then (否)
+    :alertEnv(**不改状态不改指派**);
+    :【Slack 环境故障】;
     stop
   endif
-  if (build test(含 bootJar+镜像)成功?) then (否)
-    if (故障类=编译/lint?) then (是)
-      :comment 失败输出;
-      :sendBack → In Progress 置顶【483】;
-      stop
-    else (否,infra)
-      :alertEnv;
-      :【Slack: 环境故障】既有;
-      stop
+  if (同 headSha 已判绿?) then (是)
+    :跳过重建(530 幂等);
+  else (否)
+    if (build test 成功?) then (否)
+      if (故障=编译/lint?) then (是)
+        :comment 失败输出;
+        :sendBack;
+        stop
+      else (infra)
+        :alertEnv;
+        :【Slack 环境故障】;
+        stop
+      endif
     endif
   endif
 }
 
 partition "验证(按票面清单,未写的项不跑)" {
   if (清单含 e2e?) then (是)
-    :跑 e2e(2 worker, --retries=1, 只打 8082);
+    :跑 e2e(只打 8082);
   endif
   if (清单含 api.http?) then (是)
-    :先清库补种 → 跑 api.http(恒全量);
+    :清库补种 → 跑 api.http(全量);
   endif
 }
 
 if (任一项红?) then (是)
-  :comment(失败项 + 原始输出摘要 + .qa-runs 目录);
-  :sendBack → In Progress 置顶【483】;
-  :【Slack: QA 退回】483;
+  :comment(失败项 + 输出摘要 + .qa-runs 目录);
+  :sendBack → In Progress 置顶;
+  :【Slack QA 退回】;
   stop
 else (否)
   if (清单含 manual test?) then (是)
     :move Manual Test + assign 用户;
-    :【Slack: 待手工测试】既有;
+    :【Slack 待手工测试】;
     stop
   else (否)
-    :gh pr create(已有 open PR 则跳过,F6);
+    :gh pr create --base main --head <本票分支> --body-file;
     :webhook pr_opened → In Review;
-    :【Slack: PR 已建,待审阅】483;
     stop
   endif
 endif
+' 提醒:漏 --head 曾把 A 票 PR 建在 B 票分支上(2026-12-17 事故);建完回读 gh pr view <号> --json headRefName
+' 动作失败绝不可静默:必须落 run.log + 票面,否则票状态不变 → 无限重跑(547 实锤 4 次)
+' fetch 抖动只记日志进下一轮,禁止 exit(1) 杀进程(558)
+
+@enduml
+
+
+@startuml wake-channel-v2
+title 唤醒通道(workflow v2.0:S2 通知 / S3 PR 冲突 / S4 @mention)
+' 定调:事件只当契机;唤醒后 agent 自己扫三张表 + PR,不按事件分派动作。
+
+actor "人" as Human
+participant "通知源\n/api/notifications" as Notif
+participant "PR(GitHub)" as GH
+participant "watcher\nscript/wake-watcher.mjs" as Watcher
+database "mailbox\n.scratch/mailbox/<agent>.jsonl" as Box
+participant "冷启 session\npi --print" as Pi
+actor "agent" as Agent
+
+== 事件发生 ==
+Human -> Notif : @<精确显示名>(546)\n或状态变更/指派/评论
+Human -> GH : 开 PR / base 前进
+
+== watcher 每 30s ==
+Watcher -> Notif : 拉未读通知
+Watcher -> GH : gh pr list(mergeable 三态)
+Watcher -> Watcher : 首启基线:存量未读全标 resolved(防洪水)
+Watcher -> Box : 追加 ping{id, summary}\n通知 id=notif:<notificationId>\n冲突 id=pr:<N>:CONFLICTING(UNKNOWN 不产 ping)
+Watcher -> Box : 自判消解:PR 变 MERGEABLE / 已合关
+Watcher -> Watcher : 有 pending? 节流 5min? 退避到期? 单飞空闲?
+Watcher -> Pi : spawn cmd /c "pi --print"(cwd=agent 检出目录)\n唤醒语走 stdin(恒定模板 + 禁区)
+Pi -> Agent : 冷启:扫三张表 + open PR 冲突/CI
+Agent -> Agent : 有活 → 按 workflow 处理\n无活 → 回「无待办」即停
+Agent -> Box : 消解 ping {"resolved":true}\n(不消解 = 节流到期后再叫)
+Pi --> Watcher : 失败 → 退避 1→2→4min\n第 3 次落 <agent>.dead.jsonl + toast,停唤醒
+
+legend
+  禁区(唤醒语写死,必须人做):迁移 / 发布 / 删数据 / 合并 PR / 改流程真相源
+  明确不做:按事件分派动作、续 TUI session、自动取新票、自动合并 PR
+  To Do 新票 / PR 待审阅 → 不产 ping(人的决策)
+  现状:只配 老大(老二无独立凭据,读不到其通知)
+end legend
 
 @enduml
