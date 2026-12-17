@@ -80,4 +80,7 @@
 
 ## 6. As-built
 
-(完工后补)
+- 后端:`AttachmentController.reference` = `GET /api/items/{itemId}/attachments/{objectId}` 302 → presigned;集成测试 2 用例(302 Location 断言 / 404)。注意:Location 头对非 ASCII 文件名 percent-encode,测试用 ASCII 文件名断言。
+- 前端:`lib/attachmentRefs.ts`(解析 + URL 构造,7 用例)+ `AttachmentRefBody.tsx`;引用 chip 文案「📎 附件」(正文里没有文件名,拿文件名需额外查询,方案 B 有意不带);失败提示为 chip 上方共享一行(非逐 chip)。
+- 单测 +10(attachmentRefs 7 / CommentsTab 2 / AttachmentsTab 1);vitest 全量 1156 绿;ratio 15.36 PASS;visual-lint 绿;api.http 已同步。
+- `next-env.d.ts` format:check 告警为 main 存量,非本票。
