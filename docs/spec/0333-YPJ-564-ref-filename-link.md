@@ -81,3 +81,11 @@
 - 接线:page.tsx 两处(description 预览 + CommentsTab)传 `attachments`;CommentsTab 加 prop 下发。
 - 测试:lib 新增 4 用例(URL 切段/javascript: 防注入/ref 优先/三型混排),组件新增 AttachmentRefBody.test.tsx 4 用例,CommentsTab 两个 515 用例改断言新形态;全量 vitest 1160 绿 / ratio 15.42 ≥ 8 / visual-lint fail 0 / tsc 0 错 / format:check 仅生成文件 next-env.d.ts 预存 warn(非本票面)。
 - 门禁探针:改动前基线同 warn,与代码无关。
+
+### 用户手测结果(2026-12-18)
+
+comment 侧 5 条全过。description 侧:正文(可编辑 TextField)内 URL 不成链接,下方预览块链接有效且可点。
+
+**实锤归因**:description 是可编辑 `TextField`(multiline input),input 内容在 DOM 上不可能成链接;预览块是唯一渲染面,且当前触发条件 = 含 `ref` 段(纯 URL 描述不出预览)。
+
+**用户决策 = C(2026-12-18)**:维持现状,不放宽预览触发、不改编辑态。理由:description 后续还有较多工作,待专门票一并处理。本票不做变更。
