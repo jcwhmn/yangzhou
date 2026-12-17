@@ -113,6 +113,21 @@ describe("CommentsTab", () => {
     expect(props.onPasteFiles).toHaveBeenCalledTimes(1);
   });
 
+  it("CM10:点选文件按钮——选文件→onPasteFiles,清空 input 可重选同文件(spec 0322/YPJ-514)", () => {
+    const { props } = setup();
+    fireEvent.click(screen.getByRole("button", { name: "点选文件" }));
+    const input = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    expect(input).not.toBeNull();
+
+    const file = new File(["x"], "doc.pdf", { type: "application/pdf" });
+    Object.defineProperty(input, "files", { value: [file] });
+    fireEvent.change(input);
+    expect(props.onPasteFiles).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe(""); // 清空后可重选同文件
+  });
+
   it("CM7:草稿 chip——上传中禁发,done 解禁,失败红显", () => {
     const { rerender } = setup({
       newComment: "hi",
