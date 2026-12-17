@@ -126,11 +126,16 @@ export function prSummary(pr, files = null) {
   return `PR #${pr.number} ${pr.headRefName}${label} 与 main 冲突${fileList}`;
 }
 
-/** 待消解的冲突 ping id:pending 里 pr:* 但 PR 已不在 CONFLICTING 集合(变 MERGEABLE 或已合/关)。 */
-export function prIdsToResolve(rows, conflictingNumbers) {
+/** 待消解的冲突 ping id:pending 里 pr:* 且 PR 已 MERGEABLE 或已不在 open 列表(已合/关)。
+ *  UNKNOWN(重算中)/ CONFLICTING 都不消解——UNKNOWN 误消解会让该 id 永久不再产 ping。 */
+export function prIdsToResolve(rows, mergeableByNumber) {
+  const done = (n) => {
+    const m = mergeableByNumber.get ? mergeableByNumber.get(n) : undefined;
+    return m === undefined || m === "MERGEABLE";
+  };
   return pendingPings(rows)
     .filter((p) => /^pr:\d+:CONFLICTING$/.test(p.id))
-    .filter((p) => !conflictingNumbers.has(Number(p.id.split(":")[1])))
+    .filter((p) => done(Number(p.id.split(":")[1])))
     .map((p) => p.id);
 }
 
@@ -274,8 +279,8 @@ async function processPrSource(agent, state) {
   }
   const conflicting = (prs ?? []).filter((p) => p.mergeable === "CONFLICTING");
   // 自判消解:变 MERGEABLE 或已合/关(不在 CONFLICTING 集合)→ resolved
-  const numbers = new Set(conflicting.map((p) => p.number));
-  for (const id of prIdsToResolve(rows, numbers)) {
+  const mergeableByNumber = new Map((prs ?? []).map((p) => [p.number, p.mergeable]));
+  for (const id of prIdsToResolve(rows, mergeableByNumber)) {
     appendPing(agent, { id, at: new Date().toISOString(), source: "pr-conflict", resolved: true });
     log(`${agent.name} pr 消解 ${id}`);
   }
