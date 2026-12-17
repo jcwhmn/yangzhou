@@ -7358,3 +7358,185 @@ GET {{host}}/api/items/{{propParentId}}
 Authorization: Bearer {{token}}
 
 > {% client.assert(response.body.status === "In Progress", "父票应联动 In Progress,实际 " + response.body.status); %}
+
+### ============ YPJ-559(spec 0330)人 WIP 修正:父票直进 + In Review 豁免 ============
+
+### YPJ-559:建全新虚拟成员(计数基线从 0,免受前置段污染)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "WIP559成员{{run}}"
+}
+
+> {% client.global.set("wip559Member", response.body.memberId); %}
+
+### YPJ-559:取状态 id(按 name 取——第 9 段「评审」position=3 与 QA 撞位,索引不可靠)
+GET {{host}}/api/projects/{{pkey}}
+Authorization: Bearer {{token}}
+
+> {%
+    const s = response.body.statuses;
+    client.global.set("wip559Prog", s.find(x => x.name === "In Progress").statusId);
+    client.global.set("wip559Review", s.find(x => x.name === "In Review").statusId);
+ %}
+
+### YPJ-559:建两张普通票(预估必带)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "WIP559 占位A{{run}}",
+  "estimateValue": "1",
+  "estimateUnit": "hour"
+}
+
+> {% client.global.set("wip559A", response.body.itemId); %}
+
+### YPJ-559:占位B
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "WIP559 占位B{{run}}",
+  "estimateValue": "1",
+  "estimateUnit": "hour"
+}
+
+> {% client.global.set("wip559B", response.body.itemId); %}
+
+### YPJ-559:指派新成员 A
+PUT {{host}}/api/items/{{wip559A}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{wip559Member}}"
+}
+
+### YPJ-559:指派 B
+PUT {{host}}/api/items/{{wip559B}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{wip559Member}}"
+}
+
+### YPJ-559:两票开工(新成员 WIP = 2)
+PATCH {{host}}/api/items/{{wip559A}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Prog}}"
+}
+
+### YPJ-559:B 开工
+PATCH {{host}}/api/items/{{wip559B}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Prog}}"
+}
+
+### YPJ-559:第三张普通票
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "WIP559 占位C{{run}}",
+  "estimateValue": "1",
+  "estimateUnit": "hour"
+}
+
+> {% client.global.set("wip559C", response.body.itemId); %}
+
+### YPJ-559:C 指派新成员
+PUT {{host}}/api/items/{{wip559C}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{wip559Member}}"
+}
+
+### YPJ-559:C 开工 → 409(2/2 满,现状守卫)
+PATCH {{host}}/api/items/{{wip559C}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Prog}}"
+}
+
+> {% client.assert(response.status === 409, "额度满应 409,实际 " + response.status); %}
+
+### YPJ-559:A 转 In Review(入列不占额度检查,满额放行)
+PATCH {{host}}/api/items/{{wip559A}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Review}}"
+}
+
+> {% client.assert(response.status === 200, "满额进 In Review 应放行,实际 " + response.status); %}
+
+### YPJ-559:C 再开工 → 200(In Review 不计入,额度只剩 1)
+PATCH {{host}}/api/items/{{wip559C}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Prog}}"
+}
+
+> {% client.assert(response.status === 200, "In Review 豁免后 C 应放行,实际 " + response.status); %}
+
+### YPJ-559:父票(container)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "WIP559 父票{{run}}",
+  "container": true
+}
+
+> {% client.global.set("wip559Parent", response.body.itemId); %}
+
+### YPJ-559:给父票挂子票(无子票不算伞票,YPJ-525 判据)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "WIP559 子票{{run}}",
+  "parentItemId": "{{wip559Parent}}"
+}
+
+### YPJ-559:父票指派新成员
+PUT {{host}}/api/items/{{wip559Parent}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{wip559Member}}"
+}
+
+### YPJ-559:父票开工 → 200(伞票跳过人 WIP 检查;此时新成员名下 B、C 在飞 = 满)
+PATCH {{host}}/api/items/{{wip559Parent}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{wip559Prog}}"
+}
+
+> {% client.assert(response.status === 200, "伞票满额应直进,实际 " + response.status); %}

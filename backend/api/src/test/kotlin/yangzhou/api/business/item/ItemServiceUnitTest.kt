@@ -1486,6 +1486,7 @@ class ItemServiceUnitTest {
     @Nested
     inner class PersonWip {
         private val activeStatus = Status(id = 150, projectObjectId = projectObjectId, name = "In Progress", statusType = yangzhou.persistence.StatusType.ACTIVE, position = 2)
+        private val inReviewStatus = Status(id = 151, projectObjectId = projectObjectId, name = "In Review", statusType = yangzhou.persistence.StatusType.ACTIVE, position = 4)
 
         private fun moveTo(status: Status) = service.update(
             itemOid,
@@ -1538,6 +1539,39 @@ class ItemServiceUnitTest {
             every { itemRepo.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId) } returns listOf(row)
 
             moveTo(activeStatus) // 不抛
+        }
+
+        // ---------- YPJ-559(spec 0330):父票直进 + In Review 豁免 ----------
+
+        @Test
+        fun `目标票是伞票——满额仍直进`() {
+            stubTransition(startStatus, activeStatus)
+            val other1 = newItem().copy(objectId = UUID(1, 1), assigneeObjectId = me.objectId, statusObjectId = activeStatus.objectId)
+            val other2 = newItem().copy(objectId = UUID(1, 2), assigneeObjectId = me.objectId, statusObjectId = activeStatus.objectId)
+            every { itemRepo.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId) } returns listOf(row, other1, other2)
+            every { itemRepo.existsByParentObjectIdAndDeletedAtIsNull(row.objectId!!) } returns true
+
+            moveTo(activeStatus) // 不抛:目标票是父票,跳过检查
+        }
+
+        @Test
+        fun `InReview列的票不计入——额度内放行`() {
+            stubTransition(startStatus, activeStatus, inReviewStatus)
+            val inReview = newItem().copy(objectId = UUID(1, 1), assigneeObjectId = me.objectId, statusObjectId = inReviewStatus.objectId)
+            val other = newItem().copy(objectId = UUID(1, 2), assigneeObjectId = me.objectId, statusObjectId = activeStatus.objectId)
+            every { itemRepo.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId) } returns listOf(row, inReview, other)
+
+            moveTo(activeStatus) // 不抛:计数只算 1(only other)
+        }
+
+        @Test
+        fun `满额时进入InReview——入列不占额度检查放行`() {
+            stubTransition(startStatus, inReviewStatus, activeStatus)
+            val other1 = newItem().copy(objectId = UUID(1, 1), assigneeObjectId = me.objectId, statusObjectId = activeStatus.objectId)
+            val other2 = newItem().copy(objectId = UUID(1, 2), assigneeObjectId = me.objectId, statusObjectId = activeStatus.objectId)
+            every { itemRepo.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId) } returns listOf(row, other1, other2)
+
+            moveTo(inReviewStatus) // 不抛:进 In Review 本身不检查额度
         }
     }
 
