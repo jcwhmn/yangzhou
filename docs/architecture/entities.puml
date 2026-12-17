@@ -92,6 +92,7 @@ class Attachment {
   contentType: String
   sizeBytes: Long
   objectKey: String
+  thumbnailKey: String?
 }
 class ProjectWorkflowRule {
   eventType: String

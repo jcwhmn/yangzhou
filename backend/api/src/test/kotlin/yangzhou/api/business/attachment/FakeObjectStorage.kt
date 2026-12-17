@@ -10,6 +10,11 @@ class FakeObjectStorage : ObjectStorage {
     val gets = mutableListOf<String>()
     val deletes = mutableListOf<String>()
 
+    /** spec 0320:字节写记录(key, contentType, bytes);`objects` 同时供 get 读回。 */
+    val bytePuts = mutableListOf<Triple<String, String, ByteArray>>()
+    val objects = mutableMapOf<String, ByteArray>()
+    val byteGets = mutableListOf<String>()
+
     override fun presignPut(
         key: String,
         contentType: String,
@@ -25,6 +30,20 @@ class FakeObjectStorage : ObjectStorage {
 
     override fun delete(key: String) {
         deletes += key
+    }
+
+    override fun get(key: String): ByteArray {
+        byteGets += key
+        return objects[key] ?: throw NoSuchElementException("no object: $key")
+    }
+
+    override fun put(
+        key: String,
+        bytes: ByteArray,
+        contentType: String,
+    ) {
+        bytePuts += Triple(key, contentType, bytes)
+        objects[key] = bytes
     }
 }
 

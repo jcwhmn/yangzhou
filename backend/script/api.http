@@ -2535,6 +2535,14 @@ Authorization: Bearer {{token}}
 DELETE {{host}}/api/items/{{itemId}}/attachments/{{attachmentId}}
 Authorization: Bearer {{token}}
 
+### [YPJ-512/spec 0320] 生成服务端缩略图(前置:attachmentId 指向 png/jpg/gif/webp 且原图已直传;返回 {thumbnailUrl};幂等重复调 = 重生成)
+POST {{host}}/api/items/{{itemId}}/attachments/{{attachmentId}}/thumbnail
+Authorization: Bearer {{token}}
+
+### [YPJ-512/spec 0320] 取缩略图 presigned URL(未生成 → 404)
+GET {{host}}/api/items/{{itemId}}/attachments/{{attachmentId}}/thumbnail-url
+Authorization: Bearer {{token}}
+
 ### [预期 400] 超限(sizeBytes > max-size-mb,默认 20MB)
 POST {{host}}/api/items/{{itemId}}/attachments
 Authorization: Bearer {{token}}

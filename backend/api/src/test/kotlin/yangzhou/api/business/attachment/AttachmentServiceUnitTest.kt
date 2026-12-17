@@ -13,7 +13,10 @@ import yangzhou.persistence.Attachment
 import yangzhou.persistence.Item
 import yangzhou.persistence.repository.AttachmentRepository
 import yangzhou.persistence.repository.ItemRepository
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.util.UUID
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -139,6 +142,140 @@ class AttachmentServiceUnitTest {
             every { storage.delete("k1") } throws RuntimeException("s3 down")
             service.delete(item.objectId, row.objectId) // 行删成功,S3 失败仅 WARN
             verify { attachments.delete(row) }
+        }
+
+        @Test
+        fun `delete also removes thumbnail object when present`() {
+            val row = aRow(thumbnailKey = "attachments/x/thumbnail-img.png")
+            every { attachments.findByObjectIdAndItemObjectId(row.objectId, UUID(0, 1)) } returns row
+            service.delete(item.objectId, row.objectId)
+            verify {
+                storage.delete(row.objectKey)
+                storage.delete(row.thumbnailKey!!)
+            }
+        }
+    }
+
+    private fun aRow(
+        filename: String = "img.png",
+        contentType: String = "image/png",
+        thumbnailKey: String? = null,
+    ): Attachment = Attachment(
+        id = 1L,
+        objectId = UUID(0, 1),
+        itemObjectId = UUID(0, 1),
+        filename = filename,
+        contentType = contentType,
+        sizeBytes = 9,
+        objectKey = "attachments/x/$filename",
+        thumbnailKey = thumbnailKey,
+    )
+
+    private fun aPngBytes(w: Int = 64, h: Int = 32): ByteArray {
+        val img = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
+        ByteArrayOutputStream().use { out ->
+            ImageIO.write(img, "png", out)
+            return out.toByteArray()
+        }
+    }
+
+    @Nested
+    inner class ScaleToMaxSide {
+        @Test
+        fun `small image stays unenlarged`() {
+            val out = AttachmentService.scaleToMaxSide(BufferedImage(64, 32, BufferedImage.TYPE_INT_RGB), 256)
+            assertEquals(64, out.width)
+            assertEquals(32, out.height)
+        }
+
+        @Test
+        fun `large image scales keeping aspect`() {
+            val out = AttachmentService.scaleToMaxSide(BufferedImage(1024, 512, BufferedImage.TYPE_INT_RGB), 256)
+            assertEquals(256, out.width)
+            assertEquals(128, out.height)
+        }
+
+        @Test
+        fun `portrait scales by height`() {
+            val out = AttachmentService.scaleToMaxSide(BufferedImage(100, 512, BufferedImage.TYPE_INT_RGB), 256)
+            assertEquals(50, out.width)
+            assertEquals(256, out.height)
+        }
+
+        @Test
+        fun `empty image rejected`() {
+            assertFailsWith<IllegalArgumentException> { AttachmentService.scaleToMaxSide(BufferedImage(0, 0, BufferedImage.TYPE_INT_RGB), 256) }
+        }
+    }
+
+    @Nested
+    inner class GenerateThumbnail {
+        private val row = aRow()
+
+        @BeforeEach
+        fun stubRow() {
+            every { attachments.findByObjectIdAndItemObjectId(row.objectId, UUID(0, 1)) } returns row
+        }
+
+        @Test
+        fun `non-image contentType rejected`() {
+            every { attachments.findByObjectIdAndItemObjectId(row.objectId, UUID(0, 1)) } returns aRow(filename = "a.pdf", contentType = "application/pdf")
+            assertFailsWith<BadRequestException> { service.generateThumbnail(item.objectId, row.objectId) }
+        }
+
+        @Test
+        fun `unparsable bytes rejected`() {
+            every { storage.get(any()) } returns "not an image".toByteArray()
+            assertFailsWith<BadRequestException> { service.generateThumbnail(item.objectId, row.objectId) }
+        }
+
+        @Test
+        fun `success scales writes and saves thumbnail key`() {
+            every { storage.get(row.objectKey) } returns aPngBytes(1024, 512)
+            every { storage.presignGet(any()) } returns "http://thumb"
+            every { attachments.save(any()) } answers { firstArg<Attachment>() }
+            val dto = service.generateThumbnail(item.objectId, row.objectId)
+            assertEquals("http://thumb", dto.thumbnailUrl)
+            verify {
+                storage.put(withArg { assertTrue(it.contains("thumbnail-")) }, withArg { assertTrue(it.isNotEmpty()) }, "image/png")
+                attachments.save(withArg { assertEquals("attachments/x/thumbnail-img.png", it.thumbnailKey) })
+            }
+        }
+
+        @Test
+        fun `ext whitelist matches when contentType is generic`() {
+            val row = aRow(filename = "b.png", contentType = "application/octet-stream")
+            every { attachments.findByObjectIdAndItemObjectId(row.objectId, UUID(0, 1)) } returns row
+            every { storage.get(row.objectKey) } returns aPngBytes()
+            every { storage.presignGet(any()) } returns "http://thumb"
+            every { attachments.save(any()) } answers { firstArg<Attachment>() }
+            service.generateThumbnail(item.objectId, row.objectId) // 走扩展名白名单分支,不抛
+            verify { storage.put(any(), any(), "image/png") }
+        }
+
+        @Test
+        fun `storage write failure is 400`() {
+            every { storage.get(row.objectKey) } returns aPngBytes()
+            every { storage.put(any(), any(), any()) } throws RuntimeException("s3 full")
+            assertFailsWith<BadRequestException> { service.generateThumbnail(item.objectId, row.objectId) }
+        }
+    }
+
+    @Nested
+    inner class ThumbnailUrl {
+        @Test
+        fun `missing thumbnail is 404`() {
+            val row = aRow()
+            every { attachments.findByObjectIdAndItemObjectId(row.objectId, UUID(0, 1)) } returns row
+            assertFailsWith<NotFoundException> { service.thumbnailUrl(item.objectId, row.objectId) }
+        }
+
+        @Test
+        fun `presigns existing thumbnail key`() {
+            val row = aRow(thumbnailKey = "attachments/x/thumbnail-img.png")
+            every { attachments.findByObjectIdAndItemObjectId(row.objectId, UUID(0, 1)) } returns row
+            every { storage.presignGet(row.thumbnailKey!!) } returns "http://thumb"
+            assertEquals("http://thumb", service.thumbnailUrl(item.objectId, row.objectId).thumbnailUrl)
         }
     }
 }

@@ -832,6 +832,8 @@ data class Attachment(
     val contentType: String,
     val sizeBytes: Long,
     val objectKey: String,
+    /** YPJ-512(spec 0320):缩略对象 key,可空;null = 未生成。派生物,可随时重生成。 */
+    val thumbnailKey: String? = null,
     @CreatedDate
     var createdAt: Instant = Instant.now(),
     @LastModifiedDate
