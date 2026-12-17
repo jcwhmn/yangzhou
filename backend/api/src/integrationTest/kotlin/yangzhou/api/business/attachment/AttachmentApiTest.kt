@@ -119,6 +119,20 @@ class AttachmentApiTest : AbstractApiTest() {
             .expectStatus()
             .isEqualTo(400)
 
+        // YPJ-563(spec 0327):空文件不再被 Bean Validation 拦成笼统话,service 给明确文案
+        val emptyMsg =
+            authed
+                .post()
+                .uri("/api/items/$itemId/attachments")
+                .body(mapOf("filename" to "empty.pdf", "contentType" to "application/pdf", "sizeBytes" to 0))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(400)
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!
+        assertContains(emptyMsg, "文件不能为空")
+
         authed
             .post()
             .uri("/api/items/$itemId/attachments")

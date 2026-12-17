@@ -206,7 +206,7 @@ export function CommentsTab({
                 d.status === "uploading"
                   ? t.item.attachmentsDraftUploading
                   : d.status === "failed"
-                    ? t.item.attachmentsDraftFailed
+                    ? (d.error ?? t.item.attachmentsDraftFailed)
                     : ""
               }`}
               onDelete={() => onRemoveDraft(d.key)}
