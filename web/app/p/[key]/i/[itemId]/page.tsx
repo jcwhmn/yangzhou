@@ -958,17 +958,28 @@ export default function ItemDetailPage() {
           </Tabs>
 
           {tab === 0 && (
-            <CommentsTab
-              comments={comments}
-              newComment={newComment}
-              drafts={drafts}
-              onCommentChange={setNewComment}
-              onAdd={addComment}
-              onRemove={removeComment}
-              onPasteFiles={uploadDrafts}
-              onRemoveDraft={removeDraft}
-              onGetUrl={openAttachment}
-            />
+            <>
+              {/* YPJ-513(spec 0321):附件区内嵌评论 tab 顶部(原独立 tab 移除),评论打开即见 */}
+              <Box sx={{ mb: 2 }}>
+                <AttachmentsTab
+                  attachments={attachments}
+                  onUpload={uploadAttachment}
+                  onRemove={removeAttachment}
+                  onDownload={openAttachment}
+                />
+              </Box>
+              <CommentsTab
+                comments={comments}
+                newComment={newComment}
+                drafts={drafts}
+                onCommentChange={setNewComment}
+                onAdd={addComment}
+                onRemove={removeComment}
+                onPasteFiles={uploadDrafts}
+                onRemoveDraft={removeDraft}
+                onGetUrl={openAttachment}
+              />
+            </>
           )}
 
           {tab === 1 && activity.length > 0 && (
@@ -1056,12 +1067,11 @@ export default function ItemDetailPage() {
             />
           )}
 
-          {tab === 8 && (
-            <AttachmentsTab
-              attachments={attachments}
-              onUpload={uploadAttachment}
-              onRemove={removeAttachment}
-              onDownload={openAttachment}
+          {tab === 7 && (
+            <AttributesTab
+              attributes={attributes}
+              itemAttributes={item.attributes}
+              onSaveAttrs={saveAttributes}
             />
           )}
         </Box>

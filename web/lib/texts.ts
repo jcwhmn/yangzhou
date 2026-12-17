@@ -184,7 +184,6 @@ export const t = {
       "工时",
       "GitHub",
       "属性",
-      "附件",
     ],
     itemAttributes: "自定义属性",
     attachmentsTitle: "附件",
