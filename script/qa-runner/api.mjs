@@ -1,4 +1,17 @@
 // YPJ-481(spec 0292):yangzhou REST 客户端(API-first;Node 内置 fetch,零依赖)。
+/** YPJ-558(spec 0329):网络级失败(fetch reject)重试 3 次 1s/4s/16s + 30s 超时;HTTP 状态错不重试(ApiError 照旧)。 */
+const RETRY_DELAYS_MS = [1_000, 4_000, 16_000];
+export async function fetchRetry(url, init, { delays = RETRY_DELAYS_MS, sleepMs = (ms) => new Promise((r) => setTimeout(r, ms)), doFetch = fetch } = {}) {
+  for (let i = 0; ; i++) {
+    try {
+      return await doFetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+    } catch (e) {
+      if (i >= delays.length) throw e;
+      await sleepMs(delays[i]);
+    }
+  }
+}
+
 export class ApiError extends Error {
   constructor(status, path, payload) {
     const msg = payload?.message ?? payload?.code ?? `HTTP ${status}`;
@@ -19,7 +32,7 @@ export class YzApi {
   }
 
   async login() {
-    const r = await fetch(`${this.baseUrl}/api/auth/login`, {
+    const r = await fetchRetry(`${this.baseUrl}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: this.username, password: this.password, clientType: "cli" }),
@@ -42,7 +55,7 @@ export class YzApi {
   }
 
   #send(method, path, body) {
-    return fetch(`${this.baseUrl}${path}`, {
+    return fetchRetry(`${this.baseUrl}${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${this.#token}`,
