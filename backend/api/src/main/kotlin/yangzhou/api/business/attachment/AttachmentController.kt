@@ -40,6 +40,20 @@ class AttachmentController(
         @PathVariable objectId: UUID,
     ): AttachmentDownloadResponse = service.downloadUrl(itemId, objectId)
 
+    /** YPJ-512(spec 0320):生成缩略图并返回 presigned URL(前端直传成功后调)。 */
+    @PostMapping("/items/{itemId}/attachments/{objectId}/thumbnail")
+    fun generateThumbnail(
+        @PathVariable itemId: UUID,
+        @PathVariable objectId: UUID,
+    ): AttachmentThumbnailResponse = service.generateThumbnail(itemId, objectId)
+
+    /** YPJ-512(spec 0320):取现成缩略图的 presigned URL;未生成 = 404。 */
+    @GetMapping("/items/{itemId}/attachments/{objectId}/thumbnail-url")
+    fun thumbnailUrl(
+        @PathVariable itemId: UUID,
+        @PathVariable objectId: UUID,
+    ): AttachmentThumbnailResponse = service.thumbnailUrl(itemId, objectId)
+
     @DeleteMapping("/items/{itemId}/attachments/{objectId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun delete(

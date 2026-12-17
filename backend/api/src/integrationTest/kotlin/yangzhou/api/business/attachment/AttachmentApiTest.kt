@@ -135,4 +135,100 @@ class AttachmentApiTest : AbstractApiTest() {
             .expectStatus()
             .isNotFound()
     }
+
+    /** spec 0320:生成一张真 PNG 的字节(集成侧无需 mockk,直接 ImageIO 编码)。 */
+    private fun pngBytes(w: Int = 1024, h: Int = 512): ByteArray {
+        val img = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        val out = java.io.ByteArrayOutputStream()
+        javax.imageio.ImageIO.write(img, "png", out)
+        return out.toByteArray()
+    }
+
+    private fun registerAttachment(itemId: String, filename: String, contentType: String): String = json
+        .readTree(
+            authed
+                .post()
+                .uri("/api/items/$itemId/attachments")
+                .body(mapOf("filename" to filename, "contentType" to contentType, "sizeBytes" to pngBytes().size))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!,
+        )["attachmentId"].asText()
+
+    @Test
+    fun `YPJ-512 finalize 生成缩略图落 key 并返回 URL thumbnail-url 回读 非图400 未生成404`() {
+        val itemId = setup()
+        val imgId = registerAttachment(itemId, "截图.png", "image/png")
+        val pdfId = registerAttachment(itemId, "报告.pdf", "application/pdf")
+
+        // 未生成先取 → 404(list 里 hasThumbnail=false)
+        authed
+            .get()
+            .uri("/api/items/$itemId/attachments/$imgId/thumbnail-url")
+            .exchange()
+            .expectStatus()
+            .isNotFound()
+
+        // 非图片 → 400
+        authed
+            .post()
+            .uri("/api/items/$itemId/attachments/$pdfId/thumbnail")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(400)
+
+        // 伪造原图字节后 finalize:fake.objects 供 get 读回
+        fake.objects[fake.puts[0].first] = pngBytes()
+        val gen =
+            json.readTree(
+                authed
+                    .post()
+                    .uri("/api/items/$itemId/attachments/$imgId/thumbnail")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        assertEquals(1, fake.bytePuts.size)
+        assertContains(fake.bytePuts[0].first, "thumbnail-")
+        assertEquals("image/png", fake.bytePuts[0].second)
+        assertContains(gen["thumbnailUrl"].asText(), fake.bytePuts[0].first)
+
+        // 库内 thumbnail_key 落值,list hasThumbnail=true
+        assertEquals(fake.bytePuts[0].first, jdbc.queryForList("select thumbnail_key from attachment where object_id = ?::uuid", imgId)[0]["thumbnail_key"])
+        val list =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/items/$itemId/attachments")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        assertEquals(true, list.find { it["attachmentId"].asText() == imgId }!!["hasThumbnail"].asBoolean())
+        assertEquals(false, list.find { it["attachmentId"].asText() == pdfId }!!["hasThumbnail"].asBoolean())
+
+        // 回读 presign
+        val url =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/items/$itemId/attachments/$imgId/thumbnail-url")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        assertEquals("http://fake/get/${fake.bytePuts[0].first}", url["thumbnailUrl"].asText())
+    }
 }

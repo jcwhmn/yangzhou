@@ -2,6 +2,7 @@ package yangzhou.api.business.attachment
 
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
+import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
@@ -82,6 +83,30 @@ class S3ObjectStorage(
                 .bucket(bucket)
                 .key(key)
                 .build(),
+        )
+    }
+
+    override fun get(key: String): ByteArray = s3.getObjectAsBytes(
+        GetObjectRequest
+            .builder()
+            .bucket(bucket)
+            .key(key)
+            .build(),
+    ).asByteArray()
+
+    override fun put(
+        key: String,
+        bytes: ByteArray,
+        contentType: String,
+    ) {
+        s3.putObject(
+            PutObjectRequest
+                .builder()
+                .bucket(bucket)
+                .key(key)
+                .contentType(contentType)
+                .build(),
+            RequestBody.fromBytes(bytes),
         )
     }
 
