@@ -7372,13 +7372,14 @@ Content-Type: application/json
 
 > {% client.global.set("wip559Member", response.body.memberId); %}
 
-### YPJ-559:取状态 id(In Progress = statuses[1],In Review = statuses[4])
+### YPJ-559:取状态 id(按 name 取——第 9 段「评审」position=3 与 QA 撞位,索引不可靠)
 GET {{host}}/api/projects/{{pkey}}
 Authorization: Bearer {{token}}
 
 > {%
-    client.global.set("wip559Prog", response.body.statuses[1].statusId);
-    client.global.set("wip559Review", response.body.statuses[4].statusId);
+    const s = response.body.statuses;
+    client.global.set("wip559Prog", s.find(x => x.name === "In Progress").statusId);
+    client.global.set("wip559Review", s.find(x => x.name === "In Review").statusId);
  %}
 
 ### YPJ-559:建两张普通票(预估必带)
