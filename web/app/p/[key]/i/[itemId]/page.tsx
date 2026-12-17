@@ -913,6 +913,18 @@ export default function ItemDetailPage() {
 
           {/* 子条目:主页面直排区块,置于页签栏上方(YPJ-84;核心功能不做页签,2026-10-24 用户拍板) */}
 
+          {/* YPJ-513(spec 0321,2026-12-17 用户改版拍板):附件区出评论栏,置于子条目上方;有附件才显示,空则整块隐藏 */}
+          {attachments.length > 0 && (
+            <Box sx={{ mb: 2 }}>
+              <AttachmentsTab
+                attachments={attachments}
+                onUpload={uploadAttachment}
+                onRemove={removeAttachment}
+                onDownload={openAttachment}
+              />
+            </Box>
+          )}
+
           <SubitemsBlock
             projectKey={String(key)}
             subitems={subitems}
@@ -1056,12 +1068,11 @@ export default function ItemDetailPage() {
             />
           )}
 
-          {tab === 8 && (
-            <AttachmentsTab
-              attachments={attachments}
-              onUpload={uploadAttachment}
-              onRemove={removeAttachment}
-              onDownload={openAttachment}
+          {tab === 7 && (
+            <AttributesTab
+              attributes={attributes}
+              itemAttributes={item.attributes}
+              onSaveAttrs={saveAttributes}
             />
           )}
         </Box>
