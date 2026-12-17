@@ -715,6 +715,7 @@ private fun run(args: List<String>) {
                 ?: error("项目未挂载仓库(先在 web 或 API 挂 repo)")
             val body = api.json("POST", "/api/items/$itemId/branches", mapOf("repoId" to repoId, "baseBranch" to base, "name" to name))
             println("分支已建:${body["branch"].asString()}(${body["repo"].asString()})")
+            checkoutLocalBranch(body["branch"].asString())
             for (extra in alsoItems) {
                 val extraId = resolveItemId(api, extra)
                 try {
@@ -816,6 +817,37 @@ private fun level1TypeKey(api: ApiClient, key: String): String {
     val hit = types.firstOrNull { !it["level"].isNull && !it["level"].isMissingNode && it["level"].asInt() == 1 }
     return hit?.get("typeKey")?.asString() ?: error("项目 $key 未配置 level-1 组类型(Web 类型管理加 level)")
 }
+
+
+/** YPJ-541(spec 0321):items branch 建完远端后,当前克隆自动 fetch+switch 跟踪。失败/脏区只降级为提示,不影响命令主责(远端分支已建)。 */
+private fun checkoutLocalBranch(branch: String) {
+    fun git(vararg args: String): Pair<Int, String> {
+        val p = ProcessBuilder("git", *args).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().readText()
+        p.waitFor()
+        return p.exitValue() to out.trim()
+    }
+    val (cur, curOut) = git("branch", "--show-current")
+    if (cur == 0 && curOut == branch) {
+        println("已在 $branch,跳过切换")
+        return
+    }
+    val dirty = git("status", "--porcelain")
+    if (dirty.first == 0 && dirty.second.isNotEmpty()) {
+        println("已建分支 $branch,工作区脏未切换;请手动:git fetch origin $branch && git switch $branch")
+        return
+    }
+    val fetch = git("fetch", "origin", branch)
+    if (fetch.first != 0) {
+        println("警告:git fetch 失败(当前目录可能不在仓库),请手动:git fetch origin $branch && git switch $branch")
+        return
+    }
+    val sw = git("switch", "--track", "origin/$branch")
+    if (sw.first == 0) println("已切到 $branch")
+    else println("警告:git switch 失败:${sw.second.takeLines(2)};请手动:git switch $branch")
+}
+
+private fun String.takeLines(n: Int) = lineSequence().take(n).joinToString("; ")
 
 /** KEY-N(如 CHE-1)→ itemId;直接给 UUID 也认。 */
 private fun resolveItemId(api: ApiClient, ref: String): String {
