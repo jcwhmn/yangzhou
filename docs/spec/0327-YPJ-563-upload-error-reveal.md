@@ -46,4 +46,7 @@
 
 ## 5. As-built
 
-(完工后补)
+- 后端:`@Positive` 摘除放行到 service;`<=0 →「文件不能为空」`、超限文案分说。连带改了 AttachmentDtoTest(原「被 Positive 拒」断言改为 0 通过校验)——规格变化,测试同步,非逃避。
+- 前端:`DraftAttachment.error` + chip 显示 `error ?? 上传失败`;评论草稿链与附件区两处 0 字节前置拦截(不发起请求)。
+- 测试:后端单测 message 断言 + 集成 400 文案断言 + DTO 校验;前端 hook +3(空文件不发请求 / 400 message 透出 / 成功路径)。hook 测试坑两枚:mock api 需 beforeEach 放行 mount 首拉,否则 useEffect 读 undefined.then;断言「未发新请求」要先 mockClear 掉 mount 调用。
+- 门禁:gradle build 绿 / integrationTest 全量绿(12m05s)/ vitest 1142 绿(首跑 1 偶发红非本票,复跑全绿)/ ratio 15.32 / visual-lint 绿 / tsc 0 错。
