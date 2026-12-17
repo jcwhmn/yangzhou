@@ -8,12 +8,17 @@ import type { AttachmentDto, AttachmentUploaded } from "../types";
 export function useItemAttachments(itemId: string) {
   const [attachments, setAttachments] = useState<AttachmentDto[]>([]);
 
-  useEffect(() => {
+  // YPJ-567(spec 0332):首拉与重拉同一实现——评论发送后 page 组装层调 reload 刷附件区
+  const reload = useCallback(async () => {
     if (!itemId) return;
-    api<AttachmentDto[]>(`/api/items/${itemId}/attachments`)
-      .then(setAttachments)
-      .catch(() => {});
+    setAttachments(
+      await api<AttachmentDto[]>(`/api/items/${itemId}/attachments`),
+    );
   }, [itemId]);
+
+  useEffect(() => {
+    reload().catch(() => {});
+  }, [reload]);
 
   const upload = useCallback(
     async (file: File) => {
@@ -65,5 +70,5 @@ export function useItemAttachments(itemId: string) {
     [itemId],
   );
 
-  return { attachments, upload, remove, downloadUrl };
+  return { attachments, upload, remove, downloadUrl, reload };
 }
