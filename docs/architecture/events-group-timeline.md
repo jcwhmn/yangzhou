@@ -86,7 +86,7 @@
 2. **组级事件**:新表 `group_activity`(kind/group/from/to/actor/created_at)+ `updateGroup`(改名/起止/搬父)、收尾聚合(`closure`)、`start`/`complete` 行;`group_status_history` 补 `actor_member_id`。覆盖 §三 A 的 2/3/6/8。
 3. **前端分页**:page size 50,「加载更多」;后端仍全量。
 
-spec:`docs/spec/0270-YPJ-387-group-timeline-phase2.md`。
+spec:`docs/spec/V36/0270-YPJ-387-group-timeline-phase2.md`。
 
 ## 五、已拍板(2026-12-09)
 

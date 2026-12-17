@@ -2,7 +2,7 @@
 
 > 事实源 = PM 狗粮实例(项目 YPJ)的 sprint 看板;本文件是面向阅读的镜像快照,**排期变更以 PM 为准**。
 > 历史规划:`v5-product-plan.md`(V1–V4 盘点 + V5 候选池;候选池大部分已兑现或被后续 sprint 吸收)。
-> 需求细节见 `docs/requirement/V20-V22 PRD.md`;V19 伞设计见 `docs/spec/0033-v19-sprint-design.md`。
+> 需求细节见 `docs/requirement/V20-V22 PRD.md`;V19 伞设计见 `docs/spec/legacy/0033-v19-sprint-design.md`。
 
 ## 一、现状(2026-10-14)
 

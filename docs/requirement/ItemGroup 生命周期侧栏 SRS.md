@@ -1,6 +1,6 @@
 # ItemGroup 生命周期侧栏 SRS
 
-> 票:YPJ-269(2026-11-26 grill 定稿,共识全文亦录 YPJ-269 票面)。本文件为需求真相源;实现计划见 `docs/spec/0174-YPJ-269-group-lifecycle-sidebar-spec.md`。ItemGroup PRD 不动(需求类文档一律 SRS 格式,不与旧格式并存)。
+> 票:YPJ-269(2026-11-26 grill 定稿,共识全文亦录 YPJ-269 票面)。本文件为需求真相源;实现计划见 `docs/spec/V33/0174-YPJ-269-group-lifecycle-sidebar-spec.md`。ItemGroup PRD 不动(需求类文档一律 SRS 格式,不与旧格式并存)。
 
 ## 1 目的与范围
 

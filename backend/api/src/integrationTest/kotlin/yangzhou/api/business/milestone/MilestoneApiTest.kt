@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * V14 Milestone(spec docs/spec/0011-v14-itemgroup-phase2.md)。
+ * V14 Milestone(spec docs/spec/legacy/0011-v14-itemgroup-phase2.md)。
  * 黑盒走 REST:CRUD、状态机合法/非法迁移、0..1 in_progress、终态不可变、跨项目 404、排序。
  */
 class MilestoneApiTest : AbstractApiTest() {

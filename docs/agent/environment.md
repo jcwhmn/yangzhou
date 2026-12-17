@@ -34,7 +34,7 @@ README / 手册对外截图**只用 dev 的 ACME 演示项目**,永不用 prod(8
 
 - 重建:`cd backend/script && node dev-seed-acme.mjs`(幂等:删 ACME 重建;`--server` 只接受 `localhost/127.0.0.1:8081`,打 8080/8082 直接拒)。
 - 依赖 dev `yz` 会话(`yz use http://localhost:8081` + `yz login`)。
-- 内容清单与验收见 `docs/spec/0285-YPJ-460-demo-seed.md`;手测见 `docs/testing/manual-cases/2026-12-12-YPJ-460.md`。
+- 内容清单与验收见 `docs/spec/V36/0285-YPJ-460-demo-seed.md`;手测见 `docs/testing/manual-cases/2026-12-12-YPJ-460.md`。
 - 该项目的 item / 迭代 / 成员都是虚构演示数据;**不要把它当成手测项目在上面跑流程**(重跑脚本即被整棵删掉)。
 
 ## 进程管理(本机实操)

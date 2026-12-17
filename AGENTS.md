@@ -22,7 +22,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 2. **指派自己**:`yz assign YPJ-N 老大|老二`(**这是顶层命令**;`yz items assign` 是挂 sprint,同名陷阱);建票时**不 assign**,**永不用 `me`**。自检:`items show` 的指派 = 你的 agent 名。
 3. **分支经 yz 建**:`yz items branch YPJ-N <branch> --base main` → `git fetch origin <branch> && git switch <branch>`。**禁 `git checkout -b`**(票面 `gitRefs` 会空、`yz items log` 断链 = 事故)。
    **合并/推送 main 前必查祖先链**:`git log --oneline main..<要合的分支>` 只允许本票 commit;`--ff-only` 只保证「无分叉」,**不保证「只带自己的 commit」**——2026-12-21 实锤:docs 提交从功能分支切出,`merge --ff-only` 把该票两个 commit 一起快进进 main,导致该票 PR 永久报 `No commits between main and branch`(台账 A118)。杂项 docs 直接在 main 上 commit+push,不借道功能分支。
-4. **spec 先于代码**:功能/行为票先立 `docs/spec/00NN`(三件套 + 用户过目);**spec commit 必须是本分支第一个 commit**。编号现场取:`ls docs/spec | tail -3`(不写死数字于任何笔记)。
+4. **spec 先于代码**:功能/行为票先立 `docs/spec/00NN`(三件套 + 用户过目);**spec commit 必须是本分支第一个 commit**。编号用 `node script/spec-next.mjs` 取(扫全目录,分目录后 `ls | tail` 已失效;不写死数字于任何笔记);**新 spec 放 `docs/spec/` 根(当前 sprint),sprint 换季后搬进 `docs/spec/<代号>/`**(规矩见 `docs/spec/README.md`)。
 5. **验证 → commit → push → 才 move QA**:验证绿 → `commit` → `git push` → `git ls-remote origin <branch>` 回读 sha == 本地 HEAD → 才 `move QA`。**顺序不可换**:Runner 入库瞬间 `fetch` + `detach origin/<branch>`,push 晚一步它测的就是旧 commit(535 实锤)。
 6. **验证清单先落票面**:`## 验证清单`(**不是「验收清单」**,解析器只认前者)+ 每条 `- [ ]` + `e2e:all` 或 `e2e:web/e2e/x.spec.ts`(**整行只写路径,任何括号注释都会被当过滤正则 → 0 执行**)或 `api.http:<说明>` 或 `manual test:<可独立照做的步骤>`。自检:跑 `D:\code\yangzhou-qa\script\qa-runner\checklist.mjs` 的 `parseChecklist` + `planSummary`(e2e 正确、unknown 空;有 manual 条目 → 转人工而非建 PR)。
 

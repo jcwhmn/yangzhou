@@ -2,7 +2,7 @@
 
 > 2026-10-14 立版。范围 = 当前 sprint 阶梯的后续需求;票面(YPJ-45~51/28/20/38)为对应实例,本 PRD 是其统一需求叙事。
 > 上游材料:Plane 功能图谱 + kaneo user story 对标(已迁 Obsidian `projects/yangzhou/`)。
-> 配套:`docs/planning/roadmap.md`(排期)、`docs/spec/0033-v19-sprint-design.md`(V19 伞设计)。
+> 配套:`docs/planning/roadmap.md`(排期)、`docs/spec/legacy/0033-v19-sprint-design.md`(V19 伞设计)。
 
 ---
 

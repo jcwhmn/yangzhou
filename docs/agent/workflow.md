@@ -74,7 +74,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
    - **(守卫,541)**:命令建完远端后自动 `git fetch` + `git switch` 跟踪;**工作区脏或 fetch 失败只降级为提示**——看到「工作区脏未切换」必须手动切,**并 `git branch --show-current` 回读**。
    - **禁 `git checkout -b`**(票面 `gitRefs` 会空、`yz items log` 断链;542 守卫也会因「票无 branch gitRef」拦下 move QA)。
    - **叠放分支**:后一票基于前一票未合的分支时,建 `feat/YPJ-B-* --base <前一票分支>`;**前一票合入 main 后必须 `git rebase --onto origin/main <前票基点> <本票分支>`** 再建 PR(否则祖先链带去别人的 commit → A118 事故:PR 永久 `No commits between`)。
-4. **spec 先于代码**:功能/行为票先立 `docs/spec/00NN`(三件套 + 用户过目);**spec commit 必须是本分支第一个 commit**。编号现场取 `ls docs/spec | tail -3`,**全局唯一、一文件一号**(现状警示:A119 迁移/文档编号撞号已实锤两次,取号前必须核对 main 最新)。
+4. **spec 先于代码**:功能/行为票先立 `docs/spec/00NN`(三件套 + 用户过目);**spec commit 必须是本分支第一个 commit**。**取号 `node script/spec-next.mjs`**(扫全目录;并发的两条线前都跑,撞号后者让号);新 spec 放 `docs/spec/` 根(当期 sprint),sprint 换季搬进 `docs/spec/<代号>/`(见 `docs/spec/README.md`),**全局唯一、一文件一号**(现状警示:A119 迁移/文档编号撞号已实锤两次,取号前必须核对 main 最新)。
 5. **实现 + 自测 → move QA**
    - 代码自证:`gradle build` + `integrationTest` + 单测绿(`ktlintFormat` / `pnpm run format` 先跑);e2e / api.http **不跑**(归 Runner)。
    - 票面追加 `## 验证清单`(格式见 §5),**先落票面再迁移**。
