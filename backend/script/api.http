@@ -7361,6 +7361,17 @@ Authorization: Bearer {{token}}
 
 ### ============ YPJ-559(spec 0330)人 WIP 修正:父票直进 + In Review 豁免 ============
 
+### YPJ-559:建全新虚拟成员(计数基线从 0,免受前置段污染)
+POST {{host}}/api/members
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "displayName": "WIP559成员{{run}}"
+}
+
+> {% client.global.set("wip559Member", response.body.memberId); %}
+
 ### YPJ-559:取状态 id(In Progress = statuses[1],In Review = statuses[4])
 GET {{host}}/api/projects/{{pkey}}
 Authorization: Bearer {{token}}
@@ -7370,7 +7381,7 @@ Authorization: Bearer {{token}}
     client.global.set("wip559Review", response.body.statuses[4].statusId);
  %}
 
-### YPJ-559:建两张普通票并指派小李、开工(占满额度 2)
+### YPJ-559:建两张普通票(预估必带)
 POST {{host}}/api/projects/{{pkey}}/items
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -7396,25 +7407,25 @@ Content-Type: application/json
 
 > {% client.global.set("wip559B", response.body.itemId); %}
 
-### YPJ-559:指派小李 ×2
+### YPJ-559:指派新成员 A
 PUT {{host}}/api/items/{{wip559A}}/assignee
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "assigneeItemId": "{{memberId1}}"
+  "assigneeItemId": "{{wip559Member}}"
 }
 
-### YPJ-559:指派小李 B
+### YPJ-559:指派 B
 PUT {{host}}/api/items/{{wip559B}}/assignee
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "assigneeItemId": "{{memberId1}}"
+  "assigneeItemId": "{{wip559Member}}"
 }
 
-### YPJ-559:两票开工(小李 WIP = 2)
+### YPJ-559:两票开工(新成员 WIP = 2)
 PATCH {{host}}/api/items/{{wip559A}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -7432,7 +7443,7 @@ Content-Type: application/json
   "statusItemId": "{{wip559Prog}}"
 }
 
-### YPJ-559:第三张普通票 → 开工应 409(额度满)
+### YPJ-559:第三张普通票
 POST {{host}}/api/projects/{{pkey}}/items
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -7445,13 +7456,13 @@ Content-Type: application/json
 
 > {% client.global.set("wip559C", response.body.itemId); %}
 
-### YPJ-559:C 指派小李
+### YPJ-559:C 指派新成员
 PUT {{host}}/api/items/{{wip559C}}/assignee
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "assigneeItemId": "{{memberId1}}"
+  "assigneeItemId": "{{wip559Member}}"
 }
 
 ### YPJ-559:C 开工 → 409(2/2 满,现状守卫)
@@ -7465,7 +7476,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 409, "额度满应 409,实际 " + response.status); %}
 
-### YPJ-559:A 转 In Review(豁免口径:出列不回填)
+### YPJ-559:A 转 In Review(入列不占额度检查,满额放行)
 PATCH {{host}}/api/items/{{wip559A}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -7487,7 +7498,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 200, "In Review 豁免后 C 应放行,实际 " + response.status); %}
 
-### YPJ-559:父票(伞票)满额直进 → 200
+### YPJ-559:父票(container)
 POST {{host}}/api/projects/{{pkey}}/items
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -7499,16 +7510,26 @@ Content-Type: application/json
 
 > {% client.global.set("wip559Parent", response.body.itemId); %}
 
-### YPJ-559:父票指派小李
+### YPJ-559:给父票挂子票(无子票不算伞票,YPJ-525 判据)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "WIP559 子票{{run}}",
+  "parentItemId": "{{wip559Parent}}"
+}
+
+### YPJ-559:父票指派新成员
 PUT {{host}}/api/items/{{wip559Parent}}/assignee
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "assigneeItemId": "{{memberId1}}"
+  "assigneeItemId": "{{wip559Member}}"
 }
 
-### YPJ-559:父票开工 → 200(伞票跳过人 WIP 检查;此时小李名下 B、C 在飞 = 满)
+### YPJ-559:父票开工 → 200(伞票跳过人 WIP 检查;此时新成员名下 B、C 在飞 = 满)
 PATCH {{host}}/api/items/{{wip559Parent}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
