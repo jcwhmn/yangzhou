@@ -124,3 +124,27 @@ pollWhileVisible(fn, intervalMs): () => void
 - 无 RSC 改造(§4.4 长期项)。
 - 无后端任何改动。
 - 无 next 编译配置改动。
+## 7. As-built(2026-12-18 编码完成)
+
+**D1–D4 用户全部同意**(2026-12-18)。落地与 §2 设计一致,偏差与取证如下。
+
+| # | 落点 | 实际 |
+|---|---|---|
+| 1 | `lib/api.ts` | `api<T>(path, init, opts?: ApiOptions)` + `fetchWithRetry(..., retries = 2)`;`retries: 0` 时 502/504 只发 1 次即 `setDown` + `ApiError(0)` |
+| 2 | `lib/poll.ts`(新) | `pollWhileVisible(fn, ms)`:tick 判 `document.hidden`;`visibilitychange` 仅在「隐藏过」时补刷一次(窗口内反复 focus 不重复打请求) |
+| 3 | `useBoardData` | 轮询换 `pollWhileVisible(() => load(true))`;**`load(polling)` 的 `polling=true` 使三拉全走 `retries: 0`**(挂载/手刷/广播仍缺省重试);`setItems` 同引用短路 |
+| 4 | `overview/page.tsx` | 同上:`load(polling)` 四个请求(project/items/group-types/sprint items)+ `listSprints` 全带 `opts` |
+| 5 | `notifications-store.ts` | 定时器换 `pollWhileVisible`(`stopTimer` 存 cleanup);`unread-count` 恒 `retries: 0`(全局常驻,最贵的一处);`focus` 监听原样保留 |
+| 6 | `BoardCard` | `memo(BoardCard)` + 一条渲染次数探针用例 |
+| 7 | 图表 | `flow`(Bar/Line/Scatter/ChartsReferenceLine 四者全 dynamic)、`time`(Bar/Line)、`ChartBy`、`SprintChartSection`(Line);骨架 = 同高 `Skeleton` |
+| 8 | `layout.tsx` | 11 个图标改深层导入(实际 11 个,spec 写 10 是估值) |
+
+**偏差 1(范围收窄,如实记录)**:spec §2.3 原写 `BoardColumn` 也上 `memo`,**未做**。理由:`page.tsx` 给每列传的 `onDragOver/onDragLeave/onDrop/onToggleSort/onMoveArrow` 都是内联箭头函数、`list` 每次渲染新数组 —— 列级 `memo` 的浅比较永不成立,加了等于死代码。要让它生效须先把 page 的每列回调 `useCallback` + `list` `useMemo` 化(牵动看板拖拽主链),本票不做,\
+留给后续渲染优化票。`BoardCard` 的 memo 不受此影响(它在列内,`it` 引用与 `load` 回调稳定,非排序模式下 `onUp/onDown` 为 `undefined`)。
+
+**偏差 2(桩测试改造,3 处)**:`ChartBy.test.tsx` 的 `BarChart` 桩改用 `waitFor` 等异步动态导入;`sprints.test.ts`/`notifications-store.test.ts` 的 `toHaveBeenCalledWith` 参数形状随 `api()` 新签名调整为 `(url, {}, opts)`。均为桩适配,断言语义未放松。
+
+**取证**:
+- `npm test`:102 文件 / **1175 用例全绿**(新增 9 条:poll 5、api retries 2、useBoardData 隐藏后补刷+retries 1、BoardCard memo 1);
+- `npx tsc --noEmit` 0 错;`npm run format:check` 绿;`node --test scripts/visual-lint.test.mjs` 绿;`npm run ratio` 2774/177 = 15.67 ≥ 8:PASS;
+- 未做:非排序模式下卡片 memo 的实际省渲染**未在真实浏览器量化**(归 e2e/手测观感);`BoardColumn` memo 见偏差 1。
