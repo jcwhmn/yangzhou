@@ -127,7 +127,7 @@ prometheus 容器经 `host.docker.internal:9090/9091/9092` 抓**只绑宿主 127
 | `infra/compose/prometheus.yml` | 新建:job `yangzhou-api`,`metrics_path: /actuator/prometheus`,三 target(9090 prod / 9091 dev / 9092 test)各带 `env` 标签 |
 | `infra/compose/grafana/provisioning/datasources/prometheus.yml` | 新建:数据源 `Prometheus`(uid `prometheus`,url `http://prometheus:9090`,`isDefault: true`) |
 | `infra/compose/grafana/provisioning/dashboards/yangzhou.yml` | 新建:file provider,folder `yangzhou` |
-| `infra/compose/grafana/dashboards/jvm-4701.json` / `spring-boot-11378.json` | 社区看板原样(4701 rev33 schema14 rows 版 9 行;11378 rev16 schema20 42 面板);**唯一改动** = 删 `__inputs` + `${DS_PROMETHEUS}` → 数据源名 `Prometheus`,查询表达式一字未改 |
+| `infra/compose/grafana/dashboards/jvm-4701.json` / `spring-boot-11378.json` | 社区看板为底;首轮改动 = 删 `__inputs` + `${DS_PROMETHEUS}` → 数据源名 `Prometheus`,表达式未改。**手测返工后**(见 §6.3):4701 `rows` 旧格式转成 36 个顶层面板;11378 补 `Requests duration p95` 面板(id 119) |
 | `script/dev-infra.ps1` | `up` 提示补 prometheus/grafana 两行;`down` 注释补两个新卷 |
 | `docs/agent/environment.md` | 「日志在哪看」节后追加「Prometheus 与 Grafana 在哪看」子节(入口/targets 页/看板 folder/退路指引) |
 
@@ -145,7 +145,18 @@ prometheus 容器经 `host.docker.internal:9090/9091/9092` 抓**只绑宿主 127
 1. **`application` 标签不存在**:Boot 4 不再自动加 → 社区看板的变量 `label_values(application)` 全空、面板 No data。修:`management.metrics.tags.application: ${spring.application.name}`。
 2. **没有 `_bucket` 序列**:计时器默认只出 `_count/_sum/_max` ⇒ `histogram_quantile()` 查 p95 得空。修:`management.metrics.distribution.percentiles-histogram.http.server.requests: true`。
 
-### 6.3 未完成/限制
+### 6.3 手工测试返工(2026-12-19 手测两红)
+
+1. **红 1:4701 是空白页** —— 文件是 `schemaVersion:14` 的 **`rows` 旧格式**(9 行 / 27 面板)。Grafana 12.2 **既不**在 provisioning 入库时迁移,**也不**在 `POST /api/dashboards/db` 保存时迁移(schemaVersion 原样 14、`panels: []` 照存);`GET /api/dashboards/uid/…` 返回 `panels: []` ⇒ 页面一屏空白。grafana.com 上 4701 最新 revision **仍是 rows 格式**(实测下载比对),没有「panels 数组版」可换 ⇒ **自行转换**(一次性脚本,不入库):
+   - 每个 `row` 生成一个 `type:"row"` 头面板(`h=1,w=24`,不折叠),其下原面板转成顶层面板;`span`(12 列)→ `w=span*2`(24 列),满 24 自动换行;`h` 取 row 高度 px/30 四舍五入且 ≥4;删 `span`/`height`,保留 `repeat` 并补 `maxPerRow` 使重复面板横向铺开。
+   - `schemaVersion` 升到 38,删 `rows` 键。结果:36 个顶层面板(9 行头 + 27 面板)。
+   - **实测(真实浏览器,Grafana 12.2)**:4701 面板有数据 —— Quick Facts `Uptime 16.7 mins` / `Heap used 2.48%`,`Rate 0.111 ops/s`,`JVM Heap used 398 MiB`,`Classes loaded` 等;不再是空白页。
+2. **红 2:清单里的 p95 无面板** —— 11378 42 面板只有 `Requests duration`(`_sum`/`_max`),无 `histogram_quantile` ⇒ 票面验收「p95 有数据」不可达。补两个元素:「Request Latency」row 头(id 118)+ `Requests duration p95`(id 119,`gridPos 0/118/12/8`)`graph`,表达式 `histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{application="$application", instance="$instance", status!~"5.."}[5m])) by (le))`。**实测** `Last 0.0134s / Max 0.174s`。
+   - 依赖:**此面板靠 430 的 `management.metrics.distribution.percentiles-histogram.http.server.requests`**;430 未落地时该面板恒空。
+3. **残留 No data(非本票验收项,不修)**:4701 的「Utilisation」(`tomcat_threads_busy/current/config_max`、`jetty_threads_*`)与「JVM Process Memory」(`process_memory_vss/rss/swap_bytes`);11378 的 Jetty 组同理。社区看板假设 micrometer 1.x 的 Tomcat/进程内存 binder,Boot 4 + tomcat 不暴露这些指标 ⇒ 恒空。要补是 430 侧新决策(开 `server.tomcat.mbeanregistry.enabled` / 换表达式),不塞进本票。
+4. **挂载源提醒(手测附注 2 的实锤)**:容器从 worktree 起时,bind mount 解析成 **worktree 绝对路径**;该 worktree 一换分支,`grafana/dashboards`、`provisioning`、`prometheus.yml` 在磁盘上就消失 ⇒ 看板/targets 归零。**合 main 后必须从主 checkout 起**才是稳态;worktree 内起只用于验证。
+
+### 6.4 未完成/限制
 
 - **`env=prod` target 仍 DOWN**:prod 容器的 `up` 需要 `infra/compose/prod.env`(gitignored,**只在主 checkout `D:/code/yangzhou`**,worktree 无)⇒ 在 worktree `rebuild prod` 会在 `docker compose up -d` 处报 `env file not found`,容器不重建。**prod 的重建与 9090/9093 的 prod target 验收在 430 合入 main 后**从主 checkout 做(部署动作,属用户/老大节点)。
 - 错误率面板当前只看到 `status=200`(环境里还没有 4xx/5xx 样本);表达式 `status=~"5.."` 已验证可用,真出错误即有数。
