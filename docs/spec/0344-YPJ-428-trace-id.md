@@ -135,4 +135,20 @@ ApiError(code, message, req.requestURI, traceId = if (status.is5xxServerError) M
 
 ## 7. As-built
 
-(编码后补)
+**新文件 `general/TraceId.kt`**:`KEY = "traceId"` + `newId()`(UUID 前 8 位)+ `current()`(读 MDC)。filter 与 `GlobalExceptionHandler` 都只经此对象,不散落字面量。
+
+**`AccessLogFilter`**:`MDC.put` 在建 `ContentCachingRequestWrapper` 之前,`MDC.remove` 在 `finally` 的最后一行(**访问日志行之前不能清**,否则访问行自己丢 id)。`shouldNotFilter`(`/scalar`、`/v3/api-docs`、`/error`)照旧不设 MDC。
+
+**`ApiError` + `GlobalExceptionHandler`**:`ApiError` 加 `traceId: String? = null`(第 5 个参数,前四个位置不变,`validation` 处的位置构造无需改);`error()` 组装时 `traceId = if (status.is5xxServerError) TraceId.current() else null`。4xx/2xx 不动。
+
+**测试**
+
+- 单元 `general/AccessLogFilterTest`(3 例):chain 内 8 位十六进制且覆盖 stale 残留;请求结束 MDC 为 null;连续两次请求 id 不同;访问日志事件的 MDC map 与 chain 内值一致(logback `ListAppender`,证明 pattern 的 `%X` 拿得到)。
+  - 实现细节:AccessLogFilter 的 logger 是**具名** `"yangzhou.api.access"`,不是类名 logger(测试里挂 appender 必须按具名)。
+- 单元 `error/GlobalExceptionHandlerTraceIdTest`(2 例):5xx 体 `traceId` == 当前 MDC;4xx 为 null。
+- **集成黑盒 5xx 未做**:本仓无「可稳定触发 500」的端点(所有业务异常都有专属映射),注入故障属人为改代码 → 黑盒 5xx 走手工用例(§5 第 2 条),不为测试在生产线开口子。
+- `api.http` §16 增一段:404 错误体 `traceId === null`(字段存在性 = 契约)。
+
+**pattern(依赖 427)**
+
+`logback-spring.xml` 的 pattern 加 `[%X{traceId}]` —— 本票分支从 main 起(427 尚未合入),等 427 进 main 后 rebase 再改这一行(避免同文件 add/add)。

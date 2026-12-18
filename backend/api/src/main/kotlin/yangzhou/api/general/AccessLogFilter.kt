@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
+import org.slf4j.MDC
 import org.springframework.context.annotation.Configuration
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
@@ -38,6 +39,7 @@ class AccessLogFilter(
         chain: FilterChain,
     ) {
         val start = System.currentTimeMillis()
+        MDC.put(TraceId.KEY, TraceId.newId()) // YPJ-428:访问行/业务 warn/异常栈共享同一 id
         val wrapped = ContentCachingRequestWrapper(request, 8192) // cacheLimit 8KB:截断 500 chars 足够,防大 body 占内存
         try {
             chain.doFilter(wrapped, response)
@@ -54,6 +56,7 @@ class AccessLogFilter(
                     if (body.isNotEmpty()) append(" body=").append(body)
                 }
             if (method in WRITES) LOG.info(line) else LOG.debug(line)
+            MDC.remove(TraceId.KEY) // 必须:Tomcat 线程池复用,不清就串号(0342 §4.5)
         }
     }
 

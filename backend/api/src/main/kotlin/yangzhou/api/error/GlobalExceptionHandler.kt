@@ -11,12 +11,15 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.general.TraceId
 
 data class ApiError(
     val code: String,
     val message: String,
     val path: String,
     val fields: Map<String, String>? = null,
+    /** YPJ-428(spec 0344):仅 5xx 有值(8 位十六进制),4xx 恒 null——0342 §4.5 不允许扩成所有响应。 */
+    val traceId: String? = null,
 )
 
 @RestControllerAdvice
@@ -136,6 +139,8 @@ class GlobalExceptionHandler {
         } else {
             log.warn(line, status, code, req.requestURI, message)
         }
-        return ResponseEntity.status(status).body(ApiError(code, message, req.requestURI))
+        return ResponseEntity.status(status).body(
+            ApiError(code, message, req.requestURI, traceId = if (status.is5xxServerError) TraceId.current() else null),
+        )
     }
 }
