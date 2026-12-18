@@ -852,6 +852,106 @@ class ItemServiceUnitTest {
 
             assertFailsWith<NotFoundException> { service.get(UUID.randomUUID()) }
         }
+
+        // YPJ-572(spec 0338):单票化分支覆盖——父票编号回填/缺父、成员按需取、blocked 单票口径
+        @Test
+        fun `父票编号回填,无父与父缺失为 null`() {
+            val parentOid = UUID(0, 800)
+            row = row.copy(parentObjectId = parentOid)
+            every { itemRepo.findByObjectId(parentOid) } returns newItem().copy(objectId = parentOid, number = 5)
+            assertEquals("CHE-5", service.get(itemOid).parentNumber)
+
+            every { itemRepo.findByObjectId(parentOid) } returns null // 父行缺失:脏数据不炸
+            assertNull(service.get(itemOid).parentNumber)
+
+            row = row.copy(parentObjectId = null)
+            assertNull(service.get(itemOid).parentNumber)
+        }
+
+        @Test
+        fun `assignee 按需取成员——名字与色回填`() {
+            row = row.copy(assigneeObjectId = me.objectId)
+            every { membersRepo.findAllByObjectIdIn(any()) } returns listOf(me)
+
+            val dto = service.get(itemOid)
+
+            assertEquals("me", dto.assignee)
+        }
+
+        @Test
+        fun `blocked 单票口径——unfinishedBlockerNumbers 非空即阻塞`() {
+            every { dependencyService.unfinishedBlockerNumbers(row) } returns listOf("CHE-2", "CHE-10")
+
+            val dto = service.get(itemOid)
+
+            assertTrue(dto.blocked)
+            assertEquals(listOf("CHE-2", "CHE-10"), dto.blockedBy)
+        }
+
+        @Test
+        fun `sprint 归属——非 l1 跳过,未完成入 latest`() {
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1)
+            val active =
+                yangzhou.persistence.ItemGroup(
+                    projectObjectId = projectObjectId,
+                    type = "sprint",
+                    name = "活组",
+                    status = "active",
+                    objectId = UUID(0, 401),
+                )
+            val epic = yangzhou.persistence.ItemGroup(projectObjectId = projectObjectId, type = "epic", name = "史诗", objectId = UUID(0, 402))
+            every { memberships.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    yangzhou.persistence.ItemGroupMember(groupObjectId = epic.objectId, itemObjectId = itemOid),
+                    yangzhou.persistence.ItemGroupMember(groupObjectId = active.objectId, itemObjectId = itemOid),
+                )
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(active, epic)
+
+            val dto = service.get(itemOid)
+
+            assertEquals("活组", dto.sprintName)
+            assertEquals(active.objectId, dto.sprintId)
+        }
+
+        @Test
+        fun `sprint 归属——仅 completed 时取最近一次且仍回填`() {
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(projectObjectId = projectObjectId, typeKey = "sprint", name = "Sprint", level = 1)
+            val old =
+                yangzhou.persistence.ItemGroup(
+                    projectObjectId = projectObjectId,
+                    type = "sprint",
+                    name = "旧冲刺",
+                    status = "completed",
+                    createdAt = Instant.parse("2026-01-01T00:00:00Z"),
+                    objectId = UUID(0, 403),
+                )
+            val recent =
+                yangzhou.persistence.ItemGroup(
+                    projectObjectId = projectObjectId,
+                    type = "sprint",
+                    name = "新冲刺",
+                    status = "completed",
+                    createdAt = Instant.parse("2026-02-01T00:00:00Z"),
+                    objectId = UUID(0, 404),
+                )
+            every { memberships.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    yangzhou.persistence.ItemGroupMember(groupObjectId = old.objectId, itemObjectId = itemOid),
+                    yangzhou.persistence.ItemGroupMember(groupObjectId = recent.objectId, itemObjectId = itemOid),
+                )
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(old, recent)
+
+            assertEquals("新冲刺", service.get(itemOid).sprintName)
+        }
+
+        @Test
+        fun `getSlim 不存在——404`() {
+            every { itemRepo.findByObjectId(any()) } returns null
+
+            assertFailsWith<NotFoundException> { service.getSlim(UUID.randomUUID()) }
+        }
     }
 
     // ---------- update ----------
@@ -1890,9 +1990,8 @@ class ItemServiceUnitTest {
 
             assertEquals("模块=支付", act.captured.oldValue) // spec 0271:old = 替换前快照
 
-            assertEquals(1, dto.attributes.size)
-
-            assertEquals("模块", dto.attributes[0].attribute)
+            // YPJ-572(spec 0338 方案 A):写响应为精简返回体,attributes 恒空;真值走 get()
+            assertEquals(0, dto.attributes.size)
         }
 
         @Test
@@ -1964,7 +2063,8 @@ class ItemServiceUnitTest {
             assertEquals("label_changed", act.captured.kind)
             assertEquals("performance;test", act.captured.newValue)
             assertEquals("performance;test", act.captured.oldValue) // spec 0271:old = 替换前快照
-            assertEquals(listOf("performance", "test"), dto.labels)
+            // YPJ-572(spec 0338 方案 A):写响应为精简返回体,labels 恒空;真值走 get()
+            assertEquals(0, dto.labels.size)
         }
 
         @Test

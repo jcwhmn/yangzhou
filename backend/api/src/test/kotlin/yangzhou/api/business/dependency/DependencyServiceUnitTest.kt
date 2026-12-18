@@ -364,6 +364,18 @@ class DependencyServiceUnitTest {
             every { items.findAllByObjectIdIn(any()) } returns emptyList()
             assertTrue(service.unfinishedBlockerNumbers(a).isEmpty())
         }
+
+        @Test
+        fun `软删前置不算阻塞(YPJ-572 spec 0338,对齐 get() 原 blockedSnapshot 口径)`() {
+            val open = status("Open")
+            val a = item(1, 1, status = open)
+            val del = item(2, 2, status = open).copy(deletedAt = java.time.Instant.now())
+            every { dependencies.findByItemObjectId(a.objectId!!) } returns
+                listOf(ItemDependency(itemObjectId = a.objectId!!, dependsOnItemObjectId = del.objectId!!))
+            every { items.findAllByObjectIdIn(any()) } returns listOf(del)
+            every { statuses.findByProjectObjectIdOrderByPosition(projA) } returns listOf(open)
+            assertTrue(service.unfinishedBlockerNumbers(a).isEmpty())
+        }
     }
 
     @Nested

@@ -23,8 +23,14 @@ class ItemsApiTest : AbstractApiTest() {
         assertEquals("CHE-1", first["number"].asText())
         assertEquals("CHE-2", second["number"].asText())
         assertEquals("To Do", first["status"].asText())
-        assertEquals("React", first["requirements"][0]["attribute"].asText())
-        assertEquals(2, first["requirements"][0]["minLevel"].asInt())
+        // YPJ-572(spec 0338 方案 A):创建响应为精简返回体,requirements 恒空;真值走 GET 详情
+        assertEquals(0, first["requirements"].size())
+        val detail =
+            json.readTree(
+                authed.get().uri("/api/items/${first["itemId"].asText()}").exchange().expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!,
+            )
+        assertEquals("React", detail["requirements"][0]["attribute"].asText())
+        assertEquals(2, detail["requirements"][0]["minLevel"].asInt())
     }
 
     @Test
@@ -151,7 +157,18 @@ class ItemsApiTest : AbstractApiTest() {
                     .returnResult()
                     .responseBody!!,
             )
-        val reqs = updated["requirements"].map { it["attribute"].asText() to if (it["minLevel"].isNull) null else it["minLevel"].asInt() }
+        val reqs =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/items/${item["itemId"].asText()}")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )["requirements"].map { it["attribute"].asText() to if (it["minLevel"].isNull) null else it["minLevel"].asInt() }
         assertEquals(listOf("Java" to 4, "架构" to null), reqs)
 
         // 再替换为空 = 清空
@@ -740,6 +757,44 @@ class ItemsApiTest : AbstractApiTest() {
                 .returnResult()
                 .responseBody!!
         assertEquals("PRE-1", json.readTree(gotBody)["parentNumber"].asText())
+    }
+
+    @Test
+    fun `get() 单票化——blockedBy 字典序且软删前置不算阻塞(YPJ-572 spec 0338)`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CHE")
+        val x = createItem(authed, "CHE", "依赖方")
+        val y = createItem(authed, "CHE", "前置二")
+        val z = createItem(authed, "CHE", "前置三")
+        val xId = x["itemId"].asText()
+        val yId = y["itemId"].asText()
+        val zId = z["itemId"].asText()
+        // 依赖行序 = z→y;字典序应得 CHE-2,CHE-3(非行序 CHE-3,CHE-2)
+        authed.post().uri("/api/items/$xId/dependencies").body(mapOf("dependsOnItemId" to zId)).exchange().expectStatus().isCreated()
+        authed.post().uri("/api/items/$xId/dependencies").body(mapOf("dependsOnItemId" to yId)).exchange().expectStatus().isCreated()
+        assertEquals(listOf("CHE-2", "CHE-3"), detail(authed, xId)["blockedBy"].map { it.asText() })
+        // 软删 CHE-2 → 不再计入阻塞(D1 口径对齐)
+        authed.delete().uri("/api/items/$yId").exchange().expectStatus().isNoContent()
+        assertEquals(listOf("CHE-3"), detail(authed, xId)["blockedBy"].map { it.asText() })
+    }
+
+    @Test
+    fun `写路径精简返回体——派生段恒空,核心字段保真(YPJ-572 spec 0338 方案 A)`() {
+        val authed = bootstrapAndAuth()
+        createSkillAttribute(authed, "Java")
+        createProject(authed, "CHE")
+        val created = createItem(authed, "CHE", "原题", listOf(mapOf("attribute" to "Java", "minLevel" to 2)))
+        val id = created["itemId"].asText()
+        val patched =
+            json.readTree(
+                authed.patch().uri("/api/items/$id").body(mapOf("title" to "新题")).exchange().expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!,
+            )
+        assertEquals("新题", patched["title"].asText())
+        assertEquals("CHE-1", patched["number"].asText())
+        assertTrue(patched.has("warnings")) // 契约形状不变
+        assertEquals(0, patched["requirements"].size())
+        assertEquals(0, patched["labels"].size())
+        assertEquals(0, patched["gitRefs"].size())
     }
 
     private fun detail(

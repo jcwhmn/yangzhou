@@ -91,6 +91,10 @@ Content-Type: application/json
     client.global.set("item208", response.body.itemId);
  %}
 
+> 契约注记(YPJ-572/spec 0338 方案 A):所有 item 写端点(create/PATCH/PUT assignee/reporter/requirements/attributes/labels、group-membership、board-membership)
+> 返回精简返回体——requirements/attributes/labels/gitRefs/blockedBy 恒空,startedAt/completedAt/milestoneIds/parentNumber/blocked 恒空;
+> 保真字段 = toDto 核心(含 sprintName)+ PATCH 的 warnings/autoAssignedSprintName/dueDate/estimateValue。下方既有断言只涉保真字段,无需改。
+
 ### PATCH date-only → 默认时刻(响应 startDate 含 T09:00)
 PATCH {{host}}/api/items/{{item208}}
 Authorization: Bearer {{token}}
