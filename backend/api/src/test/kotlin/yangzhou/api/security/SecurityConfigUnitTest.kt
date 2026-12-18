@@ -39,4 +39,10 @@ class SecurityConfigUnitTest {
         assertTrue(!paths.contains("/v3/api-docs/**"))
         assertTrue(paths.contains("/api/version")) // 健康检查依赖,保持公开
     }
+
+    @Test
+    fun `指标端点不经 JWT(YPJ-430)`() {
+        // 独立管理端口也走本链(Boot 4 实测 401)→ 白名单必须有 /actuator/**,否则 Prometheus 抓不到
+        assertTrue(SecurityConfig.permitAllPaths(docsPublic = false).contains("/actuator/**"))
+    }
 }

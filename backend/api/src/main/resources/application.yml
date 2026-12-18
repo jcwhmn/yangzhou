@@ -20,6 +20,16 @@ spring:
 server:
   error:
     include-message: never
+# YPJ-430(spec 0346):指标走独立管理端口,不经 JWT;default=prod 9090,dev/test 在其 yml 各自覆盖
+# address=127.0.0.1 只对宿主 bootRun 有效;容器内须改 0.0.0.0(compose env),宿主侧靠 127.0.0.1 端口发布挡局域网
+management:
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:9090}
+    address: ${MANAGEMENT_SERVER_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
   compression: # YPJ-573(spec 0337)
     enabled: true
     mime-types: application/json,application/xml,text/plain,text/css,text/html

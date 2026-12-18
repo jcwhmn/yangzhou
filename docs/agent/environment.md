@@ -51,6 +51,22 @@ README / 手册对外截图**只用 dev 的 ACME 演示项目**,永不用 prod(8
 - 本地 `gradle bootRun` 走 `dev`/`test` profile 即控制台,直接看终端。
 - 验证异常栈:制造一次失败(如填错 GitHub PAT 触发同步)→ 日志出现多行 `at …`,首行指向出错类与行号。
 
+### 指标在哪看(YPJ-430;431 起 grafana 后往这里加 prometheus/grafana 行)
+
+actuator 独立管理端口(spec 0342 §4.6 端口表),不经 JWT,宿主只绑 `127.0.0.1`——本机能访、局域网不可访。
+
+| 环境 | 端口 | 起手式 |
+|---|---|---|
+| prod(8080) | **9090** | `curl -s http://127.0.0.1:9090/actuator/prometheus \| grep -m1 http_server_requests_seconds_count` |
+| dev(8081) | **9091** | 同上换 9091 |
+| test(8082) | **9092** | 同上换 9092 |
+
+- 业务端口 8080/8081/8082 上 `/actuator/*` 是 **404**(不是 401):路由只在管理端口,业务上下文压根没挂(spec 0346 §3.3)。
+- 容器内 `MANAGEMENT_SERVER_ADDRESS=0.0.0.0`(否则 docker 端口发布够不到容器 loopback),「不进局域网」靠宿主侧 `"127.0.0.1:909X:909X"` 发布——改之前先看 spec 0346 §3.2。
+- 宿主 `gradle bootRun`/IDE:default(=prod)落 9090,`dev`/`test` profile 落 9091/9092,**与容器同号**——起容器前先停 bootRun,否则 `app-infra.ps1 up` 的端口预检会拒(YPJ-430 已把 909X 纳入预检)。
+- 健康检查:`curl -s http://127.0.0.1:909X/actuator/health`。
+- 指标面零业务代码:`http_server_requests_seconds_*`(QPS / p95 / 错误率)、`hikaricp_connections_*`(连接池)、`jvm_*`、`process_*`。
+
 ## 进程管理(本机实操)
 
 - **严禁 `taskkill /IM node.exe`**——pi 本体就是 node 进程,按进程名杀会自杀;也慎杀全部 java.exe(gradle daemon 可杀,但用完再起更省)。停开发服务一律**按端口找 PID**:`netstat -ano | findstr :3000` → `taskkill /PID <pid> /F`。
