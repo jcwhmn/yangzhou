@@ -139,8 +139,7 @@ pollWhileVisible(fn, intervalMs): () => void
 | 7 | 图表 | `flow`(Bar/Line/Scatter/ChartsReferenceLine 四者全 dynamic)、`time`(Bar/Line)、`ChartBy`、`SprintChartSection`(Line);骨架 = 同高 `Skeleton` |
 | 8 | `layout.tsx` | 11 个图标改深层导入(实际 11 个,spec 写 10 是估值) |
 
-**偏差 1(范围收窄,如实记录)**:spec §2.3 原写 `BoardColumn` 也上 `memo`,**未做**。理由:`page.tsx` 给每列传的 `onDragOver/onDragLeave/onDrop/onToggleSort/onMoveArrow` 都是内联箭头函数、`list` 每次渲染新数组 —— 列级 `memo` 的浅比较永不成立,加了等于死代码。要让它生效须先把 page 的每列回调 `useCallback` + `list` `useMemo` 化(牵动看板拖拽主链),本票不做,\
-留给后续渲染优化票。`BoardCard` 的 memo 不受此影响(它在列内,`it` 引用与 `load` 回调稳定,非排序模式下 `onUp/onDown` 为 `undefined`)。
+**偏差 1(范围收窄,如实记录)**:spec §2.3 原写 `BoardColumn` 也上 `memo`,**未做**。理由:`page.tsx` 给每列传的 `onDragOver/onDragLeave/onDrop/onToggleSort/onMoveArrow` 都是内联箭头函数、`list` 每次渲染新数组 —— 列级 `memo` 的浅比较永不成立,加了等于死代码。要让它生效须先把 page 的每列回调 `useCallback` + `list` `useMemo` 化(牵动看板拖拽主链),本票不做,留给后续渲染优化票。`BoardCard` 的 memo 不受此影响(它在列内,`it` 引用与 `load` 回调稳定,非排序模式下 `onUp/onDown` 为 `undefined`)。
 
 **偏差 2(桩测试改造,3 处)**:`ChartBy.test.tsx` 的 `BarChart` 桩改用 `waitFor` 等异步动态导入;`sprints.test.ts`/`notifications-store.test.ts` 的 `toHaveBeenCalledWith` 参数形状随 `api()` 新签名调整为 `(url, {}, opts)`。均为桩适配,断言语义未放松。
 
