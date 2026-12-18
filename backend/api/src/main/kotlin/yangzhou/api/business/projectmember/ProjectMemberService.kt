@@ -1,7 +1,9 @@
 package yangzhou.api.business.projectmember
 
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import yangzhou.api.business.member.MemberService
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
@@ -35,6 +37,8 @@ class ProjectMemberService(
     private val memberRoles: MemberRoleRepository,
     private val adminGuard: AdminGuard,
     private val lookupCache: yangzhou.api.cache.LookupCache,
+    // YPJ-154(spec 0342 §4.3):写路径留痕要 actor(同请求属性复用,零额外查库)
+    private val memberService: MemberService,
 
 ) {
     data class MemberDto(
@@ -61,6 +65,7 @@ class ProjectMemberService(
             throw ConflictException("该成员已在项目成员中")
         }
         projectMembers.save(ProjectMember(projectObjectId = project.objectId!!, memberObjectId = member.objectId!!))
+        audit("add", projectKey, member, oldRole = null, newRole = Role.MEMBER.value)
         return member.toDto(admin = isAdmin(member))
     }
 
@@ -87,12 +92,14 @@ class ProjectMemberService(
         val row =
             projectMembers.findByProjectObjectIdAndMemberObjectId(project.objectId!!, member.objectId!!)
                 ?: throw NotFoundException("该成员不在项目成员中")
+        val oldRole = poolRoleOf(project.id!!, member.id!!)
         projectMembers.delete(row)
         // 出池即撤角色(旧模型池行=角色行,语义等价;角色行保留会孤立出「出池仍 lead」的怪态)
         memberRoles.findByMemberIdAndProjectId(member.id!!, project.id!!)
             .filter { it.role == Role.LEAD.value }
             .forEach { memberRoles.delete(it) }
         lookupCache.evictMemberRoles(member.id!!)
+        audit("remove", projectKey, member, oldRole = oldRole, newRole = null)
     }
 
     /** S3 授/收角色:lead = upsert member_role 行(同项目唯一,先清后插);member = 撤角色(删行,池行保留)(YPJ-314)。 */
@@ -117,6 +124,7 @@ class ProjectMemberService(
         if (member.status == MemberStatus.DISABLED) {
             throw ConflictException("成员已停用,不可变更角色")
         }
+        val oldRole = poolRoleOf(project.id!!, member.id!!)
         memberRoles.findByMemberIdAndProjectId(member.id!!, project.id!!)
             .filter { it.role == Role.LEAD.value }
             .forEach { memberRoles.delete(it) }
@@ -124,6 +132,7 @@ class ProjectMemberService(
             memberRoles.save(MemberRole(memberId = member.id!!, role = role, projectId = project.id!!))
         }
         lookupCache.evictMemberRoles(member.id!!)
+        audit("set_role", projectKey, member, oldRole = oldRole, newRole = role)
         return member.toDto(role, isAdmin(member))
     }
 
@@ -146,8 +155,39 @@ class ProjectMemberService(
 
     private fun isAdmin(member: Member): Boolean = member.id!! in adminGuard.workspaceAdminMemberIds()
 
+    /** YPJ-154(spec 0342 §4.3):项目成员关系写操作留痕。表侧缺口(project_member 无历史行)先不补(schema 不可逆,见 spec §9)。 */
+    private fun audit(
+        action: String,
+        projectKey: String,
+        target: Member,
+        oldRole: String?,
+        newRole: String?,
+    ) {
+        AUDIT.info(auditLine(action, projectKey, actor = memberService.current(), target, oldRole, newRole))
+    }
+
+    private companion object {
+        private val AUDIT = LoggerFactory.getLogger("yangzhou.audit")
+    }
+
     private fun Member.toDto(
         role: String = Role.MEMBER.value,
         admin: Boolean,
     ) = MemberDto(objectId, displayName, virtual = passwordHash == null, role = role, disabled = status == MemberStatus.DISABLED, admin = admin)
 }
+
+/**
+ * YPJ-154(spec 0342 §4.3):项目成员关系留痕行——`project_member` 无历史表(V34 只有 created_by/updated_by),
+ * 此前只能靠 access log 的 body 反推。单行 key=value,与 access log 同风格,够回答「谁把谁从什么改成什么」;
+ * 要按人 SQL 回溯就得建历史表(schema 不可逆,触发条件见 spec 0342 §9)。
+ */
+internal fun auditLine(
+    action: String,
+    projectKey: String,
+    actor: Member,
+    target: Member,
+    oldRole: String?,
+    newRole: String?,
+): String = "action=project-member.$action project=$projectKey " +
+    "actor=${actor.displayName}#${actor.objectId} target=${target.displayName}#${target.objectId} " +
+    "old_role=${oldRole ?: "-"} new_role=${newRole ?: "-"}"

@@ -21,6 +21,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** YPJ-87 单测补齐:ProjectMemberService(0047 严格化成员池)。 */
 class ProjectMemberServiceUnitTest {
@@ -30,7 +31,8 @@ class ProjectMemberServiceUnitTest {
     private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
     private val memberRoles = mockk<yangzhou.persistence.repository.MemberRoleRepository>(relaxed = true)
     private val adminGuard = mockk<AdminGuard>(relaxed = true)
-    private val service = ProjectMemberService(projectGuard, projects, members, projectMembers, memberRoles, adminGuard, mockk<yangzhou.api.cache.LookupCache>(relaxed = true))
+    private val memberService = mockk<yangzhou.api.business.member.MemberService>(relaxed = true)
+    private val service = ProjectMemberService(projectGuard, projects, members, projectMembers, memberRoles, adminGuard, mockk<yangzhou.api.cache.LookupCache>(relaxed = true), memberService)
 
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
     private val member =
@@ -43,11 +45,23 @@ class ProjectMemberServiceUnitTest {
             displayName = "alice",
         )
 
+    /** YPJ-154(spec 0342 §4.3):留痕的 actor = 当前登录成员(与 target 区分)。 */
+    private val actor =
+        Member(
+            id = 9L,
+            objectId = UUID(0, 9),
+            workspaceObjectId = UUID(0, 9),
+            username = "boss",
+            passwordHash = "x",
+            displayName = "boss",
+        )
+
     @BeforeEach
     fun setup() {
         clearMocks(projects, members, projectMembers)
         every { projects.findByKey("CHE") } returns project
         every { members.findByObjectId(member.objectId) } returns member
+        every { memberService.current() } returns actor
     }
 
     @Nested
@@ -244,6 +258,32 @@ class ProjectMemberServiceUnitTest {
             assertEquals("member", dto.role)
             verify { memberRoles.delete(old) }
             verify(exactly = 0) { memberRoles.save(any()) }
+        }
+    }
+
+    /** YPJ-154(spec 0342 §4.3):留痕行只含单行 key=value,能回答「谁把谁从什么改成什么」。 */
+    @Nested
+    inner class AuditLine {
+        @Test
+        fun `add——无旧角色,新角色为池基础 member`() {
+            val line = auditLine("add", "CHE", actor, member, oldRole = null, newRole = "member")
+            assertEquals(
+                "action=project-member.add project=CHE actor=boss#00000000-0000-0000-0000-000000000009 " +
+                    "target=alice#00000000-0000-0000-0000-000000000005 old_role=- new_role=member",
+                line,
+            )
+        }
+
+        @Test
+        fun `remove——带出旧角色,新角色缺位记短横`() {
+            val line = auditLine("remove", "CHE", actor, member, oldRole = "lead", newRole = null)
+            assertTrue("old_role=lead new_role=-" in line)
+        }
+
+        @Test
+        fun `set_role——首尾都记`() {
+            val line = auditLine("set_role", "CHE", actor, member, oldRole = "member", newRole = "lead")
+            assertTrue("old_role=member new_role=lead" in line)
         }
     }
 }

@@ -1,5 +1,8 @@
 package yangzhou.api.business.projectmember
 
+import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.test.web.servlet.client.RestTestClient
 import yangzhou.api.AbstractApiTest
 import kotlin.test.Test
@@ -261,5 +264,48 @@ class ProjectMembersApiTest : AbstractApiTest() {
             .exchange()
             .expectStatus()
             .isOk()
+    }
+
+    private fun setRole(
+        authed: RestTestClient,
+        key: String,
+        memberId: String,
+        role: String,
+    ) = authed
+        .put()
+        .uri("/api/projects/$key/members/$memberId/role")
+        .body(mapOf("role" to role))
+        .exchange()
+        .expectStatus()
+        .isOk()
+
+    /**
+     * YPJ-154(spec 0342 §4.3):项目成员关系无历史表,靠 `yangzhou.audit` 单行留痕回答「谁把谁从什么改成什么」。
+     * 三条写路径(入池 / 授收角色 / 出池)各一行,actor 必是当前登录成员。
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension::class)
+    fun `成员关系写操作留痕——actor 与 old-new 角色同行`(captured: CapturedOutput) {
+        val (authed, xiaoli, _) = seed()
+        val meId = meMemberId(authed)
+
+        assertEquals(201, post(authed, "CHE", xiaoli).status.value())
+        // 创建者入池时已是 lead(0047);先降后升才能看到 member→lead 这一支(admin 兜底,降级后仍可写)
+        setRole(authed, "CHE", meId, "member")
+        setRole(authed, "CHE", meId, "lead")
+        assertEquals(204, delete(authed, "CHE", xiaoli).status.value())
+
+        val out = captured.all
+        assertTrue("action=project-member.add project=CHE" in out, out)
+        assertTrue("target=小李#" in out, out)
+        // 入池行:无旧角色,新角色是池基础 member
+        assertTrue("action=project-member.add project=CHE" in out && "old_role=- new_role=member" in out, out)
+        // 授/收角色行:首尾都记
+        assertTrue("action=project-member.set_role project=CHE" in out, out)
+        assertTrue("old_role=lead new_role=member" in out, out)
+        assertTrue("old_role=member new_role=lead" in out, out)
+        // 出池行:带出出池前的角色
+        assertTrue("action=project-member.remove project=CHE" in out, out)
+        assertTrue("old_role=member new_role=-" in out, out)
     }
 }
