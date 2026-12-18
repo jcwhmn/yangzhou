@@ -4,7 +4,10 @@ import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
+import org.slf4j.MDC
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.method.HandlerMethod
@@ -23,7 +26,12 @@ import java.nio.charset.StandardCharsets
  * 改密端点(/api/members/me/password)不记录 body 段,避免任何形式的密码入日志。
  * 级别:写操作 INFO / 其余 DEBUG(logger yangzhou.api.access,yml 可调)。
  */
+/**
+ * YPJ-428(spec 0345):显式排在**最前**——比 Spring Security 的 `springSecurityFilterChain`(order -100)还早,
+ * 否则 MDC 建得比安全链晚,401 拒因那几行会落成 `[]`。
+ */
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 class AccessLogFilter(
     private val mapper: ObjectMapper,
 ) : OncePerRequestFilter() {
@@ -38,6 +46,7 @@ class AccessLogFilter(
         chain: FilterChain,
     ) {
         val start = System.currentTimeMillis()
+        MDC.put(TraceId.KEY, TraceId.newId()) // YPJ-428:访问行/业务 warn/异常栈共享同一 id
         val wrapped = ContentCachingRequestWrapper(request, 8192) // cacheLimit 8KB:截断 500 chars 足够,防大 body 占内存
         try {
             chain.doFilter(wrapped, response)
@@ -54,6 +63,7 @@ class AccessLogFilter(
                     if (body.isNotEmpty()) append(" body=").append(body)
                 }
             if (method in WRITES) LOG.info(line) else LOG.debug(line)
+            MDC.remove(TraceId.KEY) // 必须:Tomcat 线程池复用,不清就串号(0342 §4.5)
         }
     }
 

@@ -2439,6 +2439,12 @@ Authorization: Bearer {{token}}
 GET {{host}}/api/search?q=不存在的词xyz
 Authorization: Bearer {{token}}
 
+### YPJ-428(spec 0344):错误体恒有 traceId 字段,4xx 为 null(仅 5xx 带 8 位 id;5xx 黑盒不可造,归 manual test)
+GET {{host}}/api/items/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 404 && response.body.traceId === null, "4xx 的 traceId 应为 null(字段必须存在),实际 " + JSON.stringify(response.body)); %}
+
 ### ============ 17. 指派池严格化负例(YPJ-62;空池/池外 409) ============
 
 ### 建一次性项目(创建者自动入池,池=仅我)
