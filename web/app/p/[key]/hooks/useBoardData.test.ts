@@ -58,6 +58,22 @@ const boardPayload = {
 const getCalls = (url: string) =>
   apiMock.mock.calls.filter(([u]) => u === url).length;
 
+// spec 0336(YPJ-571):可控 deferred——验证并行发出与过期响应丢弃
+type Deferred = {
+  promise: Promise<unknown>;
+  resolve: (v: unknown) => void;
+  reject: (e: unknown) => void;
+};
+const deferred = (): Deferred => {
+  let resolve!: (v: unknown) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<unknown>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
 beforeEach(() => {
   apiMock.mockReset();
   window.localStorage.clear();
@@ -166,5 +182,176 @@ describe("useBoardData", () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
     expect(getCalls("/api/projects/P")).toBe(before + 1);
+  });
+
+  // spec 0336(YPJ-571):project/board/sprints 三请求并行,不再串行等待
+  it("三请求并行:任一 resolve 前 project/board/groups 均已发出", async () => {
+    const pending = new Map<string, Deferred>();
+    apiMock.mockImplementation((url) => {
+      const d = deferred();
+      pending.set(url, d);
+      return d.promise;
+    });
+    const { result } = renderHook(() => useBoardData("P"));
+    await waitFor(() => {
+      expect(pending.has("/api/projects/P")).toBe(true);
+      expect(pending.has("/api/projects/P/board")).toBe(true);
+      expect(pending.has("/api/projects/P/groups?level=1")).toBe(true);
+    });
+    expect(pending.size).toBe(3);
+
+    await act(async () => {
+      pending.get("/api/projects/P")!.resolve(projectPayload());
+      pending
+        .get("/api/projects/P/board")!
+        .resolve({ activeGroups: [], items: [boardItem("I1")] });
+      pending.get("/api/projects/P/groups?level=1")!.resolve([groupDto("G1")]);
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.items).toHaveLength(1);
+  });
+
+  // spec 0336(YPJ-571):seqRef 丢弃过期响应,旧 board 晚到不覆盖新数据
+  it("过期响应丢弃:第 1 次 load 晚到不覆盖第 2 次结果", async () => {
+    const boardCalls: Deferred[] = [];
+    apiMock.mockImplementation((url) => {
+      if (url.endsWith("/board")) {
+        const d = deferred();
+        boardCalls.push(d);
+        return d.promise;
+      }
+      if (url.endsWith("/groups?level=1")) return Promise.resolve([]);
+      return Promise.resolve(projectPayload());
+    });
+    const { result } = renderHook(() => useBoardData("P"));
+    await waitFor(() => expect(boardCalls).toHaveLength(1));
+
+    // 第 2 次 load(广播触发)立刻返回新数据
+    apiMock.mockImplementation((url) => {
+      if (url.endsWith("/board"))
+        return Promise.resolve({ activeGroups: [], items: [boardItem("NEW")] });
+      if (url.endsWith("/groups?level=1")) return Promise.resolve([]);
+      return Promise.resolve(projectPayload());
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event("yz:project-changed"));
+    });
+    await waitFor(() =>
+      expect(result.current.items.map((i) => i.itemId)).toEqual(["NEW"]),
+    );
+
+    // 第 1 次的旧 board 迟到 → 必须丢弃
+    await act(async () => {
+      boardCalls[0].resolve({ activeGroups: [], items: [boardItem("OLD")] });
+      await Promise.resolve();
+    });
+    expect(result.current.items.map((i) => i.itemId)).toEqual(["NEW"]);
+  });
+
+  // spec 0336(YPJ-571):过期 load 失败静默丢弃,不覆盖现有 error/loading
+  it("过期 load 失败不覆盖现有 error", async () => {
+    const projCalls: Deferred[] = [];
+    let second = false;
+    apiMock.mockImplementation((url) => {
+      if (url.endsWith("/board"))
+        return Promise.resolve({ activeGroups: [], items: [boardItem("NEW")] });
+      if (url.endsWith("/groups?level=1")) return Promise.resolve([]);
+      if (url === "/api/projects/P") {
+        if (!second) {
+          const d = deferred();
+          projCalls.push(d);
+          return d.promise;
+        }
+        return Promise.resolve(projectPayload());
+      }
+      return Promise.resolve(undefined);
+    });
+    const { result } = renderHook(() => useBoardData("P"));
+    await waitFor(() => expect(projCalls).toHaveLength(1));
+
+    second = true;
+    await act(async () => {
+      window.dispatchEvent(new Event("yz:project-changed"));
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBe("");
+
+    await act(async () => {
+      projCalls[0].reject(new Error("旧请求失败"));
+      await Promise.resolve();
+    });
+    expect(result.current.error).toBe("");
+    expect(result.current.loading).toBe(false);
+  });
+
+  // spec 0336(YPJ-571):标签页隐藏时 30s tick 跳过,恢复可见后下一 tick 正常发
+  it("document.hidden=true 时 30s tick 不发请求,恢复可见后正常发", async () => {
+    vi.useFakeTimers();
+    let hidden = false;
+    const orig = Object.getOwnPropertyDescriptor(document, "hidden");
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    });
+    try {
+      apiMock.mockImplementation(async (url) => {
+        if (url.endsWith("/board")) return { items: [] };
+        if (url.endsWith("/groups?level=1")) return [];
+        if (url.includes("last-project")) return undefined;
+        return { statuses: [] };
+      });
+      renderHook(() => useBoardData("P"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const before = getCalls("/api/projects/P");
+      expect(before).toBe(1);
+
+      hidden = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(getCalls("/api/projects/P")).toBe(before);
+
+      hidden = false;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(getCalls("/api/projects/P")).toBe(before + 1);
+    } finally {
+      if (orig) Object.defineProperty(document, "hidden", orig);
+      else delete (document as { hidden?: boolean }).hidden;
+    }
+  });
+
+  // spec 0336(YPJ-571):interval 依赖 [load],切 key 后 tick 打新 key(修 stale closure)
+  it("切换 key 后 30s tick 打新 key,不再打旧 key", async () => {
+    vi.useFakeTimers();
+    apiMock.mockImplementation(async (url) => {
+      if (url.endsWith("/board")) return { items: [] };
+      if (url.endsWith("/groups?level=1")) return [];
+      if (url.includes("last-project")) return undefined;
+      return { statuses: [] };
+    });
+    const { rerender } = renderHook(({ k }) => useBoardData(k), {
+      initialProps: { k: "P" },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    rerender({ k: "Q" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const pBefore = getCalls("/api/projects/P");
+    const qBefore = getCalls("/api/projects/Q");
+    expect(qBefore).toBe(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(getCalls("/api/projects/Q")).toBe(qBefore + 1);
+    expect(getCalls("/api/projects/P")).toBe(pBefore);
   });
 });

@@ -217,6 +217,7 @@ abstract class ItemGroupServiceFixture {
         every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns emptyList()
         every { groups.findAllByObjectIdIn(any()) } returns emptyList()
         every { itemRepo.findAllByObjectIdIn(any()) } returns emptyList()
+        every { itemRepo.findActiveObjectIdsIn(any()) } returns emptyList() // YPJ-571(spec 0336)
         every { itemService.list("CHE") } returns emptyList()
     }
 }

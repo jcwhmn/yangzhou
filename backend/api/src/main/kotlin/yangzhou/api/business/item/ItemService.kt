@@ -85,6 +85,9 @@ class ItemService(
         /** YPJ-559(spec 0330):In Review 列不计入人 WIP(本项目三态工作流固定列名;列名可配置化另票)。 */
         private const val IN_REVIEW_STATUS_NAME = "In Review"
     }
+
+    /** YPJ-571(spec 0336):list() 过滤范围。NON_BACKLOG = BACKLOG 谓词的补集(看板无 active 分支单次调用)。 */
+    enum class ListScope { ALL, BACKLOG, NON_BACKLOG }
     data class RequirementDto(
         val attribute: String,
         val minLevel: Int?,
@@ -484,21 +487,27 @@ class ItemService(
         boardOrders.save(row.copy(position = max + 1, updatedAt = clock.instant()))
     }
 
+    @Transactional(readOnly = true)
     fun list(
         projectKey: String,
-        backlogOnly: Boolean = false,
+        scope: ListScope = ListScope.ALL,
+        onlyIds: Set<UUID>? = null,
     ): List<ItemDto> {
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val projectItems = itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!)
         val ctx = buildCtx(project, projectItems)
-        val visible =
-            if (backlogOnly) {
-                projectItems.filter {
+        val scoped =
+            when (scope) {
+                ListScope.ALL -> projectItems
+                ListScope.BACKLOG -> projectItems.filter {
                     it.statusObjectId !in ctx.finalIds && it.objectId !in ctx.currentSprint && !it.onBoard
                 }
-            } else {
-                projectItems
+                ListScope.NON_BACKLOG -> projectItems.filter {
+                    it.statusObjectId in ctx.finalIds || it.objectId in ctx.currentSprint || it.onBoard
+                }
             }
+        val visible = if (onlyIds == null) scoped else scoped.filter { it.objectId in onlyIds }
+        if (visible.isEmpty()) return emptyList()
         // YPJ-84 决策 2:父前缀标识(同项目全量行内可解析,直接查表)
         val numberById = projectItems.associate { it.objectId to "${project.key}-${it.number}" }
         val attrsByItem = itemAttributes.findByItemObjectIdIn(visible.mapNotNull { it.objectId }).groupBy { it.itemObjectId }
@@ -535,11 +544,14 @@ class ItemService(
         }
     }
 
+    @Transactional(readOnly = true)
     fun get(itemId: UUID): ItemDto {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireMember(item.projectObjectId) // 行 6/7:项目内成员可读(内部调用方均在己方 editor 门后)
         val project = projectOf(item.projectObjectId)
-        val ctx = buildCtx(project, listOf(item))
+        // YPJ-571(spec 0336):blocked 快照仍按全项目口径(单票化归 YPJ-572);显式传全项目未删票,避免误用 listOf(item)
+        val blockedSource = itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!)
+        val ctx = buildCtx(project, listOf(item), blockedSourceItems = blockedSource)
         // 已软删 item 不在 list()(回收站预览语义):toDto 内加 [已删除] 前缀
         val parentNumber = item.parentObjectId?.let { itemRepo.findByObjectId(it) }?.let { "${project.key}-${it.number}" }
         val hist = historyRepo.findByItemObjectIdOrderByCreatedAtAsc(item.objectId!!) // YPJ-132 派生
@@ -1557,11 +1569,12 @@ class ItemService(
     private fun buildCtx(
         project: yangzhou.persistence.Project,
         projectItems: List<Item>,
+        blockedSourceItems: List<Item> = projectItems, // YPJ-571(spec 0336):list() 复用已加载 projectItems;get() 显式传全项目(YPJ-572 再收窄)
     ): ItemCtx {
         val projectObjectId = project.objectId!!
         val statusById = statuses.findByProjectObjectIdOrderByPosition(projectObjectId).associateBy { it.objectId }
-        val blockedIds = dependencyService.blockedItemObjectIds(projectObjectId)
-        val blockedBy = dependencyService.blockedByMap(projectObjectId) // YPJ-472(spec 0290 §2.2)
+        // YPJ-571(spec 0336):blocked 一次快照(原 blockedItemObjectIds + blockedByMap 各自重查全项目 item/status/dependency)
+        val blockedSnapshot = dependencyService.blockedSnapshot(project.key, blockedSourceItems, statusById)
         val attrNames = definitions.findByWorkspaceObjectId(project.workspaceObjectId).associate { it.objectId!! to it.name }
         val memberMap = members.findByWorkspaceObjectId(project.workspaceObjectId).associateBy { it.objectId }
         val itemObjectIds = projectItems.mapNotNull { it.objectId }
@@ -1584,19 +1597,28 @@ class ItemService(
                             }.toSet(),
                     ).associateBy { it.objectId!! }
             }
-        val currentSprint =
-            ms
-                .mapNotNull { m ->
-                    groupById[m.groupObjectId]?.takeIf { it.status != "completed" && it.type == level1Key(projectObjectId) }?.let { m.itemObjectId to it }
-                }.toMap()
+        // YPJ-571(spec 0336):level1Key 提到循环外只查一次(原每条 membership 一次查询 → item_group_type N+1)
+        val l1 = level1Key(projectObjectId)
+        // YPJ-571(spec 0336):currentSprint / latestSprint 合并为单遍历;语义与原两段逐条等价(见 spec 0336 §2.2)
+        val currentSprint = LinkedHashMap<UUID, yangzhou.persistence.ItemGroup>()
+        val firstNonCompleted = HashMap<UUID, yangzhou.persistence.ItemGroup>()
+        val maxCompleted = HashMap<UUID, yangzhou.persistence.ItemGroup>()
+        for (m in ms) {
+            val g = groupById[m.groupObjectId] ?: continue
+            if (g.type != l1) continue
+            if (g.status != "completed") {
+                currentSprint[m.itemObjectId] = g // 后者覆盖:与原 .toMap() 一致
+                firstNonCompleted.putIfAbsent(m.itemObjectId, g)
+            } else {
+                val prev = maxCompleted[m.itemObjectId]
+                if (prev == null || prev.createdAt < g.createdAt) maxCompleted[m.itemObjectId] = g // 并列取先到:与原 maxBy 一致
+            }
+        }
         // YPJ-174(spec 0118):显示用 sprint 归属——活行优先，否则最近历史行（YPJ-62：completed 成员不消失）；currentSprint 保留给 backlog 谓词
-        val latestSprint =
-            ms
-                .mapNotNull { m ->
-                    groupById[m.groupObjectId]?.takeIf { it.type == level1Key(projectObjectId) }?.let { m.itemObjectId to it }
-                }.groupBy({ it.first }) { it.second }
-                .mapValues { (_, gs) -> gs.firstOrNull { it.status != "completed" } ?: gs.maxBy { it.createdAt } }
-        return ItemCtx(project, statusById, blockedIds, attrNames, memberMap, reqs, currentSprint, latestSprint, labelsByItem, containerIds, blockedBy)
+        val latestSprint = LinkedHashMap<UUID, yangzhou.persistence.ItemGroup>()
+        for ((id, g) in firstNonCompleted) latestSprint[id] = g
+        for ((id, g) in maxCompleted) if (id !in firstNonCompleted) latestSprint[id] = g
+        return ItemCtx(project, statusById, blockedSnapshot.blockedIds, attrNames, memberMap, reqs, currentSprint, latestSprint, labelsByItem, containerIds, blockedSnapshot.blockedBy)
     }
 
     private inner class ItemCtx(
@@ -1616,6 +1638,8 @@ class ItemService(
         val startIds: Set<UUID> = statusById.filterValues { it.statusType == StatusType.START }.keys // YPJ-132 生命周期派生用
         private val statusNames = statusById.mapValues { it.value.name }
         private val memberNames = memberMap.mapValues { it.value.displayName }
+        private val reqsByItem = reqs.groupBy { it.itemObjectId } // YPJ-571(spec 0336):toDto O(N×M) filter → 索引
+        private val now = LocalDateTime.now(clock) // YPJ-571(spec 0336):每条两次 now → 每上下文一次
 
         fun statusName(item: Item): String? = statusNames[item.statusObjectId]
 
@@ -1628,7 +1652,7 @@ class ItemService(
             status = statusNames[item.statusObjectId]?.let { if (item.deletedAt != null) "[已删除] $it" else it } ?: "?",
             startDate = item.startDate?.toString(),
             dueDate = item.dueDate?.toString(),
-            overdue = isOverdue(item.dueDate, LocalDateTime.now(clock), statusById[item.statusObjectId]?.statusType == StatusType.FINAL),
+            overdue = isOverdue(item.dueDate, now, statusById[item.statusObjectId]?.statusType == StatusType.FINAL),
             feasSignal = item.feasSignal,
             priority = item.priority,
             estimateValue = item.estimateValue,
@@ -1643,7 +1667,7 @@ class ItemService(
             reporterColor = item.reporterObjectId?.let { memberMap[it]?.color },
             // YPJ-311(spec 0191):负责人停用标记(前端三处 chip;复职即消失)
             assigneeDisabled = item.assigneeObjectId?.let { memberMap[it]?.status == MemberStatus.DISABLED } ?: false,
-            dueSoon = isDueSoon(item.dueDate, LocalDateTime.now(clock)),
+            dueSoon = isDueSoon(item.dueDate, now),
             createdAt = item.createdAt.toString(),
             sprintId = latestSprint[item.objectId]?.objectId,
             sprintName = latestSprint[item.objectId]?.name,
@@ -1653,7 +1677,7 @@ class ItemService(
             externalRef = item.externalRef,
             parentItemId = item.parentObjectId,
             requirements =
-            reqs.filter { it.itemObjectId == item.objectId }.map {
+            reqsByItem[item.objectId].orEmpty().map {
                 RequirementDto(attrNames[it.attributeDefinitionObjectId] ?: "?", it.minLevel)
             },
             labels = labelsByItem[item.objectId].orEmpty(),

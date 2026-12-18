@@ -121,6 +121,9 @@ class ItemServiceUnitTest {
     // YPJ-384(spec 0260):父组终态判定——statusType 需按用例显式 stub
     private val groupWorkflow = mockk<yangzhou.api.business.itemgroup.GroupWorkflowService>(relaxed = true)
 
+    // YPJ-571(spec 0336):blockedSnapshot 显式 stub 空快照(relaxed mock 对 data class 属性返回不可控)
+    private val dependencyService = mockk<yangzhou.api.business.dependency.DependencyService>(relaxed = true)
+
     private val allMocks =
         arrayOf(
             projects,
@@ -148,6 +151,7 @@ class ItemServiceUnitTest {
             itemFinalize,
             groupWorkflow,
             clock,
+            dependencyService,
         )
 
     // YPJ-238:排序行查询需显式 stub,提为字段
@@ -174,7 +178,7 @@ class ItemServiceUnitTest {
             historyRepo = historyRepo,
             gitRefs = gitRefs,
             feasibilityService = feasibilityService,
-            dependencyService = mockk(relaxed = true),
+            dependencyService = dependencyService,
             dependencies = dependencies,
             groups = groups,
             groupTypes = groupTypes,
@@ -245,6 +249,10 @@ class ItemServiceUnitTest {
         every { clock.getZone() } returns ZoneOffset.UTC // LocalDateTime.now(clock) 需要(与原 fixed UTC 同语义)
 
         row = newItem()
+
+        // YPJ-571(spec 0336):blocked 快照默认空(list()/get() 无依赖场景)
+        every { dependencyService.blockedSnapshot(any(), any(), any()) } returns
+            yangzhou.api.business.dependency.DependencyService.BlockedSnapshot(emptySet(), emptyMap())
 
         // 公共 stub:单行「数据库」读写一致 + 项目/成员解析 + 泛型 save 回传实参并补 id(真库由 Spring Data 生成;坑见计划文档)
 
@@ -656,9 +664,111 @@ class ItemServiceUnitTest {
             val sprintTypeRow = mockk<yangzhou.persistence.ItemGroupType> { every { typeKey } returns "sprint" }
             every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns sprintTypeRow
 
-            val dtos = service.list("CHE", backlogOnly = true)
+            val dtos = service.list("CHE", scope = ItemService.ListScope.BACKLOG)
 
             assertEquals(listOf("CHE-37", "CHE-39"), dtos.map { it.number }) // 终态 + in-sprint 均被滤
+        }
+
+        @Test
+        fun `level1Key——多条 membership 也只查一次(spec 0336)`() {
+            val other = newItem().copy(id = 998, objectId = UUID(0, 998), number = 36)
+            stubRows(row, other)
+            val sprint =
+                ItemGroup(id = 7, objectId = UUID(0, 7), projectObjectId = projectObjectId, name = "S", type = "sprint", status = "active")
+            every { memberships.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    ItemGroupMember(groupObjectId = UUID(0, 7), itemObjectId = itemOid),
+                    ItemGroupMember(groupObjectId = UUID(0, 7), itemObjectId = UUID(0, 998)),
+                )
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(sprint)
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(
+                    id = 1,
+                    objectId = UUID(0, 2),
+                    projectObjectId = projectObjectId,
+                    typeKey = "sprint",
+                    name = "Sprint",
+                    level = 1,
+                    timed = true,
+                )
+
+            service.list("CHE")
+
+            verify(exactly = 1) { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) }
+        }
+
+        @Test
+        fun `scope——BACKLOG 与 NON_BACKLOG 互补,合起来等于全量(spec 0336)`() {
+            val finalItem = newItem().copy(id = 998, objectId = UUID(0, 998), number = 36, statusObjectId = doneStatus.objectId)
+            val onBoardItem = newItem().copy(id = 996, objectId = UUID(0, 996), number = 39, onBoard = true)
+            val inSprint = newItem().copy(id = 997, objectId = UUID(0, 997), number = 38)
+            stubRows(row, finalItem, onBoardItem, inSprint)
+            val sprint =
+                ItemGroup(id = 7, objectId = UUID(0, 7), projectObjectId = projectObjectId, name = "S", type = "sprint", status = "active")
+            every { memberships.findByItemObjectIdIn(any()) } returns
+                listOf(ItemGroupMember(groupObjectId = UUID(0, 7), itemObjectId = UUID(0, 997)))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(sprint)
+            every { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(
+                    id = 1,
+                    objectId = UUID(0, 2),
+                    projectObjectId = projectObjectId,
+                    typeKey = "sprint",
+                    name = "Sprint",
+                    level = 1,
+                    timed = true,
+                )
+
+            val backlog = service.list("CHE", scope = ItemService.ListScope.BACKLOG).map { it.number }
+            val nonBacklog = service.list("CHE", scope = ItemService.ListScope.NON_BACKLOG).map { it.number }
+            val all = service.list("CHE").map { it.number }
+
+            assertEquals(listOf("CHE-37"), backlog) // 非终态 ∧ 不在 sprint ∧ 未 onBoard
+            assertEquals(listOf("CHE-36", "CHE-39", "CHE-38"), nonBacklog) // 终态 ∪ onBoard ∪ in-sprint
+            assertEquals(all.toSet(), (backlog + nonBacklog).toSet())
+            assertTrue(backlog.none { it in nonBacklog })
+        }
+
+        @Test
+        fun `onlyIds 只组装命中票且无命中早退不查明细 spec 0336`() {
+            val other = newItem().copy(id = 998, objectId = UUID(0, 998), number = 36)
+            stubRows(row, other)
+
+            val hit = service.list("CHE", onlyIds = setOf(itemOid))
+            assertEquals(listOf("CHE-37"), hit.map { it.number })
+
+            clearMocks(timeEntries, historyRepo, itemAttributes, boardOrders, recordedCalls = true)
+            val none = service.list("CHE", onlyIds = setOf(UUID.randomUUID()))
+            assertTrue(none.isEmpty())
+            verify(exactly = 0) { timeEntries.findByItemObjectIdIn(any()) }
+            verify(exactly = 0) { historyRepo.findByItemObjectIdInOrderByCreatedAtAscIdAsc(any()) }
+            verify(exactly = 0) { itemAttributes.findByItemObjectIdIn(any()) }
+            verify(exactly = 0) { boardOrders.findByProjectObjectId(any()) }
+        }
+
+        @Test
+        fun `requirements——按 item 归组不串票(spec 0336)`() {
+            val other = newItem().copy(id = 998, objectId = UUID(0, 998), number = 36)
+            stubRows(row, other)
+            val def =
+                yangzhou.persistence.AttributeDefinition(
+                    id = 55,
+                    objectId = UUID(0, 55),
+                    workspaceObjectId = workspaceObjectId,
+                    name = "Kotlin",
+                    kind = "skill",
+                )
+            every { definitions.findByWorkspaceObjectId(workspaceObjectId) } returns listOf(def)
+            every { requirementRepo.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    yangzhou.persistence.Requirement(itemObjectId = itemOid, attributeDefinitionObjectId = UUID(0, 55), minLevel = 2),
+                    yangzhou.persistence.Requirement(itemObjectId = UUID(0, 998), attributeDefinitionObjectId = UUID(0, 55), minLevel = 1),
+                )
+
+            val dtos = service.list("CHE").associateBy { it.number }
+
+            assertEquals(2, dtos.getValue("CHE-37").requirements.single().minLevel)
+            assertEquals(1, dtos.getValue("CHE-36").requirements.single().minLevel)
         }
 
         @Test
