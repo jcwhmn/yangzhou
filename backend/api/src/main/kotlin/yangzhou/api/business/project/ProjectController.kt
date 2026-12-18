@@ -21,6 +21,7 @@ class ProjectController(
     private val excelExportService: ExcelExportService,
     private val feasibilityService: yangzhou.api.business.feasibility.FeasibilityService,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
+    private val metaService: ProjectMetaService,
 ) {
     /** 矩阵行 25:建项目 = admin ∨ editor-anywhere(创建即管在 service 落 creator editor 行)。 */
     @PostMapping("/projects")
@@ -43,6 +44,15 @@ class ProjectController(
     ): ProjectService.ProjectDto {
         projectGuard.requireMember(key)
         return service.get(key)
+    }
+
+    /** YPJ-580 S2(spec 0344):详情页首屏项目级 7 项一次取回。 */
+    @GetMapping("/projects/{key}/meta")
+    fun meta(
+        @PathVariable key: String,
+    ): ProjectMetaService.ProjectMetaDto {
+        projectGuard.requireMember(key)
+        return metaService.get(key)
     }
 
     /** YPJ-151:项目设置(release/milestone 启停);null=不改。 */

@@ -21,6 +21,7 @@ import java.util.UUID
 class ItemController(
     private val service: ItemService,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
+    private val detailService: ItemDetailService,
 ) {
     @PostMapping("/projects/{key}/items")
     @ResponseStatus(HttpStatus.CREATED)
@@ -89,6 +90,13 @@ class ItemController(
     fun get(
         @PathVariable itemId: UUID,
     ): ItemService.ItemDto = service.get(itemId)
+
+    /** YPJ-580 S3(spec 0344):首屏聚合——item + `include=comments,attachments,checklist,dependencies,time,release,subitems,nav`。 */
+    @GetMapping("/items/{itemId}/detail")
+    fun detail(
+        @PathVariable itemId: UUID,
+        @RequestParam(required = false) include: String? = null,
+    ): ItemDetailService.ItemDetailDto = detailService.detail(itemId, include)
 
     @PutMapping("/items/{itemId}/requirements")
     fun replaceRequirements(

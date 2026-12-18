@@ -1,0 +1,57 @@
+// YPJ-580 S2(spec 0344):详情页首屏的项目级 7 项合并成一次 GET + 按项目 key 的 5 分钟 TTL 缓存
+// (同项目切票 → 项目级请求 0 条)。缓存只在内存、单标签页;多标签靠 TTL。写路径改成员/类型/标签/
+// 里程碑/属性可调 evictProjectMeta,未调最坏旧 5 分钟(用户已接受)。
+import { api } from "./api";
+import { toSprint, type GroupDto, type Sprint } from "./sprints";
+import type { EstimateScale } from "./estimate";
+
+export type ProjectMeta = {
+  project: {
+    statuses: {
+      statusId: string;
+      name: string;
+      statusType: string;
+      position: number;
+      requireCloseReason: boolean;
+    }[];
+    estimateScales: EstimateScale[];
+    estimateRequired: boolean;
+    defaultEstimateValue: string | null;
+    defaultEstimateUnit: string | null;
+    defaultStartOffsetMinutes: number | null;
+  };
+  attributes: {
+    attributeId: string;
+    name: string;
+    kind: string;
+    leveled: boolean;
+  }[];
+  sprints: Sprint[];
+  milestones: { milestoneId: string; name: string; status: string }[];
+  itemTypes: { typeKey: string; name: string; builtin: boolean }[];
+  members: { memberId: string; displayName: string }[];
+  labels: { name: string; count: number }[];
+};
+
+type RawMeta = Omit<ProjectMeta, "sprints"> & { sprints: GroupDto[] };
+
+const TTL_MS = 5 * 60 * 1000;
+
+const cache = new Map<string, { at: number; data: ProjectMeta }>();
+
+/** 项目级写操作后调用:下次进详情页重新拉(单标签页口径)。 */
+export function evictProjectMeta(key: string): void {
+  cache.delete(key);
+}
+
+export async function getProjectMeta(
+  key: string,
+  opts?: { fresh?: boolean },
+): Promise<ProjectMeta> {
+  const hit = cache.get(key);
+  if (!opts?.fresh && hit && Date.now() - hit.at < TTL_MS) return hit.data;
+  const raw = await api<RawMeta>(`/api/projects/${key}/meta`);
+  const data: ProjectMeta = { ...raw, sprints: raw.sprints.map(toSprint) };
+  cache.set(key, { at: Date.now(), data });
+  return data;
+}

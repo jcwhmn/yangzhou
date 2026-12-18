@@ -18,7 +18,7 @@ import {
 } from "@mui/material";
 import Link from "next/link";
 import { type NumberInput } from "@/lib/subitemNumber";
-import { type Item } from "../types";
+import { type SubitemIndex } from "../types";
 
 /** SubitemsBlock(YPJ-251 自 page.tsx 搬出;直排区块+YPJ-218 策略弹窗随迁,态留 page(动作/主表单共用),动作回调上行,testids 保留)
  * YPJ-384(spec 0260):编号|标题|添加 三控件——编号命中回填只读,未命中点击拒绝,绝不静默新建 */
@@ -81,7 +81,7 @@ export function SubitemsBlock({
 }: {
   projectKey: string;
 
-  subitems: Item[] | null;
+  subitems: SubitemIndex[] | null;
 
   newSubTitle: string;
 
@@ -142,7 +142,7 @@ export function SubitemsBlock({
 
   detachNumber: string | null;
 
-  onDetach: (item: Item) => void;
+  onDetach: (item: SubitemIndex) => void;
 
   onDetachConfirm: () => void;
 

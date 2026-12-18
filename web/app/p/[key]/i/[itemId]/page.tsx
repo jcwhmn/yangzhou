@@ -24,7 +24,8 @@ import { api, ApiError } from "@/lib/api";
 import { resolveBack } from "@/lib/back";
 import { numberPrefix } from "@/lib/subitemNumber";
 import { t } from "@/lib/texts";
-import { listSprints, sprintAction, assignSprint } from "@/lib/sprints";
+import { sprintAction, assignSprint } from "@/lib/sprints";
+import { getProjectMeta, type ProjectMeta } from "@/lib/projectMeta";
 import { ItemSidebar } from "./components/ItemSidebar";
 import { sortVocabByUsage } from "./components/LabelsSection"; // YPJ-322(spec 0269 b)
 import CloseReasonDialog from "@/components/CloseReasonDialog";
@@ -51,6 +52,7 @@ import {
   type ReqRow,
   type AttrRow,
   type SearchHit,
+  type ItemDetail,
   UUID_RE,
 } from "./types";
 import { RequirementsDialog } from "./components/RequirementsDialog";
@@ -75,6 +77,7 @@ import { useItemTime } from "./hooks/useItemTime";
 import { useItemDependencies } from "./hooks/useItemDependencies";
 import { useItemChecklist } from "./hooks/useItemChecklist";
 import { useSubitems } from "./hooks/useSubitems";
+import { PREFETCH_WAIT } from "./hooks/prefetch";
 import { useDebouncedAutoSave } from "./hooks/useDebouncedAutoSave";
 import { useItemRelease } from "./hooks/useItemRelease";
 
@@ -84,6 +87,10 @@ function fmtOffsetMin(m: number): string {
   const h = m / 60;
   return `${Number.isInteger(h) ? h : h.toFixed(1)}h`;
 }
+
+/** YPJ-580 S3(spec 0344):首屏一次带回的段——~item 本体 + 8 段,页面自己的 4 条请求里的第一条 */
+const DETAIL_INCLUDE =
+  "comments,attachments,checklist,dependencies,time,release,subitems,nav";
 
 export default function ItemDetailPage() {
   const { key, itemId: paramId } = useParams<{ key: string; itemId: string }>();
@@ -136,6 +143,12 @@ export default function ItemDetailPage() {
   }, [paramId, key, resolvedId, router]);
 
   const [item, setItem] = useState<Item | null>(null);
+
+  // YPJ-580 S3(spec 0344):聚合首屏;带 forItem 防止切票时把上一张票的载荷喂给新票的 hook
+  const [detail, setDetail] = useState<{
+    forItem: string;
+    data: ItemDetail;
+  } | null>(null);
 
   const [statuses, setStatuses] = useState<Status[]>([]);
 
@@ -294,59 +307,31 @@ export default function ItemDetailPage() {
   const load = useCallback(async () => {
     if (!itemId) return;
 
-    const [it, project, attrs, feas, acts, spr, msLit, tps, mems, lblUse] =
-      await Promise.all([
-        api<Item>(`/api/items/${itemId}`),
+    const [detailRes, feas, acts, meta] = await Promise.all([
+      api<ItemDetail>(`/api/items/${itemId}/detail?include=${DETAIL_INCLUDE}`),
 
-        api<{
-          statuses: Status[];
-          estimateScales: EstimateScale[];
-          estimateRequired: boolean;
-          defaultEstimateValue: string | null;
-          defaultEstimateUnit: string | null;
-          defaultStartOffsetMinutes: number | null;
-        }>(`/api/projects/${key}`),
+      api<Feasibility>(`/api/items/${itemId}/feasibility`),
 
-        api<Attribute[]>("/api/attributes"),
+      api<Activity[]>(`/api/items/${itemId}/activity`),
 
-        api<Feasibility>(`/api/items/${itemId}/feasibility`),
+      // YPJ-580 S2(spec 0344):项目级 7 项一次取回(项目/属性/sprint/里程碑/类型/成员/标签)+ TTL 缓存
+      getProjectMeta(key).catch(
+        () =>
+          new Promise<ProjectMeta>((res) =>
+            setTimeout(() => res(getProjectMeta(key, { fresh: true })), 1000),
+          ),
+      ), // CI 冷 JVM 偶发连接重置(status -1),延迟重试,否则落成空项目级数据
+    ]);
 
-        api<Activity[]>(`/api/items/${itemId}/activity`),
+    const project = meta.project;
 
-        // sprints 并入首屏:选项一次性到位,避免下拉打开后 children 变化把 MUI 菜单关掉
+    const it = detailRes.item;
 
-        listSprints(key)
-          .catch(
-            () =>
-              new Promise<SprintLite[]>((res) =>
-                setTimeout(() => res(listSprints(key)), 1000),
-              ),
-          ) // CI 冷 JVM 偶发连接重置(status -1),延迟重试,否则静默成空选项
+    setDetail({ forItem: itemId, data: detailRes });
 
-          .catch(() => [] as SprintLite[]),
+    setMilestones(meta.milestones);
 
-        api<MilestoneLite[]>(`/api/projects/${key}/milestones`).catch(
-          () => [] as MilestoneLite[],
-        ),
-
-        api<ItemTypeLite[]>(`/api/projects/${key}/item-types`).catch(
-          () => [] as ItemTypeLite[],
-        ),
-
-        // YPJ-189(spec 0199):活动日志操作人名映射(JCW-113 起 map 恒空,actor 恒回退 #UUID)
-        api<{ memberId: string; displayName: string }[]>(
-          `/api/projects/${key}/members`,
-        ).catch(() => []),
-
-        // YPJ-322(spec 0269 b):项目级在用标签计数，下拉「在用优先」排序；失败不拦首屏
-        api<{ name: string; count: number }[]>(
-          `/api/projects/${key}/labels`,
-        ).catch(() => []),
-      ]);
-
-    setMilestones(msLit);
-
-    setTypeOptions(tps);
+    setTypeOptions(meta.itemTypes);
 
     setItem(it);
     setTitle(it.title);
@@ -375,13 +360,17 @@ export default function ItemDetailPage() {
       ),
     );
     setStartOffsetMin(project.defaultStartOffsetMinutes ?? 0);
-    setAttributes(attrs);
-    setLabelUsage(Object.fromEntries(lblUse.map((l) => [l.name, l.count])));
-    setSprints(spr);
+    setAttributes(meta.attributes);
+    setLabelUsage(
+      Object.fromEntries(meta.labels.map((l) => [l.name, l.count])),
+    );
+    setSprints(meta.sprints);
 
     setFeasibility(feas);
     setActivity(acts);
-    setMemberNames(new Map(mems.map((m) => [m.memberId, m.displayName])));
+    setMemberNames(
+      new Map(meta.members.map((m) => [m.memberId, m.displayName])),
+    );
   }, [key, itemId]);
 
   useEffect(() => {
@@ -401,6 +390,8 @@ export default function ItemDetailPage() {
   }, [load]);
 
   // ---- 领域 hooks(YPJ-257 页面重构:评论/工时/依赖/清单/子条目/release/导航)----
+  // YPJ-580 S3(spec 0344):各域改吃聚合首屏;未到(PREFETCH_WAIT)不发自拉请求
+  const d = detail?.forItem === itemId ? detail.data : null;
   const {
     comments,
     newComment,
@@ -410,7 +401,7 @@ export default function ItemDetailPage() {
     drafts,
     uploadDrafts,
     removeDraft,
-  } = useItemComments(itemId);
+  } = useItemComments(itemId, d?.comments ?? PREFETCH_WAIT);
 
   const {
     attachments,
@@ -418,12 +409,13 @@ export default function ItemDetailPage() {
     remove: removeAttachment,
     downloadUrl: openAttachment,
     reload: reloadAttachments,
-  } = useItemAttachments(itemId);
+  } = useItemAttachments(itemId, d?.attachments ?? PREFETCH_WAIT);
 
   const { releases, releaseId, setReleaseMembership } = useItemRelease(
     key,
     itemId,
     setError,
+    d?.release ?? PREFETCH_WAIT,
   );
 
   const {
@@ -441,7 +433,7 @@ export default function ItemDetailPage() {
     deleteEntry,
     loadSuggestions,
     logSuggestion,
-  } = useItemTime(itemId, setError, flushAndLoad);
+  } = useItemTime(itemId, setError, flushAndLoad, d?.time ?? PREFETCH_WAIT);
 
   // YPJ-396:计时只允许 In Progress 票——非 ACTIVE 确认后迁 ACTIVE(position 最小)再开计时
   const itemStatusType = item
@@ -479,7 +471,7 @@ export default function ItemDetailPage() {
     setDepAddOpen,
     addDependency,
     removeDep,
-  } = useItemDependencies(itemId, setError);
+  } = useItemDependencies(itemId, setError, d?.dependencies ?? PREFETCH_WAIT);
 
   const {
     checklist,
@@ -488,7 +480,12 @@ export default function ItemDetailPage() {
     addCheckEntry,
     toggleCheckEntry,
     removeCheckEntry,
-  } = useItemChecklist(itemId, setError);
+  } = useItemChecklist(
+    itemId,
+    setError,
+    tab === t.item.detailTabs.indexOf("依赖+清单"),
+    d?.checklist ?? PREFETCH_WAIT,
+  ); // YPJ-580(spec 0344 S1):页签激活才拉;S3 起由聚合带入
 
   const {
     subitems,
@@ -537,15 +534,16 @@ export default function ItemDetailPage() {
     estRequired
       ? { value: String(estDefault.value), unit: estDefault.unit }
       : null,
+    d?.subitems ?? PREFETCH_WAIT,
   );
 
   const { nav, navEdge, setNavEdge } = useItemNav(
     item,
     itemId,
     key,
-    sprints,
     statuses,
     commitDraft, // spec 0279:切票前先交草稿
+    d?.nav ?? PREFETCH_WAIT,
   );
 
   const flashSaved = () => {

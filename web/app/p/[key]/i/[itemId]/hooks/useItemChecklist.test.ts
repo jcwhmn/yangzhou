@@ -23,9 +23,12 @@ const list = (
 
 // YPJ-344(A76)修复后:挂载即拉一次(itemId 非空),暴露 reloadChecklist;
 // 增/勾/删动作后的重拉不变——动作后计数均含挂载那 1 次。
-const setup = (itemId = "I1") => {
+const setup = (itemId = "I1", enabled = true) => {
   const setError = vi.fn();
-  const hook = renderHook(() => useItemChecklist(itemId, setError));
+  const hook = renderHook(
+    ({ e }: { e: boolean }) => useItemChecklist(itemId, setError, e),
+    { initialProps: { e: enabled } },
+  );
   return { ...hook, setError };
 };
 
@@ -126,5 +129,25 @@ describe("useItemChecklist", () => {
       method: "DELETE",
     });
     expect(getCalls("/api/items/I1/checklist")).toBe(2); // 挂载 1 + 重拉
+  });
+});
+
+// YPJ-580(spec 0344 S1):页签没激活就不发请求——首屏少一条 GET
+describe("useItemChecklist 懒取", () => {
+  it("enabled=false:挂载不拉,首屏省一条", () => {
+    setup("I1", false);
+    expect(apiMock).not.toHaveBeenCalled();
+  });
+
+  it("enabled 由 false 变 true(首次进入页签):补拉一次", async () => {
+    const { rerender } = setup("I1", false);
+    expect(apiMock).not.toHaveBeenCalled();
+    rerender({ e: true });
+    await waitFor(() => expect(getCalls("/api/items/I1/checklist")).toBe(1));
+  });
+
+  it("enabled=true 且 itemId 为空:仍不拉", () => {
+    setup("", true);
+    expect(apiMock).not.toHaveBeenCalled();
   });
 });
