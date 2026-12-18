@@ -70,6 +70,10 @@ Authorization: Bearer {{token}}
     client.global.set("statusTo", response.body.statuses[1].name);
  %}
 
+### 项目级聚合(YPJ-580 S2/spec 0344:详情页首屏 7 项一次取回——project/attributes/sprints/milestones/itemTypes/members/labels)
+GET {{host}}/api/projects/{{pkey}}/meta
+Authorization: Bearer {{token}}
+
 ### 甘特数据(YPJ-204/spec 0137:行含 blocked/estimateValue/estimateUnit;响应不回填;YPJ-220:缺省 scope=board;YPJ-255:行增 totalMinutes 工时合计,覆盖进度兜底用)
 GET {{host}}/api/projects/{{pkey}}/gantt
 Authorization: Bearer {{token}}

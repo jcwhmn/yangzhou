@@ -24,7 +24,8 @@ import { api, ApiError } from "@/lib/api";
 import { resolveBack } from "@/lib/back";
 import { numberPrefix } from "@/lib/subitemNumber";
 import { t } from "@/lib/texts";
-import { listSprints, sprintAction, assignSprint } from "@/lib/sprints";
+import { sprintAction, assignSprint } from "@/lib/sprints";
+import { getProjectMeta, type ProjectMeta } from "@/lib/projectMeta";
 import { ItemSidebar } from "./components/ItemSidebar";
 import { sortVocabByUsage } from "./components/LabelsSection"; // YPJ-322(spec 0269 b)
 import CloseReasonDialog from "@/components/CloseReasonDialog";
@@ -294,59 +295,27 @@ export default function ItemDetailPage() {
   const load = useCallback(async () => {
     if (!itemId) return;
 
-    const [it, project, attrs, feas, acts, spr, msLit, tps, mems, lblUse] =
-      await Promise.all([
-        api<Item>(`/api/items/${itemId}`),
+    const [it, feas, acts, meta] = await Promise.all([
+      api<Item>(`/api/items/${itemId}`),
 
-        api<{
-          statuses: Status[];
-          estimateScales: EstimateScale[];
-          estimateRequired: boolean;
-          defaultEstimateValue: string | null;
-          defaultEstimateUnit: string | null;
-          defaultStartOffsetMinutes: number | null;
-        }>(`/api/projects/${key}`),
+      api<Feasibility>(`/api/items/${itemId}/feasibility`),
 
-        api<Attribute[]>("/api/attributes"),
+      api<Activity[]>(`/api/items/${itemId}/activity`),
 
-        api<Feasibility>(`/api/items/${itemId}/feasibility`),
+      // YPJ-580 S2(spec 0344):项目级 7 项一次取回(项目/属性/sprint/里程碑/类型/成员/标签)+ TTL 缓存
+      getProjectMeta(key).catch(
+        () =>
+          new Promise<ProjectMeta>((res) =>
+            setTimeout(() => res(getProjectMeta(key, { fresh: true })), 1000),
+          ),
+      ), // CI 冷 JVM 偶发连接重置(status -1),延迟重试,否则落成空项目级数据
+    ]);
 
-        api<Activity[]>(`/api/items/${itemId}/activity`),
+    const project = meta.project;
 
-        // sprints 并入首屏:选项一次性到位,避免下拉打开后 children 变化把 MUI 菜单关掉
+    setMilestones(meta.milestones);
 
-        listSprints(key)
-          .catch(
-            () =>
-              new Promise<SprintLite[]>((res) =>
-                setTimeout(() => res(listSprints(key)), 1000),
-              ),
-          ) // CI 冷 JVM 偶发连接重置(status -1),延迟重试,否则静默成空选项
-
-          .catch(() => [] as SprintLite[]),
-
-        api<MilestoneLite[]>(`/api/projects/${key}/milestones`).catch(
-          () => [] as MilestoneLite[],
-        ),
-
-        api<ItemTypeLite[]>(`/api/projects/${key}/item-types`).catch(
-          () => [] as ItemTypeLite[],
-        ),
-
-        // YPJ-189(spec 0199):活动日志操作人名映射(JCW-113 起 map 恒空,actor 恒回退 #UUID)
-        api<{ memberId: string; displayName: string }[]>(
-          `/api/projects/${key}/members`,
-        ).catch(() => []),
-
-        // YPJ-322(spec 0269 b):项目级在用标签计数，下拉「在用优先」排序；失败不拦首屏
-        api<{ name: string; count: number }[]>(
-          `/api/projects/${key}/labels`,
-        ).catch(() => []),
-      ]);
-
-    setMilestones(msLit);
-
-    setTypeOptions(tps);
+    setTypeOptions(meta.itemTypes);
 
     setItem(it);
     setTitle(it.title);
@@ -375,13 +344,17 @@ export default function ItemDetailPage() {
       ),
     );
     setStartOffsetMin(project.defaultStartOffsetMinutes ?? 0);
-    setAttributes(attrs);
-    setLabelUsage(Object.fromEntries(lblUse.map((l) => [l.name, l.count])));
-    setSprints(spr);
+    setAttributes(meta.attributes);
+    setLabelUsage(
+      Object.fromEntries(meta.labels.map((l) => [l.name, l.count])),
+    );
+    setSprints(meta.sprints);
 
     setFeasibility(feas);
     setActivity(acts);
-    setMemberNames(new Map(mems.map((m) => [m.memberId, m.displayName])));
+    setMemberNames(
+      new Map(meta.members.map((m) => [m.memberId, m.displayName])),
+    );
   }, [key, itemId]);
 
   useEffect(() => {

@@ -57,7 +57,7 @@ export type GroupTree = {
   leafTypeName: string | null;
 };
 
-type GroupDto = {
+export type GroupDto = {
   groupId: string;
   typeKey: string;
   name: string;
@@ -93,7 +93,7 @@ export async function level1TypeKey(key: string): Promise<string> {
   return l1.typeKey;
 }
 
-function toSprint(g: GroupDto): Sprint {
+export function toSprint(g: GroupDto): Sprint {
   return {
     sprintId: g.groupId,
     name: g.name,

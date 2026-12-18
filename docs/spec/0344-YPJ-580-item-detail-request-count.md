@@ -55,6 +55,13 @@
 
 `GET /api/projects/{key}/meta` → `{project:{statuses,estimateScales,…}, attributes, sprints, milestones, itemTypes, members, labels}`。前端 `load()` 里 7 个并行调用换成 1 个;再按 `key` 加 5 分钟 TTL 内存缓存(切票命中 → 0 条)。**失效语义**:写路径(成员/类型/标签/里程碑/属性)本地 evict 即可(单标签页;多标签靠 TTL)。
 
+**As-built(2026-12-19,`ProjectController.meta()` + `ProjectMetaService`)**:
+
+- 后端纯聚合:`ProjectMetaService` 逐段调既有 service(`projects.get` / `attributes.list` / `listGroups(level=1)` / `milestones.list` / `itemTypes.list` / `members.list` / `items.projectLabels`),**不裁剪不重排**;集成测逐段与各自端点 JSON 比对。
+- `sprints` 段返回 level-1 组原样(同 `GET /groups?level=1`),前端复用 `lib/sprints` 的 `toSprint`(为此导出),不另写一套映射(避免语义分叉)。
+- 前端缓存 `lib/projectMeta.ts`:模块级 `Map<key, {at,data}>`,TTL 5 分钟,`fresh` 可绕过;请求失败不写缓存。
+- **取舍(请人复核)**:①原 `listSprints` 的「失败 1s 后重试一次」保留在调用侧,其余四段原有的 `.catch(() => [])` 优雅降级**被聚合收编** —— `/meta` 整体失败会让首屏报错(与 `api<Item>` 同通道),不再「部分空白但页面可用」;②`evictProjectMeta` 已导出但**未接线**到设置页写路径,验收允许 TTL 内旧值(接线属独立小票)。
+
 ### S3
 
 `GET /api/items/{id}/detail?include=comments,attachments,checklist,dependencies,time,release,subitems,nav&view=…`:
