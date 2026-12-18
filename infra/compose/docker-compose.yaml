@@ -5,7 +5,8 @@
 #   地址 localhost:5432 · 库 yangzhou(日常)/ yangzhou_test(测试)
 #   刻意不在此定义:不能起第二个实例、不改端口、定义重复即双真相源
 #
-# 本文件只定义 yangzhou 独用服务;后续 redis/prometheus/grafana 按需加在下方。
+# 本文件只定义 yangzhou 独用服务;后续 redis 按需加在下方。
+# prometheus/grafana(YPJ-431,spec 0347)已落地在下方,抓三个 profile 的 actuator 端口(spec 0342 §4.6)。
 services:
   rustfs:
     image: rustfs/rustfs:1.0.3
@@ -22,6 +23,44 @@ services:
     volumes:
       - rustfs_data:/data
       - rustfs_logs:/logs
+
+  # YPJ-431(spec 0347):指标存储 + 展示;两个宿主端口一律只绑回环(spec 0342 §4.6)
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "127.0.0.1:9093:9090" # 宿主 9093 → 容器 9090(别写成 9090:9090:那是 prod actuator 的号)
+    extra_hosts:
+      # 抓宿主回环上的 9090/9091/9092(spec 0342 §4.6 退路①,先写死不亏)
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+
+  grafana:
+    image: grafana/grafana:12.2.0
+    container_name: grafana
+    restart: unless-stopped
+    environment:
+      # 只回环,默认密码可接受;要换就经 infra/compose/.env 覆盖
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false" # 与票面「本机浏览器可开」一致:要登录,但只回环
+    ports:
+      - "127.0.0.1:3030:3000" # 宿主 3030(3000/3001 归 web、3002/3004 归 e2e)
+    depends_on:
+      - prometheus
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
 volumes:
   rustfs_data:
   rustfs_logs:
+  prometheus_data:
+  grafana_data:

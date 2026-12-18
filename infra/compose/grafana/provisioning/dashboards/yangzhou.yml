@@ -1,0 +1,11 @@
+# YPJ-431(spec 0347):文件化看板,不用 Import 对话框
+apiVersion: 1
+providers:
+  - name: yangzhou
+    orgId: 1
+    folder: yangzhou
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

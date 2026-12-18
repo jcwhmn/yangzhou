@@ -1,0 +1,10 @@
+# YPJ-431(spec 0347):预配数据源,免手工点(容器网络内按服务名解析)
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
