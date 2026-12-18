@@ -37,6 +37,13 @@ class NotificationServiceUnitTest {
     private val members = mockk<MemberRepository>(relaxed = true)
     private val comments = mockk<CommentRepository>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
+    private val lookupCache = mockk<yangzhou.api.cache.LookupCache>(relaxed = true)
+
+    init {
+        // YPJ-574:status 读经 LookupCache——委托到仓库 mock,既有 stub 继续生效
+        every { lookupCache.statusesByProject(any()) } answers { statuses.findByProjectObjectIdOrderByPosition(firstArg()) }
+    }
+
     private val service =
         NotificationService(
             notifications,
@@ -46,6 +53,7 @@ class NotificationServiceUnitTest {
             members,
             comments,
             memberService,
+            lookupCache,
         )
 
     private val projectObjectId = UUID(0, 1)

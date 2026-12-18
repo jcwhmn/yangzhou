@@ -27,6 +27,8 @@ class WorkflowService(
     private val projects: ProjectRepository,
     private val statuses: StatusRepository,
     private val mapper: ObjectMapper,
+    private val lookupCache: yangzhou.api.cache.LookupCache,
+
 ) {
 
     data class StatusDto(
@@ -53,7 +55,7 @@ class WorkflowService(
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         projectGuard.requireEditor(project.objectId!!)
         val projectObjectId = project.objectId!!
-        val existing = statuses.findByProjectObjectIdOrderByPosition(projectObjectId)
+        val existing = lookupCache.statusesByProject(projectObjectId)
         if (existing.any { it.name == name }) throw ConflictException("状态名已存在:$name")
         val saved = statuses.save(
             Status(
@@ -65,6 +67,7 @@ class WorkflowService(
                 requireCloseReason = requireCloseReason,
             ),
         )
+        lookupCache.evictStatuses(projectObjectId)
         return saved.toDto()
     }
 
@@ -82,6 +85,7 @@ class WorkflowService(
                     requireCloseReason = requireCloseReason ?: status.requireCloseReason,
                 ),
             )
+            lookupCache.evictStatuses(updated.projectObjectId)
             assertHasStartAndFinal(updated.projectObjectId)
             return updated.toDto()
         } catch (_: DataIntegrityViolationException) {
@@ -95,6 +99,7 @@ class WorkflowService(
         projectGuard.requireEditor(status.projectObjectId)
         try {
             statuses.delete(status) // 内嵌出边随行删除;他状态指向本状态的出边由调用方整表替换维护
+            lookupCache.evictStatuses(status.projectObjectId)
             assertHasStartAndFinal(status.projectObjectId)
         } catch (_: DataIntegrityViolationException) {
             throw ConflictException("状态仍被 item 引用,先把它们迁到其他状态")
@@ -138,6 +143,7 @@ class WorkflowService(
             val edges = list.filter { it.from == status.name }.map { it.function to it.to }
             statuses.save(status.copy(transitions = mapper.writeValueAsString(edges.map { (fn, to) -> mapOf("function" to fn, "target" to to) })))
         }
+        lookupCache.evictStatuses(projects.findByKey(projectKey)?.objectId!!)
         return listTransitions(projectKey)
     }
 

@@ -42,6 +42,8 @@ dependencies {
     implementation(project(":domain"))
     implementation(project(":persistence"))
     implementation("org.springframework.boot:spring-boot-starter-web")
+    implementation("org.springframework.boot:spring-boot-starter-cache") // YPJ-574(spec 0340)
+    implementation("com.github.ben-manes.caffeine:caffeine") // 版本走 Boot BOM
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("tools.jackson.module:jackson-module-kotlin")

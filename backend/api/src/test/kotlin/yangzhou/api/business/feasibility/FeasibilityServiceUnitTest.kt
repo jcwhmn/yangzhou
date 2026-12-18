@@ -43,6 +43,7 @@ class FeasibilityServiceUnitTest {
     private val memberService = mockk<MemberService>(relaxed = true)
     private val workspaceService = mockk<WorkspaceService>(relaxed = true)
     private val projectGuard = mockk<ProjectGuard>(relaxed = true)
+    private val lookupCache = mockk<yangzhou.api.cache.LookupCache>(relaxed = true)
     private val capturedReqs = mutableListOf<Requirement>()
 
     private val service =
@@ -56,6 +57,7 @@ class FeasibilityServiceUnitTest {
             memberService,
             workspaceService,
             projectGuard,
+            lookupCache,
         )
 
     private val ws = Workspace(id = 1L, objectId = UUID(0, 1))

@@ -63,6 +63,7 @@ class MemberServiceUnitTest {
     private val adminGuard = mockk<AdminGuard>(relaxed = true)
     private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
     private val rateLimiter = mockk<yangzhou.api.business.auth.RateLimiter>(relaxed = true)
+    private val lookupCache = mockk<yangzhou.api.cache.LookupCache>(relaxed = true)
     private val service =
         MemberService(
             members,
@@ -84,6 +85,7 @@ class MemberServiceUnitTest {
             adminGuard,
             projectGuard,
             rateLimiter,
+            lookupCache,
         )
 
     private val wsId = UUID(0, 9)
@@ -124,6 +126,8 @@ class MemberServiceUnitTest {
         )
         every { workspaceService.required() } returns Workspace(id = 1L, objectId = wsId)
         every { members.findByObjectId(virtual.objectId) } returns virtual
+        // YPJ-574:current() 读经 LookupCache——委托到仓库 mock,既有 stub 继续生效
+        every { lookupCache.memberByObjectId(any()) } answers { members.findByObjectId(firstArg()) }
     }
 
     @AfterEach

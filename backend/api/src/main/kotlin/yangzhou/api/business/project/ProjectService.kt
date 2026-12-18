@@ -105,6 +105,7 @@ class ProjectService(
     private val memberRepo: yangzhou.persistence.repository.MemberRepository,
     private val timeEntries: yangzhou.persistence.repository.TimeEntryRepository,
     private val mapper: ObjectMapper,
+    private val lookupCache: yangzhou.api.cache.LookupCache,
 ) {
 
     private val log = LoggerFactory.getLogger(ProjectService::class.java)
@@ -158,6 +159,7 @@ class ProjectService(
         memberRoles.save(
             yangzhou.persistence.MemberRole(memberId = me.id!!, role = Role.LEAD.value, projectId = project.id!!),
         )
+        lookupCache.evictMemberRoles(me.id!!)
         // YPJ-165(spec 0131):不再种子 release 组类型(旧组实现已拆,Release 将以独立实体重建,PRD v1.2);
         // 组结构由用户「加 level」自配
         // YPJ-177(spec 0123):item type 四值全种——初始化占位(修订:builtin 概念移除,可增删改)
@@ -172,7 +174,7 @@ class ProjectService(
         if (adminGuard.isAdmin()) return null
         val me = members.current()
         val poolIds = projectMembers.findByMemberObjectId(me.objectId!!).map { it.projectObjectId }
-        val roleIds = memberRoles.findByMemberId(me.id!!).mapNotNull { it.projectId }
+        val roleIds = lookupCache.memberRolesByMember(me.id!!).mapNotNull { it.projectId }
         return (poolIds + projects.findAllById(roleIds).mapNotNull { it.objectId }).toSet()
     }
 
@@ -294,6 +296,7 @@ class ProjectService(
                     defaultStartOffsetMinutes = request.defaultStartOffsetMinutes ?: project.defaultStartOffsetMinutes,
                 ),
             )
+        lookupCache.evictProject(saved.key)
         return get(saved.key)
     }
 

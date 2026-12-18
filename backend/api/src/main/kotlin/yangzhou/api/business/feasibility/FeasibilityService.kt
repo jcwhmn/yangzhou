@@ -33,6 +33,7 @@ class FeasibilityService(
     private val memberService: MemberService,
     private val workspaceService: WorkspaceService,
     private val projectGuard: ProjectGuard,
+    private val lookupCache: yangzhou.api.cache.LookupCache,
 ) {
     data class VerdictDto(
         val kind: String, // satisfied | surplus | gap | unrated | missing
@@ -160,7 +161,10 @@ class FeasibilityService(
             worst = if (worst == null || rank.getValue(signal) > rank.getValue(worst)) signal else worst
         }
         changed.sortedBy { it.number }.forEach { itemRepo.save(it) } // 编号序锁序(YPJ-26)
-        if (project.feasSignal != worst) projects.save(project.copy(feasSignal = worst))
+        if (project.feasSignal != worst) {
+            projects.save(project.copy(feasSignal = worst))
+            lookupCache.evictProject(project.key)
+        }
         return worst
     }
 

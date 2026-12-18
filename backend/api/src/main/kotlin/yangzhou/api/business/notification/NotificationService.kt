@@ -36,6 +36,7 @@ class NotificationService(
     private val members: MemberRepository,
     private val comments: CommentRepository,
     private val memberService: MemberService,
+    private val lookupCache: yangzhou.api.cache.LookupCache,
 ) {
     // ---------- 触发 ----------
 
@@ -218,11 +219,11 @@ class NotificationService(
         if (rows.isEmpty()) return emptyList()
         val itemMap = items.findAllByObjectIdIn(rows.map { it.itemObjectId }).associateBy { it.objectId }
         val actorMap = members.findAllByObjectIdIn(rows.mapNotNull { it.actorMemberObjectId }.toSet()).associateBy { it.objectId }
-        val statusCache = mutableMapOf<UUID, List<yangzhou.persistence.Status>>()
+        val statusCache = mutableMapOf<UUID, List<yangzhou.persistence.Status>>() // YPJ-574:status 走缓存后本 map 退化为请求内去重
         return rows.map { n ->
             val item = itemMap.getValue(n.itemObjectId)
             val project = projects.findByObjectId(item.projectObjectId)
-            val sts = statusCache.getOrPut(item.projectObjectId) { statuses.findByProjectObjectIdOrderByPosition(item.projectObjectId) }
+            val sts = statusCache.getOrPut(item.projectObjectId) { lookupCache.statusesByProject(item.projectObjectId) }
             val current = sts.firstOrNull { it.objectId == item.statusObjectId }
             val action =
                 if (current != null && current.statusType != yangzhou.persistence.StatusType.FINAL) {

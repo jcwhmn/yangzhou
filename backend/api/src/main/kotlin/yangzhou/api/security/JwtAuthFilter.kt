@@ -55,6 +55,8 @@ class JwtAuthFilter(
                     } else {
                         SecurityContextHolder.getContext().authentication =
                             UsernamePasswordAuthenticationToken(member.objectId.toString(), null, emptyList())
+                        // YPJ-574(spec 0340 §3.3):同请求 member 复用,MemberService.current() 优先读此属性
+                        request.setAttribute("yangzhou.member", member)
                     }
                 }
             }

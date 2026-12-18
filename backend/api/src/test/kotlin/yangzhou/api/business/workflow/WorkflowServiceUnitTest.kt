@@ -27,7 +27,13 @@ class WorkflowServiceUnitTest {
     private val statuses = mockk<StatusRepository>(relaxed = true)
     private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
     private val mapper = ObjectMapper()
-    private val service = WorkflowService(projectGuard, projects, statuses, mapper)
+    private val lookupCache = mockk<yangzhou.api.cache.LookupCache>(relaxed = true)
+    private val service = WorkflowService(projectGuard, projects, statuses, mapper, lookupCache)
+
+    init {
+        // YPJ-574:读经 LookupCache——委托到仓库 mock,既有 stub 继续生效
+        every { lookupCache.statusesByProject(any()) } answers { statuses.findByProjectObjectIdOrderByPosition(firstArg()) }
+    }
 
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
     private val todo = Status(id = 1L, objectId = UUID(0, 1), projectObjectId = UUID(0, 1), name = "To Do", statusType = StatusType.START, position = 0)
