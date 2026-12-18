@@ -1170,7 +1170,7 @@ class ItemGroupService(
             if (stale.isEmpty() && live.size == 1 && live[0].groupObjectId == target.objectId) {
                 // YPJ-216(用户 2026-11-23 拍板 A):幂等重拉也过守卫——存量成员无日期则补铺,有显式日期原样保留
                 if (t.timed) itemService.applySprintPullSchedule(item)
-                return itemService.get(itemObjectId)
+                return itemService.getSlim(itemObjectId)
             }
         }
         // spec 0201(YPJ-329):来源组=被删的同类型在册行——live 优先、stale 兜底(spec 0261 起处置先于 close 执行,A 行此时属 live;stale 兜底保留以兼容历史残留行);去向组 null 即回 Backlog
@@ -1205,7 +1205,7 @@ class ItemGroupService(
         }
         // spec 0202(YPJ-330):归属变更留痕——来源组名自 rowGroups(含 stale,与 member_history 同源),去向 null 即 Backlog;早返路径不达此行
         itemService.logMembershipActivity(item.objectId!!, fromGroupObjectId?.let { rowGroups[it]?.name }, target?.name, reason)
-        return itemService.get(itemObjectId)
+        return itemService.getSlim(itemObjectId)
     }
 
     /** spec 0099 起步,0117 收窄:拉入=S0 置标记 / 有组挂 sprint(最早 active → 无则最早 planned **并激活**,零 sprint 409);退回 = 清标记 + 移出全部非 completed sprint 成员行(复用归属移出,历史不可变)。 */
@@ -1272,7 +1272,7 @@ class ItemGroupService(
             itemService.removeBoardOrder(item.objectId!!)
             if (l1 != null) replaceMembership(itemObjectId, MembershipRequest(groupId = null, groupType = l1), reason = "manual")
         }
-        return itemService.get(itemObjectId)
+        return itemService.getSlim(itemObjectId)
     }
 
     /** spec 0117:拉入自动开 sprint——planned 经 START 出边迁至 active(复用 workflow 白名单,同事务;无 start 出边的自定义拓扑 409,拉入拒)。 */

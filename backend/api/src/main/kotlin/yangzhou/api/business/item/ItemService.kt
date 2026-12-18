@@ -298,7 +298,7 @@ class ItemService(
                 itemGroups.boardMembershipInternal(item.objectId!!, yangzhou.api.business.itemgroup.ItemGroupService.BoardMembershipRequest(onBoard = true))
             }
         }
-        return get(item.objectId)
+        return getSlim(item.objectId)
     }
 
     /** YPJ-238(spec 0166 §3.1):看板列内箭头排序——与相邻项交换位次,至多 2 行 position 写;响应带该列全序。
@@ -549,9 +549,8 @@ class ItemService(
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireMember(item.projectObjectId) // 行 6/7:项目内成员可读(内部调用方均在己方 editor 门后)
         val project = projectOf(item.projectObjectId)
-        // YPJ-571(spec 0336):blocked 快照仍按全项目口径(单票化归 YPJ-572);显式传全项目未删票,避免误用 listOf(item)
-        val blockedSource = itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!)
-        val ctx = buildCtx(project, listOf(item), blockedSourceItems = blockedSource)
+        // YPJ-572(spec 0338):单票装配,不再全项目 buildCtx;blocked 走 unfinishedBlockerNumbers(软删前置过滤,字典序)
+        val ctx = singleCtx(project, item, slim = false)
         // 已软删 item 不在 list()(回收站预览语义):toDto 内加 [已删除] 前缀
         val parentNumber = item.parentObjectId?.let { itemRepo.findByObjectId(it) }?.let { "${project.key}-${it.number}" }
         val hist = historyRepo.findByItemObjectIdOrderByCreatedAtAsc(item.objectId!!) // YPJ-132 派生
@@ -928,7 +927,7 @@ class ItemService(
                 logActivity(current.objectId!!, "dates_changed", old, "${resultStart ?: "—"} ~ ${due ?: "—"}", actorId)
             }
         }
-        return get(current.objectId).copy(autoAssignedSprintName = autoSprintName, warnings = warnings) // YPJ-120
+        return getSlim(current.objectId).copy(autoAssignedSprintName = autoSprintName, warnings = warnings) // YPJ-120
     }
 
     /** 需求整表替换(同 transitions 语义);供 item 详情编辑用。 */
@@ -951,7 +950,7 @@ class ItemService(
         logActivity(rowId, "requirement_changed", oldSummary, summary.ifEmpty { "(清空)" }, actorId())
         // YPJ-26:不单独先锁本 item 行——与并发重算的编号序扫描成环(40P01);信号由下方按编号序的扫全量覆盖
         feasibilityService.recomputeProjectSignal(project.objectId!!) // V9-S1
-        return get(item.objectId)
+        return getSlim(item.objectId)
     }
 
     /** item 自定义属性整表替换(spec 0082);仅 custom 词表;描述性,永不进匹配引擎。 */
@@ -974,7 +973,7 @@ class ItemService(
         }
         val summary = values.joinToString(";") { it.attribute + "=" + it.value }
         logActivity(rowId, "attribute_changed", oldSummary, summary.ifEmpty { "(清空)" }, actorId())
-        return get(item.objectId)
+        return getSlim(item.objectId)
     }
 
     private fun toAttrDtos(rows: List<yangzhou.persistence.ItemAttribute>): List<ItemAttributeDto> {
@@ -1000,7 +999,7 @@ class ItemService(
             itemLabels.save(yangzhou.persistence.ItemLabel(itemObjectId = rowId, attributeDefinitionObjectId = defId))
         }
         logActivity(rowId, "label_changed", oldSummary, resolved.map { it.second }.joinToString(";").ifEmpty { "(清空)" }, actorId())
-        return get(item.objectId)
+        return getSlim(item.objectId)
     }
 
     /** YPJ-322(spec 0269 b):项目级在用标签(name+count,在用降序、名字升序）。 */
@@ -1059,14 +1058,14 @@ class ItemService(
         projectGuard.requireMember(item.projectObjectId) // 行 10:字段编辑,项目内成员可作业(同 assignee)
         if (reporterItemId == null) throw BadRequestException("报告人不能为空")
         // 同值不写、不留痕(对齐 title/description 房规;避免「张三 → 张三」噪声)
-        if (item.reporterObjectId == reporterItemId) return get(item.objectId)
+        if (item.reporterObjectId == reporterItemId) return getSlim(item.objectId)
         val member = members.findByObjectId(reporterItemId) ?: throw NotFoundException("成员不存在")
         projectMembers.assertAssignable(item.projectObjectId, member.objectId!!)
         val actorId = memberService.current().objectId!!
         val oldName = item.reporterObjectId?.let { oid -> members.findByObjectId(oid)?.displayName }
         itemRepo.save(item.copy(reporterObjectId = reporterItemId))
         logActivity(item.objectId!!, "reported", oldName, member.displayName, actorId)
-        return get(item.objectId)
+        return getSlim(item.objectId)
     }
 
     /** 指派/认领/取消(assigneeItemObjectId=null 取消)。spec 0291(YPJ-473):单端点分叉语义——
@@ -1097,7 +1096,7 @@ class ItemService(
             if (oldAssigneeId != null && oldAssigneeId != actorId && onDuty(project, oldAssigneeId)) {
                 notificationService.notifyReassigned(item, actorId, oldAssigneeId, oldName, null)
             }
-            return get(item.objectId)
+            return getSlim(item.objectId)
         }
 
         val target = members.findByObjectId(assigneeItemObjectId) ?: throw NotFoundException("成员不存在")
@@ -1107,7 +1106,7 @@ class ItemService(
             if (!projectGuard.isEditor(project)) throw ForbiddenException("仅 lead 可指派他人")
             projectMembers.assertAssignable(item.projectObjectId, target.objectId!!)
         }
-        if (oldAssigneeId != null && oldAssigneeId == assigneeItemObjectId) return get(item.objectId) // 幂等
+        if (oldAssigneeId != null && oldAssigneeId == assigneeItemObjectId) return getSlim(item.objectId) // 幂等
 
         if (self) {
             if (oldAssigneeId != null) {
@@ -1120,7 +1119,7 @@ class ItemService(
                     logActivity(item.objectId!!, "reassigned", oldName, actor.displayName, actorId)
                     notificationService.notifyReassigned(item, actorId, oldAssigneeId, oldName, actor.displayName)
                     notificationService.notifyClaimed(item, actorId, actor.displayName)
-                    return get(item.objectId)
+                    return getSlim(item.objectId)
                 }
             }
             itemRepo.save(item.copy(assigneeObjectId = actorId))
@@ -1136,7 +1135,7 @@ class ItemService(
                 notificationService.notifyReassigned(item, actorId, oldAssigneeId, oldName, target.displayName)
             }
         }
-        return get(item.objectId)
+        return getSlim(item.objectId)
     }
 
     /** spec 0291:在岗 = 未停用 ∧ 仍在项目成员池。失效(任一不满足)可被认领直接接管。 */
@@ -1566,6 +1565,106 @@ class ItemService(
     private fun projectOf(projectObjectId: UUID): yangzhou.persistence.Project = projects.findByObjectId(projectObjectId) ?: throw NotFoundException("项目不存在")
 
     /** D3(spec 0052):单项目 item 组装上下文,list()/get() 共享。 */
+    /** YPJ-572(spec 0338):level-1 sprint 归属(活行优先,否则最近历史行;YPJ-174/YPJ-62 口径,0336 单遍历)。 */
+    private fun sprintMembership(
+        projectObjectId: UUID,
+        ms: List<ItemGroupMember>,
+        groupById: Map<UUID, yangzhou.persistence.ItemGroup>,
+    ): Pair<Map<UUID, yangzhou.persistence.ItemGroup>, Map<UUID, yangzhou.persistence.ItemGroup>> {
+        val l1 = level1Key(projectObjectId)
+        val currentSprint = LinkedHashMap<UUID, yangzhou.persistence.ItemGroup>()
+        val firstNonCompleted = HashMap<UUID, yangzhou.persistence.ItemGroup>()
+        val maxCompleted = HashMap<UUID, yangzhou.persistence.ItemGroup>()
+        for (m in ms) {
+            val g = groupById[m.groupObjectId] ?: continue
+            if (g.type != l1) continue
+            if (g.status != "completed") {
+                currentSprint[m.itemObjectId] = g // 后者覆盖:与原 .toMap() 一致
+                firstNonCompleted.putIfAbsent(m.itemObjectId, g)
+            } else {
+                val prev = maxCompleted[m.itemObjectId]
+                if (prev == null || prev.createdAt < g.createdAt) maxCompleted[m.itemObjectId] = g // 并列取先到:与原 maxBy 一致
+            }
+        }
+        val latestSprint = LinkedHashMap<UUID, yangzhou.persistence.ItemGroup>()
+        for ((id, g) in firstNonCompleted) latestSprint[id] = g
+        for ((id, g) in maxCompleted) if (id !in firstNonCompleted) latestSprint[id] = g
+        return currentSprint to latestSprint
+    }
+
+    /**
+     * YPJ-572(spec 0338):get() 单票装配——不再全项目 buildCtx。
+     * slim=true(写路径返回体):依赖/需求/标签不查,对应派生段恒空(契约形状不变;spec §3.2 方案 A)。
+     */
+    private fun singleCtx(
+        project: yangzhou.persistence.Project,
+        item: Item,
+        slim: Boolean,
+    ): ItemCtx {
+        val projectObjectId = project.objectId!!
+        val statusById = statuses.findByProjectObjectIdOrderByPosition(projectObjectId).associateBy { it.objectId }
+        val attrNames = definitions.findByWorkspaceObjectId(project.workspaceObjectId).associate { it.objectId!! to it.name }
+        val memberObjectIds = listOfNotNull(item.assigneeObjectId, item.reporterObjectId)
+        val memberMap =
+            if (memberObjectIds.isEmpty()) {
+                emptyMap()
+            } else {
+                members.findAllByObjectIdIn(memberObjectIds).associateBy { it.objectId }
+            }
+        // sprint 归属恒真值(0338 方案 A 保真字段:PATCH 响应读 sprintName;web api.http 均断言)
+        val ms = memberships.findByItemObjectIdIn(listOf(item.objectId!!))
+        val (currentSprint, latestSprint) =
+            if (ms.isEmpty()) {
+                emptyMap<UUID, yangzhou.persistence.ItemGroup>() to emptyMap()
+            } else {
+                val groupById =
+                    groups
+                        .findAllByObjectIdIn(
+                            ms
+                                .map {
+                                    it.groupObjectId
+                                }.toSet(),
+                        ).associateBy { it.objectId!! }
+                sprintMembership(projectObjectId, ms, groupById)
+            }
+        val blockers = if (slim) emptyList() else dependencyService.unfinishedBlockerNumbers(item)
+        val reqs = if (slim) emptyList() else requirementRepo.findByItemObjectId(item.objectId!!)
+        val labelsByItem: Map<UUID, List<String>> =
+            if (slim) {
+                emptyMap()
+            } else {
+                itemLabels
+                    .findByItemObjectIdIn(listOf(item.objectId!!))
+                    .groupBy { it.itemObjectId }
+                    .mapValues { (_, rows) -> rows.map { attrNames[it.attributeDefinitionObjectId] ?: "?" }.sorted() }
+            }
+        val containerIds = itemRepo.findParentObjectIdsIn(listOf(item.objectId!!)).toSet() // spec 0276(YPJ-421),单票口径
+        return ItemCtx(
+            project,
+            statusById,
+            if (blockers.isEmpty()) emptySet() else setOf(item.objectId!!),
+            attrNames,
+            memberMap,
+            reqs,
+            currentSprint,
+            latestSprint,
+            labelsByItem,
+            containerIds,
+            if (blockers.isEmpty()) emptyMap() else mapOf(item.objectId!! to blockers),
+        )
+    }
+
+    /**
+     * YPJ-572(spec 0338):写路径精简返回体——ItemDto 全形状,派生昂贵段恒空
+     * (requirements/attributes/labels/gitRefs/blockedBy=[]、startedAt/completedAt/milestoneIds/parentNumber=null、blocked=false);
+     * 保真 = toDto 核心字段,warnings/autoAssignedSprintName 由调用方 copy 追加(spec §3.2 证据表)。
+     */
+    fun getSlim(itemId: UUID): ItemDto {
+        val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 与 get() 同门:写路径返回体不越权
+        return singleCtx(projectOf(item.projectObjectId), item, slim = true).toDto(item)
+    }
+
     private fun buildCtx(
         project: yangzhou.persistence.Project,
         projectItems: List<Item>,
@@ -1597,27 +1696,21 @@ class ItemService(
                             }.toSet(),
                     ).associateBy { it.objectId!! }
             }
-        // YPJ-571(spec 0336):level1Key 提到循环外只查一次(原每条 membership 一次查询 → item_group_type N+1)
-        val l1 = level1Key(projectObjectId)
-        // YPJ-571(spec 0336):currentSprint / latestSprint 合并为单遍历;语义与原两段逐条等价(见 spec 0336 §2.2)
-        val currentSprint = LinkedHashMap<UUID, yangzhou.persistence.ItemGroup>()
-        val firstNonCompleted = HashMap<UUID, yangzhou.persistence.ItemGroup>()
-        val maxCompleted = HashMap<UUID, yangzhou.persistence.ItemGroup>()
-        for (m in ms) {
-            val g = groupById[m.groupObjectId] ?: continue
-            if (g.type != l1) continue
-            if (g.status != "completed") {
-                currentSprint[m.itemObjectId] = g // 后者覆盖:与原 .toMap() 一致
-                firstNonCompleted.putIfAbsent(m.itemObjectId, g)
+        // YPJ-572(spec 0338):level-1 sprint 归属单遍历(0336 口径)抽给 buildCtx 与单票装配共用
+        val (currentSprint, latestSprint) =
+            if (ms.isEmpty()) {
+                emptyMap<UUID, yangzhou.persistence.ItemGroup>() to emptyMap()
             } else {
-                val prev = maxCompleted[m.itemObjectId]
-                if (prev == null || prev.createdAt < g.createdAt) maxCompleted[m.itemObjectId] = g // 并列取先到:与原 maxBy 一致
+                val groupById =
+                    groups
+                        .findAllByObjectIdIn(
+                            ms
+                                .map {
+                                    it.groupObjectId
+                                }.toSet(),
+                        ).associateBy { it.objectId!! }
+                sprintMembership(projectObjectId, ms, groupById)
             }
-        }
-        // YPJ-174(spec 0118):显示用 sprint 归属——活行优先，否则最近历史行（YPJ-62：completed 成员不消失）；currentSprint 保留给 backlog 谓词
-        val latestSprint = LinkedHashMap<UUID, yangzhou.persistence.ItemGroup>()
-        for ((id, g) in firstNonCompleted) latestSprint[id] = g
-        for ((id, g) in maxCompleted) if (id !in firstNonCompleted) latestSprint[id] = g
         return ItemCtx(project, statusById, blockedSnapshot.blockedIds, attrNames, memberMap, reqs, currentSprint, latestSprint, labelsByItem, containerIds, blockedSnapshot.blockedBy)
     }
 

@@ -61,6 +61,6 @@ claim:web 无调用方(仅 api.http)。CLI 打印原始 JSON,不读具体字段�
 
 | # | 决策 | 建议 |
 |---|---|---|
-| D1 | blocked 单票口径落在 DependencyService(顺带修 assertNotBlocked 软删误拦)还是 get() 私有版 | 落 DependencyService,一并修误拦;若要拆票则私有版 |
-| D2 | 写返回体方案 A(恒空派生段)vs B(不动) | A |
-| D3 | blockedBy 排序改字典序(§2.2) | 接受字典序 |
+| D1 | blocked 单票口径落在 DependencyService(顺带修 assertNotBlocked 软删误拦)还是 get() 私有版 | ✅ 已拍板:落 DependencyService,过滤软删;顺带修误拦(2026-12-20 用户「全部同意」) |
+| D2 | 写返回体方案 A(恒空派生段)vs B(不动) | ✅ 已拍板:A(⚠️ 实现微调:sprintId/sprintName 恒真值——PATCH 响应读 sprintName,ItemsAutoSprintApiTest/api.http 断言,属保真字段) |
+| D3 | blockedBy 排序改字典序(§2.2) | ✅ 已拍板:接受字典序(2026-12-20) |

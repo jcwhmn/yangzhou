@@ -149,12 +149,12 @@ class DependencyService(
         if (blockers.isNotEmpty()) throw ConflictException("存在未完成前置:${blockers.joinToString("、")};完成后自动解锁")
     }
 
-    /** 单票版未完成前置编号(依赖行本身查,不扫全项目)。 */
+    /** 单票版未完成前置编号(依赖行本身查,不扫全项目)。YPJ-572(spec 0338 D1):过滤软删前置,与 get() 原 blockedSnapshot 口径对齐(软删前置不算阻塞,顺带修 assertNotBlocked 软删误拦)。 */
     fun unfinishedBlockerNumbers(item: yangzhou.persistence.Item): List<String> {
         val rows = dependencies.findByItemObjectId(item.objectId!!)
         if (rows.isEmpty()) return emptyList()
         val project = projects.findByObjectId(item.projectObjectId) ?: return emptyList()
-        val targets = items.findAllByObjectIdIn(rows.map { it.dependsOnItemObjectId })
+        val targets = items.findAllByObjectIdIn(rows.map { it.dependsOnItemObjectId }).filter { it.deletedAt == null }
         val finalByObjectId =
             statuses
                 .findByProjectObjectIdOrderByPosition(item.projectObjectId)
