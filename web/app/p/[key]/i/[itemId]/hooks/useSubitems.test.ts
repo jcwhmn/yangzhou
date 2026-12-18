@@ -3,38 +3,41 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/lib/api";
 
-import type { Item } from "../types";
+import type { SubitemIndex } from "../types";
 import { useSubitems } from "./useSubitems";
+import { PREFETCH_WAIT } from "./prefetch";
 
 vi.mock("@/lib/api", () => ({ api: vi.fn() }));
 const apiMock = vi.mocked(api);
 
-// 只关心父链字段,其余置空(类型对齐由生产代码保证)
+// YPJ-580 S3(spec 0344):子条目段 = 项目全量 6 字段投影(只关心父链/编号,其余给缺省)
 const item = (
   id: string,
   parentItemId: string | null,
-  over: Partial<Item> = {},
-) =>
-  ({
-    itemId: id,
-    parentItemId,
-    number: id,
-    title: `标题${id}`,
-    ...over,
-  }) as unknown as Item;
+  over: Partial<SubitemIndex> = {},
+): SubitemIndex => ({
+  itemId: id,
+  parentItemId,
+  number: id,
+  title: `标题${id}`,
+  status: "To Do",
+  overdue: false,
+  ...over,
+});
 
 const setup = (opts?: {
   itemId?: string;
   title?: string;
   schedule?: { startDate: string; dueDate: string };
-  allItems?: Item[]; // YPJ-384:命中判定源(首拉返回)
+  allItems?: SubitemIndex[]; // YPJ-384:编号命中/子树处置源(聚合首屏带入)
+  initialWait?: boolean; // 聚合未到
   parentSprintStatus?: string | null;
   estimate?: { value: string; unit: string } | null; // YPJ-255:必填项目顺势录入缺省预估
 }) => {
   const setError = vi.fn();
   const clearSchedule = vi.fn();
   const reloadItem = vi.fn(async () => {});
-  apiMock.mockResolvedValue(opts?.allItems ?? []);
+  const initial = opts?.initialWait ? PREFETCH_WAIT : (opts?.allItems ?? []);
   const hook = renderHook(() =>
     useSubitems(
       opts?.itemId ?? "I1",
@@ -50,6 +53,7 @@ const setup = (opts?: {
         subAlreadyChild: "已在当前条目下",
       },
       opts?.estimate ?? null,
+      initial,
     ),
   );
   return { ...hook, setError, clearSchedule, reloadItem };
@@ -61,35 +65,25 @@ beforeEach(() => {
 });
 
 describe("useSubitems", () => {
-  it("itemId 为空:loadSubitems 早退不发请求", async () => {
-    const { result } = setup({ itemId: "" });
-    await result.current.loadSubitems();
+  it("聚合首屏带入全量:不发自拉请求,直接子由 parentItemId 筛出", async () => {
+    const { result } = setup({
+      allItems: [item("S1", "I1"), item("S2", "OTHER"), item("S3", "I1")],
+    });
+    await waitFor(() => expect(result.current.subitems).toHaveLength(2));
+    expect(result.current.subitems?.map((s) => s.itemId)).toEqual(["S1", "S3"]);
+    expect(result.current.allItems).toHaveLength(3); // 编号直达要看全量
     expect(apiMock).not.toHaveBeenCalled();
   });
 
-  it("首拉按 parentItemId 过滤;失败静默", async () => {
-    apiMock.mockResolvedValueOnce([
-      item("S1", "I1"),
-      item("S2", "OTHER"),
-      item("S3", "I1"),
-    ]);
-    const { result } = setup();
-    await waitFor(() => expect(result.current.subitems).toHaveLength(2));
-    expect(result.current.subitems?.map((s) => s.itemId)).toEqual(["S1", "S3"]);
-
-    apiMock.mockRejectedValueOnce(new Error("boom"));
-    await result.current.loadSubitems();
-    expect(result.current.subitems).toHaveLength(2); // 静默保旧值
-  });
-
   it("timelineLocked = 有子", async () => {
-    const { result } = setup();
-    await waitFor(() => expect(result.current.subitems).toEqual([]));
-    expect(result.current.timelineLocked).toBe(false);
+    const empty = setup();
+    await waitFor(() => expect(empty.result.current.subitems).toEqual([]));
+    expect(empty.result.current.timelineLocked).toBe(false);
 
-    apiMock.mockResolvedValueOnce([item("S1", "I1")]);
-    await result.current.loadSubitems();
-    await waitFor(() => expect(result.current.timelineLocked).toBe(true));
+    const withChild = setup({ allItems: [item("S1", "I1")] });
+    await waitFor(() =>
+      expect(withChild.result.current.timelineLocked).toBe(true),
+    );
   });
 
   it("addSubitem:空白不建;无子且有排期 → 弹策略;有子 → 直接建", async () => {
@@ -117,9 +111,8 @@ describe("useSubitems", () => {
     // 已有子 → 直接建,不再弹
     const withChild = setup({
       schedule: { startDate: "2026-12-02", dueDate: "2026-12-03" },
+      allItems: [item("S1", "I1")],
     });
-    apiMock.mockResolvedValue([item("S1", "I1")]);
-    await withChild.result.current.loadSubitems();
     await waitFor(() =>
       expect(withChild.result.current.timelineLocked).toBe(true),
     );
@@ -137,11 +130,9 @@ describe("useSubitems", () => {
     expect(withChild.result.current.subPolicyDialog).toBe(false);
   });
 
-  it("列表未就绪(subitems=null)也无子判定安全;只有 dueDate 也算有排期", async () => {
-    apiMock.mockImplementation(
-      (() => new Promise(() => {})) as never, // 首拉悬挂 → subitems 保持 null
-    );
+  it("列表未就绪(PREFETCH_WAIT)也无子判定安全;只有 dueDate 也算有排期", async () => {
     const { result } = setup({
+      initialWait: true, // 聚合未到 → subitems 保持 null
       schedule: { startDate: "", dueDate: "2026-12-03" },
     });
     result.current.setNewSubTitle("子");
@@ -294,14 +285,14 @@ describe("useSubitems", () => {
 
     await result.current.addSubitem();
 
-    // PATCH + 关联后重拉列表
+    // PATCH 改挂,随后 reloadItem 由页面重拉聚合(YJP-580 S3)
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/api/items/S1", {
         method: "PATCH",
         body: JSON.stringify({ parentItemId: "I1" }),
       }),
     );
-    expect(apiMock).toHaveBeenCalledTimes(2);
+    expect(apiMock).toHaveBeenCalledTimes(1);
     expect(apiMock).toHaveBeenCalledWith("/api/items/S1", {
       method: "PATCH",
       body: JSON.stringify({ parentItemId: "I1" }),

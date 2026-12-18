@@ -558,43 +558,24 @@ Authorization: Bearer {{token}}
     if (JSON.stringify(keys) !== JSON.stringify(want)) throw new Error("view=nav 投影应恰好 6 字段 " + JSON.stringify(want) + ",实际 " + JSON.stringify(keys));
  %}
 
-### 列表——parentId 只回子条目(YPJ-580 spec 0344 S1:自含节,自建父 + 两子 + 一个对照)
-POST {{host}}/api/projects/{{pkey}}/items
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "title": "父票 {{run}}", "container": true }
-
-> {%
-    client.global.set("p580Parent", response.body.itemId);
-%}
-
-### parentId 子甲
-POST {{host}}/api/projects/{{pkey}}/items
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "title": "子甲 {{run}}", "parentItemId": "{{p580Parent}}" }
-
-### parentId 子乙
-POST {{host}}/api/projects/{{pkey}}/items
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "title": "子乙 {{run}}", "parentItemId": "{{p580Parent}}" }
-
-### 列表——parentId 过滤:只回该父的两个子,不混其它票
-GET {{host}}/api/projects/{{pkey}}/items?parentId={{p580Parent}}
-Authorization: Bearer {{token}}
-
-> {%
-    if (!Array.isArray(response.body) || response.body.length !== 2) throw new Error("parentId 应恰好回 2 个子条目,实际 " + (response.body && response.body.length));
-    if (!response.body.every((it) => it.parentItemId === client.global.get("p580Parent"))) throw new Error("parentId 过滤串入了其它票");
-%}
-
 ### item 详情
 GET {{host}}/api/items/{{itemId}}
 Authorization: Bearer {{token}}
+
+### 详情页首屏聚合(YPJ-580 S3/spec 0344:item + include 指定段;comment/attachments/checklist/dependencies/time/release/nav 与同名端点同形,subitems 是项目全量轻量投影)
+GET {{host}}/api/items/{{itemId}}/detail?include=comments,attachments,checklist,dependencies,time,release,subitems,nav
+Authorization: Bearer {{token}}
+
+> {%
+    const segs = ["item", "comments", "attachments", "checklist", "dependencies", "time", "release", "subitems", "nav"];
+    const missing = segs.filter((k) => !(k in response.body));
+    if (missing.length) throw new Error("detail 缺段:" + missing.join(","));
+    const idx = response.body.subitems[0];
+    const want = ["itemId", "number", "overdue", "parentItemId", "status", "title"];
+    const got = Object.keys(idx).sort();
+    if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error("subitems 投影应恰好 6 字段 " + JSON.stringify(want) + ",实际 " + JSON.stringify(got));
+    if (response.body.nav.source !== "board" && response.body.nav.source !== "backlog" && response.body.nav.source !== "group" && response.body.nav.source !== "none") throw new Error("nav.source 越界:" + response.body.nav.source);
+%}
 
 ### 改标题
 PATCH {{host}}/api/items/{{itemId}}

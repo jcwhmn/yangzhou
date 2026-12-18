@@ -7,6 +7,8 @@ import { t } from "@/lib/texts";
 
 import type { AttachmentUploaded, CommentDto } from "../types";
 
+import { PREFETCH_WAIT } from "./prefetch";
+
 export type DraftAttachment = {
   key: string;
   attachmentId?: string;
@@ -16,7 +18,11 @@ export type DraftAttachment = {
   error?: string;
 };
 
-export function useItemComments(itemId: string) {
+export function useItemComments(
+  itemId: string,
+  /** YPJ-580 S3(spec 0344):聚合首屏带入的评论(未到传 PREFETCH_WAIT,undefined = 自己拉) */
+  initial?: CommentDto[] | typeof PREFETCH_WAIT,
+) {
   const [comments, setComments] = useState<CommentDto[]>([]);
 
   const [newComment, setNewComment] = useState("");
@@ -24,11 +30,15 @@ export function useItemComments(itemId: string) {
   const [drafts, setDrafts] = useState<DraftAttachment[]>([]);
 
   useEffect(() => {
-    if (!itemId) return;
+    if (!itemId || initial === PREFETCH_WAIT) return;
+    if (initial !== undefined) {
+      setComments(initial);
+      return;
+    }
     api<CommentDto[]>(`/api/items/${itemId}/comments`)
       .then(setComments)
       .catch(() => {});
-  }, [itemId]);
+  }, [itemId, initial]);
 
   const addComment = useCallback(async () => {
     if (!newComment.trim()) return;

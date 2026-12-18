@@ -7,10 +7,15 @@ import { t } from "@/lib/texts";
 
 import type { TimeEntry, SuggestedEntry } from "../types";
 
+import { PREFETCH_WAIT } from "./prefetch";
+
 export function useItemTime(
   itemId: string,
   setError: (msg: string) => void,
   reloadItem: () => Promise<void>,
+  /** YPJ-580 S3(spec 0344):聚合首屏带入的工时(未到传 PREFETCH_WAIT,undefined = 自己拉) */
+  initial?:
+    { entries: TimeEntry[]; totalMinutes: number } | typeof PREFETCH_WAIT,
 ) {
   const [timeLog, setTimeLog] = useState<{
     entries: TimeEntry[];
@@ -35,13 +40,18 @@ export function useItemTime(
   }, [itemId]);
 
   useEffect(() => {
+    if (initial === PREFETCH_WAIT) return;
+    if (initial !== undefined) {
+      setTimeLog(initial);
+      return;
+    }
     if (!itemId) return;
     api<{ entries: TimeEntry[]; totalMinutes: number }>(
       `/api/items/${itemId}/time-entries`,
     )
       .then(setTimeLog)
       .catch(() => {});
-  }, [itemId]);
+  }, [itemId, initial]);
 
   const startTimer = useCallback(async () => {
     setError("");

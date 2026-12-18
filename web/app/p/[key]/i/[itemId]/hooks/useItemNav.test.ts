@@ -1,17 +1,16 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
 
-import type { Item, SprintLite, Status } from "../types";
-import { useItemNav } from "./useItemNav";
+import type { Item, Status } from "../types";
+import { useItemNav, type NavBucket } from "./useItemNav";
+import { PREFETCH_WAIT } from "./prefetch";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("@/lib/api", () => ({ api: vi.fn() }));
-const apiMock = vi.mocked(api);
 
+// YPJ-580 S3(spec 0344):nav 改吃聚合首屏,桶选择在服务端;客户端只做过滤/排序/prev-next
 const navItem = (
   id: string,
   number: string,
@@ -39,60 +38,58 @@ const status = (name: string): Status => ({
   requireCloseReason: false,
 });
 
-const sprint = (id: string, statusName = "active"): SprintLite => ({
-  sprintId: id,
-  name: id,
-  status: statusName,
-});
-
 const statuses = [status("To Do"), status("In Progress"), status("Done")];
 
 const setup = (opts: {
   item?: Item | null;
   itemId?: string;
-  sprints?: SprintLite[];
+  bucket?: NavBucket | typeof PREFETCH_WAIT;
   beforeNavigate?: () => Promise<void>;
 }) => {
-  const hook = renderHook(() =>
+  const item =
+    opts.item === undefined
+      ? navItem(opts.itemId ?? "I1", "#1", "To Do")
+      : opts.item;
+  const bucket = opts.bucket ?? {
+    source: "none" as const,
+    items: [],
+  };
+  return renderHook(() =>
     useItemNav(
-      opts.item === undefined
-        ? navItem(opts.itemId ?? "I1", "#1", "To Do")
-        : opts.item,
+      item,
       opts.itemId ?? "I1",
       "P",
-      opts.sprints ?? [],
       statuses,
       opts.beforeNavigate,
+      bucket,
     ),
   );
-  return hook;
 };
 
+const board = (items: Item[]): NavBucket => ({ source: "board", items });
+
 beforeEach(() => {
-  apiMock.mockReset();
   push.mockReset();
   window.localStorage.clear();
-  apiMock.mockResolvedValue({ items: [] });
 });
 
 describe("useItemNav", () => {
-  it("item 为空不拉数据、nav 为 null", async () => {
-    const { result } = setup({ item: null });
+  it("item 为空不计算、nav 为 null", async () => {
+    const { result } = setup({ item: null, bucket: board([]) });
     await Promise.resolve();
-    expect(apiMock).not.toHaveBeenCalled();
     expect(result.current.nav).toBeNull();
   });
 
   it("看板内:按状态列序 × boardOrder 排序求 prev/next", async () => {
-    apiMock.mockResolvedValue({
-      items: [
+    const { result } = setup({
+      itemId: "I1",
+      bucket: board([
         navItem("A", "#1", "To Do", { boardOrder: 1 }),
         navItem("B", "#2", "To Do", { boardOrder: 2 }),
         navItem("C", "#3", "In Progress"),
         navItem("I1", "#4", "To Do", { boardOrder: 3 }),
-      ],
+      ]),
     });
-    const { result } = setup({ itemId: "I1" });
     await waitFor(() => expect(result.current.nav).not.toBeNull());
     // 列序 To Do(0) → In Progress(1):A,B,I1(列内 boardOrder 1,2,3) → C
     expect(result.current.nav).toEqual({
@@ -103,15 +100,14 @@ describe("useItemNav", () => {
     });
   });
 
-  it("看板无此 item → backlog(API 序);都不在 → planned 组内命中", async () => {
-    apiMock.mockImplementation(async (url) => {
-      if (url.endsWith("/board"))
-        return { items: [navItem("X", "#9", "To Do")] };
-      if (url.endsWith("/backlog"))
-        return [navItem("I1", "#1", "To Do"), navItem("B", "#2", "To Do")];
-      return [];
+  it("backlog 桶:API 序不重排", async () => {
+    const { result } = setup({
+      itemId: "I1",
+      bucket: {
+        source: "backlog",
+        items: [navItem("I1", "#1", "Done"), navItem("B", "#2", "To Do")],
+      },
     });
-    const { result } = setup({});
     await waitFor(() => expect(result.current.nav).not.toBeNull());
     expect(result.current.nav).toEqual({
       prev: null,
@@ -121,46 +117,39 @@ describe("useItemNav", () => {
     });
   });
 
-  it("planned 组内命中(跳过 completed 组)", async () => {
-    apiMock.mockImplementation(async (url) => {
-      if (url.endsWith("/board")) return { items: [] };
-      if (url.endsWith("/backlog")) return [];
-      if (url.includes("/groups/G1/items"))
-        return [navItem("A", "#1", "To Do"), navItem("I1", "#2", "To Do")];
-      return [];
-    });
+  it("group 桶:同组页表格口径,API 序", async () => {
     const { result } = setup({
-      sprints: [sprint("G0", "completed"), sprint("G1", "active")],
+      itemId: "I1",
+      bucket: {
+        source: "group",
+        groupId: "G1",
+        items: [navItem("A", "#1", "To Do"), navItem("I1", "#2", "To Do")],
+      },
     });
     await waitFor(() => expect(result.current.nav).not.toBeNull());
-    expect(result.current.nav?.index).toBe(1);
-    expect(result.current.nav?.total).toBe(2);
-    expect(
-      apiMock.mock.calls.some(([u]) => u.includes("/groups/G0/items")),
-    ).toBe(false);
+    expect(result.current.nav).toEqual({
+      prev: "#1",
+      next: null,
+      index: 1,
+      total: 2,
+    });
   });
 
-  it("全桶都不在 → nav=null", async () => {
-    apiMock.mockImplementation(async (url) => {
-      if (url.endsWith("/board")) return { items: [] };
-      if (url.endsWith("/backlog")) return [navItem("B", "#2", "To Do")];
-      return [];
-    });
-    const { result } = setup({ sprints: [] });
-    await waitFor(() => expect(apiMock).toHaveBeenCalled());
-    expect(result.current.nav).toBeNull();
+  it("source=none(服务端全桶都不在) → nav=null", async () => {
+    const { result } = setup({ bucket: { source: "none", items: [] } });
+    await waitFor(() => expect(result.current.nav).toBeNull());
   });
 
   it("看板 assignee 过滤改变可见集(localStorage)", async () => {
     window.localStorage.setItem("yz.board.filter.P", JSON.stringify(["bob"]));
-    apiMock.mockResolvedValue({
-      items: [
+    const { result } = setup({
+      itemId: "I1",
+      bucket: board([
         navItem("A", "#1", "To Do", { boardOrder: 1, assignee: "alice" }),
         navItem("B", "#2", "To Do", { boardOrder: 2, assignee: "bob" }),
         navItem("I1", "#3", "To Do", { boardOrder: 3, assignee: "bob" }),
-      ],
+      ]),
     });
-    const { result } = setup({ itemId: "I1" });
     await waitFor(() => expect(result.current.nav).not.toBeNull());
     expect(result.current.nav).toEqual({
       prev: "#2",
@@ -171,13 +160,13 @@ describe("useItemNav", () => {
   });
 
   it("Ctrl+←/→:命中则 router.push,边界给 navEdge 提示", async () => {
-    apiMock.mockResolvedValue({
-      items: [
+    const { result } = setup({
+      itemId: "I1",
+      bucket: board([
         navItem("B", "#2", "To Do", { boardOrder: 1 }),
         navItem("I1", "#3", "To Do", { boardOrder: 2 }),
-      ],
+      ]),
     });
-    const { result } = setup({ itemId: "I1" });
     await waitFor(() => expect(result.current.nav).not.toBeNull());
 
     const fire = (key: string, target?: HTMLElement) => {
@@ -203,6 +192,7 @@ describe("useItemNav", () => {
       key: "ArrowLeft",
       bubbles: true,
     });
+
     window.dispatchEvent(plain);
     expect(push).not.toHaveBeenCalled(); // 无 ctrl 不导航
 
@@ -216,18 +206,19 @@ describe("useItemNav", () => {
   });
 
   it("spec 0279:传 beforeNavigate 则先 await 交草稿再 push", async () => {
-    apiMock.mockResolvedValue({
-      items: [
-        navItem("B", "#2", "To Do", { boardOrder: 1 }),
-        navItem("I1", "#3", "To Do", { boardOrder: 2 }),
-      ],
-    });
     const order: string[] = [];
     const beforeNavigate = vi.fn(async () => {
       order.push("flush");
     });
     push.mockImplementation(() => order.push("push"));
-    const { result } = setup({ itemId: "I1", beforeNavigate });
+    const { result } = setup({
+      itemId: "I1",
+      beforeNavigate,
+      bucket: board([
+        navItem("B", "#2", "To Do", { boardOrder: 1 }),
+        navItem("I1", "#3", "To Do", { boardOrder: 2 }),
+      ]),
+    });
     await waitFor(() => expect(result.current.nav).not.toBeNull());
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -243,14 +234,14 @@ describe("useItemNav", () => {
   });
 
   it("boardOrder 为空 / 状态不在 workflow:回退数字序与末位列", async () => {
-    apiMock.mockResolvedValue({
-      items: [
+    const { result } = setup({
+      itemId: "I1",
+      bucket: board([
         navItem("B", "#10", "Unknown"),
         navItem("I1", "#2", "To Do"),
         navItem("A", "#1", "To Do"),
-      ],
+      ]),
     });
-    const { result } = setup({ itemId: "I1" });
     await waitFor(() => expect(result.current.nav).not.toBeNull());
     // To Do 列(0)内数字序 A(#1) → I1(#2);Unknown 状态 rank=MAX 排最后
     expect(result.current.nav).toEqual({
@@ -262,13 +253,13 @@ describe("useItemNav", () => {
   });
 
   it("首条再左 → navFirst 提示", async () => {
-    apiMock.mockResolvedValue({
-      items: [
+    const { result } = setup({
+      itemId: "I1",
+      bucket: board([
         navItem("I1", "#1", "To Do", { boardOrder: 1 }),
         navItem("B", "#2", "To Do", { boardOrder: 2 }),
-      ],
+      ]),
     });
-    const { result } = setup({ itemId: "I1" });
     await waitFor(() => expect(result.current.nav).not.toBeNull());
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", ctrlKey: true }),
@@ -276,25 +267,13 @@ describe("useItemNav", () => {
     await waitFor(() => expect(result.current.navEdge).toBe(t.item.navFirst));
   });
 
-  it("nav 未就绪时按键不导航、不提示", async () => {
-    apiMock.mockImplementation(() => new Promise(() => {}) as never);
-    const { result } = setup({ itemId: "I1" });
+  it("聚合未到(PREFETCH_WAIT):按键不导航、不提示", async () => {
+    const { result } = setup({ itemId: "I1", bucket: PREFETCH_WAIT });
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", ctrlKey: true }),
     );
     expect(push).not.toHaveBeenCalled();
     expect(result.current.navEdge).toBeNull();
-  });
-
-  it("卸载后慢响应不写状态", async () => {
-    let resolve!: (v: { items: Item[] }) => void;
-    apiMock.mockImplementation(
-      () => new Promise((r) => (resolve = r as never)) as never,
-    );
-    const { result, unmount } = setup({ itemId: "I1" });
-    unmount();
-    resolve({ items: [navItem("I1", "#1", "To Do")] });
-    await Promise.resolve();
     expect(result.current.nav).toBeNull();
   });
 });

@@ -10,7 +10,9 @@ import {
   parseNumberInput,
 } from "@/lib/subitemNumber";
 
-import type { Item } from "../types";
+import type { SubitemIndex } from "../types";
+
+import { PREFETCH_WAIT } from "./prefetch";
 
 export function useSubitems(
   itemId: string,
@@ -27,11 +29,15 @@ export function useSubitems(
   },
   // YPJ-255 约定(spec 0260 追记):立项必填预估项目不挡,顺势录入——子条目 POST 顺带预选中档预估
   estimate: { value: string; unit: string } | null,
+  /** YPJ-580 S3(spec 0344):聚合首屏带入的子条目段 = 项目全量 6 字段投影(未到传 PREFETCH_WAIT,undefined = 自己拉)
+   *
+   * 需要全量而不只是本票的子:编号直达(YPJ-384)要命中项目任一票,完成前子树处置(spec 0247)要算的也是全量子树。 */
+  initial?: SubitemIndex[] | typeof PREFETCH_WAIT,
 ) {
-  const [subitems, setSubitems] = useState<Item[] | null>(null);
+  const [subitems, setSubitems] = useState<SubitemIndex[] | null>(null);
 
-  // spec 0247(YPJ-161):详情页完成处置需全量列表算阻塞子树(loadSubitems 本已取全量,零额外请求)
-  const [allItems, setAllItems] = useState<Item[]>([]);
+  // spec 0247(YPJ-161):详情页完成处置需全量列表算阻塞子树(聚合 subitems 段本就是全量,零额外请求)
+  const [allItems, setAllItems] = useState<SubitemIndex[]>([]);
 
   const [newSubTitle, setNewSubTitle] = useState("");
 
@@ -43,10 +49,12 @@ export function useSubitems(
   const [numberHint, setNumberHint] = useState<string | null>(null);
 
   // YPJ-384:换父确认弹窗(命中 item 已挂别的父)
-  const [parentMoveTarget, setParentMoveTarget] = useState<Item | null>(null);
+  const [parentMoveTarget, setParentMoveTarget] = useState<SubitemIndex | null>(
+    null,
+  );
 
   // YPJ-407:移出子条目确认(只解父子,子升为顶层)
-  const [detachTarget, setDetachTarget] = useState<Item | null>(null);
+  const [detachTarget, setDetachTarget] = useState<SubitemIndex | null>(null);
 
   const [subPolicyDialog, setSubPolicyDialog] = useState(false); // YPJ-218 spec 0139:加子时父自有时间线策略
 
@@ -75,27 +83,26 @@ export function useSubitems(
     return false;
   })();
 
-  // YPJ-84:子条目 = 直接 children,复用全量列表客户端过滤(不加后端端点,spec 0071)
-  const loadSubitems = useCallback(async () => {
-    if (!itemId) return;
-
-    try {
-      // YPJ-580(spec 0344 S1):只取本票的子条目(改前拉全项目票)
-      const list = await api<Item[]>(
-        `/api/projects/${key}/items?parentId=${itemId}`,
-      );
-
-      setAllItems(list);
-
-      setSubitems(list.filter((i) => i.parentItemId === itemId));
-    } catch {
-      // 同依赖区:页签内列表,加载失败静默
-    }
-  }, [key, itemId]);
-
+  // YPJ-84:子条目 = 直接 children,复用全量列表客户端过滤(spec 0071);YPJ-580 S3:全量由聚合端点带入
   useEffect(() => {
-    loadSubitems();
-  }, [loadSubitems]);
+    if (initial === PREFETCH_WAIT) return;
+    if (initial !== undefined) {
+      setAllItems(initial);
+      setSubitems(initial.filter((i) => i.parentItemId === itemId));
+      return;
+    }
+    if (!itemId) return;
+    (async () => {
+      try {
+        // 兜底(页面总是传 initial):旧路径拉全量 ItemDto,只用到投影里的 6 字段
+        const list = await api<SubitemIndex[]>(`/api/projects/${key}/items`);
+        setAllItems(list);
+        setSubitems(list.filter((i) => i.parentItemId === itemId));
+      } catch {
+        // 同依赖区:页签内列表,加载失败静默
+      }
+    })();
+  }, [key, itemId, initial]);
 
   const createSubitem = useCallback(
     async (title: string) => {
@@ -121,17 +128,17 @@ export function useSubitems(
         setNewSubNumber("");
         setNumberHint(null);
 
-        await loadSubitems();
+        await reloadItem();
       } catch (e) {
         setError(e instanceof Error ? e.message : "创建失败");
       }
     },
-    [itemId, key, loadSubitems, setError, estimate],
+    [itemId, key, reloadItem, setError, estimate],
   );
 
   // YPJ-384:命中已有 item → PATCH 改挂为当前条目子(组籍不动,spec 0260 G1–G4)
   const linkSubitem = useCallback(
-    async (target: Item) => {
+    async (target: SubitemIndex) => {
       try {
         await api(`/api/items/${target.itemId}`, {
           method: "PATCH",
@@ -140,13 +147,12 @@ export function useSubitems(
         setNewSubTitle("");
         setNewSubNumber("");
         setNumberHint(null);
-        await loadSubitems();
         await reloadItem();
       } catch (e) {
         setError(e instanceof Error ? e.message : "关联失败");
       }
     },
-    [itemId, loadSubitems, reloadItem, setError],
+    [itemId, reloadItem, setError],
   );
 
   const addSubitem = useCallback(async () => {
@@ -238,8 +244,7 @@ export function useSubitems(
           body: JSON.stringify({ startDate: "", dueDate: "" }),
         });
         clearSchedule();
-        await createSubitem(title);
-        await reloadItem();
+        await createSubitem(title); // 内含 reloadItem(重拉聚合),不再单独回刷
       } catch (e) {
         setError(e instanceof Error ? e.message : "创建失败");
       }
@@ -251,7 +256,6 @@ export function useSubitems(
       itemId,
       key,
       newSubTitle,
-      reloadItem,
       schedule.dueDate,
       schedule.startDate,
       setError,
@@ -278,12 +282,11 @@ export function useSubitems(
     if (!target) return;
     try {
       await api(`/api/items/${target.itemId}/parent`, { method: "DELETE" });
-      await loadSubitems();
       await reloadItem();
     } catch (e) {
       setError(e instanceof Error ? e.message : "移出失败");
     }
-  }, [detachTarget, loadSubitems, reloadItem, setError]);
+  }, [detachTarget, reloadItem, setError]);
 
   return {
     subitems,
@@ -293,7 +296,6 @@ export function useSubitems(
     subPolicyDialog,
     setSubPolicyDialog,
     timelineLocked,
-    loadSubitems,
     addSubitem,
     addSubitemWithPolicy,
     // YPJ-384

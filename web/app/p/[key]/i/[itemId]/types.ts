@@ -327,3 +327,33 @@ export type AttachmentDto = {
 };
 
 export type AttachmentUploaded = AttachmentDto & { uploadUrl: string };
+
+/** YPJ-580 S3(spec 0344):详情页首屏聚合响应(`include` 未请求的段缺省不出现) */
+export type ItemDetail = {
+  item: Item;
+  comments?: CommentDto[];
+  attachments?: AttachmentDto[];
+  checklist?: Checklist;
+  dependencies?: { dependencies: Dep[]; blocked: boolean };
+  time?: { entries: TimeEntry[]; totalMinutes: number };
+  release?: {
+    releaseId: string | null;
+    releases: { releaseId: string; name: string; status: string }[];
+  };
+  subitems?: SubitemIndex[];
+  nav?: {
+    source: "board" | "backlog" | "group" | "none";
+    items: Item[];
+    groupId?: string | null;
+  };
+};
+
+/** YPJ-580 S3(spec 0344):聚合里的子条目段 = 项目全量票的 6 字段投影(客户端筛直接子/编号直达/子树处置) */
+export type SubitemIndex = {
+  itemId: string;
+  number: string;
+  title: string;
+  parentItemId: string | null;
+  status: string;
+  overdue: boolean;
+};

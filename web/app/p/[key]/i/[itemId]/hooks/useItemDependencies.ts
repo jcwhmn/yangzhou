@@ -5,9 +5,15 @@ import { api } from "@/lib/api";
 
 import type { Dep } from "../types";
 
+import { PREFETCH_WAIT } from "./prefetch";
+
+export type DepList = { dependencies: Dep[]; blocked: boolean };
+
 export function useItemDependencies(
   itemId: string,
   setError: (msg: string) => void,
+  /** YPJ-580 S3(spec 0344):聚合首屏带入的依赖(未到传 PREFETCH_WAIT,undefined = 自己拉) */
+  initial?: DepList | typeof PREFETCH_WAIT,
 ) {
   const [deps, setDeps] = useState<Dep[] | null>(null);
 
@@ -16,16 +22,20 @@ export function useItemDependencies(
   const [depAddOpen, setDepAddOpen] = useState(false);
 
   useEffect(() => {
+    if (initial === PREFETCH_WAIT) return;
+    if (initial !== undefined) {
+      setDeps(initial.dependencies);
+      setDepBlocked(initial.blocked);
+      return;
+    }
     if (!itemId) return;
-    api<{ dependencies: Dep[]; blocked: boolean }>(
-      `/api/items/${itemId}/dependencies`,
-    )
+    api<DepList>(`/api/items/${itemId}/dependencies`)
       .then((d) => {
         setDeps(d.dependencies);
         setDepBlocked(d.blocked);
       })
       .catch(() => {});
-  }, [itemId]);
+  }, [itemId, initial]);
 
   const addDependency = useCallback(
     async (dependsOnItemId: string) => {

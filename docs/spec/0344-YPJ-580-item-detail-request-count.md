@@ -64,25 +64,33 @@
 
 ### S3
 
-`GET /api/items/{id}/detail?include=comments,attachments,checklist,dependencies,time,release,subitems,nav&view=…`:
-缺省 `include` 为空 = 只返票本体(向后兼容);每项带**首页**(评论/工时各 50 条,与前端 `PAGE_SIZE` 一致),后续翻页仍走原端点。**分页语义不动**(见 §5 真值表)。
+`GET /api/items/{id}/detail?include=comments,attachments,checklist,dependencies,time,release,subitems,nav`:
+缺省 `include` 为空 = 只返票本体(向后兼容)。
+
+**As-built(2026-12-19,`ItemDetailService` + `ItemController.detail()`)**
+
+- **`subitems` 段不是「直接子」**:返回项目全量票的 **6 字段投影**(`itemId/number/title/parentItemId/status/overdue`)。原因:编号直达(YPJ-384)要命中项目任一票、完成前子树处置(spec 0247 的 `blockingChildren`)要算孙级子孙——只给直接子会让两处静默失效(实测)。载荷实测(YPJ 562 张):全量 `ItemDto` 1.06MB / 294KB gzip,投影 ~90KB / 12KB gzip,因此**不**退回拉全量 ItemDto。客户端用它筛直接子、算编号命中与阻塞子树。
+- **`nav` 段只给桶**:返回 `{source: board|backlog|group|none, items, groupId}`,prev/next 与排序仍在客户端算(spec 0168 的看板 assignee 过滤是客户端 localStorage 状态,服务端算会分叉);`useItemNav` 因此删掉「board → backlog → 逐个组」的 1+N 请求链。
+- **前端接线 = 三态 `initial`**(`hooks/prefetch.ts` 的 `PREFETCH_WAIT`):`undefined` = 自己拉(旧语义,既有单测不受影响)/ `PREFETCH_WAIT` = 聚合未到先别发 / 值 = 就地种入。页面 `load()` 把 `/api/items/{id}` + 8 个 hook 的请求换成 1 条聚合。
+- **首屏条数**:聚合 1 + `/projects/{key}/meta` 1 + `feasibility` 1 + `activity` 1 = **4**(S2 的 12 → 4)。
+- **背离(显要)**:①评论/工时**不分页**(两个既有端点本来不分页),与本节原写的「带前 50 + hasMore」不同;②未知 include 用 **message** 点名(全局错误形状无 `fields` 字段);③`subitems` 段形状与同名端点**不同形**(见上条理由)。
 
 ## 5. 分页与失效真值表(S3)
 
 | 场景 | 行为 |
 |---|---|
-| 首屏 comments 数量 ≤ 50 | 聚合带全量,前端不发 `/comments` |
-| 首屏 comments > 50 | 聚合带前 50 + `hasMore=true`;「加载更多」走原 `/comments` 分页 |
-| 新增评论 | 仍走 `POST /comments`,返回后本地追加(不重拉整个 detail) |
+| 首屏 comments/工时 | **不分页**:聚合带既有端点全量(两处既有端点本来不分页) |
+| 新增评论/工时 | 仍走原有 POST,返回后页面调 `load()` 重拉聚合(请求数不增;不再本地拼整页) |
+| 节点切票(URL 变) | 聚合响应带 `forItem`,页面只在 `forItem === itemId` 时喂给各 hook,避免串票 |
 | 别处改了票(别的 agent/CLI) | 点页头刷新(YPJ-488)→ 重新拉聚合端点 |
-| 请求 `include` 含未知项 | 400(`fields` 指出未知项),不静默忽略 |
+| 请求 `include` 含未知项 | 400,message 点名未知项(全局错误形状无 `fields`) |
 
 ## 6. 验收标准
 
 - [ ] S1:进一张票首屏 GET ≤ **18**;切到「依赖+清单」只多发 **1** 条(清单);子条目区正确(取到自己的子、不串别人的)
 - [ ] S1:prev/next 与改前一致(板内/backlog/组内三种来源各测一次;边界 Snackbar 仍工作)
 - [ ] S2:首屏 ≤ **12**;同项目切第二张票,项目级请求 **0** 条;改成员/类型后不出现过期数据(TTL 内可接受)
-- [ ] S3:首屏 ≤ **4**;评论/工时「加载更多」仍工作;`api.http` 覆盖新端点;OpenAPI 可见
+- [ ] S3:首屏 ≤ **4**;评论/工时列表与所有页签内容与改前一致(内容不漏、不漏 loading);`api.http` 覆盖新端点;OpenAPI 可见
 - [ ] 每片:`npm test` 全绿 + tsc 0 错 + format/ratio 绿;后端改动 `gradle build` + `integrationTest` 绿
 
 ## 7. 开放决策(默认已给,不另行等)

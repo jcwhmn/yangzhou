@@ -571,6 +571,14 @@ class ItemService(
         }
     }
 
+    /** YPJ-580 S3(spec 0344):详情页聚合需要项目 key(派生视图/nav 桶),读门同 `get`。 */
+    @Transactional(readOnly = true)
+    fun projectKeyOf(itemId: UUID): String {
+        val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId)
+        return projectOf(item.projectObjectId).key
+    }
+
     @Transactional(readOnly = true)
     fun get(itemId: UUID): ItemDto {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")

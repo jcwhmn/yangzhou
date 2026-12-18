@@ -5,7 +5,13 @@ import { api } from "@/lib/api";
 
 import type { AttachmentDto, AttachmentUploaded } from "../types";
 
-export function useItemAttachments(itemId: string) {
+import { PREFETCH_WAIT } from "./prefetch";
+
+export function useItemAttachments(
+  itemId: string,
+  /** YPJ-580 S3(spec 0344):聚合首屏带入的附件(未到传 PREFETCH_WAIT,undefined = 自己拉) */
+  initial?: AttachmentDto[] | typeof PREFETCH_WAIT,
+) {
   const [attachments, setAttachments] = useState<AttachmentDto[]>([]);
 
   // YPJ-567(spec 0332):首拉与重拉同一实现——评论发送后 page 组装层调 reload 刷附件区
@@ -17,8 +23,13 @@ export function useItemAttachments(itemId: string) {
   }, [itemId]);
 
   useEffect(() => {
+    if (initial === PREFETCH_WAIT) return;
+    if (initial !== undefined) {
+      setAttachments(initial);
+      return;
+    }
     reload().catch(() => {});
-  }, [reload]);
+  }, [reload, initial]);
 
   const upload = useCallback(
     async (file: File) => {

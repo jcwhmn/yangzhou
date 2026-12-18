@@ -21,6 +21,7 @@ import java.util.UUID
 class ItemController(
     private val service: ItemService,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
+    private val detailService: ItemDetailService,
 ) {
     @PostMapping("/projects/{key}/items")
     @ResponseStatus(HttpStatus.CREATED)
@@ -51,15 +52,9 @@ class ItemController(
         @PathVariable key: String,
         // YPJ-575(spec 0339 D3):view=nav 走侧栏轻量投影(契约加法,缺省行为不变)
         @RequestParam(required = false) view: String?,
-        // YPJ-580(spec 0344 S1):父票过滤——只为取子条目时不再拉全项目票(契约加法,缺省行为不变)
-        @RequestParam(required = false) parentId: UUID?,
     ): Any {
         projectGuard.requireMember(key) // 行 6/7:项目内成员可读(spec 0182 读门)
-        return when {
-            parentId != null -> service.list(key).filter { it.parentItemId == parentId }
-            view == "nav" -> service.listNav(key)
-            else -> service.list(key)
-        }
+        return if (view == "nav") service.listNav(key) else service.list(key)
     }
 
     /** YPJ-238(spec 0166 §3.1):看板列内箭头排序(move 交换);响应带该列全序。 */
@@ -95,6 +90,13 @@ class ItemController(
     fun get(
         @PathVariable itemId: UUID,
     ): ItemService.ItemDto = service.get(itemId)
+
+    /** YPJ-580 S3(spec 0344):首屏聚合——item + `include=comments,attachments,checklist,dependencies,time,release,subitems,nav`。 */
+    @GetMapping("/items/{itemId}/detail")
+    fun detail(
+        @PathVariable itemId: UUID,
+        @RequestParam(required = false) include: String? = null,
+    ): ItemDetailService.ItemDetailDto = detailService.detail(itemId, include)
 
     @PutMapping("/items/{itemId}/requirements")
     fun replaceRequirements(

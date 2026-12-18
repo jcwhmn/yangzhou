@@ -52,6 +52,7 @@ import {
   type ReqRow,
   type AttrRow,
   type SearchHit,
+  type ItemDetail,
   UUID_RE,
 } from "./types";
 import { RequirementsDialog } from "./components/RequirementsDialog";
@@ -76,6 +77,7 @@ import { useItemTime } from "./hooks/useItemTime";
 import { useItemDependencies } from "./hooks/useItemDependencies";
 import { useItemChecklist } from "./hooks/useItemChecklist";
 import { useSubitems } from "./hooks/useSubitems";
+import { PREFETCH_WAIT } from "./hooks/prefetch";
 import { useDebouncedAutoSave } from "./hooks/useDebouncedAutoSave";
 import { useItemRelease } from "./hooks/useItemRelease";
 
@@ -85,6 +87,10 @@ function fmtOffsetMin(m: number): string {
   const h = m / 60;
   return `${Number.isInteger(h) ? h : h.toFixed(1)}h`;
 }
+
+/** YPJ-580 S3(spec 0344):首屏一次带回的段——~item 本体 + 8 段,页面自己的 4 条请求里的第一条 */
+const DETAIL_INCLUDE =
+  "comments,attachments,checklist,dependencies,time,release,subitems,nav";
 
 export default function ItemDetailPage() {
   const { key, itemId: paramId } = useParams<{ key: string; itemId: string }>();
@@ -137,6 +143,12 @@ export default function ItemDetailPage() {
   }, [paramId, key, resolvedId, router]);
 
   const [item, setItem] = useState<Item | null>(null);
+
+  // YPJ-580 S3(spec 0344):聚合首屏;带 forItem 防止切票时把上一张票的载荷喂给新票的 hook
+  const [detail, setDetail] = useState<{
+    forItem: string;
+    data: ItemDetail;
+  } | null>(null);
 
   const [statuses, setStatuses] = useState<Status[]>([]);
 
@@ -295,8 +307,8 @@ export default function ItemDetailPage() {
   const load = useCallback(async () => {
     if (!itemId) return;
 
-    const [it, feas, acts, meta] = await Promise.all([
-      api<Item>(`/api/items/${itemId}`),
+    const [detailRes, feas, acts, meta] = await Promise.all([
+      api<ItemDetail>(`/api/items/${itemId}/detail?include=${DETAIL_INCLUDE}`),
 
       api<Feasibility>(`/api/items/${itemId}/feasibility`),
 
@@ -312,6 +324,10 @@ export default function ItemDetailPage() {
     ]);
 
     const project = meta.project;
+
+    const it = detailRes.item;
+
+    setDetail({ forItem: itemId, data: detailRes });
 
     setMilestones(meta.milestones);
 
@@ -374,6 +390,8 @@ export default function ItemDetailPage() {
   }, [load]);
 
   // ---- 领域 hooks(YPJ-257 页面重构:评论/工时/依赖/清单/子条目/release/导航)----
+  // YPJ-580 S3(spec 0344):各域改吃聚合首屏;未到(PREFETCH_WAIT)不发自拉请求
+  const d = detail?.forItem === itemId ? detail.data : null;
   const {
     comments,
     newComment,
@@ -383,7 +401,7 @@ export default function ItemDetailPage() {
     drafts,
     uploadDrafts,
     removeDraft,
-  } = useItemComments(itemId);
+  } = useItemComments(itemId, d?.comments ?? PREFETCH_WAIT);
 
   const {
     attachments,
@@ -391,12 +409,13 @@ export default function ItemDetailPage() {
     remove: removeAttachment,
     downloadUrl: openAttachment,
     reload: reloadAttachments,
-  } = useItemAttachments(itemId);
+  } = useItemAttachments(itemId, d?.attachments ?? PREFETCH_WAIT);
 
   const { releases, releaseId, setReleaseMembership } = useItemRelease(
     key,
     itemId,
     setError,
+    d?.release ?? PREFETCH_WAIT,
   );
 
   const {
@@ -414,7 +433,7 @@ export default function ItemDetailPage() {
     deleteEntry,
     loadSuggestions,
     logSuggestion,
-  } = useItemTime(itemId, setError, flushAndLoad);
+  } = useItemTime(itemId, setError, flushAndLoad, d?.time ?? PREFETCH_WAIT);
 
   // YPJ-396:计时只允许 In Progress 票——非 ACTIVE 确认后迁 ACTIVE(position 最小)再开计时
   const itemStatusType = item
@@ -452,7 +471,7 @@ export default function ItemDetailPage() {
     setDepAddOpen,
     addDependency,
     removeDep,
-  } = useItemDependencies(itemId, setError);
+  } = useItemDependencies(itemId, setError, d?.dependencies ?? PREFETCH_WAIT);
 
   const {
     checklist,
@@ -465,7 +484,8 @@ export default function ItemDetailPage() {
     itemId,
     setError,
     tab === t.item.detailTabs.indexOf("依赖+清单"),
-  ); // YPJ-580(spec 0344 S1):页签激活才拉
+    d?.checklist ?? PREFETCH_WAIT,
+  ); // YPJ-580(spec 0344 S1):页签激活才拉;S3 起由聚合带入
 
   const {
     subitems,
@@ -514,15 +534,16 @@ export default function ItemDetailPage() {
     estRequired
       ? { value: String(estDefault.value), unit: estDefault.unit }
       : null,
+    d?.subitems ?? PREFETCH_WAIT,
   );
 
   const { nav, navEdge, setNavEdge } = useItemNav(
     item,
     itemId,
     key,
-    sprints,
     statuses,
     commitDraft, // spec 0279:切票前先交草稿
+    d?.nav ?? PREFETCH_WAIT,
   );
 
   const flashSaved = () => {
