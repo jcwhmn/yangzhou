@@ -121,4 +121,32 @@ prometheus 容器经 `host.docker.internal:9090/9091/9092` 抓**只绑宿主 127
 
 ## 6. As-built(实施后补)
 
-(实施完成后回填)
+| 文件 | 改动 |
+|---|---|
+| `infra/compose/docker-compose.yaml` | +`prometheus`(prom/prometheus:**v3.5.0**,`127.0.0.1:9093:9090`,`extra_hosts: host-gateway`,卷 `prometheus_data`,保留 15d)+ `grafana`(**12.2.0**,`127.0.0.1:3030:3000`,卷 `grafana_data`,挂 provisioning 与 dashboards);rustfs 定义一字未动 |
+| `infra/compose/prometheus.yml` | 新建:job `yangzhou-api`,`metrics_path: /actuator/prometheus`,三 target(9090 prod / 9091 dev / 9092 test)各带 `env` 标签 |
+| `infra/compose/grafana/provisioning/datasources/prometheus.yml` | 新建:数据源 `Prometheus`(uid `prometheus`,url `http://prometheus:9090`,`isDefault: true`) |
+| `infra/compose/grafana/provisioning/dashboards/yangzhou.yml` | 新建:file provider,folder `yangzhou` |
+| `infra/compose/grafana/dashboards/jvm-4701.json` / `spring-boot-11378.json` | 社区看板原样(4701 rev33 schema14 rows 版 9 行;11378 rev16 schema20 42 面板);**唯一改动** = 删 `__inputs` + `${DS_PROMETHEUS}` → 数据源名 `Prometheus`,查询表达式一字未改 |
+| `script/dev-infra.ps1` | `up` 提示补 prometheus/grafana 两行;`down` 注释补两个新卷 |
+| `docs/agent/environment.md` | 「日志在哪看」节后追加「Prometheus 与 Grafana 在哪看」子节(入口/targets 页/看板 folder/退路指引) |
+
+### 6.1 实跑验证(2026-12-19,本机)
+
+- `dev-infra.ps1 up` 后 `prometheus`/`grafana`/`rustfs` 三容器 running;`rustfs 9000` 健康检查仍 200(**既有服务不受影响**)。
+- `http://127.0.0.1:9093/api/v1/targets`:`env=dev` **UP**、`env=test` **UP**、`env=prod` **down**(原因见 §6.3)。
+- **0342 §4.6 的「待实测前提」有正向结论**:prometheus 容器经 `host.docker.internal:9091/9092` **成功抓到只绑宿主 `127.0.0.1` 的 actuator** ⇒ 三条退路**不需要启用**(Docker Desktop 的 vpnkit 转发生效)。
+- 数据源:`GET /api/datasources` → `Prometheus`(default,url `http://prometheus:9090`);看板:`/api/search` → folder `yangzhou` 下 `JVM (Micrometer)` + `Spring Boot 2.1 System Monitor`。
+- 面板查询抽查(instance=`host.docker.internal:9092`,application=`yangzhou-api`):QPS `sum(rate(...count[1m]))≈0.11`、延迟 `max(...seconds_max)≈179ms`、`hikaricp_connections{pool="HikariPool-1"}=5`、堆 `jvm_memory_used_bytes{area="heap"}≈355MB`、`histogram_quantile(0.95,…bucket…)≈171ms`。
+- `netstat`:`127.0.0.1:9093` / `127.0.0.1:3030` LISTENING(只回环,不是 0.0.0.0)。
+
+### 6.2 实跑抓出的两个 430 侧缺口(已回修进 spec 0346 + 430 分支)
+
+1. **`application` 标签不存在**:Boot 4 不再自动加 → 社区看板的变量 `label_values(application)` 全空、面板 No data。修:`management.metrics.tags.application: ${spring.application.name}`。
+2. **没有 `_bucket` 序列**:计时器默认只出 `_count/_sum/_max` ⇒ `histogram_quantile()` 查 p95 得空。修:`management.metrics.distribution.percentiles-histogram.http.server.requests: true`。
+
+### 6.3 未完成/限制
+
+- **`env=prod` target 仍 DOWN**:prod 容器的 `up` 需要 `infra/compose/prod.env`(gitignored,**只在主 checkout `D:/code/yangzhou`**,worktree 无)⇒ 在 worktree `rebuild prod` 会在 `docker compose up -d` 处报 `env file not found`,容器不重建。**prod 的重建与 9090/9093 的 prod target 验收在 430 合入 main 后**从主 checkout 做(部署动作,属用户/老大节点)。
+- 错误率面板当前只看到 `status=200`(环境里还没有 4xx/5xx 样本);表达式 `status=~"5.."` 已验证可用,真出错误即有数。
+- Grafana 管理员密码用默认 `admin`(仅回环;要改经 `GRAFANA_ADMIN_PASSWORD`),不做初始化改密流程。
