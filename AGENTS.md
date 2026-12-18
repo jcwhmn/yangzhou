@@ -28,6 +28,9 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 
 **交票不停手,取活七源(2026-12-20 立;2026-12-19 扩源+定停手判据)**:开发 agent 到 `move QA` 为止;e2e/api.http 归 QA,不建 PR(PR 由 Runner 或原开发者在手测通过后建)。交票后按 `workflow.md` §9.1 **七源**取活(① failed check ② 通过的 manual test ③ failed QA ④ 当前 sprint 本人 To Do 第一项 ⑤ 本人 backlog(提案) ⑥ 未派工票(提案) ⑦ 不计 WIP 的主线维护:侦察/复测台账/PR 巡检/下票预研),**取到即开工,不等指令**。停手只有一种合法条件:**§9.2 五条判据全满**(三表无红 + 1–4 源空 + 5/6 源提案已发 + 7 源已尽 + handoff 已写)。**等待人工手测不算停手理由**——WIP 仍有额度就必须继续取活。违反判据停手 = 空转事故。
 
+> 七源清单一次拿全:`node script/next-work.mjs --as 老大`(只读;唤醒时 wake-watcher 自动带前 3 条进唤醒语)。
+
+
 ## 真相源(动笔前按触发条件读)
 
 **领域与需求:**
