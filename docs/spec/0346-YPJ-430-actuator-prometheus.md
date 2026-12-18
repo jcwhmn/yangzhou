@@ -63,6 +63,7 @@ dev / test 的 yml 只覆盖 `management.server.port`(9091 / 9092),`address` 继
 
 - `exposure.include` 用**白名单**:只开三项,`env`/`beans`/`heapdump` 默认不开也不进白名单。
 - 指标面由此零代码到手:`http_server_requests_seconds_*`(含 `uri`/`status`/`outcome` 标签)、`hikaricp_connections_*`、`jvm_*`、`process_*`。
+- **`management.metrics.distribution.percentiles-histogram.http.server.requests: true`**:计时器默认只出 `_count`/`_sum`/`_max`,**没有 `_bucket`** → `histogram_quantile()` 查 p95 得空(实测 `NONE`)。开原生直方图才有分位,YPJ-431 看板的「p95」面板依赖它;代价是 bucket 序列基数(每 uri×status 一组 le)。
 - **`management.metrics.tags.application: ${spring.application.name}`**:Boot 4 不再自动加 `application` 标签(实测抓取结果只有 `env`/`instance`),而 YPJ-431 要导入的社区看板 4701/11378 恰恰用 `label_values(application)` 做变量 —— 不补这一行,看板变量为空、面板全 No data。一行换来「community 看板直接可用」,不自己造。
 - health 细节默认 `never`(不暴露 db/磁盘细节),不动。
 

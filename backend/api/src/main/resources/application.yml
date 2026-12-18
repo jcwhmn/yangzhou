@@ -37,6 +37,11 @@ management:
       # YPJ-430/431(spec 0347 §3.3):社区看板 4701/11378 的变量是 label_values(application),
       # Boot 4 不再自动加该 tag(实测只有 env/instance)→ 显式补,否则看板变量全空、面板 No data
       application: ${spring.application.name}
+    distribution:
+      # 计时器默认只出 _count/_sum/_max,没有 _bucket ⇒ histogram_quantile() 查不到 p95(实测 NONE)。
+      # 开 Prometheus 原生直方图才有分位,YPJ-431 看板的 p95 面板依赖它。
+      percentiles-histogram:
+        http.server.requests: true
   endpoints:
     web:
       exposure:
