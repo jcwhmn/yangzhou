@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** YPJ-428(spec 0344):请求级 traceId 的建立、写入日志事件、finally 清理。 */
+/** YPJ-428(spec 0345):请求级 traceId 的建立、写入日志事件、finally 清理。 */
 class AccessLogFilterTest {
     private val filter = AccessLogFilter(ObjectMapper())
     private val logAppender = ListAppender<ILoggingEvent>().apply { start() }

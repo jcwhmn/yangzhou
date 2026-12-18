@@ -3,7 +3,7 @@
      dev/test = 仅控制台;prod/default = 控制台 + logs/ 滚动文件(50MB × 14 天,总量 ≤1GB)。
      pattern 含 类简名:行号 + [线程] —— D2 拍板:prod 也保留 %L(排障第一需求)。 -->
 <configuration>
-    <!-- YPJ-428(spec 0344):[%X{traceId}] = 请求级 id(AccessLogFilter 入口 put / finally remove);无 MDC 的启动行与调度行渲染为空 [] -->
+    <!-- YPJ-428(spec 0345):[%X{traceId}] = 请求级 id(AccessLogFilter 入口 put / finally remove);无 MDC 的启动行与调度行渲染为空 [] -->
     <property name="PATTERN" value="%d{HH:mm:ss.SSS} %-5level [%thread] [%X{traceId}] %logger{0}:%L - %msg%n"/>
 
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">

@@ -27,7 +27,7 @@ import java.nio.charset.StandardCharsets
  * 级别:写操作 INFO / 其余 DEBUG(logger yangzhou.api.access,yml 可调)。
  */
 /**
- * YPJ-428(spec 0344):显式排在**最前**——比 Spring Security 的 `springSecurityFilterChain`(order -100)还早,
+ * YPJ-428(spec 0345):显式排在**最前**——比 Spring Security 的 `springSecurityFilterChain`(order -100)还早,
  * 否则 MDC 建得比安全链晚,401 拒因那几行会落成 `[]`。
  */
 @Component

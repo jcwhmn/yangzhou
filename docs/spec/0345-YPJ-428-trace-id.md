@@ -1,4 +1,4 @@
-# Spec 0344 — YPJ-428 请求级 traceId(MDC)+ ApiError 响应体 traceId
+# Spec 0345 — YPJ-428 请求级 traceId(MDC)+ ApiError 响应体 traceId
 
 > 来源:YPJ-428(2026-12-10 用户拍板立票);调研文档 `D:\obsidian\projects\yangzhou\后端日志与可观测性调研.md`(2026-12-05)。
 > **本票是 AGENTS.md「不加 MDC/关联 ID」的第二处新决策豁免**——第一处是 427 的 `logback-spring.xml`(spec 0343)。

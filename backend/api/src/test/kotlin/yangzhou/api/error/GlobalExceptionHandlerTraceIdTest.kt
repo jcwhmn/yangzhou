@@ -11,7 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** YPJ-428(spec 0344):`ApiError.traceId` 只给 5xx(0342 §4.5 不允许扩成所有响应)。 */
+/** YPJ-428(spec 0345):`ApiError.traceId` 只给 5xx(0342 §4.5 不允许扩成所有响应)。 */
 class GlobalExceptionHandlerTraceIdTest {
     private val handler = GlobalExceptionHandler()
     private val request = MockHttpServletRequest("GET", "/api/items")

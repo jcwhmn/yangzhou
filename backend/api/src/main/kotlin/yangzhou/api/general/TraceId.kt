@@ -3,7 +3,7 @@ package yangzhou.api.general
 import org.slf4j.MDC
 import java.util.UUID
 
-/** YPJ-428(spec 0344):请求级 traceId 的唯一入口——MDC 键、生成、读取都从这里走,避免字面量散落。 */
+/** YPJ-428(spec 0345):请求级 traceId 的唯一入口——MDC 键、生成、读取都从这里走,避免字面量散落。 */
 object TraceId {
     const val KEY = "traceId"
 

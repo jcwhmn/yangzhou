@@ -18,7 +18,7 @@ data class ApiError(
     val message: String,
     val path: String,
     val fields: Map<String, String>? = null,
-    /** YPJ-428(spec 0344):仅 5xx 有值(8 位十六进制),4xx 恒 null——0342 §4.5 不允许扩成所有响应。 */
+    /** YPJ-428(spec 0345):仅 5xx 有值(8 位十六进制),4xx 恒 null——0342 §4.5 不允许扩成所有响应。 */
     val traceId: String? = null,
 )
 
