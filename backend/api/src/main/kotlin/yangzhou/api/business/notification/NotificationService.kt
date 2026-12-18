@@ -203,13 +203,17 @@ class NotificationService(
         val action: ActionDto?,
     )
 
-    /** 自己的通知;未读在前,最近 50 条;action = 下一列(当前非 final 才有),读时现算。 */
+    /** 自己的通知;未读在前,同组按创建时间倒序(id 兜底,objectId 是随机 UUID 不作排序键),最近 50 条;action = 下一列(当前非 final 才有),读时现算。 */
     fun list(): List<NotificationDto> {
         val meId = memberService.current().objectId!!
         val rows =
             notifications
                 .findByRecipientMemberObjectId(meId)
-                .sortedWith(compareByDescending<Notification> { it.readAt == null }.thenByDescending { it.objectId })
+                .sortedWith(
+                    compareByDescending<Notification> { it.readAt == null }
+                        .thenByDescending { it.createdAt }
+                        .thenByDescending { it.id },
+                )
                 .take(50)
         if (rows.isEmpty()) return emptyList()
         val itemMap = items.findAllByObjectIdIn(rows.map { it.itemObjectId }).associateBy { it.objectId }

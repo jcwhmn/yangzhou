@@ -207,14 +207,65 @@ class NotificationServiceUnitTest {
         private fun notif(
             id: Long,
             read: Boolean = false,
+            createdAt: java.time.Instant = java.time.Instant.now(),
+            objectId: UUID = UUID.randomUUID(),
         ) = Notification(
             id = id,
+            objectId = objectId,
             recipientMemberObjectId = creatorObjectId,
             itemObjectId = UUID(0, 1),
             kind = KIND_STATUS,
             actorMemberObjectId = assigneeId,
             readAt = if (read) java.time.Instant.now() else null,
+            createdAt = createdAt,
         )
+
+        private fun stubListViews() {
+            every { items.findAllByObjectIdIn(any()) } returns listOf(item)
+            every { members.findAllByObjectIdIn(any()) } returns listOf(assignee)
+            every { projects.findByObjectId(projectObjectId) } returns (project)
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(openStatus)
+        }
+
+        @Test
+        fun unreadGroupOrderedByCreatedAtDescNotByObjectId() {
+            // spec 0336(YPJ-566):最新者刻意给最小 objectId,证明排序不依赖随机 UUID
+            val base = java.time.Instant.parse("2026-12-18T10:00:00Z")
+            val newest = notif(2L, createdAt = base.plusSeconds(3), objectId = UUID(0, 1))
+            val middle = notif(3L, createdAt = base.plusSeconds(2), objectId = UUID(0, 2))
+            val oldest = notif(1L, createdAt = base.plusSeconds(1), objectId = UUID(1, 1))
+            every { notifications.findByRecipientMemberObjectId(creatorObjectId) } returns listOf(oldest, newest, middle)
+            stubListViews()
+            assertEquals(
+                listOf(newest.objectId, middle.objectId, oldest.objectId),
+                service.list().map { it.notificationId },
+            )
+        }
+
+        @Test
+        fun sameCreatedAtTieBrokenByIdDesc() {
+            val same = java.time.Instant.parse("2026-12-18T10:00:00Z")
+            val a = notif(1L, createdAt = same, objectId = UUID(1, 1))
+            val b = notif(3L, createdAt = same, objectId = UUID(0, 1))
+            val c = notif(2L, createdAt = same, objectId = UUID(0, 2))
+            every { notifications.findByRecipientMemberObjectId(creatorObjectId) } returns listOf(a, b, c)
+            stubListViews()
+            assertEquals(listOf(b.objectId, c.objectId, a.objectId), service.list().map { it.notificationId })
+        }
+
+        @Test
+        fun unreadFirstEvenIfOlderAndReadGroupOrderedByCreatedAt() {
+            val base = java.time.Instant.parse("2026-12-18T10:00:00Z")
+            val unreadOld = notif(1L, createdAt = base.plusSeconds(1), objectId = UUID(0, 9))
+            val readNewer = notif(3L, read = true, createdAt = base.plusSeconds(5), objectId = UUID(0, 2))
+            val readOlder = notif(2L, read = true, createdAt = base.plusSeconds(4), objectId = UUID(0, 8))
+            every { notifications.findByRecipientMemberObjectId(creatorObjectId) } returns listOf(readNewer, readOlder, unreadOld)
+            stubListViews()
+            assertEquals(
+                listOf(unreadOld.objectId, readNewer.objectId, readOlder.objectId),
+                service.list().map { it.notificationId },
+            )
+        }
 
         @Test
         fun unreadFirstCapped50AndActionComputed() {
