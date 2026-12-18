@@ -155,3 +155,13 @@ ports:
 - `gradle build` 绿(含 ktlint + 覆盖率门禁)。
 - `gradle :api:integrationTest --tests "yangzhou.api.general.ActuatorApiTest"` 绿(2 例:管理端口指标 200 / 业务端口不含指标)。
 - 三实例 9090/9091/9092 实跑与 compose 映射验收:见 `## 验证清单`(票面,交 QA)。
+### 6.1 实施踩坑(保留,警示)
+
+1. **`application.yml` 里插块把 `server.compression` 挤走了**:第一版把 `management:` 插在 `server.error` 与 `server.compression` 之间 → YAML 里 `compression` 缩进到 `management` 下,`server.compression` 静默失效。全量 `integrationTest` 的 `PerfP0ApiTest > responseCompression` 立刻红(`>1KB 响应应压缩,实际头=[…]`),单测与 build 全绿也发现不了。**教训:往 yml 顶层插块,一定插在整块结束之后,单元测试抓不到配置语义回归,只有集成测/handler 级断言能。**
+2. **自动 checkpoint commit 会混进分支历史**:实施中工作区被自动提交成 `WIP …(工作区 checkpoint,未完)`,导致 spec 不是第一个 commit → `reset --soft` 到 main 重排成「spec 提交 → 实现提交」两笔。
+
+### 6.2 验证记录
+
+- `gradle build` 绿(ktlint + 覆盖率门禁 + 全量单测)。
+- `gradle integrationTest` **全量绿 601 例 14m56s**(含新增 `ActuatorApiTest` 2 例、`SecurityConfigUnitTest` 新增 1 条、"responseCompression" 回归位)。
+- 三实例 9090/9091/9092 实跑 = 票面「验证清单」,交 QA。
