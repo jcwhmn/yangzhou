@@ -51,9 +51,15 @@ class ItemController(
         @PathVariable key: String,
         // YPJ-575(spec 0339 D3):view=nav 走侧栏轻量投影(契约加法,缺省行为不变)
         @RequestParam(required = false) view: String?,
+        // YPJ-580(spec 0344 S1):父票过滤——只为取子条目时不再拉全项目票(契约加法,缺省行为不变)
+        @RequestParam(required = false) parentId: UUID?,
     ): Any {
         projectGuard.requireMember(key) // 行 6/7:项目内成员可读(spec 0182 读门)
-        return if (view == "nav") service.listNav(key) else service.list(key)
+        return when {
+            parentId != null -> service.list(key).filter { it.parentItemId == parentId }
+            view == "nav" -> service.listNav(key)
+            else -> service.list(key)
+        }
     }
 
     /** YPJ-238(spec 0166 §3.1):看板列内箭头排序(move 交换);响应带该列全序。 */

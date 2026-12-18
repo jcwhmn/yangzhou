@@ -488,7 +488,11 @@ export default function ItemDetailPage() {
     addCheckEntry,
     toggleCheckEntry,
     removeCheckEntry,
-  } = useItemChecklist(itemId, setError);
+  } = useItemChecklist(
+    itemId,
+    setError,
+    tab === t.item.detailTabs.indexOf("依赖+清单"),
+  ); // YPJ-580(spec 0344 S1):页签激活才拉
 
   const {
     subitems,

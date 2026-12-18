@@ -80,7 +80,10 @@ export function useSubitems(
     if (!itemId) return;
 
     try {
-      const list = await api<Item[]>(`/api/projects/${key}/items`);
+      // YPJ-580(spec 0344 S1):只取本票的子条目(改前拉全项目票)
+      const list = await api<Item[]>(
+        `/api/projects/${key}/items?parentId=${itemId}`,
+      );
 
       setAllItems(list);
 

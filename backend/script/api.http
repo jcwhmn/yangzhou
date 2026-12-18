@@ -554,6 +554,40 @@ Authorization: Bearer {{token}}
     if (JSON.stringify(keys) !== JSON.stringify(want)) throw new Error("view=nav 投影应恰好 6 字段 " + JSON.stringify(want) + ",实际 " + JSON.stringify(keys));
  %}
 
+### 列表——parentId 只回子条目(YPJ-580 spec 0344 S1:自含节,自建父 + 两子 + 一个对照)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "父票 {{run}}", "container": true }
+
+> {%
+    client.global.set("p580Parent", response.body.itemId);
+%}
+
+### parentId 子甲
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "子甲 {{run}}", "parentItemId": "{{p580Parent}}" }
+
+### parentId 子乙
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "子乙 {{run}}", "parentItemId": "{{p580Parent}}" }
+
+### 列表——parentId 过滤:只回该父的两个子,不混其它票
+GET {{host}}/api/projects/{{pkey}}/items?parentId={{p580Parent}}
+Authorization: Bearer {{token}}
+
+> {%
+    if (!Array.isArray(response.body) || response.body.length !== 2) throw new Error("parentId 应恰好回 2 个子条目,实际 " + (response.body && response.body.length));
+    if (!response.body.every((it) => it.parentItemId === client.global.get("p580Parent"))) throw new Error("parentId 过滤串入了其它票");
+%}
+
 ### item 详情
 GET {{host}}/api/items/{{itemId}}
 Authorization: Bearer {{token}}
