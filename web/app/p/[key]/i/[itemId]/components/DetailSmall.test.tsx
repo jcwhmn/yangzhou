@@ -87,6 +87,7 @@ describe("ActivityTab", () => {
   it("DS3:actor 兜底 + old→new + kind 中文映射", () => {
     render(
       <ActivityTab
+        onRefresh={() => {}}
         activity={[
           activity({ objectId: "a1", actorMemberId: null }),
           activity({ objectId: "a2", actorMemberId: "u9" }),
@@ -107,7 +108,13 @@ describe("ActivityTab", () => {
   });
 
   it("DS4:空活动只有标题", () => {
-    render(<ActivityTab activity={[]} memberNames={new Map()} />);
+    render(
+      <ActivityTab
+        activity={[]}
+        onRefresh={() => {}}
+        memberNames={new Map()}
+      />,
+    );
     expect(screen.getByText("活动日志")).toBeTruthy();
     expect(screen.queryByText(/→/)).toBeNull();
   });

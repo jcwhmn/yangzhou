@@ -264,6 +264,8 @@ export default function ItemDetailPage() {
   const [launchAskId, setLaunchAskId] = useState<string | null>(null); // YPJ-104:挂 planned 后提示激活(spec 0105)
 
   const [error, setError] = useState("");
+  // YPJ-488(spec 0341):活动刷新用局部态——不复用 saving(那是「保存回填期锁字段」的语义)
+  const [refreshingActivity, setRefreshingActivity] = useState(false);
 
   // YPJ-244(spec 0151)切片2:due/estimate 后写者为准——本编辑会话 dirty 跟踪,保存时后改字段后发 PATCH
   const [dueDirty, setDueDirty] = useState(false);
@@ -384,6 +386,18 @@ export default function ItemDetailPage() {
 
   useEffect(() => {
     load().catch((e) => setError(e.message));
+  }, [load]);
+
+  // YPJ-488(spec 0341):活动日志刷新——整页 re-fetch,失败走既有 error 通道
+  const reloadActivity = useCallback(async () => {
+    setRefreshingActivity(true);
+    try {
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "加载失败");
+    } finally {
+      setRefreshingActivity(false);
+    }
   }, [load]);
 
   // ---- 领域 hooks(YPJ-257 页面重构:评论/工时/依赖/清单/子条目/release/导航)----
@@ -1037,8 +1051,13 @@ export default function ItemDetailPage() {
             />
           )}
 
-          {tab === 1 && activity.length > 0 && (
-            <ActivityTab activity={activity} memberNames={memberNames} />
+          {tab === 1 && (
+            <ActivityTab
+              activity={activity}
+              onRefresh={() => void reloadActivity()}
+              refreshing={refreshingActivity}
+              memberNames={memberNames}
+            />
           )}
 
           {tab === 2 && feasibility && (

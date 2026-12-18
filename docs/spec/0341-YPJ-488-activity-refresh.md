@@ -52,3 +52,15 @@
 - 不做局部活动端点(`GET /items/{id}/activity` 单独拉)——页面 `load()` 已一并拉,单点刷新整页数据代价可接受且与「保存后 re-fetch」一致。
 - 不顺手把中文硬写外置到 `texts.ts`。
 - 不加自动刷新/轮询。
+## 6. As-built(2026-12-18 编码完成)
+
+与 §2 设计一致,两处如实记录:
+
+1. **未加 Tooltip**:初版给 IconButton 套 `Tooltip title={t.board.refresh}` + `<span>` 包装,结果 DOM 出现两个 `aria-label="刷新"`(`Tooltip` 的 title 会设到包装节点上),`getByLabelText("刷新")` 命中歧义。按 `BoardHeader` 既有范式去掉 Tooltip,只用 `aria-label`(屏幕阅读器与测试都有名称)。
+2. **两处既有测试文件补 `onRefresh`**:`ActivityTab.test.tsx` 与 `DetailSmall.test.tsx` 的既有用例渲染 `ActivityTab` 时必须显式传新 prop(必填),用 `() => {}` 占位;断言语义未动。
+
+新增用例 3 条(AR1 点击调一次 / AR2 refreshing 禁用且不触发 / AR3 空态仍可点)。
+
+**取证**:`npm test` 101 文件 / **1169 用例全绿**;`npx tsc --noEmit` 0 错;`npm run format:check` 绿;`node --test scripts/visual-lint.test.mjs` 6/6 绿;`npm run ratio` 2768/177 = 15.64 ≥ 8:PASS。
+
+**未做**:活动空态的「暂无活动」与标题仍为中文硬写(存量风格,外置属独立清理票,见 §5)。
