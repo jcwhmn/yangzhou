@@ -7,14 +7,12 @@ import { activityLabel, activityReason, type Activity } from "../types";
 
 const PAGE_SIZE = 50;
 
-/** ActivityTab(YPJ-251 自 page.tsx 搬出,零语义变化) */
+/** ActivityTab(YPJ-251 自 page.tsx 搬出,零语义变化;YPJ-488/spec 0341 加空态,刷新按钮在页头 ItemHeader) */
 export function ActivityTab({
   activity,
-
   memberNames,
 }: {
   activity: Activity[];
-
   memberNames: Map<string, string>;
 }) {
   const [visible, setVisible] = useState(PAGE_SIZE);
@@ -28,6 +26,12 @@ export function ActivityTab({
       <Typography variant="h6" gutterBottom>
         活动日志
       </Typography>
+
+      {activity.length === 0 && (
+        <Typography variant="caption" color="text.secondary">
+          暂无活动
+        </Typography>
+      )}
 
       <Stack spacing={0.5}>
         {shown.map((a) => (

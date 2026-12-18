@@ -147,3 +147,11 @@ describe("ActivityTab", () => {
     ).toBeNull();
   });
 });
+
+/** spec 0341(YPJ-488):刷新按钮在页头 ItemHeader(常驻),活动为空时仍要有空态。 */
+describe("ActivityTab 空态", () => {
+  it("AR3:空活动显示「暂无活动」", () => {
+    render(<ActivityTab activity={[]} memberNames={new Map()} />);
+    expect(screen.getByText("暂无活动")).toBeTruthy();
+  });
+});
