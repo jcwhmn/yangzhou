@@ -8,6 +8,8 @@ import ChevronLeftOutlined from "@mui/icons-material/ChevronLeftOutlined";
 
 import ChevronRightOutlined from "@mui/icons-material/ChevronRightOutlined";
 
+import RefreshIcon from "@mui/icons-material/Refresh";
+
 import Link from "next/link";
 
 import { t } from "@/lib/texts";
@@ -27,11 +29,16 @@ export function ItemHeader({
   item,
   keyStr,
   nav,
+  onRefresh,
+  refreshing = false,
 }: {
   back: { href: string; label: string };
   item: Item;
   keyStr: string;
   nav: Nav;
+  /** YPJ-488(spec 0341):详情页数据刷新(整页 re-fetch)——页头常驻,不必切到活动页签 */
+  onRefresh: () => void;
+  refreshing?: boolean;
 }) {
   return (
     <>
@@ -84,6 +91,16 @@ export function ItemHeader({
             )}
           </Stack>
         )}
+        {/* YPJ-488(spec 0341):与看板头同范式(RefreshIcon + t.board.refresh 作 aria-label) */}
+        <IconButton
+          size="small"
+          aria-label={t.board.refresh}
+          disabled={refreshing}
+          onClick={onRefresh}
+          sx={{ ml: "auto" }}
+        >
+          <RefreshIcon fontSize="small" />
+        </IconButton>
       </Stack>
     </>
   );

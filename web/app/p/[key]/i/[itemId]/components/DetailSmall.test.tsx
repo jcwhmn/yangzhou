@@ -35,6 +35,7 @@ describe("ItemHeader", () => {
   it("DS1:返回链接、票号、父票链", () => {
     const { container } = render(
       <ItemHeader
+        onRefresh={() => {}}
         back={{ href: "/p/YPJ/board", label: "← 返回看板" }}
         item={makeItem({ parentItemId: "p1", parentNumber: "YPJ-1" })}
         keyStr="YPJ"
@@ -55,6 +56,7 @@ describe("ItemHeader", () => {
   it("DS2:nav 仅 total>1 时渲染,prev/next 各自 href", () => {
     const { container, rerender } = render(
       <ItemHeader
+        onRefresh={() => {}}
         back={{ href: "/x", label: "返回" }}
         item={makeItem()}
         keyStr="YPJ"
@@ -71,6 +73,7 @@ describe("ItemHeader", () => {
 
     rerender(
       <ItemHeader
+        onRefresh={() => {}}
         back={{ href: "/x", label: "返回" }}
         item={makeItem()}
         keyStr="YPJ"
@@ -83,11 +86,42 @@ describe("ItemHeader", () => {
   });
 });
 
+/** spec 0341(YPJ-488):刷新按钮在页头常驻(不依赖页签),refreshing 时禁用。 */
+describe("ItemHeader 刷新", () => {
+  const header = (
+    over: { onRefresh?: () => void; refreshing?: boolean } = {},
+  ) => (
+    <ItemHeader
+      back={{ href: "/x", label: "返回" }}
+      item={makeItem()}
+      keyStr="YPJ"
+      nav={null}
+      onRefresh={over.onRefresh ?? (() => {})}
+      refreshing={over.refreshing}
+    />
+  );
+
+  it("AR1:点击刷新调 onRefresh 一次", () => {
+    const onRefresh = vi.fn();
+    render(header({ onRefresh }));
+    fireEvent.click(screen.getByLabelText(t.board.refresh));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("AR2:refreshing 时禁用且点击不触发", () => {
+    const onRefresh = vi.fn();
+    render(header({ onRefresh, refreshing: true }));
+    const btn = screen.getByLabelText(t.board.refresh);
+    expect((btn as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(btn);
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+});
+
 describe("ActivityTab", () => {
   it("DS3:actor 兜底 + old→new + kind 中文映射", () => {
     render(
       <ActivityTab
-        onRefresh={() => {}}
         activity={[
           activity({ objectId: "a1", actorMemberId: null }),
           activity({ objectId: "a2", actorMemberId: "u9" }),
@@ -108,13 +142,7 @@ describe("ActivityTab", () => {
   });
 
   it("DS4:空活动只有标题", () => {
-    render(
-      <ActivityTab
-        activity={[]}
-        onRefresh={() => {}}
-        memberNames={new Map()}
-      />,
-    );
+    render(<ActivityTab activity={[]} memberNames={new Map()} />);
     expect(screen.getByText("活动日志")).toBeTruthy();
     expect(screen.queryByText(/→/)).toBeNull();
   });

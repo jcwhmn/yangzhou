@@ -10,23 +10,16 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import RefreshIcon from "@mui/icons-material/Refresh";
-import { t } from "@/lib/texts";
 import { activityLabel, activityReason, type Activity } from "../types";
 
 const PAGE_SIZE = 50;
 
-/** ActivityTab(YPJ-251 自 page.tsx 搬出,零语义变化;YPJ-488/spec 0341 加刷新按钮) */
+/** ActivityTab(YPJ-251 自 page.tsx 搬出,零语义变化;YPJ-488/spec 0341 加空态,刷新按钮在页头 ItemHeader) */
 export function ActivityTab({
   activity,
-  onRefresh,
-  refreshing = false,
   memberNames,
 }: {
   activity: Activity[];
-  /** YPJ-488:整页 re-fetch(复用 page.tsx 的 load()) */
-  onRefresh: () => void;
-  refreshing?: boolean;
   memberNames: Map<string, string>;
 }) {
   const [visible, setVisible] = useState(PAGE_SIZE);
@@ -37,20 +30,9 @@ export function ActivityTab({
   const shown = activity.slice(0, visible);
   return (
     <Box sx={{ mt: 3 }}>
-      <Stack direction="row" alignItems="center" sx={{ mb: 1 }}>
-        <Typography variant="h6" sx={{ flex: 1 }}>
-          活动日志
-        </Typography>
-        {/* YPJ-488(spec 0341):与看板头同范式(RefreshIcon + t.board.refresh 作 aria-label,不加 Tooltip) */}
-        <IconButton
-          size="small"
-          aria-label={t.board.refresh}
-          disabled={refreshing}
-          onClick={onRefresh}
-        >
-          <RefreshIcon fontSize="small" />
-        </IconButton>
-      </Stack>
+      <Typography variant="h6" gutterBottom>
+        活动日志
+      </Typography>
 
       {activity.length === 0 && (
         <Typography variant="caption" color="text.secondary">

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ActivityTab } from "./ActivityTab";
 import { makeActivity } from "./testUtils";
 
@@ -9,25 +9,13 @@ const rows = (n: number) =>
 
 describe("ActivityTab", () => {
   it("AT1:≤50 行全渲染且无「加载更多」", () => {
-    render(
-      <ActivityTab
-        activity={rows(50)}
-        onRefresh={() => {}}
-        memberNames={new Map()}
-      />,
-    );
+    render(<ActivityTab activity={rows(50)} memberNames={new Map()} />);
     expect(screen.getAllByText(/状态变更/)).toHaveLength(50);
     expect(screen.queryByText(/加载更多/)).toBeNull();
   });
 
   it("AT2:>50 行首屏 50,点「加载更多」出全部", () => {
-    render(
-      <ActivityTab
-        activity={rows(60)}
-        onRefresh={() => {}}
-        memberNames={new Map()}
-      />,
-    );
+    render(<ActivityTab activity={rows(60)} memberNames={new Map()} />);
     expect(screen.getAllByText(/状态变更/)).toHaveLength(50);
     fireEvent.click(screen.getByText("加载更多(10)"));
     expect(screen.getAllByText(/状态变更/)).toHaveLength(60);
@@ -37,7 +25,6 @@ describe("ActivityTab", () => {
   it("AT3:新 kind 显示中文标签,不露英文 kind", () => {
     render(
       <ActivityTab
-        onRefresh={() => {}}
         activity={[
           makeActivity({ objectId: "d", kind: "deleted", oldValue: null }),
           makeActivity({
@@ -161,48 +148,10 @@ describe("ActivityTab", () => {
   });
 });
 
-/** spec 0341(YPJ-488):活动日志刷新按钮。 */
-describe("ActivityTab 刷新", () => {
-  it("AR1:点击刷新按钮调 onRefresh 一次", () => {
-    const onRefresh = vi.fn();
-    render(
-      <ActivityTab
-        activity={rows(3)}
-        onRefresh={onRefresh}
-        memberNames={new Map()}
-      />,
-    );
-    fireEvent.click(screen.getByLabelText("刷新"));
-    expect(onRefresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("AR2:refreshing 时按钮禁用且点击不触发", () => {
-    const onRefresh = vi.fn();
-    render(
-      <ActivityTab
-        activity={rows(3)}
-        onRefresh={onRefresh}
-        refreshing
-        memberNames={new Map()}
-      />,
-    );
-    const btn = screen.getByLabelText("刷新");
-    expect((btn as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(btn);
-    expect(onRefresh).not.toHaveBeenCalled();
-  });
-
-  it("AR3:空活动显示空态,刷新按钮仍可用", () => {
-    const onRefresh = vi.fn();
-    render(
-      <ActivityTab
-        activity={[]}
-        onRefresh={onRefresh}
-        memberNames={new Map()}
-      />,
-    );
+/** spec 0341(YPJ-488):刷新按钮在页头 ItemHeader(常驻),活动为空时仍要有空态。 */
+describe("ActivityTab 空态", () => {
+  it("AR3:空活动显示「暂无活动」", () => {
+    render(<ActivityTab activity={[]} memberNames={new Map()} />);
     expect(screen.getByText("暂无活动")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("刷新"));
-    expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 });

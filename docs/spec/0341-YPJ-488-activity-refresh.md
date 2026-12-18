@@ -64,3 +64,11 @@
 **取证**:`npm test` 101 文件 / **1169 用例全绿**;`npx tsc --noEmit` 0 错;`npm run format:check` 绿;`node --test scripts/visual-lint.test.mjs` 6/6 绿;`npm run ratio` 2768/177 = 15.64 ≥ 8:PASS。
 
 **未做**:活动空态的「暂无活动」与标题仍为中文硬写(存量风格,外置属独立清理票,见 §5)。
+
+## 7. 修订(2026-12-19,用户手测反馈)
+
+初版把刷新按钮放在「活动日志」标题行 —— 用户手测**看不到**:详情页默认页签是「评论」,按钮只在活动页签内。用户原话「我们需要在 item detail 页面增加一个刷新按钮」。
+
+**改为:按钮下沉到页头 `ItemHeader` 右侧(`ml:auto`),与页签无关、常驻可见。** `ActivityTab` 回到无刷新按钮形态(保留「暂无活动」空态,那仍满足票面「空列表时不报错」);`page.tsx` 把 `onRefresh`/`refreshing` 传给 `ItemHeader`。
+
+用例随之迁移:`AR1/AR2`(点击调一次 / refreshing 禁用)改测 `ItemHeader`,`AR3`(空活动显示空态)留 `ActivityTab`。原 §3 落点表第 1–2 行的按钮位置以本节为准。

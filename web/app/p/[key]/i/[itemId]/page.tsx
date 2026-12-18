@@ -884,7 +884,14 @@ export default function ItemDetailPage() {
 
   return (
     <PageShell>
-      <ItemHeader back={back} item={item} keyStr={String(key)} nav={nav} />
+      <ItemHeader
+        back={back}
+        item={item}
+        keyStr={String(key)}
+        nav={nav}
+        onRefresh={() => void reloadActivity()}
+        refreshing={refreshingActivity}
+      />
 
       {error && (
         <Typography color="error" sx={{ mb: 1 }}>
@@ -1052,12 +1059,7 @@ export default function ItemDetailPage() {
           )}
 
           {tab === 1 && (
-            <ActivityTab
-              activity={activity}
-              onRefresh={() => void reloadActivity()}
-              refreshing={refreshingActivity}
-              memberNames={memberNames}
-            />
+            <ActivityTab activity={activity} memberNames={memberNames} />
           )}
 
           {tab === 2 && feasibility && (
