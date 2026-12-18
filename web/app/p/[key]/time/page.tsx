@@ -6,16 +6,26 @@ import {
   Card,
   CardContent,
   CardHeader,
+  Skeleton,
   Stack,
   Typography,
 } from "@mui/material";
-import { BarChart } from "@mui/x-charts/BarChart";
-import { LineChart } from "@mui/x-charts/LineChart";
+import dynamic from "next/dynamic";
 import { PageShell } from "@/components/PageShell";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+// YPJ-577(spec 0340 §2.4):x-charts 改懒加载——首屏先出表格/骨架,图表包离首屏 chunk
+const ChartLoading = () => <Skeleton variant="rounded" height={280} />;
+const BarChart = dynamic(
+  () => import("@mui/x-charts/BarChart").then((m) => m.BarChart),
+  { ssr: false, loading: ChartLoading },
+);
+const LineChart = dynamic(
+  () => import("@mui/x-charts/LineChart").then((m) => m.LineChart),
+  { ssr: false, loading: ChartLoading },
+);
 import { t } from "@/lib/texts";
 
 type MemberSummary = {

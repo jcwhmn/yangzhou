@@ -279,6 +279,27 @@ describe("api():连接失败退避重试(0104)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  // spec 0340 §2.1(YPJ-577):轮询类传 retries:0 → 502 只发一次(后端过载不再 ×3 放大)
+  it("retries:0 → 502 只发 1 次并 setDown + ApiError(0)", async () => {
+    fetchMock.mockResolvedValue(jsonRes({}, 502));
+    await expect(api("/api/x", {}, { retries: 0 })).rejects.toMatchObject({
+      status: 0,
+      message: "后端不可达",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(setDownMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries:1 → 502 重试一次后成功", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonRes({}, 502))
+      .mockResolvedValueOnce(jsonRes({ ok: 1 }));
+    const p = api("/api/x", {}, { retries: 1 });
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(p).resolves.toEqual({ ok: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("非 TypeError(如 abort)→ 不重试、不 setDown、原样抛出", async () => {
     const abortErr = new Error("aborted");
     fetchMock.mockRejectedValue(abortErr);

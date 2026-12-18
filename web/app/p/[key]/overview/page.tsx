@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { pollWhileVisible } from "@/lib/poll";
 import { useMe } from "@/lib/me-store";
 import { t } from "@/lib/texts";
 import { listSprints } from "@/lib/sprints";
@@ -58,63 +59,70 @@ export default function OverviewPage() {
   const [l1, setL1] = useState<{ name: string } | null>(null);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
-    try {
-      const [proj, its, sps] = await Promise.all([
-        api<{ statuses: Status[] }>(`/api/projects/${key}`),
-        api<Item[]>(`/api/projects/${key}/items`),
-        listSprints(key),
-      ]);
-      const finalByName = new Map(
-        proj.statuses.map((s) => [s.name, s.statusType === "FINAL"]),
-      );
-      api<{ name: string; level: number | null }[]>(
-        `/api/projects/${key}/group-types`,
-      )
-        .then((ts) => setL1(ts.find((tp) => tp.level === 1) ?? null))
-        .catch(() => setL1(null));
-      setStatuses(proj.statuses);
-      setItems(its);
-      const active = sps.find((s) => s.status === "active");
-      if (!active) {
-        setSprint(null);
-        return;
+  // YPJ-577(spec 0340 D1):轮询 tick 传 polling=true → retries 0
+  const load = useCallback(
+    async (polling = false) => {
+      const opts = polling ? { retries: 0 } : undefined;
+      try {
+        const [proj, its, sps] = await Promise.all([
+          api<{ statuses: Status[] }>(`/api/projects/${key}`, {}, opts),
+          api<Item[]>(`/api/projects/${key}/items`, {}, opts),
+          listSprints(key, opts),
+        ]);
+        const finalByName = new Map(
+          proj.statuses.map((s) => [s.name, s.statusType === "FINAL"]),
+        );
+        api<{ name: string; level: number | null }[]>(
+          `/api/projects/${key}/group-types`,
+          {},
+          opts,
+        )
+          .then((ts) => setL1(ts.find((tp) => tp.level === 1) ?? null))
+          .catch(() => setL1(null));
+        setStatuses(proj.statuses);
+        setItems(its);
+        const active = sps.find((s) => s.status === "active");
+        if (!active) {
+          setSprint(null);
+          return;
+        }
+        const sItems = await api<Item[]>(
+          `/api/projects/${key}/groups/${active.sprintId}/items`,
+          {},
+          opts,
+        );
+        const byMember = new Map<string, { done: number; total: number }>();
+        let done = 0;
+        for (const it of sItems) {
+          const fin = finalByName.get(it.status) === true;
+          if (fin) done++;
+          const name = it.assignee ?? t.overview.unassigned;
+          const e = byMember.get(name) ?? { done: 0, total: 0 };
+          e.total++;
+          if (fin) e.done++;
+          byMember.set(name, e);
+        }
+        setSprint({
+          sprintId: active.sprintId,
+          name: active.name,
+          done,
+          total: sItems.length,
+          byMember: [...byMember].map(([name, v]) => ({ name, ...v })),
+        });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "加载失败");
       }
-      const sItems = await api<Item[]>(
-        `/api/projects/${key}/groups/${active.sprintId}/items`,
-      );
-      const byMember = new Map<string, { done: number; total: number }>();
-      let done = 0;
-      for (const it of sItems) {
-        const fin = finalByName.get(it.status) === true;
-        if (fin) done++;
-        const name = it.assignee ?? t.overview.unassigned;
-        const e = byMember.get(name) ?? { done: 0, total: 0 };
-        e.total++;
-        if (fin) e.done++;
-        byMember.set(name, e);
-      }
-      setSprint({
-        sprintId: active.sprintId,
-        name: active.name,
-        done,
-        total: sItems.length,
-        byMember: [...byMember].map(([name, v]) => ({ name, ...v })),
-      });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "加载失败");
-    }
-  }, [key]);
+    },
+    [key],
+  );
 
   useEffect(() => {
     load();
   }, [load]);
 
   // YPJ-90:CLI/他端建 sprint 后本页不刷新 → 照看板页 30s 轮询
-  useEffect(() => {
-    const t = setInterval(() => load(), 30000);
-    return () => clearInterval(t);
-  }, [load]);
+  // YPJ-577(spec 0340 §2.2):隐藏跳过 + 回前台补刷一次
+  useEffect(() => pollWhileVisible(() => void load(true), 30000), [load]);
 
   const isFinal = (s: string) =>
     statuses.find((st) => st.name === s)?.statusType === "FINAL";

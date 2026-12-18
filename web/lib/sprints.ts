@@ -1,5 +1,5 @@
 // spec 0100 切片C:sprint = level-1 组(不再按 typeKey 寻型);本 helper 把统一组端点映射成 sprint 语义,页面零散调用收敛于此。
-import { api } from "./api";
+import { api, type ApiOptions } from "./api";
 import { t } from "./texts";
 
 export type Sprint = {
@@ -114,8 +114,16 @@ function toSprint(g: GroupDto): Sprint {
   };
 }
 
-export async function listSprints(key: string): Promise<Sprint[]> {
-  const groups = await api<GroupDto[]>(`/api/projects/${key}/groups?level=1`);
+/** YPJ-577:opts 透传 api 的 retries(轮询 tick 传 0,报告 D9)。 */
+export async function listSprints(
+  key: string,
+  opts?: ApiOptions,
+): Promise<Sprint[]> {
+  const groups = await api<GroupDto[]>(
+    `/api/projects/${key}/groups?level=1`,
+    {},
+    opts,
+  );
   return groups.map(toSprint);
 }
 

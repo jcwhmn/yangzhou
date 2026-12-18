@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LineChart } from "@mui/x-charts/LineChart";
+import dynamic from "next/dynamic";
 import {
+  Skeleton,
   Stack,
   ToggleButton,
   ToggleButtonGroup,
@@ -12,6 +13,12 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
 import { ChartBy } from "./ChartBy";
 import { type Item } from "../types";
+
+// YPJ-577(spec 0340 §2.4):x-charts 懒加载
+const LineChart = dynamic(
+  () => import("@mui/x-charts/LineChart").then((m) => m.LineChart),
+  { ssr: false, loading: () => <Skeleton variant="rounded" height={280} /> },
+);
 
 /** SprintChartSection(YPJ-252 spec 0155 拍板 3:chartView/bd+burndown fetch 内置,组件常挂载 mount 即拉时序不变) */
 export function SprintChartSection({

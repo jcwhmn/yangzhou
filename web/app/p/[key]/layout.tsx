@@ -44,19 +44,18 @@ import {
   ProjectToolbar,
   ProjectToolbarContext,
 } from "@/components/ProjectToolbar";
-import {
-  Category as CategoryIcon,
-  Download as DownloadIcon,
-  GitHub as GitHubIcon,
-  Group as GroupIcon,
-  Star as StarIcon,
-  StarBorder as StarBorderIcon,
-  Settings as SettingsIcon,
-  Tune as TuneIcon,
-  Label as LabelIcon,
-  ChevronLeft as ChevronLeftIcon,
-  ChevronRight as ChevronRightIcon,
-} from "@mui/icons-material";
+// YPJ-577(spec 0340 §2.5):深层导入替代桶导入(dev 编译快 + 不依赖打包器 tree-shaking)
+import CategoryIcon from "@mui/icons-material/Category";
+import DownloadIcon from "@mui/icons-material/Download";
+import GitHubIcon from "@mui/icons-material/GitHub";
+import GroupIcon from "@mui/icons-material/Group";
+import StarIcon from "@mui/icons-material/Star";
+import StarBorderIcon from "@mui/icons-material/StarBorder";
+import SettingsIcon from "@mui/icons-material/Settings";
+import TuneIcon from "@mui/icons-material/Tune";
+import LabelIcon from "@mui/icons-material/Label";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import type { Signal } from "@/components/Verdict";
 
 import { DateInput } from "@/components/DateInput";

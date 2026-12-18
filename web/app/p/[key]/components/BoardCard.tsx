@@ -13,6 +13,7 @@ import {
 import UndoOutlined from "@mui/icons-material/UndoOutlined";
 import ArrowUpwardOutlined from "@mui/icons-material/ArrowUpwardOutlined";
 import ArrowDownwardOutlined from "@mui/icons-material/ArrowDownwardOutlined";
+import { memo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
@@ -80,7 +81,7 @@ function Tag({
  * 看板卡(spec 0307/YPJ-521 定稿):三行固定 —— ①头像+编号 ②标题(clamp 2) ③降级带(图标+tooltip)。
  * 缩略只在本卡生效;移出内置(原 page setBoardItem(false) 随迁,onRemoved 上行),drag dataTransfer 键名逐字节保留。
  */
-export default function BoardCard({
+function BoardCard({
   it,
   projectKey,
   removable,
@@ -421,3 +422,9 @@ export default function BoardCard({
     </Card>
   );
 }
+
+/**
+ * YPJ-577(spec 0340 §2.3):卡片级 memo——看板页自身状态(dragOver/筛选/popover)变化时,
+ * 数据未变的卡片不再重渲染。轮询仍会换新对象引用(JSON 反序列化),故轮询本身不省渲染。
+ */
+export default memo(BoardCard);

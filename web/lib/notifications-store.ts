@@ -1,6 +1,7 @@
 "use client";
 
 import { api } from "@/lib/api";
+import { pollWhileVisible } from "@/lib/poll";
 
 /**
  * V9-Q4:未读数模块级单例 store。
@@ -9,7 +10,7 @@ import { api } from "@/lib/api";
 type Listener = (count: number) => void;
 
 let count = 0;
-let timer: ReturnType<typeof setInterval> | null = null;
+let stopTimer: (() => void) | null = null;
 const listeners = new Set<Listener>();
 let inflight = false;
 
@@ -21,7 +22,12 @@ async function refresh(): Promise<void> {
   if (!hasToken() || inflight) return;
   inflight = true;
   try {
-    const res = await api<{ count: number }>("/api/notifications/unread-count");
+    // YPJ-577(spec 0340 D1):轮询请求不重试(全局常驻 + 多标签页,过载时 3× 放大最贵)
+    const res = await api<{ count: number }>(
+      "/api/notifications/unread-count",
+      {},
+      { retries: 0 },
+    );
     set(res.count);
   } catch {
     /* 静默:铃铛只是提示 */
@@ -44,8 +50,9 @@ export function bumpUnread(): void {
 export function subscribeUnread(l: Listener): () => void {
   listeners.add(l);
   l(count);
-  if (!timer) {
-    timer = setInterval(refresh, 30000);
+  if (!stopTimer) {
+    // YPJ-577(spec 0340 §2.2):改 pollWhileVisible(隐藏跳过 + 回前台补刷);focus 保留不动(语义不同,D4)
+    stopTimer = pollWhileVisible(() => void refresh(), 30000);
     void refresh();
     if (typeof window !== "undefined") {
       window.addEventListener("focus", refresh);
@@ -53,9 +60,9 @@ export function subscribeUnread(l: Listener): () => void {
   }
   return () => {
     listeners.delete(l);
-    if (listeners.size === 0 && timer) {
-      clearInterval(timer);
-      timer = null;
+    if (listeners.size === 0 && stopTimer) {
+      stopTimer();
+      stopTimer = null;
       // YPJ-359:focus 监听与 timer 成对移除,否则全退订→再订阅会叠加 handler
       if (typeof window !== "undefined") {
         window.removeEventListener("focus", refresh);

@@ -1,9 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo } from "react";
-import { BarChart } from "@mui/x-charts/BarChart";
+import { Skeleton } from "@mui/material";
 import { t } from "@/lib/texts";
 import { type Item } from "../types";
+
+// YPJ-577(spec 0340 §2.4):x-charts 懒加载
+const BarChart = dynamic(
+  () => import("@mui/x-charts/BarChart").then((m) => m.BarChart),
+  { ssr: false, loading: () => <Skeleton variant="rounded" height={280} /> },
+);
 
 // YPJ-73:sprint 页图表——按状态/按负责人的 item 计数(横向条形,数据全来自页内 items)
 export function ChartBy({

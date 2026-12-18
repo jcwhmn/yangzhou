@@ -13,16 +13,36 @@ import {
   TableCell,
   TableContainer,
   TableHead,
+  Skeleton,
   TableRow,
   Typography,
 } from "@mui/material";
-import { BarChart } from "@mui/x-charts/BarChart";
-import { LineChart } from "@mui/x-charts/LineChart";
-import { ChartsReferenceLine } from "@mui/x-charts/ChartsReferenceLine";
-import { ScatterChart } from "@mui/x-charts/ScatterChart";
+import dynamic from "next/dynamic";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
 import { listSprints } from "@/lib/sprints";
+
+// YPJ-577(spec 0340 §2.4):x-charts 改懒加载——首屏先出表格/骨架,图表包离首屏 chunk
+const ChartLoading = () => <Skeleton variant="rounded" height={280} />;
+const BarChart = dynamic(
+  () => import("@mui/x-charts/BarChart").then((m) => m.BarChart),
+  { ssr: false, loading: ChartLoading },
+);
+const LineChart = dynamic(
+  () => import("@mui/x-charts/LineChart").then((m) => m.LineChart),
+  { ssr: false, loading: ChartLoading },
+);
+const ScatterChart = dynamic(
+  () => import("@mui/x-charts/ScatterChart").then((m) => m.ScatterChart),
+  { ssr: false, loading: ChartLoading },
+);
+const ChartsReferenceLine = dynamic(
+  () =>
+    import("@mui/x-charts/ChartsReferenceLine").then(
+      (m) => m.ChartsReferenceLine,
+    ),
+  { ssr: false },
+);
 
 // YPJ-46 项目级 Flow 页(spec 0044):五图一表 + velocity/burnup,数据全来自只读 metrics 端点。
 type AssigneeCount = {
