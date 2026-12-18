@@ -26,7 +26,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 5. **验证 → commit → push → 才 move QA**:验证绿 → `commit` → `git push` → `git ls-remote origin <branch>` 回读 sha == 本地 HEAD → 才 `move QA`。**顺序不可换**:Runner 入库瞬间 `fetch` + `detach origin/<branch>`,push 晚一步它测的就是旧 commit(535 实锤)。
 6. **验证清单先落票面**:`## 验证清单`(**不是「验收清单」**,解析器只认前者)+ 每条 `- [ ]` + `e2e:all` 或 `e2e:web/e2e/x.spec.ts`(**整行只写路径,任何括号注释都会被当过滤正则 → 0 执行**)或 `api.http:<说明>` 或 `manual test:<可独立照做的步骤>`。自检:跑 `D:\code\yangzhou-qa\script\qa-runner\checklist.mjs` 的 `parseChecklist` + `planSummary`(e2e 正确、unknown 空;有 manual 条目 → 转人工而非建 PR)。
 
-**交票即停手,停手前四源取活(2026-12-20 修订)**:开发 agent 到 `move QA` 为止;e2e/api.http 归 QA,不建 PR(PR 由 Runner 或原开发者在手测通过后建)。交票后不空转——按 `workflow.md` §9.1 四源按序取活(failed check → 通过的 manual test → failed QA → WIP 未满取本人 To Do 第一项),全空才停手写 handoff。
+**交票不停手,取活七源(2026-12-20 立;2026-12-19 扩源+定停手判据)**:开发 agent 到 `move QA` 为止;e2e/api.http 归 QA,不建 PR(PR 由 Runner 或原开发者在手测通过后建)。交票后按 `workflow.md` §9.1 **七源**取活(① failed check ② 通过的 manual test ③ failed QA ④ 当前 sprint 本人 To Do 第一项 ⑤ 本人 backlog(提案) ⑥ 未派工票(提案) ⑦ 不计 WIP 的主线维护:侦察/复测台账/PR 巡检/下票预研),**取到即开工,不等指令**。停手只有一种合法条件:**§9.2 五条判据全满**(三表无红 + 1–4 源空 + 5/6 源提案已发 + 7 源已尽 + handoff 已写)。**等待人工手测不算停手理由**——WIP 仍有额度就必须继续取活。违反判据停手 = 空转事故。
 
 ## 真相源(动笔前按触发条件读)
 
@@ -79,7 +79,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 - 票即计划;无 spec 不开工;外科手术式改动,不顺手重构无关代码
 - 最简可行实现,不加投机抽象;非平凡行为变更必须带测试
 - 格式化走工具链(backend `gradle ktlintFormat`、web `pnpm run format`;CI 有 format check)
-- 声称完成前跑通相关验证(后端 = `gradle build` + `integrationTest` 绿 + bootRun 能启动);验证绿 → commit → **push** → 票面追加 `## 验证清单` → `move QA` + 指派留在开发者本人名下(2026-12-18 用户修,不派 QA Agent/me)——e2e/api.http 归 QA,开发不跑、不建 PR(PR 由 QA/原开发者按 workflow.md 出;**agent 本地验证 ≠ QA/用户验收**);交票后按 §9.1 四源取活不空转
+- 声称完成前跑通相关验证(后端 = `gradle build` + `integrationTest` 绿 + bootRun 能启动);验证绿 → commit → **push** → 票面追加 `## 验证清单` → `move QA` + 指派留在开发者本人名下(2026-12-18 用户修,不派 QA Agent/me)——e2e/api.http 归 QA,开发不跑、不建 PR(PR 由 QA/原开发者按 workflow.md 出;**agent 本地验证 ≠ QA/用户验收**);交票后按 §9.1 七源取活不空转(停手判据 §9.2)
 - **架构破坏必须显要标注**:凡偏离 ADR/既定架构处,在 spec/PR/报告中专节置顶 + 加粗,不得混在设计细节里带过(2026-10-17 定)
 - 每验证绿点就地 commit(消息带票号);PR squash 进 main,本地分支永久保留不删
 
