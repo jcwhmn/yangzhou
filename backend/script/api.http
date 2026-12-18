@@ -7552,8 +7552,9 @@ Accept-Encoding: gzip
 
 > {% client.log("size_download=" + response.body.length + " encoding=" + response.headers.valueOf("Content-Encoding")); %}
 
-### YPJ-573:不带 gzip 头,应明文(无 Content-Encoding)
+### YPJ-573:identity 明文,应无 Content-Encoding(Runner 客户端默认带 gzip 头,必须显式 identity)
 GET {{host}}/api/projects/{{pkey}}/items
 Authorization: Bearer {{token}}
+Accept-Encoding: identity
 
-> {% client.assert(response.headers.valueOf("Content-Encoding") === "", "不应压缩,实际 " + response.headers.valueOf("Content-Encoding")); %}
+> {% client.assert(response.headers.valueOf("Content-Encoding") === "", "identity 不应压缩,实际 " + response.headers.valueOf("Content-Encoding")); %}
