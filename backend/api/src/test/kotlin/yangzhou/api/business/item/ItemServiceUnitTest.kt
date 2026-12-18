@@ -740,8 +740,8 @@ class ItemServiceUnitTest {
             clearMocks(timeEntries, historyRepo, itemAttributes, boardOrders, recordedCalls = true)
             val none = service.list("CHE", onlyIds = setOf(UUID.randomUUID()))
             assertTrue(none.isEmpty())
-            verify(exactly = 0) { timeEntries.findByItemObjectIdIn(any()) }
-            verify(exactly = 0) { historyRepo.findByItemObjectIdInOrderByCreatedAtAscIdAsc(any()) }
+            verify(exactly = 0) { timeEntries.sumMinutesByItemIn(any(), any()) }
+            verify(exactly = 0) { historyRepo.startedAtByItemIn(any(), any(), any()) }
             verify(exactly = 0) { itemAttributes.findByItemObjectIdIn(any()) }
             verify(exactly = 0) { boardOrders.findByProjectObjectId(any()) }
         }
@@ -779,27 +779,22 @@ class ItemServiceUnitTest {
         }
 
         @Test
-        fun `时间合计——minutes 优先,缺 minutes 按起止折算`() {
+        fun `时间合计——SQL SUM 投影回填 totalMinutes(YPJ-575 算术下沉 SQL)`() {
             stubRows(row)
-            every { timeEntries.findByItemObjectIdIn(any()) } returns
-                listOf(
-                    yangzhou.persistence.TimeEntry(
-                        itemObjectId = row.objectId!!,
-                        memberObjectId = me.objectId!!,
-                        startedAt = Instant.parse("2026-10-07T09:00:00Z"),
-                        endedAt = Instant.parse("2026-10-07T10:00:00Z"),
-                    ),
-                    yangzhou.persistence.TimeEntry(
-                        itemObjectId = row.objectId!!,
-                        memberObjectId = me.objectId!!,
-                        startedAt = Instant.parse("2026-10-07T10:00:00Z"),
-                        minutes = 30,
-                    ),
-                )
+            every { timeEntries.sumMinutesByItemIn(any(), any()) } returns
+                listOf(yangzhou.persistence.repository.TimeMinutesByItem(row.objectId!!, 90))
 
             val dto = service.list("CHE").single()
 
-            assertEquals(90L, dto.totalMinutes) // 60 折算 + 30 直录
+            assertEquals(90L, dto.totalMinutes)
+        }
+
+        @Test
+        fun `时间合计——投影 minutes 为 null(无行)记 0`() {
+            stubRows(row)
+            every { timeEntries.sumMinutesByItemIn(any(), any()) } returns emptyList()
+
+            assertEquals(0L, service.list("CHE").single().totalMinutes)
         }
 
         @Test
@@ -3380,16 +3375,34 @@ class ItemServiceUnitTest {
     @Nested
     inner class ListGetExtras {
         @Test
-        fun `list——时间合计按 minutes 优先,缺省折算`() {
+        fun `list——时间合计与生命周期时刻由 SQL 投影回填(YPJ-575)`() {
             every { itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectObjectId) } returns listOf(row)
-            every { timeEntries.findByItemObjectIdIn(any()) } returns
-                listOf(
-                    yangzhou.persistence.TimeEntry(itemObjectId = itemOid, memberObjectId = me.objectId!!, startedAt = Instant.parse("2026-01-01T00:00:00Z"), minutes = 30),
-                )
+            every { timeEntries.sumMinutesByItemIn(any(), any()) } returns
+                listOf(yangzhou.persistence.repository.TimeMinutesByItem(itemOid, 30))
+            every { historyRepo.startedAtByItemIn(any(), any(), any()) } returns
+                listOf(yangzhou.persistence.repository.ItemStartedAtByItem(itemOid, Instant.parse("2026-01-01T00:00:00Z")))
+            every { historyRepo.completedAtByItemIn(any(), any()) } returns
+                listOf(yangzhou.persistence.repository.ItemCompletedAtByItem(itemOid, Instant.parse("2026-01-02T00:00:00Z")))
 
             val dto = service.list("CHE").single()
 
             assertEquals(30L, dto.totalMinutes)
+            assertEquals("2026-01-01T00:00:00Z", dto.startedAt)
+            assertEquals("2026-01-02T00:00:00Z", dto.completedAt)
+        }
+
+        @Test
+        fun `list——生命周期投影无行(stoppedAt 为 null 等)不炸且字段为空`() {
+            every { itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectObjectId) } returns listOf(row)
+            every { timeEntries.sumMinutesByItemIn(any(), any()) } returns emptyList()
+            every { historyRepo.startedAtByItemIn(any(), any(), any()) } returns
+                listOf(yangzhou.persistence.repository.ItemStartedAtByItem(itemOid, null))
+
+            val dto = service.list("CHE").single()
+
+            assertEquals(0L, dto.totalMinutes)
+            assertNull(dto.startedAt)
+            assertNull(dto.completedAt)
         }
 
         @Test

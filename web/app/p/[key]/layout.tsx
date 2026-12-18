@@ -238,7 +238,7 @@ export default function ProjectLayout({
 
   const loadSide = () => {
     loadFlags();
-    api<NavItem[]>(`/api/projects/${key}/items`)
+    api<NavItem[]>(`/api/projects/${key}/items?view=nav`) // YPJ-575:侧栏轻量投影,响应体从 ~1MB 降到 KB 级
       .then(setItems)
       .catch(() => setItems([]));
     loadMilestones();

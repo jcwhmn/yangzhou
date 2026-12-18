@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
@@ -48,9 +49,11 @@ class ItemController(
     @GetMapping("/projects/{key}/items")
     fun list(
         @PathVariable key: String,
-    ): List<ItemService.ItemDto> {
+        // YPJ-575(spec 0339 D3):view=nav 走侧栏轻量投影(契约加法,缺省行为不变)
+        @RequestParam(required = false) view: String?,
+    ): Any {
         projectGuard.requireMember(key) // 行 6/7:项目内成员可读(spec 0182 读门)
-        return service.list(key)
+        return if (view == "nav") service.listNav(key) else service.list(key)
     }
 
     /** YPJ-238(spec 0166 §3.1):看板列内箭头排序(move 交换);响应带该列全序。 */

@@ -543,6 +543,17 @@ Content-Type: application/json
 GET {{host}}/api/projects/{{pkey}}/items
 Authorization: Bearer {{token}}
 
+### item 列表——view=nav 侧栏轻量投影(YPJ-575 spec 0339 D3:6 字段,无 description/attributes;缺省不带 view 行为不变)
+GET {{host}}/api/projects/{{pkey}}/items?view=nav
+Authorization: Bearer {{token}}
+
+> {%
+    const row = response.body[0];
+    const keys = Object.keys(row).sort();
+    const want = ["feasSignal", "itemId", "number", "parentItemId", "title", "type"];
+    if (JSON.stringify(keys) !== JSON.stringify(want)) throw new Error("view=nav 投影应恰好 6 字段 " + JSON.stringify(want) + ",实际 " + JSON.stringify(keys));
+ %}
+
 ### item 详情
 GET {{host}}/api/items/{{itemId}}
 Authorization: Bearer {{token}}

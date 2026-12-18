@@ -1,6 +1,7 @@
 package yangzhou.api.business.item
 
 import com.fasterxml.jackson.databind.JsonNode
+import org.junit.jupiter.api.Nested
 import org.springframework.test.web.servlet.client.RestTestClient
 import yangzhou.api.AbstractApiTest
 import java.util.concurrent.CountDownLatch
@@ -881,5 +882,149 @@ class ItemsApiTest : AbstractApiTest() {
         val d = detail(authed, itemId)
         assertEquals(s2, d["sprintId"].asText())
         assertEquals("S2", d["sprintName"].asText())
+    }
+
+    private fun body(client: RestTestClient): String = client
+        .get()
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(String::class.java)
+        .returnResult()
+        .responseBody!!
+
+    @Nested
+    inner class list {
+
+        @Test
+        fun `list 的 startedAt completedAt totalMinutes 与详情旧口径双算一致(YPJ-575 下推对照)`() {
+            val authed = bootstrapAndAuth()
+            val project = createProject(authed, "CNP")
+            fun statusId(name: String) = project["statuses"].first { it["name"].asText() == name }["statusId"].asText()
+            val toDo = statusId("To Do")
+            val dev = statusId("In Progress")
+            val done = statusId("Done")
+            fun move(id: String, status: String) {
+                authed
+                    .patch()
+                    .uri("/api/items/$id")
+                    .body(mapOf("statusItemId" to status))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+            }
+
+            val a = createItem(authed, "CNP", "进行中")
+            val b = createItem(authed, "CNP", "已完成")
+            val c = createItem(authed, "CNP", "停在起点")
+            val d2 = createItem(authed, "CNP", "重开回待办")
+            move(a["itemId"].asText(), dev)
+            move(b["itemId"].asText(), done)
+            move(d2["itemId"].asText(), done)
+            move(d2["itemId"].asText(), toDo)
+            // 确定性工时:显式 minutes 30 + 起止补录 150min(避开进行中折算 now 的不确定项)
+            val aid = a["itemId"].asText()
+            authed
+                .post()
+                .uri("/api/items/$aid/time-entries")
+                .body(mapOf("minutes" to 30))
+                .exchange()
+                .expectStatus()
+                .is2xxSuccessful()
+            authed
+                .post()
+                .uri("/api/items/$aid/time-entries")
+                .body(mapOf("minutes" to null, "startedAt" to "2026-12-18T01:00:00Z", "endedAt" to "2026-12-18T03:30:00Z"))
+                .exchange()
+                .expectStatus()
+                .is2xxSuccessful()
+
+            val list =
+                json
+                    .readTree(
+                        authed
+                            .get()
+                            .uri("/api/projects/CNP/items")
+                            .exchange()
+                            .expectStatus()
+                            .isOk()
+                            .expectBody(String::class.java)
+                            .returnResult()
+                            .responseBody!!, // YPJ-575:新 SQL 下推口径
+                    )
+            val byId = list.associate { it["itemId"].asText() to it }
+            for (item in listOf(a, b, c, d2)) {
+                val id = item["itemId"].asText()
+                // 旧口径 = get() 单票 LifecycleTimes 内存派生;下推后两路必须逐字一致
+                val detail =
+                    json.readTree(
+                        authed
+                            .get()
+                            .uri("/api/items/$id")
+                            .exchange()
+                            .expectStatus()
+                            .isOk()
+                            .expectBody(String::class.java)
+                            .returnResult()
+                            .responseBody!!, // YPJ-575:旧内存口径对照
+                    )
+                assertEquals(detail["startedAt"].asText(), byId[id]!!["startedAt"].asText(), "startedAt 不一致 item=$id")
+                assertEquals(detail["completedAt"].asText(), byId[id]!!["completedAt"].asText(), "completedAt 不一致 item=$id")
+            }
+            assertNull(byId[c["itemId"].asText()]!!["startedAt"].asTextOrNull()) // 停在起点 → null
+            assertNull(byId[d2["itemId"].asText()]!!["startedAt"].asTextOrNull()) // 回退待办 → null(0262 轮次口径,不退回首轮)
+            assertEquals("Done", byId[b["itemId"].asText()]!!["status"].asText())
+            assertEquals(180L, byId[aid]!!["totalMinutes"].asLong())
+        }
+    }
+
+    private fun JsonNode.asTextOrNull(): String? = if (isNull || isMissingNode) null else asText()
+
+    @Nested
+    inner class listNav {
+
+        @Test
+        fun `view=nav 只回 NavItem 6 字段,缺省仍全量(YPJ-575 D3 契约加法)`() {
+            val authed = bootstrapAndAuth()
+            createProject(authed, "NAV")
+            val item = createItem(authed, "NAV", "侧栏票")
+            val nav =
+                json.readTree(
+                    authed
+                        .get()
+                        .uri("/api/projects/NAV/items?view=nav")
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String::class.java)
+                        .returnResult()
+                        .responseBody!!, // YPJ-575:侧栏轻量投影
+                )
+            assertEquals(1, nav.size())
+            val row = nav[0]
+            assertEquals(
+                listOf("feasSignal", "itemId", "number", "parentItemId", "title", "type"),
+                row.fieldNames().asSequence().toList().sorted(),
+            )
+            assertEquals(item["itemId"].asText(), row["itemId"].asText())
+            assertEquals("NAV-1", row["number"].asText())
+            assertEquals("侧栏票", row["title"].asText())
+            // 缺省不带 view:全量行为不变
+            val full =
+                json
+                    .readTree(
+                        authed
+                            .get()
+                            .uri("/api/projects/NAV/items")
+                            .exchange()
+                            .expectStatus()
+                            .isOk()
+                            .expectBody(String::class.java)
+                            .returnResult()
+                            .responseBody!!, // YPJ-575:缺省全量对照
+                    )
+            assertTrue(full[0].has("description"))
+            assertTrue(full[0].has("attributes"))
+        }
     }
 }
