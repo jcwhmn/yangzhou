@@ -42,7 +42,11 @@ export function ItemHeader({
 }) {
   return (
     <>
-      <Link href={back.href} style={{ textDecoration: "none" }}>
+      <Link
+        href={back.href}
+        prefetch={false}
+        style={{ textDecoration: "none" }}
+      >
         <Typography variant="body2" color="primary" gutterBottom>
           {back.label}
         </Typography>

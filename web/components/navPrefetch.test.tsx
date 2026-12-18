@@ -1,22 +1,44 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * YPJ-579(spec 0216 返工第 2 轮):常驻导航(侧栏/顶栏/面包屑)每个 `next/link` 必须 `prefetch={false}`。
+ * YPJ-579(spec 0216 返工第 3 轮):**全仓**每个 `next/link` 标签都必须 `prefetch={false}`。
  *
- * 为什么静态扫:这些链接装在整页 layout / 顶栏里,渲染一条就等于给「每个页面」加 13+ 条 `?_rsc` 预取
- * (2026-12-19 用户手测实锤)。挂载整页 layout 的组件测试代价远大于收益,故用源码不变式守住。
- * 加新导航链接时:漏写 `prefetch={false}` → 本测试红。
+ * 为什么静态扫:next/link 不把 `prefetch` 渲进 DOM(实测 `<a href>`),渲染断言抓不到;
+ * 而一条列表行链接就是每条 1 个 `?_rsc` 预取(2026-12-19 三轮手测实锤)。
+ *
+ * 为什么从「4 个常驻导航文件」扩成全仓:前两轮按文件手列名单,没列到的页面(详情/日历/甘特/
+ * 概览/工时/首页)就漏,手测一轮补一处。这里改成自动发现:凡 import 了 `next/link` 的文件都扫。
+ * 加新链接漏写 `prefetch={false}` → 本测试红;真要预取(罕见)就加进 ALLOW 并写明理由。
  */
-const FILES = [
-  "app/p/[key]/layout.tsx",
-  "components/AppNav.tsx",
-  "components/ProjectBreadcrumbs.tsx",
-  "components/ProjectToolbar.tsx",
-];
 
-/** 取出每处 Link 的标签文本(从 `component={Link}` / `<Link` 到下一个 `>` 前) */
+/** 根:web/。__dirname = web/components。 */
+const WEB_ROOT = path.resolve(__dirname, "..");
+
+/** 显式放行的预取(当前为空:全仓口径就是「不预取」)。格式:`相对 web/ 的路径`。 */
+const ALLOW: string[] = [];
+
+/** 不算「页面链接」的目录(依赖、构建产物、覆盖报告)。 */
+const SKIP_DIRS = new Set(["node_modules", ".next", "coverage", "public"]);
+
+const SCAN_EXTS = new Set([".ts", ".tsx"]);
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir)) {
+    const full = path.join(dir, entry);
+    const st = statSync(full);
+    if (st.isDirectory()) {
+      if (SKIP_DIRS.has(entry)) continue;
+      walk(full, out);
+    } else if (SCAN_EXTS.has(path.extname(entry))) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+/** 取出每处 Link 的标签文本(从 `component={Link}` / `<Link` 到该标签结束的 `>`)。 */
 function linkTags(src: string): string[] {
   const tags: string[] = [];
   const re = /component=\{Link\}|<Link\b/g;
@@ -28,14 +50,28 @@ function linkTags(src: string): string[] {
   return tags;
 }
 
-describe("常驻导航链接不预取(YPJ-579)", () => {
-  for (const file of FILES) {
-    it(`${file}:每个 next/link 都带 prefetch={false}`, () => {
-      const src = readFileSync(path.resolve(__dirname, "..", file), "utf8");
-      const tags = linkTags(src);
-      expect(tags.length).toBeGreaterThan(0); // 扫不到 = 正则失效,同样要红
-      const bad = tags.filter((t) => !t.includes("prefetch={false}"));
-      expect(bad).toEqual([]);
-    });
-  }
+const rel = (p: string) => path.relative(WEB_ROOT, p).replaceAll("\\", "/");
+
+/** 只有真的 import 了 next/link 的文件,`<Link>` 才是 next/link(MUI 的 Link 是裸 `<a>`,无预取)。 */
+const importsNextLink = (src: string) => /from\s+["']next\/link["']/.test(src);
+
+describe("全仓 next/link 不预取(YPJ-579)", () => {
+  const files = walk(WEB_ROOT).filter((f) =>
+    importsNextLink(readFileSync(f, "utf8")),
+  );
+
+  it("扫到 next/link 文件(正则/遍历失效时同样要红)", () => {
+    expect(files.length).toBeGreaterThan(10);
+  });
+
+  it(`每个 next/link 标签都带 prefetch={false}(${ALLOW.length} 处显式放行)`, () => {
+    const bad = files
+      .filter((f) => !ALLOW.includes(rel(f)))
+      .flatMap((f) =>
+        linkTags(readFileSync(f, "utf8"))
+          .filter((t) => !t.includes("prefetch={false}"))
+          .map((t) => `${rel(f)}: ${t.split("\n")[0]}`),
+      );
+    expect(bad).toEqual([]);
+  });
 });

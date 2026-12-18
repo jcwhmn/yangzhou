@@ -35,7 +35,7 @@ describe("buildDayMarkers", () => {
     expect(list[0]).toMatchObject({
       kind: "ms",
       dashed: true,
-      href: "n",
+      href: "milestones", // YPJ-579 返工 3:里程碑旗标跳里程碑列表页(过去为 "n" 笔误 → 404)
       lineOnly: false,
     });
     expect(list[0].tooltipLines.some((l) => l.includes("目标日期"))).toBe(true);

@@ -82,7 +82,12 @@ export default function TimeSummaryPage() {
   return (
     <PageShell>
       <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
-        <Button size="small" component={Link} href={`/p/${key}`}>
+        <Button
+          size="small"
+          component={Link}
+          href={`/p/${key}`}
+          prefetch={false}
+        >
           ← 看板
         </Button>
         <Typography variant="h5">{t.time.title(String(key))}</Typography>

@@ -48,7 +48,7 @@ export function buildDayMarkers(
       name: m.name,
       dashed: true,
       date: m.targetDate,
-      href: "n",
+      href: "milestones",
       tooltipLines: [
         `类型:里程碑`,
         `状态:${STATUS_ZH[m.status] ?? m.status}`,

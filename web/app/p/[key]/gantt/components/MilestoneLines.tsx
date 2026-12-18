@@ -177,6 +177,7 @@ export function MilestoneLines({
             >
               <Link
                 href={`/p/${projectKey}/${m.kind === "ms" ? "milestones" : "releases"}`}
+                prefetch={false}
                 style={{
                   position: "absolute",
                   left: m.x + FLAG_GAP,

@@ -225,6 +225,7 @@ export default function ProjectsPage() {
                       variant="body2"
                       component={Link}
                       href={`/p/${it.projectKey}/i/${it.number}`}
+                      prefetch={false}
                       sx={{
                         display: "block",
                         mb: 0.5,
@@ -327,6 +328,7 @@ export default function ProjectsPage() {
               variant="body2"
               component={Link}
               href="/notifications"
+              prefetch={false}
               sx={{
                 color: "primary.main",
                 textDecoration: "none",
@@ -342,6 +344,7 @@ export default function ProjectsPage() {
               variant="body2"
               component={Link}
               href={`/p/${n.projectKey}/i/${n.number}`}
+              prefetch={false}
               sx={{
                 display: "block",
                 textDecoration: "none",
