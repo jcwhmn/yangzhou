@@ -101,10 +101,14 @@ export function shouldWake({ pendingCount, lastWakeAt, backoffUntilAt, dead }, n
   return true;
 }
 
-/** 恒定唤醒语(设计 §5,摘要行注入;禁区写死,勿改语义)。 */
-export function wakeText(summary) {
+/** 恒定唤醒语(设计 §5,摘要行注入;禁区写死,勿改语义)。
+ *  nextLines = 唤醒前跑 script/next-work.mjs 拿到的现成取活清单(见 workflow §9.1);空数组时退化为旧文案。 */
+export function wakeText(summary, nextLines = []) {
+  const scan = nextLines.length
+    ? `已扫好的取活清单(node script/next-work.mjs 现出炉,别自己再拼一遍):\n${nextLines.map((l) => `  - ${l}`).join("\n")}\n`
+    : "";
   return `【唤醒】老大,触发: ${summary}
-按 docs/agent/workflow.md §接班/停手前自检 执行:
+${scan}按 docs/agent/workflow.md §接班/停手前自检 执行:
 1) 扫三张表 + 本人名下 open PR 的冲突/CI
 2) 有活 → 按 workflow 处理(建 PR / 修 CI 红 / 返工 / 合并后回合),做完把结果写进
    .scratch/handoff/CURRENT.md 的 <线> 段
@@ -172,12 +176,42 @@ async function fetchUnread(agent) {
   return r.json();
 }
 
+/** 唤醒前跑取活扫描,拿前 n 条「源 票号 → 动作」;失败只记日志(不给唤醒加故障点)。 */
+function scanLines(agent, n = 3) {
+  return new Promise((resolve) => {
+    execFile(
+      process.execPath,
+      [path.join(ROOT, "script", "next-work.mjs"), "--as", agent.name, "--json", "--limit", "2"],
+      { cwd: ROOT, timeout: 120_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
+      (err, stdout) => {
+        if (err) {
+          log(`取活扫描跳过:${String(err.message).split("\n")[0]}`);
+          return resolve([]);
+        }
+        try {
+          const { findings } = JSON.parse(stdout);
+          resolve(
+            (findings ?? [])
+              .filter((f) => !f.source.startsWith("proposal-"))
+              .slice(0, n)
+              .map((f) => `${f.source} ${f.ticket ?? "(无票)"}${f.status ? ` (${f.status})` : ""} → ${f.action}`),
+          );
+        } catch (e) {
+          log(`取活扫描解析失败:${e.message}`);
+          resolve([]);
+        }
+      },
+    );
+  });
+}
+
 /** 冷启唤醒;resolve = 成功(exit 0),reject = 失败(非 0 / 超时 / 起不动)。 */
-function wake(agent, summary) {
+async function wake(agent, summary) {
+  const nextLines = await scanLines(agent);
   return new Promise((resolve, reject) => {
-    log(`唤醒 ${agent.name}(cwd=${agent.cwd})…`);
+    log(`唤醒 ${agent.name}(cwd=${agent.cwd})… 取活清单 ${nextLines.length} 条`);
     if (DRY) {
-      log(`DRY: 唤醒语 →\n${wakeText(summary)}`);
+      log(`DRY: 唤醒语 →\n${wakeText(summary, nextLines)}`);
       resolve();
       return;
     }
@@ -195,7 +229,7 @@ function wake(agent, summary) {
       clearTimeout(timer);
       code === 0 ? resolve() : reject(new Error(`pi exit ${code}`));
     });
-    child.stdin.end(wakeText(summary), "utf8");
+    child.stdin.end(wakeText(summary, nextLines), "utf8");
   });
 }
 

@@ -124,8 +124,17 @@ test("PR 消解:仅 MERGEABLE 或已不在 open 列表;CONFLICTING/UNKNOWN 都�
 
 test("唤醒语:恒定禁区在,摘要行注入", () => {
   const text = wakeText("YPJ-9 status_changed");
+  assert.ok(!text.includes("取活清单"), "无清单时不注入空段");
   assert.match(text, /【唤醒】/);
   assert.match(text, /YPJ-9 status_changed/);
   assert.match(text, /禁区/);
   assert.match(text, /扫三张表/);
+});
+
+test("唤醒语注入现成取活清单(唤醒即带清单,不靠 LLM 现场拼)", () => {
+  const text = wakeText("PR #9 冲突", ["ci-red YPJ-9 (In Review) → 修 CI 红", "pr-conflict YPJ-8 → rebase"]);
+  assert.match(text, /已扫好的取活清单/);
+  assert.match(text, /ci-red YPJ-9 \(In Review\) → 修 CI 红/);
+  assert.match(text, /pr-conflict YPJ-8 → rebase/);
+  assert.match(text, /禁区/); // 禁区语义不变
 });
