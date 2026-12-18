@@ -59,6 +59,7 @@ class ItemGroupService(
     private val memberService: MemberService,
     private val dependencyService: yangzhou.api.business.dependency.DependencyService, // YPJ-472(spec 0290 §3.2):拉入门禁
     private val clock: Clock,
+    private val lookupCache: yangzhou.api.cache.LookupCache,
 ) {
     data class GroupTypeDto(
         val typeKey: String,
@@ -211,7 +212,7 @@ class ItemGroupService(
         typeKey: String,
     ): ItemGroupType {
         val p = project(key)
-        return types.findByProjectObjectIdAndTypeKey(p.objectId!!, typeKey)
+        return lookupCache.groupTypeByKey(p.objectId!!, typeKey)
             ?: throw NotFoundException("group 类型不存在")
     }
 
@@ -233,11 +234,11 @@ class ItemGroupService(
     }
 
     /** 唯一口径:项目 level-1 类型 typeKey(spec 0100 切片B,替代散落 "sprint" 字面量);无 level-1 → null。 */
-    private fun level1Key(projectObjectId: UUID): String? = types.findByProjectObjectIdAndLevel(projectObjectId, 1)?.typeKey
+    private fun level1Key(projectObjectId: UUID): String? = lookupCache.groupTypeAtLevel(projectObjectId, 1)?.typeKey
 
     // ---------- 类型 CRUD(0056 语义不变 + workflow 种子) ----------
 
-    fun listTypes(key: String): List<GroupTypeDto> = types.findByProjectObjectIdOrderByCreatedAt(project(key).objectId!!).map { it.toDto() }
+    fun listTypes(key: String): List<GroupTypeDto> = lookupCache.groupTypesByProject(project(key).objectId!!).map { it.toDto() }
 
     @Transactional
     fun createType(
@@ -258,7 +259,7 @@ class ItemGroupService(
         }
         // spec 0100 切片A:「加 level」自底向上 = 最小未占正整数(恰一 level-1;删 level-1 后新类型回落补位);
         // release 等 builtin level=NULL 不参与;并发竞态由 (project_id, level) 唯一索引兜底。
-        val used = types.findByProjectObjectIdOrderByCreatedAt(pid).mapNotNull { it.level }.toSet()
+        val used = lookupCache.groupTypesByProject(pid).mapNotNull { it.level }.toSet()
         val level = (1..used.size + 1).first { it !in used }
         // spec 0114:层级封顶 3(用户 2026-11-15 拍板;builtin level=NULL 不占位不参与)
         if (level > 3) throw BadRequestException("分组类型层级封顶 3(自底向上;builtin 不占位)")
@@ -268,6 +269,7 @@ class ItemGroupService(
             } catch (_: DataIntegrityViolationException) {
                 throw ConflictException("group 类型层级并发冲突,请重试")
             }
+        lookupCache.evictGroupTypes(pid)
         workflow.seedFor(saved)
         // spec 0117(YPJ-173):S0→有组转换点(首个用户类型必得 level-1)——同事务清全项目标记,票落 backlog(排期归人)
         if (used.isEmpty()) itemRepo.clearOnBoard(pid)
@@ -285,7 +287,7 @@ class ItemGroupService(
         val name =
             request.name?.trim().takeUnless { it.isNullOrEmpty() }
                 ?: throw BadRequestException("name 必填")
-        return types.save(t.copy(name = name)).toDto()
+        return types.save(t.copy(name = name)).also { lookupCache.evictGroupTypes(it.projectObjectId!!) }.toDto()
     }
 
     /** builtin 不可删;空类型即可删(含 level-1,2026-11-05 用户拍板);类型下仍有组即删除会丢组,409 拒绝;group_status 随 FK 级联清除。 */
@@ -312,6 +314,7 @@ class ItemGroupService(
             throw ConflictException("类型下仍有组,请先删除")
         }
         types.delete(t)
+        lookupCache.evictGroupTypes(t.projectObjectId!!)
     }
 
     /** 类型 workflow 只读展示(status 集 + 内嵌出边,供动作渲染)。 */

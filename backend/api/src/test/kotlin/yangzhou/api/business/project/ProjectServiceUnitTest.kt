@@ -38,6 +38,12 @@ class ProjectServiceUnitTest {
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val statuses = mockk<StatusRepository>(relaxed = true)
     private val workflowRules = mockk<ProjectWorkflowRuleRepository>(relaxed = true)
+    private val lookupCache = mockk<yangzhou.api.cache.LookupCache>(relaxed = true)
+
+    init {
+        // YPJ-574:可见性读经 LookupCache——委托到仓库 mock,既有 stub 继续生效
+        every { lookupCache.memberRolesByMember(any()) } answers { memberRoles.findByMemberId(firstArg()) }
+    }
     private val items = mockk<yangzhou.persistence.repository.ItemRepository>(relaxed = true)
     private val workspaceService = mockk<WorkspaceService>(relaxed = true)
     private val deletions = mockk<ProjectDeletionRepository>(relaxed = true)
@@ -84,6 +90,7 @@ class ProjectServiceUnitTest {
             memberRepo,
             timeEntries,
             ObjectMapper(),
+            lookupCache,
         )
 
     private val wsId = UUID(0, 9)

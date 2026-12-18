@@ -26,6 +26,13 @@ server:
     min-response-size: 1KB # 小响应压了反而变大
 
 yangzhou:
+  cache:
+    specs: # YPJ-574(spec 0340):键 = 缓存名,值 = Caffeine spec;权限类取 30s 下限
+      member: "maximumSize=500,expireAfterWrite=30s"
+      project: "maximumSize=200,expireAfterWrite=60s"
+      member_role: "maximumSize=500,expireAfterWrite=30s"
+      status: "maximumSize=200,expireAfterWrite=60s"
+      item_group_type: "maximumSize=200,expireAfterWrite=60s"
   security:
     docs-public: false # YPJ-451(spec 0284 §3.6):prod 不公开 API 文档
   jwt:

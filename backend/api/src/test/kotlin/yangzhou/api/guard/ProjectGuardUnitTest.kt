@@ -5,6 +5,7 @@ import io.mockk.mockk
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
+import yangzhou.api.cache.LookupCache
 import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Member
@@ -29,7 +30,8 @@ class ProjectGuardUnitTest {
     private val membersRepo = mockk<MemberRepository>(relaxed = true)
     private val memberRoles = mockk<MemberRoleRepository>(relaxed = true)
     private val adminGuard = mockk<AdminGuard>(relaxed = true)
-    private val guard = ProjectGuard(projects, projectMembers, membersRepo, memberRoles, adminGuard)
+    private val lookupCache = mockk<LookupCache>(relaxed = true)
+    private val guard = ProjectGuard(projects, projectMembers, membersRepo, memberRoles, adminGuard, lookupCache)
 
     private val projectObjectId = UUID(0, 7)
     private val projectId = 100L
@@ -43,6 +45,12 @@ class ProjectGuardUnitTest {
     @BeforeEach
     fun setUp() {
         SecurityContextHolder.clearContext()
+        // YPJ-574:guard 读经 LookupCache——委托到仓库 mock,既有 stub 继续生效;existsAnyRole 语义镜像
+        every { lookupCache.projectByKey(any()) } answers { projects.findByKey(firstArg()) }
+        every { lookupCache.memberRolesByMember(any()) } answers { memberRoles.findByMemberId(firstArg()) }
+        every { memberRoles.existsAnyRole(any(), any(), any()) } answers {
+            memberRoles.findByMemberId(firstArg()).any { it.projectId == secondArg<Long>() && it.role in thirdArg<List<String>>() }
+        }
         every { projects.findByKey("PAG") } returns project
         every { projects.findByObjectId(projectObjectId) } returns project
         every { adminGuard.isAdmin() } returns false

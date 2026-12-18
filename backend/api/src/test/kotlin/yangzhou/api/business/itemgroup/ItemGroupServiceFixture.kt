@@ -55,6 +55,15 @@ abstract class ItemGroupServiceFixture {
     protected val fixedInstant: Instant = Instant.parse("2026-12-02T00:00:00Z")
     protected val clock: Clock = Clock.fixed(fixedInstant, ZoneOffset.UTC)
 
+    // YPJ-574:类型读经 LookupCache——委托到仓库 mock,既有 stub 继续生效
+    @Suppress("LeakingThis")
+    protected val lookupCache: yangzhou.api.cache.LookupCache =
+        mockk<yangzhou.api.cache.LookupCache>(relaxed = true).also {
+            every { it.groupTypesByProject(any()) } answers { types.findByProjectObjectIdOrderByCreatedAt(firstArg()) }
+            every { it.groupTypeByKey(any(), any()) } answers { types.findByProjectObjectIdAndTypeKey(firstArg(), secondArg()) }
+            every { it.groupTypeAtLevel(any(), any()) } answers { types.findByProjectObjectIdAndLevel(firstArg(), secondArg()) }
+        }
+
     protected val service =
         ItemGroupService(
             projectGuard,
@@ -75,6 +84,7 @@ abstract class ItemGroupServiceFixture {
             memberService,
             mockk<yangzhou.api.business.dependency.DependencyService>(relaxed = true), // YPJ-472 拉入门禁(单测不涉依赖场景)
             clock,
+            lookupCache,
         )
 
     protected val projectObjectId = UUID(0, 1)

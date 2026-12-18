@@ -1111,6 +1111,12 @@ interface MemberTokenRepository : CrudRepository<MemberToken, Long> {
 interface MemberRoleRepository : CrudRepository<MemberRole, Long> {
     fun findByMemberId(memberId: Long): List<MemberRole>
 
+    /** YPJ-574(spec 0340 §3.4):hasProjectRole 定向 exists,替代拉全量角色行内存过滤。 */
+    @Query(
+        "select count(*) > 0 from member_role where member_id = :memberId and project_id = :projectId and role in (:roles)",
+    )
+    fun existsAnyRole(memberId: Long, projectId: Long, roles: List<String>): Boolean
+
     /** S2(YPJ-293):workspace 级 admin 行(whoami/最后 admin 守卫);role 传 Role.ADMIN.value(YPJ-314 前为 MemberRole.ROLE_ADMIN 常量)。 */
     fun findByRoleAndProjectIdIsNull(role: String): List<MemberRole>
 

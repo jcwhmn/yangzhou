@@ -34,6 +34,8 @@ class ProjectMemberService(
     private val projectMembers: ProjectMemberRepository,
     private val memberRoles: MemberRoleRepository,
     private val adminGuard: AdminGuard,
+    private val lookupCache: yangzhou.api.cache.LookupCache,
+
 ) {
     data class MemberDto(
         val memberId: UUID,
@@ -90,6 +92,7 @@ class ProjectMemberService(
         memberRoles.findByMemberIdAndProjectId(member.id!!, project.id!!)
             .filter { it.role == Role.LEAD.value }
             .forEach { memberRoles.delete(it) }
+        lookupCache.evictMemberRoles(member.id!!)
     }
 
     /** S3 授/收角色:lead = upsert member_role 行(同项目唯一,先清后插);member = 撤角色(删行,池行保留)(YPJ-314)。 */
@@ -120,6 +123,7 @@ class ProjectMemberService(
         if (role != Role.MEMBER.value) {
             memberRoles.save(MemberRole(memberId = member.id!!, role = role, projectId = project.id!!))
         }
+        lookupCache.evictMemberRoles(member.id!!)
         return member.toDto(role, isAdmin(member))
     }
 

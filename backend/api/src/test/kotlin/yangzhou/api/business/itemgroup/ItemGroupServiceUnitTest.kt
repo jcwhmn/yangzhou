@@ -47,8 +47,16 @@ class ItemGroupServiceUnitTest {
     private val members = mockk<yangzhou.persistence.repository.MemberRepository>(relaxed = true)
     private val memberService = mockk<yangzhou.api.business.member.MemberService>(relaxed = true)
 
+    // YPJ-574:类型读经 LookupCache——委托到仓库 mock,既有 stub 继续生效
+    private val lookupCache =
+        mockk<yangzhou.api.cache.LookupCache>(relaxed = true).also {
+            every { it.groupTypesByProject(any()) } answers { types.findByProjectObjectIdOrderByCreatedAt(firstArg()) }
+            every { it.groupTypeByKey(any(), any()) } answers { types.findByProjectObjectIdAndTypeKey(firstArg(), secondArg()) }
+            every { it.groupTypeAtLevel(any(), any()) } answers { types.findByProjectObjectIdAndLevel(firstArg(), secondArg()) }
+        }
+
     private val service =
-        ItemGroupService(projectGuard, projects, types, workflow, groups, memberships, itemRepo, itemService, memberHistory, groupStatuses, groupStatusHistories, itemStatusHistories, statuses, groupActivities, members, memberService, mockk<yangzhou.api.business.dependency.DependencyService>(relaxed = true), Clock.systemUTC())
+        ItemGroupService(projectGuard, projects, types, workflow, groups, memberships, itemRepo, itemService, memberHistory, groupStatuses, groupStatusHistories, itemStatusHistories, statuses, groupActivities, members, memberService, mockk<yangzhou.api.business.dependency.DependencyService>(relaxed = true), Clock.systemUTC(), lookupCache)
 
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
     private val sprintType = ItemGroupType(id = 1L, objectId = UUID(0, 2), projectObjectId = UUID(0, 1), typeKey = "sprint", name = "Sprint", level = 1, timed = true, builtin = false)

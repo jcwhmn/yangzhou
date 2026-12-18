@@ -30,9 +30,10 @@ class ProjectGuard(
     private val members: MemberRepository,
     private val memberRoles: MemberRoleRepository,
     private val adminGuard: AdminGuard,
+    private val lookupCache: yangzhou.api.cache.LookupCache,
 ) {
     fun requireMember(projectKey: String) {
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException(MESSAGE_ACCESS)
+        val project = lookupCache.projectByKey(projectKey) ?: throw NotFoundException(MESSAGE_ACCESS)
         requireMember(project)
     }
 
@@ -78,7 +79,7 @@ class ProjectGuard(
         if (adminGuard.isAdmin()) return null
         val me = currentMember()
         val poolIds = projectMembers.findByMemberObjectId(me.objectId!!).map { it.projectObjectId }
-        val roleIds = memberRoles.findByMemberId(me.id!!).mapNotNull { it.projectId }
+        val roleIds = lookupCache.memberRolesByMember(me.id!!).mapNotNull { it.projectId }
         return (poolIds + projects.findAllById(roleIds).mapNotNull { it.objectId }).toSet()
     }
 
@@ -86,7 +87,7 @@ class ProjectGuard(
     fun requireEditorAnywhere() {
         if (adminGuard.isAdmin()) return
         val me = currentMember()
-        if (memberRoles.findByMemberId(me.id!!).any { it.role == Role.LEAD.value }) return
+        if (lookupCache.memberRolesByMember(me.id!!).any { it.role == Role.LEAD.value }) return
         throw ForbiddenException(MESSAGE_EDIT)
     }
 
@@ -95,7 +96,7 @@ class ProjectGuard(
         if (adminGuard.isAdmin()) return
         val me = currentMember()
         val myEditorProjectIds =
-            memberRoles.findByMemberId(me.id!!)
+            lookupCache.memberRolesByMember(me.id!!)
                 .filter { it.role == Role.LEAD.value && it.projectId != null }
                 .mapNotNull { it.projectId }
         if (myEditorProjectIds.isEmpty()) throw ForbiddenException(MESSAGE_EDIT)
@@ -108,9 +109,8 @@ class ProjectGuard(
 
     private fun hasProjectRole(project: Project, member: Member, vararg roles: String): Boolean {
         val pid = project.id ?: return false
-        return memberRoles.findByMemberId(member.id!!).any {
-            it.projectId == pid && it.role in roles
-        }
+        // YPJ-574(spec 0340 §3.4):定向 exists 替代拉全量角色行;空 roles 与 any{} 同为 false
+        return roles.isNotEmpty() && memberRoles.existsAnyRole(member.id!!, pid, roles.toList())
     }
 
     private fun currentMember(): Member {

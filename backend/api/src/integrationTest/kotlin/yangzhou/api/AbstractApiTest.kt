@@ -40,6 +40,9 @@ abstract class AbstractApiTest {
     @Autowired
     protected lateinit var jdbc: JdbcTemplate
 
+    @Autowired
+    private lateinit var lookupCache: yangzhou.api.cache.LookupCache
+
     /** YPJ-467:限流计数是进程级内存,跨用例会串味(同 IP 的 register 尤其)——每测试清空。 */
     @Autowired
     protected lateinit var rateLimiter: yangzhou.api.business.auth.RateLimiter
@@ -51,6 +54,8 @@ abstract class AbstractApiTest {
 
     @BeforeEach
     fun cleanDatabase() {
+        // YPJ-574(spec 0340):缓存按 key/memberId 键,测试复用 key 会跨用例串味——随清库一并清
+        lookupCache.clearAll()
         // YPJ-106:审计列升级为 FK(member)后与业务 FK 成环,先断审计引用再按序删
         // 仅 25 张带 created_by_object_id/updated_by_object_id 审计列的表(item 只有 updated_by_object_id)
         listOf(

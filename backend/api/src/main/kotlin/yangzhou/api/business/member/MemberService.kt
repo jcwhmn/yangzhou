@@ -5,6 +5,8 @@ import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import yangzhou.api.business.auth.RateLimiter
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.BadRequestException
@@ -55,6 +57,7 @@ class MemberService(
     private val adminGuard: AdminGuard,
     private val projectGuard: ProjectGuard,
     private val rateLimiter: RateLimiter,
+    private val lookupCache: yangzhou.api.cache.LookupCache,
 ) {
     data class MemberResponse(
         val memberId: UUID,
@@ -98,10 +101,14 @@ class MemberService(
      *  不得回退「第一个有密码的账号」:多登录账号时 findAll 堆序漂移会串号(YPJ-131 复验实测,
      *  me 行被 last-project 更新挪页后,views/能力/收藏等按 dev2 解析 → 视图空集/记忆失效)。 */
     fun current(): Member {
+        // YPJ-574(spec 0340 §3.3):JwtAuthFilter 已验过的 member 放请求属性,同请求复用 0 查库
+        (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request?.let { req ->
+            (req.getAttribute("yangzhou.member") as? Member)?.let { return it }
+        }
         val sub = SecurityContextHolder.getContext().authentication?.principal?.toString()
         val id = sub?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             ?: throw NotFoundException("未认证")
-        return members.findByObjectId(id) ?: throw NotFoundException("成员不存在")
+        return lookupCache.memberByObjectId(id) ?: throw NotFoundException("成员不存在")
     }
 
     fun list(): List<MemberResponse> = members
@@ -197,6 +204,7 @@ class MemberService(
         }
         capabilities.deleteByMemberObjectId(mid)
         members.delete(member)
+        lookupCache.evictMember(mid)
     }
 
     fun requireMember(memberId: UUID): Member = members.findByObjectId(memberId) ?: throw NotFoundException("成员不存在")
@@ -221,6 +229,7 @@ class MemberService(
         }
         rateLimiter.reset(key)
         members.save(member.copy(passwordHash = encoder.encode(newPassword), updatedAt = Instant.now()))
+        lookupCache.evictMember(member.objectId)
         blacklist.upsert(member.id!!)
     }
 
@@ -260,9 +269,10 @@ class MemberService(
         if (member.passwordHash == null) {
             val name = username?.trim()?.ifEmpty { null } ?: throw BadRequestException("虚拟成员升级需同时提供 username")
             members.findByUsername(name)?.let { if (it.objectId != member.objectId) throw ConflictException("用户名已被占用:$name") }
-            return members.save(member.copy(username = name, passwordHash = encoder.encode(password), updatedAt = Instant.now())).toResponse()
+            return members.save(member.copy(username = name, passwordHash = encoder.encode(password), updatedAt = Instant.now())).also { lookupCache.evictMember(it.objectId) }.toResponse()
         }
         val saved = members.save(member.copy(passwordHash = encoder.encode(password), updatedAt = Instant.now()))
+        lookupCache.evictMember(saved.objectId)
         blacklist.upsert(member.id!!)
         return saved.toResponse()
     }
@@ -315,6 +325,7 @@ class MemberService(
             throw ConflictException("虚拟成员凭据升级请由 admin 在全局端点操作")
         }
         val saved = members.save(member.copy(passwordHash = encoder.encode(password), updatedAt = Instant.now()))
+        lookupCache.evictMember(saved.objectId)
         blacklist.upsert(member.id!!)
         return saved.toResponse()
     }
@@ -340,6 +351,7 @@ class MemberService(
             throw ConflictException("最后 admin 不可禁用自己")
         }
         val saved = members.save(member.copy(status = status, updatedAt = Instant.now()))
+        lookupCache.evictMember(saved.objectId)
         when (status) {
             MemberStatus.DISABLED -> blacklist.upsert(member.id!!)
             MemberStatus.ACTIVE -> blacklist.clear(member.id!!)
@@ -362,6 +374,7 @@ class MemberService(
             if (adminGuard.countWorkspaceAdmins() == 1) throw ConflictException("最后 admin 不可收")
             memberRoles.deleteByMemberIdAndRoleAndProjectIdIsNull(targetId, Role.ADMIN.value)
         }
+        lookupCache.evictMemberRoles(targetId)
         return member.toResponse()
     }
 
@@ -385,6 +398,7 @@ class MemberService(
                 ?.let { if (it.objectId != member.objectId) throw ConflictException("GitHub 用户名已被占用:$cleaned") }
         }
         val saved = members.save(member.copy(githubUsername = cleaned, updatedAt = Instant.now()))
+        lookupCache.evictMember(saved.objectId)
         return saved.toResponse()
     }
 
@@ -397,6 +411,7 @@ class MemberService(
         val member = members.findByObjectId(memberId) ?: throw NotFoundException("成员不存在")
         val cleaned = key?.trim()?.ifEmpty { null }
         val saved = members.save(member.copy(lastProjectKey = cleaned, updatedAt = Instant.now()))
+        lookupCache.evictMember(saved.objectId)
         return saved.toResponse()
     }
 
