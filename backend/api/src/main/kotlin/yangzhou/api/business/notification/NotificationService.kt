@@ -204,25 +204,22 @@ class NotificationService(
         val action: ActionDto?,
     )
 
-    /** 自己的通知;未读在前,同组按创建时间倒序(id 兜底,objectId 是随机 UUID 不作排序键),最近 50 条;action = 下一列(当前非 final 才有),读时现算。 */
+    /** 自己的通知;未读在前,同组按创建时间倒序(id 兜底,objectId 是随机 UUID 不作排序键),最近 50 条;action = 下一列(当前非 final 才有),读时现算。
+     *  YPJ-576(spec 0341):排序 + LIMIT 50 下推到 SQL(逐字等价 YPJ-566),project 装配改批量查(原每行一次 N+1)。 */
     fun list(): List<NotificationDto> {
         val meId = memberService.current().objectId!!
-        val rows =
-            notifications
-                .findByRecipientMemberObjectId(meId)
-                .sortedWith(
-                    compareByDescending<Notification> { it.readAt == null }
-                        .thenByDescending { it.createdAt }
-                        .thenByDescending { it.id },
-                )
-                .take(50)
+        val rows = notifications.findLatestForRecipient(meId)
         if (rows.isEmpty()) return emptyList()
         val itemMap = items.findAllByObjectIdIn(rows.map { it.itemObjectId }).associateBy { it.objectId }
         val actorMap = members.findAllByObjectIdIn(rows.mapNotNull { it.actorMemberObjectId }.toSet()).associateBy { it.objectId }
+        val projectMap =
+            projects
+                .findAllByObjectIdIn(rows.mapNotNull { itemMap[it.itemObjectId]?.projectObjectId }.toSet())
+                .associateBy { it.objectId }
         val statusCache = mutableMapOf<UUID, List<yangzhou.persistence.Status>>() // YPJ-574:status 走缓存后本 map 退化为请求内去重
         return rows.map { n ->
             val item = itemMap.getValue(n.itemObjectId)
-            val project = projects.findByObjectId(item.projectObjectId)
+            val project = projectMap[item.projectObjectId]
             val sts = statusCache.getOrPut(item.projectObjectId) { lookupCache.statusesByProject(item.projectObjectId) }
             val current = sts.firstOrNull { it.objectId == item.statusObjectId }
             val action =

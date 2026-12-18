@@ -428,6 +428,16 @@ interface ProjectWorkflowRuleRepository : CrudRepository<ProjectWorkflowRule, Lo
 interface NotificationRepository : CrudRepository<Notification, Long> {
     fun findByRecipientMemberObjectId(recipientMemberObjectId: UUID): List<Notification>
 
+    /** YPJ-576(spec 0341 §3.2):排序下推,逐字等价 YPJ-566「未读在前 → createdAt 降序 → id 降序」,LIMIT 50 不变。
+     *  命中 V108 idx_notification_recipient_created(created_at desc 同向)。 */
+    @Query(
+        """SELECT * FROM notification
+            WHERE recipient_member_object_id = :recipientMemberObjectId
+            ORDER BY (read_at IS NULL) DESC, created_at DESC, id DESC
+            LIMIT 50""",
+    )
+    fun findLatestForRecipient(recipientMemberObjectId: UUID): List<Notification>
+
     fun findByObjectId(objectId: UUID): Notification?
 
     fun countByRecipientMemberObjectIdAndReadAtIsNull(recipientMemberObjectId: UUID): Long
@@ -927,6 +937,21 @@ interface SearchRepository : Repository<Item, Long> {
             LIMIT 50""",
     )
     fun search(q: String): List<SearchHitRow>
+
+    /** YPJ-576(spec 0341 §3.1):可见项目条件下推——LIMIT 50 在过滤之后生效(旧实现先全局 50 再内存过滤,可见项目少时返回不足)。 */
+    @Query(
+        """SELECT i.object_id AS item_id, i.project_object_id AS project_object_id, p.key AS project_key,
+            p.key || '-' || i.number AS number, i.title, s.name AS status
+            FROM item i JOIN project p ON i.project_object_id = p.object_id
+            LEFT JOIN status s ON i.status_object_id = s.object_id
+            WHERE (i.title ILIKE :q ESCAPE '\' OR i.description ILIKE :q ESCAPE '\' OR (p.key || '-' || i.number::text) ILIKE :q ESCAPE '\'
+                OR EXISTS (SELECT 1 FROM item_attribute ia WHERE ia.item_object_id = i.object_id AND ia.value ILIKE :q ESCAPE '\'))
+            AND i.deleted_at IS NULL
+            AND i.project_object_id in (:visible)
+            ORDER BY p.key, i.number
+            LIMIT 50""",
+    )
+    fun searchVisible(q: String, visible: Collection<UUID>): List<SearchHitRow>
 }
 
 data class DeletionPreviewRow(

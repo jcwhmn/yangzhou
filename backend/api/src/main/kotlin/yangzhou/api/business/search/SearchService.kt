@@ -21,9 +21,14 @@ class SearchService(
 
     fun search(query: String): List<SearchResult> {
         val visible = projectGuard.visibleProjectObjectIds() // YPJ-443:只返回可见项目的 item
-        return searchRepo.search(likePattern(query))
-            .filter { visible == null || it.projectObjectId in visible }
-            .map { SearchResult(it.itemId, it.projectKey, it.number, it.title, it.status ?: "") }
+        // YPJ-576(spec 0341):可见条件下推到 SQL,LIMIT 50 在过滤后生效(不再先取全局 50 再内存过滤)
+        val rows =
+            when {
+                visible == null -> searchRepo.search(likePattern(query))
+                visible.isEmpty() -> emptyList()
+                else -> searchRepo.searchVisible(likePattern(query), visible)
+            }
+        return rows.map { SearchResult(it.itemId, it.projectKey, it.number, it.title, it.status ?: "") }
     }
 
     companion object {

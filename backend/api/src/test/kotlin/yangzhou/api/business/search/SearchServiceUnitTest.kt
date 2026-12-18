@@ -2,6 +2,7 @@ package yangzhou.api.business.search
 
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.repository.SearchHitRow
 import yangzhou.persistence.repository.SearchRepository
@@ -46,16 +47,21 @@ class SearchServiceUnitTest {
     }
 
     @Test
-    fun `search——按可见项目过滤`() {
-        every { projectGuard.visibleProjectObjectIds() } returns setOf(UUID(0, 1))
-        every { repo.search(any()) } returns
-            listOf(
-                hit(1, 1, "CHE", "To Do"),
-                hit(2, 2, "OTHER", "To Do"),
-            )
+    fun `search——可见集下推到仓库而非内存过滤`() {
+        val visible = setOf(UUID(0, 1))
+        every { projectGuard.visibleProjectObjectIds() } returns visible
+        every { repo.searchVisible("%abc%", visible) } returns listOf(hit(1, 1, "CHE", "To Do"))
 
         val out = service.search("abc")
 
         assertEquals(listOf("CHE"), out.map { it.projectKey })
+        verify(exactly = 0) { repo.search(any()) } // 旧路径(全量 + 内存过滤)不得再走
+    }
+
+    @Test
+    fun `search——可见集为空不查库直接空结果`() {
+        every { projectGuard.visibleProjectObjectIds() } returns emptySet()
+        assertEquals(emptyList(), service.search("abc"))
+        verify(exactly = 0) { repo.searchVisible(any(), any()) }
     }
 }
