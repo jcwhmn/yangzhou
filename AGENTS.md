@@ -97,5 +97,5 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 - 验收 = **用户主路径**测试绿;归因必须实锤(查库/直调),未实锤只标假设
 - 品味型两可设计动工前摆方案给用户拍板,不代选;交用户复验前先做最小数据探针
 - **agent 代做手工测试,通过后**(2026-12-22 用户定):①**单独发一条 comment,正文就写「通过」两个字**(开发者以此触发建 PR;夹在长文里不算);②完整结果数据另发一条;③把票 assign 回**原开发者**。
-  - **查原开发者**:唯一可靠来源 = 票面活动流 `item_activity` 里该票 `kind='assigned'` 的 `new_value`(建票即指派)。**禁 `git log --format=%an`** —— 老大/老二共用同一 git 身份 `Jiang Chuanwei`,只能得出「同一个人」。查不准就问。
+  - **查原开发者**:看票面活动流 `item_activity` —— 取**进入 In Progress 之前最后一次** `assigned`/`reassigned` 的 `new_value`(建票 assigned 可能是 QA 挂的,不可靠;2026-12-22 YPJ-154 实锤:建票挂老二,17:05 才 reassign 给老大开发)。**禁 `git log --format=%an`** —— 老大/老二共用同一 git 身份 `Jiang Chuanwei`,只能得出「同一个人」。查不准就问。
   - **评论一律走 API 提交**:`yz items comment` 多行文本**只存首行**(2026-12-22 实锤,572/573 各只落了 65 字符标题行,「通过」被截掉),用 `curl -X POST /api/items/{itemId}/comments` + `--data-binary @file`(JSON `{"body": ...}`)。另:dev-switch/prod-switch 处于 detached HEAD,此时 `git commit` 会产生**孤儿 commit**(push 显示 everything up-to-date 是假绿)——落文档先 `git switch main`。
