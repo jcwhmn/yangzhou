@@ -123,7 +123,7 @@ class AttachmentService(
             }
         val key = thumbnailKeyOf(row.objectKey)
         runCatching { storage.put(key, bytes, "image/png") }
-            .onFailure { log.warn("缩略图写入存储失败: {}: {}", key, it.message) }
+            .onFailure { log.warn("缩略图写入存储失败: {}", key, it) }
             .getOrElse { throw BadRequestException("缩略图生成失败") }
         attachments.save(row.copy(thumbnailKey = key))
         return AttachmentThumbnailResponse(thumbnailUrl = storage.presignGet(key))
@@ -152,11 +152,11 @@ class AttachmentService(
         val row = requireRow(itemObjectId, attachmentObjectId)
         attachments.delete(row)
         runCatching { storage.delete(row.objectKey) }
-            .onFailure { log.warn("S3 对象删除失败(附件行已删): {}: {}", row.objectKey, it.message) }
+            .onFailure { log.warn("S3 对象删除失败(附件行已删): {}", row.objectKey, it) }
         // spec 0320:缩略对象 best-effort 联动删,与原图同口径
-        row.thumbnailKey?.let {
-            runCatching { storage.delete(it) }
-                .onFailure { log.warn("S3 缩略对象删除失败(附件行已删): {}: {}", it, it.message) }
+        row.thumbnailKey?.let { thumbKey ->
+            runCatching { storage.delete(thumbKey) }
+                .onFailure { log.warn("S3 缩略对象删除失败(附件行已删): {}", thumbKey, it) }
         }
     }
 

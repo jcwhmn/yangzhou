@@ -139,7 +139,7 @@ class WorkActivityEventService(
         }
     }.getOrElse { e ->
         // 唯一键并发冲突/DB 异常:记录失败不阻塞业务,事件缺口由下次观测补
-        log.warn("工作活动事件记录失败(忽略):kind={} item={} cause={}", kind, itemObjectId, e.message)
+        log.warn("工作活动事件记录失败(忽略):kind={} item={}", kind, itemObjectId, e)
         false
     }
 

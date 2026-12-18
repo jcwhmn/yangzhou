@@ -37,6 +37,20 @@ README / 手册对外截图**只用 dev 的 ACME 演示项目**,永不用 prod(8
 - 内容清单与验收见 `docs/spec/V36/0285-YPJ-460-demo-seed.md`;手测见 `docs/testing/manual-cases/2026-12-12-YPJ-460.md`。
 - 该项目的 item / 迭代 / 成员都是虚构演示数据;**不要把它当成手测项目在上面跑流程**(重跑脚本即被整棵删掉)。
 
+## 日志在哪看(YPJ-427;430/431 只往本节追加自己那几行,别覆盖)
+
+配置:`backend/api/src/main/resources/logback-spring.xml` + 三个 profile yml 的 `logging.level`。每行格式 `15:04:05.123 WARN  [http-nio-8082-exec-1] GithubSyncService:79 - …`(类简名:行号 + 线程,prod 同款)。
+
+| 环境 | 输出 | 级别 |
+|---|---|---|
+| dev(8081)/ test(8082) | 仅控制台 → `docker logs yz-dev-api-1` / `docker logs yz-test-api-1` | DEBUG:含 SQL 语句 + 绑定参数、401 拒因 |
+| prod(8080) | 控制台 + 滚动文件 `logs/yangzhou.log`(50MB/卷 × 14 天,总量 ≤1GB) | INFO(不放宽:SQL 参数会绕过脱敏) |
+
+- prod 文件在**容器内** `/app/logs/`;执行 `docker exec yz-prod-api-1 ls -l /app/logs` 看,`docker cp yz-prod-api-1:/app/logs ./` 取出。**未挂卷 → 容器重建即失**(部署侧职责,本票只配 appender)。
+- 容器 stdout 有 compose `logging` 段兜底(`max-size: 20m`, `max-file: 3`)——JVM 启动失败/OOM 那类不进 logback 的内容不再长满盘。
+- 本地 `gradle bootRun` 走 `dev`/`test` profile 即控制台,直接看终端。
+- 验证异常栈:制造一次失败(如填错 GitHub PAT 触发同步)→ 日志出现多行 `at …`,首行指向出错类与行号。
+
 ## 进程管理(本机实操)
 
 - **严禁 `taskkill /IM node.exe`**——pi 本体就是 node 进程,按进程名杀会自杀;也慎杀全部 java.exe(gradle daemon 可杀,但用完再起更省)。停开发服务一律**按端口找 PID**:`netstat -ano | findstr :3000` → `taskkill /PID <pid> /F`。

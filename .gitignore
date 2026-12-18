@@ -37,3 +37,6 @@ infra/compose/.env
 # YPJ-429/spec 0282:api.http 执行报告(本地产物)
 backend/script/reports/
 infra/compose/.env
+
+# YPJ-427:logback-spring.xml 的 prod 滚动文件落盘目录
+logs/

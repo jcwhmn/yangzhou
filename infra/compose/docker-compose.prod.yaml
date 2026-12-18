@@ -15,6 +15,12 @@ services:
       TZ: ${TZ:-Asia/Shanghai} # YPJ-175:徽标日界本地历(时钟 bean=systemDefaultZone,容器须显式注入)
     ports:
       - "8080:8080"
+    # YPJ-427(spec 0343):stdout 兼容 JVM/启动失败/OOM 输出,无上限会长满盘;logback 文件只管应用日志
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "3"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

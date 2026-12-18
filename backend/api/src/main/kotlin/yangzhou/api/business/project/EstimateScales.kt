@@ -41,7 +41,7 @@ object EstimateScales {
             if (!node.isArray) return DEFAULT
             node.values().map { EstimateScaleDto(it["key"].asText(), it["label"].asText(), it["value"].asDouble(), it["unit"].asText()) }
         } catch (e: Exception) {
-            log.warn("estimate_scales 解析失败,降级默认:{}", e.message)
+            log.warn("estimate_scales 解析失败,降级默认", e)
             DEFAULT
         }
     }

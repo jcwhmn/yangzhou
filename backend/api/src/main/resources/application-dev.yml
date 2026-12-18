@@ -12,3 +12,13 @@ yangzhou:
     # 本地 rustfs 固定凭据(spec 0072;infra/compose 同款,dev-infra 一键起);prod 走 env,缺省被启动护栏拒
     access-key: rustfsadmin
     secret-key: rustfsadmin
+
+# YPJ-427(spec 0343):dev 放宽——看 SQL 与 401 拒因。prod 不放宽(SQL 参数明文绕过脱敏)。
+# access 必须单列:base application.yml 的 yangzhou.api.access=INFO 比 yangzhou=DEBUG 更具体。
+logging:
+  level:
+    yangzhou.api.access: DEBUG
+    yangzhou: DEBUG
+    org.springframework.jdbc.core: DEBUG
+    org.springframework.data.jdbc.jdbc: DEBUG
+    org.springframework.security.web: DEBUG
