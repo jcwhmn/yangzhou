@@ -110,14 +110,58 @@ logging:
 - [ ] test 环境日志可见 SQL 与参数;prod 环境日志无 SQL DEBUG
 - [ ] prod 容器内 `logs/` 出现滚动文件(若 D1 拍板落文件)
 
-## 7. 开放决策清单(需用户拍板)
+## 7. 开放决策清单(2026-12-19 用户拍板:全按建议)
 
-| # | 问题 | 候选 | 建议 |
-|---|---|---|---|
-| **D1** | prod 是否落文件 | ①落 `logs/`(compose 挂卷)②只控制台 ③两者都要 | **①**——容器重建不丢日志是唯一理由;挂卷由部署侧做,本票只配 appender |
-| **D2** | prod 是否保留 `%L` 行号 | ①保留 ②prod 关闭(仅 dev/test) | **①保留**——行号是排障第一需求,成本可忽略;若担心暴露源码结构,可改 ② |
-| **D3** | warn 补栈后是否降级部分为 `log.debug` | ①保持 WARN ②按「可自愈」区分降级 | **①保持**——本票只补栈不改级别,分级属 154 盘点范畴 |
+| # | 问题 | 候选 | 建议 | 拍板 |
+|---|---|---|---|---|
+| **D1** | prod 是否落文件 | ①落 `logs/`(compose 挂卷)②只控制台 ③两者都要 | **①**——容器重建不丢日志是唯一理由;挂卷由部署侧做,本票只配 appender | **① + compose `logging` 段兜底同 commit** |
+| **D2** | prod 是否保留 `%L` 行号 | ①保留 ②prod 关闭(仅 dev/test) | **①保留**——行号是排障第一需求,成本可忽略;若担心暴露源码结构,可改 ② | **①保留** |
+| **D3** | warn 补栈后是否降级部分为 `log.debug` | ①保持 WARN ②按「可自愈」区分降级 | **①保持**——本票只补栈不改级别,分级属 154 盘点范畴 | **①保持 WARN** |
 
 ## 8. As-built
 
-(编码后补)
+**异常补栈(以 rg 一网打尽,票面「11 条」已过时:实际 14 处)**
+
+改前 `rg -n 'log\.(warn|error)\(.*\.message'` 命中 14 处(另 `ProjectService:192` 已在 YPJ-574 顺手传 `it`)。逐处改为「异常对象作最后一个参数、不加占位符」,业务上下文(`item=`/`ref=`/`repo=`/`key=`)原样保留:
+
+| 文件 | 处数 |
+|---|---|
+| `GithubWebhookController`(`check_suite`/`webhook 同步`/`push commit`) | 3 |
+| `GithubSyncService`(同步失败/自动指派跳过/check-runs 取名) | 3 |
+| `AttachmentService`(缩略图写入/S3 对象删除/S3 缩略对象删除) | 3 |
+| `ItemFinalizeService`(FINAL 快照/FINAL 工时重算) | 2 |
+| `GithubCommitService`(分支快照) | 1 |
+| `WorkActivityEventService`(活动事件记录) | 1 |
+| `WorkTimeEngine`(工时重算) | 1 |
+| `EstimateScales`(estimate_scales 解析降级) | 1 |
+
+- `AttachmentService` 缩略对象分支原本把异常对象当 `{}` 占位参数传(`{}: {}`, `it`, `it.message`),顺带改对:外层 key 改名 `thumbKey`,`log.warn(…{}}", thumbKey, it)`。
+- **机械门**:`api/src/test/kotlin/yangzhou/api/logging/LogThrowableConventionTest.kt` 扫 `src/main/kotlin` 断言不存在 `log.warn|error(... .message` 末参写法。
+
+**`logback-spring.xml`(新文件)**
+
+- 单一 pattern `%d{HH:mm:ss.SSS} %-5level [%thread] %logger{0}:%L - %msg%n`(D2 拍板:prod 也保留行号)。
+- `springProfile dev, test` → 仅 CONSOLE;`springProfile !dev & !test` → CONSOLE + `logs/yangzhou.log` 滚动(50MB/卷 × 14 天,总量 1GB,`.gz`)。
+- 未 `include` Boot 的 `defaults.xml`:pattern 显式给出,不依赖 Boot 的默认值(少一层隐式)。
+- `.gitignore` 增 `logs/`。
+
+**级别放宽**:`application-dev.yml`、`application-test.yml` 各加 `logging.level`:`yangzhou.api.access`/`yangzhou`/`org.springframework.jdbc.core`/`org.springframework.data.jdbc.jdbc`/`org.springframework.security.web` = DEBUG。`yangzhou.api.access` 必须单列——base `application.yml` 的同类键更具体,只写 `yangzhou=DEBUG` 盖不住它。
+
+**宪法与文档**
+
+- `AGENTS.md` §代码与契约 日志条 → 允许 `logback-spring.xml` + 明确「MDC/traceId 归 YPJ-428」。
+- `docs/agent/environment.md` 新增「日志在哪看」节(dev/test 控制台 vs prod 控制台 + 文件、容器内 `/app/logs/` 取法、compose 轮转兜底、验证栈的方法)。430/431 在此节**追加**自己那几行。
+- `infra/compose/docker-compose.{prod,dev}.yaml` 的 api 服务加 `logging: json-file / max-size 20m / max-file 3`(stdout 兜底,与本票同 commit)。
+
+**验证(2026-12-19)**
+
+- `gradle build` 绿(含 ktlint + 覆盖率门禁 branches ≥0.85)。
+- `gradle integrationTest` 全量绿。
+- `bootRun` 两份 profile 各启一次(scratch 库 `yangzhou_427probe`,端口 8090/8091,用完已删):
+  - default(prod 同款):`logs/yangzhou.log` 落盘,行形如 `02:40:03.936 INFO  [main] YangzhouApplicationKt:42 - …`;`JdbcTemplate`/`FilterChainProxy` DEBUG 行 **0 条**(prod 不放宽)。
+  - test:控制台可见 `DEBUG … JdbcTemplate:662 - Executing prepared SQL statement [...]` 与 `DEBUG … FilterChainProxy:227 - Securing GET /api/version`(401 拒因);未落文件。
+
+**未做/已知**
+
+- prod 容器 `logs/` **未挂卷**——容器重建仍会丢(D1 拍板写明「挂卷由部署侧做」);已在 environment.md 标注。
+- 未做结构化日志、未引入 MDC(traceId 归 YPJ-428)。

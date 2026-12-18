@@ -11,7 +11,12 @@ spring:
 
 logging:
   level:
-    yangzhou.api.access: INFO
+    # YPJ-427(spec 0343):test 同 dev 放宽(看 SQL 与 401 拒因);prod 不放宽
+    yangzhou.api.access: DEBUG
+    yangzhou: DEBUG
+    org.springframework.jdbc.core: DEBUG
+    org.springframework.data.jdbc.jdbc: DEBUG
+    org.springframework.security.web: DEBUG
 
 yangzhou:
   security:

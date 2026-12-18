@@ -54,7 +54,7 @@ class WorkTimeEngine(
         for (itemObjectId in candidates) {
             runCatching { reconcileItem(itemObjectId) }
                 .onSuccess { done++ }
-                .onFailure { log.warn("工时重算失败(不阻塞其它 item) item={} cause={}", itemObjectId, it.message) }
+                .onFailure { log.warn("工时重算失败(不阻塞其它 item) item={}", itemObjectId, it) }
         }
         if (candidates.isNotEmpty()) log.info("工时重算:候选 {} 项,成功 {}", candidates.size, done)
     }

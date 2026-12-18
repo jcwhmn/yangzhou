@@ -19,7 +19,18 @@ import kotlin.test.assertEquals
  * 容器为 JVM 级单例,跨测试类复用;每测试自清全部表。
  */
 @ActiveProfiles("test")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    // YPJ-427:test profile 故意放宽 SQL/安全到 DEBUG(供 8082 容器排障),集成测试不需要——
+    // 不静音则全量单轮 stdout ≈ 90MB 纯 SQL 行,排障反被淹没。
+    properties = [
+        "logging.level.yangzhou=INFO",
+        "logging.level.yangzhou.api.access=INFO",
+        "logging.level.org.springframework.jdbc.core=INFO",
+        "logging.level.org.springframework.data.jdbc.jdbc=INFO",
+        "logging.level.org.springframework.security.web=INFO",
+    ],
+)
 abstract class AbstractApiTest {
     companion object {
         private val postgres = PostgreSQLContainer("postgres:17-alpine")

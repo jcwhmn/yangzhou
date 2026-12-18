@@ -76,7 +76,7 @@ class GithubSyncService(
                     log.warn("GitHub API 失败({}):{}", e.status, mount.repo)
                 }
             } catch (e: Exception) {
-                log.warn("GitHub 同步失败,下轮重试:{}:{}", mount.repo, e.message)
+                log.warn("GitHub 同步失败,下轮重试:{}", mount.repo, e)
             }
         }
     }
@@ -181,7 +181,7 @@ class GithubSyncService(
         val authorMember = members.findByWorkspaceObjectIdAndGithubUsername(wsId, pr.authorLogin) ?: return
         val authorId = authorMember.objectId ?: return
         runCatching { projectMembers.assertAssignable(project.objectId!!, authorId) }
-            .onFailure { log.warn("PR 自动指派跳过(作者不在指派池?),事件照常应用: {}", it.message) }
+            .onFailure { log.warn("PR 自动指派跳过(作者不在指派池?),事件照常应用", it) }
             .onSuccess { items.save(item.copy(assigneeObjectId = authorId)) }
     }
 
@@ -289,7 +289,7 @@ class GithubSyncService(
 
         val failed =
             runCatching { gateway.listCheckRuns(repo, suite.suiteId, token) }
-                .onFailure { log.warn("check-runs 取名失败,降级 suite 级文案:{}:{}", repo, it.message) }
+                .onFailure { log.warn("check-runs 取名失败,降级 suite 级文案:{}", repo, it) }
                 .getOrDefault(emptyList())
         val assignee = item.assigneeObjectId?.let { members.findByObjectId(it) }
         val dev = assignee?.let { handoverDev(project, item, it) } ?: assignee

@@ -24,7 +24,7 @@ class ItemFinalizeService(
 
     fun onFinalized(itemObjectId: UUID) {
         runCatching { githubCommits.snapshotForItem(itemObjectId, capturedBy = "finalize") }
-            .onFailure { log.warn("FINAL 快照失败(不阻塞状态迁移) item={} cause={}", itemObjectId, it.message) }
+            .onFailure { log.warn("FINAL 快照失败(不阻塞状态迁移) item={}", itemObjectId, it) }
         // YPJ-181(spec 0129):停掉该 item 全部进行中工时(endedAt=now);运行中的才动,重开再 Done 幂等
         val running = timeEntries.findByItemObjectIdAndEndedAtIsNull(itemObjectId)
         if (running.isNotEmpty()) {
@@ -33,6 +33,6 @@ class ItemFinalizeService(
         }
         // spec 0254 v2-7(YPJ-271):FINAL 即时重算——收口锚到了,auto 区间立即停在 FINAL;best-effort 不阻塞迁移
         runCatching { workTime.reconcileItem(itemObjectId) }
-            .onFailure { log.warn("FINAL 工时重算失败(不阻塞状态迁移) item={} cause={}", itemObjectId, it.message) }
+            .onFailure { log.warn("FINAL 工时重算失败(不阻塞状态迁移) item={}", itemObjectId, it) }
     }
 }

@@ -70,7 +70,7 @@ class GithubWebhookController(
                     try {
                         syncService.handleCheckSuiteFailure(project, r, checkSuite, token)
                     } catch (e: Exception) {
-                        log.warn("check_suite 处理失败:{}:{}", r, e.message)
+                        log.warn("check_suite 处理失败:{}", r, e)
                     }
                 }
                 return@submit
@@ -79,14 +79,14 @@ class GithubWebhookController(
                 try {
                     syncService.syncRepo(project, r, token, source = "webhook")
                 } catch (e: Exception) {
-                    log.warn("webhook 同步失败,等下轮兜底:{}:{}", r, e.message)
+                    log.warn("webhook 同步失败,等下轮兜底:{}", r, e)
                 }
             }
             if (pushed != null && targets.isNotEmpty()) {
                 try {
                     syncService.recordPushedCommits(repo, pushed.ref, pushed.commits)
                 } catch (e: Exception) {
-                    log.warn("push commit 事件记录失败(忽略):{}:{}", repo, e.message)
+                    log.warn("push commit 事件记录失败(忽略):{}", repo, e)
                 }
             }
         }

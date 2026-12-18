@@ -103,7 +103,7 @@ class GithubCommitService(
                 }
             } catch (e: Exception) {
                 failed++
-                log.warn("分支快照失败(跳过) item={} ref={} cause={}", itemObjectId, ref.ref, e.message)
+                log.warn("分支快照失败(跳过) item={} ref={}", itemObjectId, ref.ref, e)
             }
         }
         return ok to failed

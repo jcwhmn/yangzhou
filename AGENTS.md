@@ -72,7 +72,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 - service fail-fast 抛业务异常;HTTP 映射集中 GlobalExceptionHandler;统一错误形状(code/message/path/可选 fields);请求校验用 Bean Validation
 - OpenAPI + Scalar(不用 Swagger UI/Knife4j);Controller 类级 `@RequestMapping("/api")` 只扛 API 前缀,资源段全在方法级
 - **改 REST API(新增/改参数/删端点)必须同步手测脚本 `backend/script/api.http`**
-- 不加 mapstruct,slice 内手写小 mapper;日志默认 SLF4J/Logback,YAML 配级别,不加 MDC/关联 ID/自定义 logback 除非新决策
+- 不加 mapstruct,slice 内手写小 mapper;**日志**:SLF4J/Logback + `backend/api/src/main/resources/logback-spring.xml`(YPJ-427 新决策:控制台 + prod `logs/` 滚动文件,pattern 含 `类简名:行号` 与 `[线程]`);级别仍在 YAML;MDC/traceId 归 YPJ-428
 
 ## 开发与交付原则(默认,细则见 `docs/agent/development.md`)
 
