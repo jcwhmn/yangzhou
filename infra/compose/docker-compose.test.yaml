@@ -18,8 +18,11 @@ services:
       YANGZHOU_GITHUB_WEBHOOK_SECRET: test-webhook-secret # api.http §12 webhook 三条的预计算签名依赖此值(测试专用,非机密)
       # spec 0240:8082 是共享测试实例(e2e 8 worker + api.http + 手动),单点 jti 校验会互相踢;契约由 integrationTest 守
       YANGZHOU_AUTH_SINGLE_SESSION_ENABLED: "false"
+      # YPJ-430(spec 0346 §3.2):容器内必须全接口,否则 docker 端口发布够不到容器 loopback
+      MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
     ports:
       - "8082:8080"
+      - "127.0.0.1:9092:9092" # YPJ-430:actuator 指标(spec 0342 §4.6);只回环
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

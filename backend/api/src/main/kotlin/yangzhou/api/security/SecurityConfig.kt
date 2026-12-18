@@ -29,6 +29,10 @@ class SecurityConfig(
             add("/api/github/webhook")
             add("/api/version")
             add("/error")
+            // YPJ-430(spec 0346 §3.3):指标端点不经 JWT。Boot 4 下管理端口(9090/9091/9092)
+            // 仍走本链(实测 401,不是文档说的「独立上下文不挂安全」)→ 必须显式开;
+            // 业务端口无 actuator handler,开白后落到 404(票面验收的原意)
+            add("/actuator/**")
             if (docsPublic) {
                 add("/scalar/**")
                 add("/v3/api-docs/**")

@@ -13,8 +13,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://host.docker.internal:5432/yangzhou
       YANGZHOU_ATTACHMENT_ENDPOINT: http://host.docker.internal:9000
       TZ: ${TZ:-Asia/Shanghai} # YPJ-175:徽标日界本地历(时钟 bean=systemDefaultZone,容器须显式注入)
+      # YPJ-430(spec 0346 §3.2):容器内必须全接口,否则 docker 端口发布够不到容器 loopback
+      MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
     ports:
       - "8080:8080"
+      - "127.0.0.1:9090:9090" # YPJ-430:actuator 指标(9090-9093 监控段,spec 0342 §4.6);只回环
     # YPJ-427(spec 0343):stdout 兼容 JVM/启动失败/OOM 输出,无上限会长满盘;logback 文件只管应用日志
     logging:
       driver: json-file

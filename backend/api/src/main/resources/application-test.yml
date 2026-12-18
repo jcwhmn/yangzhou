@@ -25,3 +25,9 @@ yangzhou:
     # 本地/CI rustfs 固定凭据(spec 0072;同 dev);prod 走 env,缺省被启动护栏拒
     access-key: rustfsadmin
     secret-key: rustfsadmin
+
+# YPJ-430(spec 0346):docker test 实例的管理端口 9092(spec 0342 §4.6)。
+# 集成测试不读这行:gradle integrationTest 用 systemProperty 把管理端口改随机口(否则撞本实例)。
+management:
+  server:
+    port: 9092

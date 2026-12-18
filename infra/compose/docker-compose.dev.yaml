@@ -15,8 +15,11 @@ services:
       YANGZHOU_ATTACHMENT_ACCESS_KEY: ${YANGZHOU_ATTACHMENT_ACCESS_KEY:-}
       YANGZHOU_ATTACHMENT_SECRET_KEY: ${YANGZHOU_ATTACHMENT_SECRET_KEY:-}
       TZ: ${TZ:-Asia/Shanghai} # YPJ-175:徽标日界本地历(时钟 bean=systemDefaultZone,容器须显式注入)
+      # YPJ-430(spec 0346 §3.2):容器内必须全接口,否则 docker 端口发布够不到容器 loopback
+      MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
     ports:
       - "8081:8080"
+      - "127.0.0.1:9091:9091" # YPJ-430:actuator 指标(spec 0342 §4.6);只回环
     # YPJ-427(spec 0343):同 prod,stdout 轮转兜底
     logging:
       driver: json-file

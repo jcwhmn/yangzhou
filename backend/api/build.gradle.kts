@@ -46,6 +46,9 @@ dependencies {
     implementation("com.github.ben-manes.caffeine:caffeine") // 版本走 Boot BOM
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-validation")
+    // YPJ-430(spec 0346):指标端点,独立管理端口 9090/9091/9092,不经 JWT
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     implementation("tools.jackson.module:jackson-module-kotlin")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("org.springframework.boot:spring-boot-flyway")
@@ -100,6 +103,9 @@ val integrationTest by tasks.registering(Test::class) {
     dependsOn(tasks.named("testClasses"))
     useJUnitPlatform()
     shouldRunAfter(tasks.test)
+    // YPJ-430(spec 0346):管理端口用随机口——application-test.yml 的 9092 是给 docker test 实例的,
+    // 集成测试若同绑 9092 会与在线的 yz-test-api-1 撞;systemProperty 优先级高于 yml
+    systemProperty("management.server.port", "0")
     // 集成串行:共享 Testcontainers 容器 + 清表节奏,不并行
     systemProperty("junit.jupiter.execution.parallel.enabled", "false")
     testLogging {

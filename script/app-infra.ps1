@@ -22,11 +22,17 @@ $ports = switch ($Env) {
     "dev"  { 3001, 8081 }
     "test" { 8082 }
 }
+# YPJ-430(spec 0346):actuator 指标端口(spec 0342 §4.6),一并纳入占用预检
+$managementPort = switch ($Env) {
+    "prod" { 9090 }
+    "dev"  { 9091 }
+    "test" { 9092 }
+}
 
 function Assert-PortsFree {
     # docker infra 持有 = 自家容器在发布端口(wslrelay/com.docker.backend),up -d 幂等,放行
     $dockerProcs = @('com.docker.backend', 'wslrelay', 'wslhost', 'vpnkit')
-    foreach ($p in $ports) {
+    foreach ($p in @($ports) + $managementPort) {
         $conn = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue
         if ($conn) {
             $proc = (Get-CimInstance Win32_Process -Filter "ProcessId=$($conn[0].OwningProcess)").ProcessName
@@ -67,6 +73,7 @@ switch ($Action) {
         if ($ports -contains 3000) { Write-Host "  web http://localhost:3000" }
         if ($ports -contains 3001) { Write-Host "  web http://localhost:3001" }
         Write-Host "  api http://localhost:$($ports[-1])"
+        Write-Host "  metrics http://localhost:$managementPort/actuator/prometheus"
     }
     "down" {
         Compose down   # 刻意不带 -v:本组 compose 无卷,数据全在外部 postgres
