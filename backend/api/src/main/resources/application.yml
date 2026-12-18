@@ -32,6 +32,11 @@ management:
   server:
     port: ${MANAGEMENT_SERVER_PORT:9090}
     address: ${MANAGEMENT_SERVER_ADDRESS:127.0.0.1}
+  metrics:
+    tags:
+      # YPJ-430/431(spec 0347 §3.3):社区看板 4701/11378 的变量是 label_values(application),
+      # Boot 4 不再自动加该 tag(实测只有 env/instance)→ 显式补,否则看板变量全空、面板 No data
+      application: ${spring.application.name}
   endpoints:
     web:
       exposure:

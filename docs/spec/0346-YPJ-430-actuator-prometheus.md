@@ -63,6 +63,7 @@ dev / test 的 yml 只覆盖 `management.server.port`(9091 / 9092),`address` 继
 
 - `exposure.include` 用**白名单**:只开三项,`env`/`beans`/`heapdump` 默认不开也不进白名单。
 - 指标面由此零代码到手:`http_server_requests_seconds_*`(含 `uri`/`status`/`outcome` 标签)、`hikaricp_connections_*`、`jvm_*`、`process_*`。
+- **`management.metrics.tags.application: ${spring.application.name}`**:Boot 4 不再自动加 `application` 标签(实测抓取结果只有 `env`/`instance`),而 YPJ-431 要导入的社区看板 4701/11378 恰恰用 `label_values(application)` 做变量 —— 不补这一行,看板变量为空、面板全 No data。一行换来「community 看板直接可用」,不自己造。
 - health 细节默认 `never`(不暴露 db/磁盘细节),不动。
 
 ### 3.2 ⚠ 容器内必须绑 `0.0.0.0`(票面「只绑 127.0.0.1」的正确落地口径)
@@ -164,4 +165,5 @@ ports:
 
 - `gradle build` 绿(ktlint + 覆盖率门禁 + 全量单测)。
 - `gradle integrationTest` **全量绿 601 例 14m56s**(含新增 `ActuatorApiTest` 2 例、`SecurityConfigUnitTest` 新增 1 条、"responseCompression" 回归位)。
-- 三实例 9090/9091/9092 实跑 = 票面「验证清单」,交 QA。
+- **实跑(2026-12-19,dev/test 容器)**:`rebuild dev` / `rebuild test` 后 `GET 127.0.0.1:9091|9092/actuator/prometheus` → 200,含 `http_server_requests_seconds_count`;`netstat` 显示 `127.0.0.1:9091` / `127.0.0.1:9092` LISTENING(不是 0.0.0.0)。**prod 9090 未验**:prod 容器的 `up` 需要 `infra/compose/prod.env`(gitignored,只在主 checkout),worktree 重建时 `docker compose up -d` 直接报 `env file not found` —— prod 的重建/验收在 430 **合入 main 后**从主 checkout 做。
+- prometheus 抓取侧实测(431 的 targets 页):`env=dev`/`env=test` 两目标 **UP**,**证实 Docker Desktop 的 `host.docker.internal` 能到宿主只绑 `127.0.0.1` 的端口**(spec 0342 §4.6 那个「待实测前提」的正向结论)。
