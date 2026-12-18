@@ -275,6 +275,10 @@ interface ItemRepository : CrudRepository<Item, Long> {
     @Query("select distinct i.parent_object_id from item i where i.parent_object_id in (:ids) and i.deleted_at is null")
     fun findParentObjectIdsIn(ids: Collection<UUID>): List<UUID>
 
+    /** YPJ-571(spec 0336):board/items 过滤未删票只取 object_id(替代 findAllByObjectIdIn 拉整行实体)。 */
+    @Query("select i.object_id from item i where i.object_id in (:ids) and i.deleted_at is null")
+    fun findActiveObjectIdsIn(ids: Collection<UUID>): List<UUID>
+
     fun findByObjectIdIn(objectIds: Collection<UUID>): List<Item>
 
     /** YPJ-177(spec 0123):item type 删除守卫——类型在用计数。注意方法名用实体真实属性 type(非 typeKey,派生查询按属性路径解析)。 */

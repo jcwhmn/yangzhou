@@ -62,7 +62,6 @@ import type { Signal } from "@/components/Verdict";
 import { DateInput } from "@/components/DateInput";
 
 type Sprint = { sprintId: string; name: string; status: string };
-type GroupTypeLite = { name: string; level: number | null };
 type NavItem = {
   itemId: string;
   number: string;
@@ -156,6 +155,8 @@ export default function ProjectLayout({
   const loadSprints = () => {
     // CI 冷 JVM 偶发连接重置(status -1):失败隔 1s 重试一次
     const apply = (t: GroupTree) => {
+      // YPJ-571(spec 0336):l1 复用 listGroupTree 已取到的 level-1 类型名,不再单独拉 group-types
+      setL1(t.leafTypeName ? { name: t.leafTypeName } : null);
       if ((t.topLevel ?? 1) < 2) {
         // 平面模式(无上层类型):全部叶层组现状渲染(spec 0114);spec 0252 改按类型判,
         // 避免「已配两级类型但尚无父组」被误判平面(否则顶级组建了就显示成叶组)
@@ -181,10 +182,8 @@ export default function ProjectLayout({
       .catch(() => {
         setTree(null);
         setSprints([]);
+        setL1(null);
       });
-    api<GroupTypeLite[]>(`/api/projects/${key}/group-types`)
-      .then((ts) => setL1(ts.find((tp) => tp.level === 1) ?? null))
-      .catch(() => setL1(null));
   };
 
   const loadFlags = () => {

@@ -1,6 +1,8 @@
 package yangzhou.api.business.itemgroup
 
 import io.mockk.every
+import io.mockk.verify
+import yangzhou.api.business.item.ItemService
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.GroupActivity
 import yangzhou.persistence.ItemGroupMember
@@ -303,23 +305,38 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         every { groups.findByProjectObjectIdAndObjectId(projectObjectId, gid) } returns g
         assertTrue(service.items("CHE", gid).isEmpty())
         every { memberships.findByGroupObjectId(gid) } returns listOf(member(gid, a))
-        every { itemRepo.findAllByObjectIdIn(listOf(a)) } returns listOf(item(a))
-        every { itemService.list("CHE") } returns listOf(itemDto(a), itemDto(b))
+        every { itemRepo.findActiveObjectIdsIn(listOf(a)) } returns listOf(a)
+        every { itemService.list("CHE", onlyIds = setOf(a)) } returns listOf(itemDto(a))
         assertEquals(listOf(a), service.items("CHE", gid).map { it.itemId })
 
-        every { itemService.list("CHE", true) } returns listOf(itemDto(b))
+        every { itemService.list("CHE", scope = ItemService.ListScope.BACKLOG) } returns listOf(itemDto(b))
         assertEquals(listOf(b), service.backlog("CHE").map { it.itemId })
+    }
+
+    @Test
+    fun itemsSkipsListWhenAllMembersDeleted() {
+        val g = group("S1")
+        val gid = g.objectId!!
+        val a = UUID(0, 51)
+        every { groups.findByProjectObjectIdAndObjectId(projectObjectId, gid) } returns g
+        every { memberships.findByGroupObjectId(gid) } returns listOf(member(gid, a))
+        every { itemRepo.findActiveObjectIdsIn(listOf(a)) } returns emptyList()
+
+        assertTrue(service.items("CHE", gid).isEmpty())
+        verify(exactly = 0) { itemService.list(any(), any(), any()) }
     }
 
     @Test
     fun boardFallsBackToBacklogComplementWithoutGroups() {
         val a = UUID(0, 51)
-        val b = UUID(0, 52)
-        every { itemService.list("CHE") } returns listOf(itemDto(a), itemDto(b))
-        every { itemService.list("CHE", true) } returns listOf(itemDto(b))
+        every { itemService.list("CHE", scope = ItemService.ListScope.NON_BACKLOG) } returns listOf(itemDto(a))
         val out = service.board("CHE")
         assertTrue(out.activeGroups.isEmpty())
         assertEquals(listOf(a), out.items.map { it.itemId })
+        // YPJ-571(spec 0336):无 active 只调一次 list(NON_BACKLOG),不再 backlogOnly + 全量两遍
+        verify(exactly = 1) { itemService.list("CHE", scope = ItemService.ListScope.NON_BACKLOG) }
+        verify(exactly = 0) { itemService.list("CHE", scope = ItemService.ListScope.BACKLOG) }
+        verify(exactly = 0) { itemService.list("CHE", scope = ItemService.ListScope.ALL) }
     }
 
     @Test
@@ -331,8 +348,8 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         val b = UUID(0, 52)
         every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(active, planned)
         every { memberships.findByGroupObjectId(active.objectId!!) } returns listOf(member(active.objectId!!, a))
-        every { itemRepo.findAllByObjectIdIn(setOf(a)) } returns listOf(item(a))
-        every { itemService.list("CHE") } returns listOf(itemDto(a), itemDto(b))
+        every { itemRepo.findActiveObjectIdsIn(setOf(a)) } returns listOf(a)
+        every { itemService.list("CHE", onlyIds = setOf(a)) } returns listOf(itemDto(a))
         val out = service.board("CHE")
         assertEquals(listOf("进行中"), out.activeGroups.map { it.name })
         assertEquals(listOf(a), out.items.map { it.itemId })
@@ -340,6 +357,21 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
 
         every { memberships.findByGroupObjectId(active.objectId!!) } returns emptyList()
         assertTrue(service.board("CHE").items.isEmpty())
+    }
+
+    @Test
+    fun boardActiveAllMembersDeletedReturnsEmptyWithoutList() {
+        every { types.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns sprintType
+        val active = group("进行中", status = "active")
+        val a = UUID(0, 51)
+        every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(active)
+        every { memberships.findByGroupObjectId(active.objectId!!) } returns listOf(member(active.objectId!!, a))
+        every { itemRepo.findActiveObjectIdsIn(setOf(a)) } returns emptyList()
+
+        val out = service.board("CHE")
+        assertEquals(listOf("进行中"), out.activeGroups.map { it.name })
+        assertTrue(out.items.isEmpty())
+        verify(exactly = 0) { itemService.list(any(), any(), any()) }
     }
 
     @Test

@@ -273,6 +273,53 @@ class DependencyServiceUnitTest {
     }
 
     @Nested
+    inner class BlockedSnapshot {
+        // YPJ-571(spec 0336):一次快照同时产出 blockedIds + blockedBy,与旧两方法逐项等价
+
+        @Test
+        fun `一次快照同时产出集合与映射,且与旧两方法结果一致`() {
+            val open = status("Open", position = 0)
+            val done = status("Done", final = true, position = 1)
+            val a = item(1, 1, status = open)
+            val b = item(2, 2, status = done)
+            val c = item(3, 3, status = open)
+            every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projA) } returns listOf(a, b, c)
+            every { statuses.findByProjectObjectIdOrderByPosition(projA) } returns listOf(open, done)
+            every { dependencies.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = UUID(0, 3)), // a 等 c → 阻塞 CHE-3
+                    ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = UUID(0, 2)), // a 等 b(终态)→ 跳过
+                    ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = UUID(0, 99)), // 目标缺失 → 跳过
+                    ItemDependency(itemObjectId = UUID(0, 3), dependsOnItemObjectId = UUID(0, 2)), // c 等终态 → 不阻塞
+                    ItemDependency(itemObjectId = UUID(0, 3), dependsOnItemObjectId = UUID(0, 1)), // c 等 a → 阻塞 CHE-1
+                )
+            val statusById = mapOf(open.objectId!! to open, done.objectId!! to done)
+
+            val snapshot = service.blockedSnapshot("CHE", listOf(a, b, c), statusById)
+
+            assertEquals(setOf(UUID(0, 1), UUID(0, 3)), snapshot.blockedIds)
+            assertEquals(listOf("CHE-3"), snapshot.blockedBy[UUID(0, 1)])
+            assertEquals(listOf("CHE-1"), snapshot.blockedBy[UUID(0, 3)])
+            assertFalse(snapshot.blockedBy.containsKey(UUID(0, 2)))
+            // 与旧两方法(委托同一实现)逐项相等
+            assertEquals(snapshot.blockedIds, service.blockedItemObjectIds(projA))
+            assertEquals(snapshot.blockedBy, service.blockedByMap(projA))
+        }
+
+        @Test
+        fun `无依赖行返回空快照`() {
+            val open = status("Open")
+            val a = item(1, 1, status = open)
+            every { dependencies.findByItemObjectIdIn(any()) } returns emptyList()
+
+            val snapshot = service.blockedSnapshot("CHE", listOf(a), mapOf(open.objectId!! to open))
+
+            assertTrue(snapshot.blockedIds.isEmpty())
+            assertTrue(snapshot.blockedBy.isEmpty())
+        }
+    }
+
+    @Nested
     inner class UnfinishedBlockerNumbers {
         // YPJ-472(spec 0290 §3.2):单票版;空依赖早返,项目缺失返空
 

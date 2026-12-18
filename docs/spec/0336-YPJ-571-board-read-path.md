@@ -480,6 +480,12 @@ useEffect(() => {
 - 项目 layout 打开时 `group-types` 只请求 1 次;
 - 看板/backlog/sprint 页/侧栏/详情显示与改造前一致(阻塞 chip、等 XX、容器标记、sprint 归属、排序)。
 
-## 7. As-built(编码完成后补)
+## 7. As-built(2026-12-18 编码完成)
 
-- (待补)
+- 实现 = §3 设计,零偏离;五个开放决策全按建议项落地(用户 2026-12-18 批)。
+- 新增文件:`BoardReadPathApiTest.kt`(5 例,黑盒锁 board/backlog 互补、组页历史行、blocked 口径、字段完整)。
+- 单测增补:DependencyServiceUnitTest(BlockedSnapshot 等价 2 例)、ItemServiceUnitTest(level1Key 单查 / scope 互补 / onlyIds 早退 / reqs 归组)、ItemGroupServiceQueryUnitTest(无 active 单次 NON_BACKLOG / 投影空早退)。
+- 测试名规约修正:一条用例名含全角「;」编译红,改无标点(非行为变更)。
+- 票面验证清单:两条 e2e 行合并为 `e2e:web/e2e/board`(解析器单槽 last-wins 会丢第一条;playwright 路径过滤命中 board*.spec.ts 全 family)。
+- 验证:gradle test 绿、integrationTest 全量 584 例 0 失败、gradle build 绿、ktlintFormat 后零 diff;web pnpm test 1166 例绿、pnpm run format 零 diff。
+- 基线复测未由开发执行(清单 manual 条目,转人工/QA);口径见 §6 与报告 §8.5。

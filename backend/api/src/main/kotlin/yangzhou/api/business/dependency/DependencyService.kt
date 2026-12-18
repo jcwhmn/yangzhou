@@ -108,23 +108,39 @@ class DependencyService(
         if (number != null) activityLogger.log(item.objectId!!, "dependency_removed", number, null, memberService.current().objectId!!)
     }
 
+    /** YPJ-571(spec 0336):一次遍历同时产出 blocked 集合与 blockedBy 映射(口径 = 原两方法,单一口径)。 */
+    data class BlockedSnapshot(
+        val blockedIds: Set<UUID>,
+        val blockedBy: Map<UUID, List<String>>,
+    )
+
+    /**
+     * YPJ-571(spec 0336):按调用方已加载的 projectItems + statusById 计算阻塞快照,不重查项目/状态。
+     * 谓词与原 blockedItemObjectIds/blockedByMap 逐字一致:前置在未删项目票内且未终态 → 该行 item 被阻塞。
+     */
+    fun blockedSnapshot(
+        projectKey: String,
+        projectItems: List<yangzhou.persistence.Item>,
+        statusById: Map<UUID, yangzhou.persistence.Status>,
+    ): BlockedSnapshot {
+        val itemById = projectItems.associateBy { it.objectId }
+        val blockedIds = mutableSetOf<UUID>()
+        val blockedBy = mutableMapOf<UUID, MutableList<String>>()
+        for (row in dependencies.findByItemObjectIdIn(projectItems.mapNotNull { it.objectId })) {
+            val target = itemById[row.dependsOnItemObjectId] ?: continue
+            if (statusById[target.statusObjectId]?.statusType == yangzhou.persistence.StatusType.FINAL) continue
+            blockedIds += row.itemObjectId
+            blockedBy.getOrPut(row.itemObjectId) { mutableListOf() } += "$projectKey-${target.number}"
+        }
+        return BlockedSnapshot(blockedIds, blockedBy)
+    }
+
     /** YPJ-472(spec 0290 §2.2):项目内 item → 未完成前置编号列表(看板卡片「等 YPJ-XX」用);无阻塞 = 空列表。 */
     fun blockedByMap(projectObjectId: UUID): Map<UUID, List<String>> {
-        val project = projects.findByObjectId(projectObjectId)
-        val key = project?.key ?: return emptyMap()
+        val projectKey = projects.findByObjectId(projectObjectId)?.key ?: return emptyMap()
         val projectItems = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectObjectId)
-        val itemById = projectItems.associateBy { it.objectId }
-        val finalByObjectId =
-            statuses
-                .findByProjectObjectIdOrderByPosition(projectObjectId)
-                .associate { it.objectId to (it.statusType == yangzhou.persistence.StatusType.FINAL) }
-        return dependencies
-            .findByItemObjectIdIn(projectItems.mapNotNull { it.objectId })
-            .mapNotNull { row ->
-                val target = itemById[row.dependsOnItemObjectId] ?: return@mapNotNull null
-                if (finalByObjectId[target.statusObjectId] == true) return@mapNotNull null
-                row.itemObjectId to "$key-${target.number}"
-            }.groupBy({ it.first }, { it.second })
+        val statusById = statuses.findByProjectObjectIdOrderByPosition(projectObjectId).associateBy { it.objectId }
+        return blockedSnapshot(projectKey, projectItems, statusById).blockedBy
     }
 
     /** YPJ-472(spec 0290 §3.2):窄口径开工闸——blocked 票禁拉入/禁迁非终态;终态与整理动作豁免(调用方判)。 */
@@ -152,19 +168,10 @@ class DependencyService(
 
     /** 项目内被阻塞 item 的内部 id 集合(看板列表用;依赖未终态即阻塞,终态自身不算阻塞他人)。 */
     fun blockedItemObjectIds(projectObjectId: UUID): Set<UUID> {
+        val projectKey = projects.findByObjectId(projectObjectId)?.key ?: return emptySet()
         val projectItems = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectObjectId)
-        val itemById = projectItems.associateBy { it.objectId }
-        val finalByObjectId =
-            statuses
-                .findByProjectObjectIdOrderByPosition(projectObjectId)
-                .associate { it.objectId to (it.statusType == yangzhou.persistence.StatusType.FINAL) }
-        return dependencies
-            .findByItemObjectIdIn(projectItems.mapNotNull { it.objectId })
-            .filter { row ->
-                val target = itemById[row.dependsOnItemObjectId]
-                target != null && finalByObjectId[target.statusObjectId] != true
-            }.map { it.itemObjectId }
-            .toSet()
+        val statusById = statuses.findByProjectObjectIdOrderByPosition(projectObjectId).associateBy { it.objectId }
+        return blockedSnapshot(projectKey, projectItems, statusById).blockedIds
     }
 
     /** YPJ-243(spec 0150):甘特行依赖锚点——successor → 前置中最晚 due(无 due 退 start);FS 语义,供前端点定位(YPJ-244)。 */

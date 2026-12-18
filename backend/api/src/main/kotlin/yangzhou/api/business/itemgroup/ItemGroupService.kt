@@ -986,6 +986,7 @@ class ItemGroupService(
     // ---------- 成员与派生视图 ----------
 
     /** 组页 items:含历史行(completed 后仍在其列,裁决 2)。 */
+    @Transactional(readOnly = true)
     fun items(
         key: String,
         groupId: UUID,
@@ -993,12 +994,15 @@ class ItemGroupService(
         val g = findGroup(key, groupId)
         val rows = memberships.findByGroupObjectId(g.objectId!!)
         if (rows.isEmpty()) return emptyList()
-        val objectIds = itemRepo.findAllByObjectIdIn(rows.map { it.itemObjectId }).map { it.objectId }.toSet()
-        return itemService.list(key).filter { it.itemId in objectIds }
+        // YPJ-571(spec 0336):未删票过滤改投影查询,只把命中 id 交给 list(onlyIds) 裁剪后再查明细
+        val objectIds = itemRepo.findActiveObjectIdsIn(rows.map { it.itemObjectId }).toSet()
+        if (objectIds.isEmpty()) return emptyList()
+        return itemService.list(key, onlyIds = objectIds)
     }
 
     /** backlog 派生桶:非终态 ∧ 不在任何 planned/active level-1 组(裁决 2/5,零建模;谓词筛 level-1 在 ItemService)。 */
-    fun backlog(key: String): List<ItemService.ItemDto> = itemService.list(key, backlogOnly = true)
+    @Transactional(readOnly = true)
+    fun backlog(key: String): List<ItemService.ItemDto> = itemService.list(key, scope = ItemService.ListScope.BACKLOG)
 
     /** spec 0203(YPJ-331):曾属本组候选——完成处置散落的票,重开组拉入对话框「曾属本组」段;只读,拉回走既有 PUT group-membership。
      *  门:∃ FINAL 史行(曾完成)∧ 本组非 FINAL;谓词:episode removed_at ≥ 首次完成时刻(P1 拍板,pre-V77 存量 reason 空不可用),
@@ -1069,25 +1073,31 @@ class ItemGroupService(
     )
 
     /** 看板(YPJ-29):active sprint 组的 items 并集;无 active → backlog 补集(spec 0098:board ∩ backlog = ∅,即终态 ∪ planned sprint 成员)。 */
+    @Transactional(readOnly = true)
     fun board(key: String): BoardDto {
-        val l1 = level1Key(project(key).objectId!!)
-        val active = groups.findByProjectObjectIdOrderByCreatedAt(project(key).objectId!!).filter { it.type == l1 && it.status == "active" }
+        val p = project(key) // YPJ-571(spec 0336):原调两次 project(key),提一次
+        val l1 = level1Key(p.objectId!!)
+        val active = groups.findByProjectObjectIdOrderByCreatedAt(p.objectId!!).filter { it.type == l1 && it.status == "active" }
         val activeDto = active.map { it.toDto() }
         if (active.isEmpty()) {
-            val backlogIds = itemService.list(key, backlogOnly = true).map { it.itemId }.toSet()
-            return BoardDto(emptyList(), itemService.list(key).filterNot { it.itemId in backlogIds })
+            // YPJ-571(spec 0336):原 backlogOnly=true + 全量 list 两遍 → 单次 NON_BACKLOG(谓词为 backlog 补集)
+            return BoardDto(emptyList(), itemService.list(key, scope = ItemService.ListScope.NON_BACKLOG))
         }
         val rows = active.flatMap { memberships.findByGroupObjectId(it.objectId!!) }
         if (rows.isEmpty()) return BoardDto(activeDto, emptyList())
-        val objectIds = itemRepo.findAllByObjectIdIn(rows.map { it.itemObjectId }.toSet()).map { it.objectId }.toSet()
+        // YPJ-571(spec 0336):未删票过滤改投影查询,只把命中 id 交给 list(onlyIds) 裁剪
+        val objectIds = itemRepo.findActiveObjectIdsIn(rows.map { it.itemObjectId }.toSet()).toSet()
+        if (objectIds.isEmpty()) return BoardDto(activeDto, emptyList())
         // spec 0117:onBoard 收窄至 S0——有组看板=纯 active sprint 成员,标记不参与(active 分支只可达于有组项目)
-        return BoardDto(activeDto, itemService.list(key).filter { it.itemId in objectIds })
+        return BoardDto(activeDto, itemService.list(key, onlyIds = objectIds))
     }
 
     /** spec 0141(YPJ-220):甘特范围用——看板集合的 item objectId(与 board() 同口径,含无 active 退化为非 backlog 全量)。 */
+    @Transactional(readOnly = true)
     fun boardItemObjectIds(key: String): Set<UUID> = board(key).items.map { it.itemId }.toSet()
 
     /** spec 0141:group 范围——叶层组直取成员;父层组(level-2)= 叶子子组成员并集;多组并集。 */
+    @Transactional(readOnly = true)
     fun groupMemberItemObjectIds(
         key: String,
         groupIds: List<UUID>,

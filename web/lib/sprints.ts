@@ -53,6 +53,8 @@ export type GroupTree = {
   topTypeName: string | null;
   /** spec 0252:顶级类型 level(平面项目=1;≥2 即多级树)。判定「有无上层类型」用类型而非组,避免空树误判平面。 */
   topLevel: number | null;
+  /** spec 0336(YPJ-571):level-1 类型显示名(无 level-1 类型为 null);layout 复用它,免二次拉 group-types。 */
+  leafTypeName: string | null;
 };
 
 type GroupDto = {
@@ -186,6 +188,7 @@ export async function listGroupTree(key: string): Promise<GroupTree> {
     topTypeKey: top?.typeKey ?? null,
     topTypeName: top?.name ?? null,
     topLevel: top?.level ?? null,
+    leafTypeName: l1 ? (typeByKey.get(l1)?.name ?? null) : null,
   };
 }
 

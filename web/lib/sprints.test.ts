@@ -116,6 +116,7 @@ function tree(
     topTypeKey: null,
     topTypeName: null,
     topLevel: 1,
+    leafTypeName: null,
     leafSprints,
   };
 }
@@ -223,6 +224,8 @@ describe("listGroupTree", () => {
     expect(result.topTypeName).toBe("Epic");
     expect(result.topLevel).toBe(2);
     expect(result.topTypeKey).toBe("epic");
+    // spec 0336(YPJ-571):level-1 类型显示名供 layout 复用(免二次拉 group-types)
+    expect(result.leafTypeName).toBe("Sprint");
     expect(result.nodes[0].sprint.level).toBe(2);
     expect(result.nodes[0].sprint.childTypeKey).toBe("sprint");
     expect(result.nodes[0].sprint.childTypeName).toBe("Sprint");
@@ -244,6 +247,7 @@ describe("listGroupTree", () => {
     const result = await listGroupTree("P");
     expect(result.topTypeName).toBe("年");
     expect(result.topLevel).toBe(3);
+    expect(result.leafTypeName).toBe("月");
     expect(result.nodes[0].sprint.childTypeKey).toBe("quarter");
     expect(result.nodes[0].children[0].sprint.childTypeKey).toBe("month");
     expect(result.nodes[0].children[0].sprint.childTypeName).toBe("月");
@@ -266,6 +270,15 @@ describe("listGroupTree", () => {
     expect(result.parentCandidates).toEqual([]);
     expect(result.parentTypeName).toBeNull();
     expect(result.leafSprints.map((s) => s.sprintId)).toEqual(["X", "Y"]);
+    expect(result.leafTypeName).toBe("Sprint");
+  });
+
+  it("无任何组类型 → leafTypeName null(spec 0336)", async () => {
+    apiMock.mockResolvedValueOnce([]);
+    apiMock.mockResolvedValueOnce([]);
+    const result = await listGroupTree("P");
+    expect(result.leafTypeName).toBeNull();
+    expect(result.topLevel).toBeNull();
   });
 });
 
