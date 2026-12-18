@@ -17,10 +17,13 @@ switch ($Action) {
         docker compose -f $composeFile up -d
         if ($LASTEXITCODE -eq 0) {
             Write-Host "`n已启动:rustfs(S3 API localhost:9000 / 控制台 localhost:9001,凭据默认 rustfsadmin/rustfsadmin,可经 YANGZHOU_ATTACHMENT_* env 覆盖)" -ForegroundColor Green
+            # YPJ-431(spec 0347):指标存储/展示(只绑回环;targets 需 430 的 actuator 在跑才是 UP)
+            Write-Host "  prometheus http://localhost:9093 (targets 页 /targets)" -ForegroundColor Green
+            Write-Host "  grafana    http://localhost:3030 (admin/admin,看板在 folder yangzhou;密码可经 GRAFANA_ADMIN_PASSWORD 覆盖)" -ForegroundColor Green
         }
     }
     "down" {
-        # 刻意不带 -v:卷(rustfs_data/rustfs_logs)保留,附件数据不丢
+        # 刻意不带 -v:卷(rustfs_data/rustfs_logs/prometheus_data/grafana_data)保留,附件与指标历史不丢
         docker compose -f $composeFile down
         if ($LASTEXITCODE -eq 0) { Write-Host "`n已停止(卷已保留,数据不丢)" -ForegroundColor Green }
     }

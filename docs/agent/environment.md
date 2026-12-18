@@ -67,6 +67,20 @@ actuator 独立管理端口(spec 0342 §4.6 端口表),不经 JWT,宿主只绑 `
 - 健康检查:`curl -s http://127.0.0.1:909X/actuator/health`。
 - 指标面零业务代码:`http_server_requests_seconds_*`(QPS / p95 / 错误率)、`hikaricp_connections_*`(连接池)、`jvm_*`、`process_*`。
 
+### Prometheus 与 Grafana 在哪看(YPJ-431;指标端点本体是 YPJ-430,端口表 spec 0342 §4.6)
+
+`script/dev-infra.ps1 up` 把两者与 rustfs 一起拉起(同一 compose 文件,同一 project):
+
+| 入口 | 地址 | 说明 |
+|---|---|---|
+| Prometheus UI | `http://localhost:9093` | targets 页 `http://localhost:9093/targets`,三个目标(`prod/dev/test` = 9090/9091/9092)全 **UP** 才算指标链路通 |
+| Grafana | `http://localhost:3030` | `admin`/`admin`(可经 `GRAFANA_ADMIN_PASSWORD` 覆盖);数据源已预配,看板在 folder **yangzhou** |
+
+- 两个宿主端口只绑 `127.0.0.1`(局域网不可访),与 actuator 9090-9092 同属「监控段」。
+- 状态/日志:`docker ps --filter name=prometheus --filter name=grafana`、`docker logs -f prometheus`、`docker logs -f grafana`;`script/dev-infra.ps1 status` 会一起列。
+- `targets` 显示 DOWN/抓不到:先确认被抽的实例真的在跑(`script/app-infra.ps1 status prod|dev|test`)且已重建出 430 的 actuator(`curl -s http://127.0.0.1:909X/actuator/prometheus | head`);仍不通看 spec 0347 §3.4 的三条退路,**退路②③要改 430 的绑定口径,先问用户**。
+- 数据保留:卷 `prometheus_data`(15 天)/`grafana_data`;`dev-infra.ps1 down` 不带 `-v`,所以停服务不丢历史与看板改动。
+
 ## 进程管理(本机实操)
 
 - **严禁 `taskkill /IM node.exe`**——pi 本体就是 node 进程,按进程名杀会自杀;也慎杀全部 java.exe(gradle daemon 可杀,但用完再起更省)。停开发服务一律**按端口找 PID**:`netstat -ano | findstr :3000` → `taskkill /PID <pid> /F`。

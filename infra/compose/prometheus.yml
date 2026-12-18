@@ -1,0 +1,18 @@
+# YPJ-431(spec 0347):抓三个 profile 的 actuator 指标端点(spec 0342 §4.6 端口表)
+# 宿主侧只绑 127.0.0.1(430 的 compose 映射),容器经 host.docker.internal 到宿主回环 —— 待实测,见 spec 0347 §3.4
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: yangzhou-api
+    metrics_path: /actuator/prometheus # 默认 /metrics,不改就是全 404
+    static_configs:
+      - targets: ["host.docker.internal:9090"]
+        labels:
+          env: prod
+      - targets: ["host.docker.internal:9091"]
+        labels:
+          env: dev
+      - targets: ["host.docker.internal:9092"]
+        labels:
+          env: test
