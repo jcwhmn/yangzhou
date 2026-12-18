@@ -65,6 +65,7 @@ export function TitleCell({
         />
         {/* 标题可点进详情;自然宽不截断,列内横滚(YPJ-236);原生 title 悬停显全名(spec 0165 §3.5);父行字重 600(spec 0165 §3.4) */}
         <Link
+          prefetch={false}
           href={`/p/${projectKey}/i/${r.number}?from=gantt`}
           style={{ minWidth: 0 }}
         >

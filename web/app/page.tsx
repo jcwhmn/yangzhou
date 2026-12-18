@@ -552,6 +552,7 @@ export default function ProjectsPage() {
                 >
                   {s.items.map((it, i) => (
                     <Link
+                      prefetch={false}
                       key={i}
                       href={`/p/${it.projectKey}/i/${it.number}`}
                       style={{

@@ -291,6 +291,7 @@ export function WeekGrid({
                       }}
                     >
                       <Link
+                        prefetch={false}
                         href={`/p/${projectKey}/i/${seg.row.number}?from=calendar`}
                         draggable={false}
                         style={{

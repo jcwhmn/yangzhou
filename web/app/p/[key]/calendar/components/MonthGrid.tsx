@@ -172,6 +172,7 @@ export function MonthGrid({
                   : (tint ?? "action.selected");
                 return (
                   <Link
+                    prefetch={false}
                     key={`${row.itemId}-${key}`}
                     href={`/p/${projectKey}/i/${row.number}?from=calendar`}
                     draggable={false}
@@ -269,6 +270,7 @@ export function MonthGrid({
         {(more?.rows ?? []).map((row) => (
           <MenuItem key={row.itemId} onClick={() => setMore(null)}>
             <Link
+              prefetch={false}
               href={`/p/${projectKey}/i/${row.number}?from=calendar`}
               style={{ color: "inherit", textDecoration: "none" }}
             >

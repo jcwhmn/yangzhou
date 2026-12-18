@@ -253,6 +253,7 @@ function BoardCard({
               )}
             </Stack>
             <Link
+              prefetch={false}
               href={`/p/${projectKey}/i/${it.number}`}
               style={{ textDecoration: "none", color: "inherit" }}
             >

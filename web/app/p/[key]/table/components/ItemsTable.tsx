@@ -107,6 +107,7 @@ export default function ItemsTable({
                         }
                       />
                     ) : c.id === "title" ? (
+                      // 注:MUI Link(非 next/link)——本来就没有 RSC 预取;要不要换 next/link 属另一张票
                       <Link href={`/p/${projectKey}/i/${it.number}?from=table`}>
                         <Typography variant="body2">{it.title}</Typography>
                       </Link>

@@ -64,6 +64,7 @@ export default function SearchPage() {
       <Stack spacing={1}>
         {results.map((r) => (
           <Link
+            prefetch={false}
             key={r.itemId}
             href={`/p/${r.projectKey}/i/${r.number}?from=search`}
             style={{ textDecoration: "none" }}

@@ -102,6 +102,7 @@ export function UnscheduledDrawer({
               </Box>
             )}
             <Link
+              prefetch={false}
               href={`/p/${projectKey}/i/${r.number}?from=calendar`}
               draggable={false}
               style={{

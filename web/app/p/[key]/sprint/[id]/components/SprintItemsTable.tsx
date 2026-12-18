@@ -62,6 +62,7 @@ export function SprintItemsTable({
               </TableCell>
               <TableCell>
                 <Link
+                  prefetch={false}
                   href={`/p/${projectKey}/i/${it.number}?from=sprint-${groupId}`}
                 >
                   <Typography variant="body2">{it.title}</Typography>
