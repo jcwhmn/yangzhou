@@ -122,6 +122,44 @@ interface ItemStatusHistoryRepository : CrudRepository<ItemStatusHistory, Long> 
     /** YPJ-132(spec 0171):批量取生命周期派生用迁移行;created_at+id 排序与 forProject 同序(序即破并列序)。 */
     fun findByItemObjectIdInOrderByCreatedAtAscIdAsc(item_object_ids: Collection<UUID>): List<ItemStatusHistory>
 
+    /** YPJ-575(spec 0339):completedAt 下推——DISTINCT ON 末条迁入 FINAL(语义逐字等价 LifecycleTimes.completedAt)。 */
+    @Query(
+        """SELECT DISTINCT ON (h.item_object_id) h.item_object_id AS item_object_id, h.created_at AS completed_at
+            FROM item_status_history h
+            WHERE h.item_object_id IN (:itemObjectIds) AND h.to_status_object_id IN (:finalIds)
+            ORDER BY h.item_object_id, h.created_at DESC, h.id DESC""",
+    )
+    fun completedAtByItemIn(itemObjectIds: Collection<UUID>, finalIds: Collection<UUID>): List<ItemCompletedAtByItem>
+
+    /**
+     * YPJ-575(spec 0339 D1):startedAt 下推——SQL 窗口复刻 LifecycleTimes.startedAt 轮次口径(0262/YPJ-377):
+     * lag 补 prevTo 推断 from 缺失;origin = 末条 eff_from ∈ start∪final 的 created_at;
+     * 末条 to ∈ start(回退待办)→ NULL;origin 缺失回落首条 created_at。
+     */
+    @Query(
+        """WITH w AS (
+            SELECT h.item_object_id,
+                   COALESCE(h.from_status_object_id, LAG(h.to_status_object_id) OVER (PARTITION BY h.item_object_id ORDER BY h.created_at, h.id)) AS eff_from,
+                   h.created_at,
+                   h.to_status_object_id,
+                   ROW_NUMBER() OVER (PARTITION BY h.item_object_id ORDER BY h.created_at, h.id) AS rn,
+                   COUNT(*) OVER (PARTITION BY h.item_object_id) AS total
+            FROM item_status_history h
+            WHERE h.item_object_id IN (:itemObjectIds)
+        )
+        SELECT item_object_id AS item_object_id,
+               CASE
+                 WHEN MAX(CASE WHEN rn = total AND to_status_object_id IN (:startIds) THEN 1 END) = 1 THEN NULL
+                 ELSE COALESCE(
+                     MAX(CASE WHEN eff_from IN (:startIds) OR eff_from IN (:finalIds) THEN created_at END),
+                     MIN(created_at)
+                 )
+               END AS started_at
+        FROM w
+        GROUP BY item_object_id""",
+    )
+    fun startedAtByItemIn(itemObjectIds: Collection<UUID>, startIds: Collection<UUID>, finalIds: Collection<UUID>): List<ItemStartedAtByItem>
+
     fun countByActorMemberObjectId(actorMemberObjectId: UUID?): Long
 
     /** YPJ-222(spec 0147):项目内全部状态迁移行(软删 item 排除),供甘特实际起止推导;序即破并列序。 */
@@ -398,6 +436,7 @@ interface NotificationRepository : CrudRepository<Notification, Long> {
 }
 
 interface TimeEntryRepository : CrudRepository<TimeEntry, Long> {
+
     fun findByItemObjectIdOrderByStartedAtDesc(itemObjectId: UUID): List<TimeEntry>
 
     /** spec 0254 v2(YPJ-271):重算只删 auto 行(手工/冻结行永不触碰);冻结/墓碑语义归 272。 */
@@ -410,6 +449,16 @@ interface TimeEntryRepository : CrudRepository<TimeEntry, Long> {
     fun findByMemberObjectIdAndEndedAtIsNull(memberObjectId: UUID): List<TimeEntry>
 
     fun findByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<TimeEntry>
+
+    /** YPJ-575(spec 0339 D2):分钟合计下推——口径同 TimeEntryService.minutesOf(minutes 优先,否则起止折算截断取整,进行中折算到服务端同一 now)。 */
+    @Query(
+        """SELECT t.item_object_id AS item_object_id,
+               SUM(COALESCE(t.minutes, FLOOR(EXTRACT(EPOCH FROM (COALESCE(t.ended_at, :now) - t.started_at)) / 60)::bigint)) AS minutes
+        FROM time_entry t
+        WHERE t.item_object_id IN (:itemObjectIds)
+        GROUP BY t.item_object_id""",
+    )
+    fun sumMinutesByItemIn(itemObjectIds: Collection<UUID>, now: Instant): List<TimeMinutesByItem>
 
     fun findByObjectId(objectId: UUID): TimeEntry?
 
@@ -516,6 +565,24 @@ interface ItemLabelRepository : CrudRepository<ItemLabel, Long> {
     )
     fun countByProject(projectId: UUID): List<LabelUsageCount>
 }
+
+/** YPJ-575(spec 0339):time_entry 分钟合计投影(别名 snake_case 经命名策略映到驼峰,同 LabelUsageCount)。 */
+data class TimeMinutesByItem(
+    val itemObjectId: UUID,
+    val minutes: Long?,
+)
+
+/** YPJ-575(spec 0339):startedAt 窗口轮次投影。 */
+data class ItemStartedAtByItem(
+    val itemObjectId: UUID,
+    val startedAt: Instant?,
+)
+
+/** YPJ-575(spec 0339):completedAt 末条 FINAL 投影。 */
+data class ItemCompletedAtByItem(
+    val itemObjectId: UUID,
+    val completedAt: Instant?,
+)
 
 /** ItemLabelRepository 使用计数投影(别名 snake_case 经命名策略映到驼峰,同 ChecklistCount)。 */
 data class LabelUsageCount(

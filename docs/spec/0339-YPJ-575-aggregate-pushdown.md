@@ -53,3 +53,22 @@
 | # | 决策 | 建议 |
 |---|---|---|
 | D1 | startedAt:SQL 窗口复刻轮次(等价)vs 按票面字面首条 START(语义变化) | SQL 窗口复刻 |
+
+## 6. As-built(2026-12-18 编码完成)
+
+**D1 拍板(用户 2026-12-18)**:取 A —— SQL 窗口复刻轮次,严格等价既有 YPJ-377「当前轮起点」语义;字面首条 START 方案弃用。
+
+落地与 spec §3 一致,偏差一处:
+
+| # | 落点 | 实际 |
+|---|---|---|
+| 1 | `TimeEntryRepository.sumMinutesByItemIn(ids, now)` → `TimeMinutesByItem(itemObjectId, minutes)` | 同 spec D2;`now` 传 `clock.instant()`,与内存口径截断语义一致 |
+| 2 | `ItemStatusHistoryRepository.completedAtByItemIn` / `startedAtByItemIn` | completedAt = DISTINCT ON 末条 FINAL;startedAt = 一条 CTE 查询(lag 补 eff_from + row_number/count 判末条) |
+| 3 | `ItemService.list` 三处换投影;**`historiesByItem` 全量行拉取彻底移除** | 比 spec 更进一步:窗口 SQL 不再需要原始行,list 路径零 history 行传输 |
+| 4 | `ItemService.listNav` + `ItemController` `view=nav` | `list()` 返回类型放宽为 `Any`(两 DTO 形状不同;OpenAPI 侧 `?view=nav` 未单列 schema,`api.http` 段已覆盖) |
+| 5 | `layout.tsx` 侧栏请求加 `?view=nav` | 同 spec |
+| 6 | `api.http` 补 `view=nav` 段(断言恰好 6 字段) | 同 spec |
+
+验证:单测 `gradle build` 绿(含新投影回填/空投影分支);集成 `gradle integrationTest` 全量绿(新增 `ItemsApiTest.list` 双算对照 —— 进行中/已完成/停起点/重开回退待办四形态与 get() 旧口径逐字一致,`listNav` 6 字段契约 + 缺省全量不变);基线复测见 PR。
+
+`LifecycleTimes` 未动(仍是 get()/甘特出口的唯一公式点),list 与 get() 的一致性靠集成对照用例守护。

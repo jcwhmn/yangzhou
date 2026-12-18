@@ -511,11 +511,10 @@ class ItemService(
         // YPJ-84 决策 2:父前缀标识(同项目全量行内可解析,直接查表)
         val numberById = projectItems.associate { it.objectId to "${project.key}-${it.number}" }
         val attrsByItem = itemAttributes.findByItemObjectIdIn(visible.mapNotNull { it.objectId }).groupBy { it.itemObjectId }
-        // YPJ-182(spec 0130):时间合计批量取,内存分组(口径同 TimeEntryService.minutesOf:minutes 优先,否则起止折算,进行中折算到 now)
+        // YPJ-575(spec 0339 D2):时间合计 SQL SUM 下推(口径同 minutesOf:进行中折算到服务端同一 now)
         val minutesByItem = timeEntries
-            .findByItemObjectIdIn(visible.mapNotNull { it.objectId })
-            .groupBy { it.itemObjectId }
-            .mapValues { (_, rows) -> rows.sumOf { e -> e.minutes?.toLong() ?: java.time.Duration.between(e.startedAt, e.endedAt ?: clock.instant()).toMinutes() } }
+            .sumMinutesByItemIn(visible.mapNotNull { it.objectId }, clock.instant())
+            .associate { it.itemObjectId to (it.minutes ?: 0L) }
         val attrNames =
             definitions.findAllByObjectIdIn(attrsByItem.values.flatten().map { it.attributeDefinitionObjectId }).associate {
                 it.objectId!! to
@@ -524,22 +523,50 @@ class ItemService(
         // YPJ-238(spec 0166):看板排序记忆回填(无行 = null,前端沉底按编号)
         val boardOrderMap =
             boardOrders.findByProjectObjectId(project.objectId!!).associate { it.itemObjectId to it.position }
-        // YPJ-132(spec 0171):生命周期时刻批量派生(公式单点 LifecycleTimes,与甘特同口径)
-        val historiesByItem =
-            historyRepo.findByItemObjectIdInOrderByCreatedAtAscIdAsc(visible.mapNotNull { it.objectId })
-                .groupBy { it.itemObjectId }
+        // YPJ-575(spec 0339 D1):生命周期时刻 SQL 下推(等价 LifecycleTimes 轮次口径,公式单点仍归 get()/甘特出口)
+        val startedByItem = historyRepo
+            .startedAtByItemIn(visible.mapNotNull { it.objectId }, ctx.startIds, ctx.finalIds)
+            .associate { it.itemObjectId to it.startedAt }
+        val completedByItem = historyRepo
+            .completedAtByItemIn(visible.mapNotNull { it.objectId }, ctx.finalIds)
+            .associate { it.itemObjectId to it.completedAt }
         return visible.map {
-            val hist = historiesByItem[it.objectId].orEmpty()
             ctx.toDto(it).copy(
                 parentNumber = it.parentObjectId?.let(numberById::get),
                 totalMinutes = minutesByItem[it.objectId] ?: 0L,
                 boardOrder = boardOrderMap[it.objectId],
-                startedAt = LifecycleTimes.startedAt(hist, ctx.startIds, ctx.finalIds)?.toString(),
-                completedAt = LifecycleTimes.completedAt(hist, ctx.finalIds)?.toString(),
+                startedAt = startedByItem[it.objectId]?.toString(),
+                completedAt = completedByItem[it.objectId]?.toString(),
                 attributes =
                 attrsByItem[it.objectId].orEmpty().map { a ->
                     ItemAttributeDto(attrNames[a.attributeDefinitionObjectId] ?: "?", a.value)
                 },
+            )
+        }
+    }
+
+    /** YPJ-575(spec 0339 D3):侧栏轻量投影 = layout.tsx NavItem 6 字段;其余消费方仍走全量端点。 */
+    data class ItemNavDto(
+        val itemId: UUID,
+        val number: String,
+        val title: String,
+        val type: String,
+        val parentItemId: UUID?,
+        val feasSignal: String?,
+    )
+
+    /** YPJ-575(spec 0339 D3):view=nav 轻量投影——1 次项目 item 查询,无批量表。 */
+    @Transactional(readOnly = true)
+    fun listNav(projectKey: String): List<ItemNavDto> {
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
+        return itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!).map {
+            ItemNavDto(
+                itemId = it.objectId,
+                number = "$projectKey-${it.number}",
+                title = it.title,
+                type = it.type,
+                parentItemId = it.parentObjectId,
+                feasSignal = it.feasSignal,
             )
         }
     }
