@@ -116,4 +116,18 @@ LIMIT 50
 
 ## 8. As-built
 
-(编码后补)
+- `SearchRepository.searchVisible(q, visible)`(新);`SearchService.search` 改三分支:全可见走原 `search`、可见集空直接空结果(不查库)、其余走 `searchVisible`。可见条件下推后 LIMIT 50 在过滤之后生效。
+- `NotificationRepository.findLatestForRecipient(recipientId)`(新):`ORDER BY (read_at IS NULL) DESC, created_at DESC, id DESC LIMIT 50` —— 与 YPJ-566 应用层排序逐字等价。
+- `NotificationService.list()`:删内存 `sortedWith/take(50)`;project 装配改 `findAllByObjectIdIn(distinct projectIds)` 批量(原每行一次 N+1);另接 YPJ-574 的 status 缓存(合流时按两边都保留解冲突)。
+- 与 YPJ-574 的合流:574 给 NotificationService 注入 `lookupCache` 并改 status 读缓存,576 改 project 批量 —— rebase 时两处都保留。
+- 测试:`PushdownApiTest`(集成 2 例)双项目 × 30 命中验证「可见侧收满 30 且不可见侧零命中」、通知「未读在前 + 读中间那条沉底(n3,n1,n2)」;单测删 3 例纯排序断言(排序已入 SQL,由集成覆盖),保留/新增装配断言(空结果短路、projectKey/actor 缺失容错)。
+- 验证(2026-12-19):`gradle build`(含覆盖率门禁 branches ≥0.85)绿;`gradle :api:integrationTest` 全量绿(12m08s,重定基到含 573/574 的 main 后)。
+- 未做:EXPLAIN 取证(手测环境)——搜索应命中 `idx_item_title_trgm`(V108),通知应命中 `idx_notification_recipient_created`。
+
+## 9. 验证清单
+
+- [ ] manual test:用只可见少量项目的账号搜索高频词,确认返回条数完整(≤50 且把可见项目命中收满)
+- [ ] manual test:/api/notifications 耗时对比报告 §8 基线 279ms,记录数值
+- [ ] manual test:通知列表顺序:未读在前、组内时间倒序;读一条后它沉底
+- [ ] api.http:backend/script/api.http 回归(本票未改端点形状,只做既有段全量回归)
+- [ ] e2e:web/e2e/dashboard.spec.ts
