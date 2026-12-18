@@ -44,7 +44,7 @@
 ## 4. 验证
 
 - 单测(`ActivityTab.test.tsx`,新增):点击刷新调 `onRefresh` 一次;`refreshing` 时按钮 disabled;空 activity 渲染「暂无活动」且按钮仍可点。
-- e2e(归 QA):`web/e2e/item-activity.spec.ts`(就近既有 spec)——点击刷新后列表更新。
+- e2e(归 QA):`web/e2e/item-activity.spec.ts`(本次新建)——旁路 PATCH 改标题 → 点页头刷新 → 新活动出现。
 - manual test:开一张票 → CLI 改状态 → 点刷新,新活动出现在列表顶部(无 F5);空活动票点刷新仍显示空态不报错。
 
 ## 5. 不做什么
