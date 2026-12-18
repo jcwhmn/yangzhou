@@ -6,6 +6,8 @@ import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
 import org.slf4j.MDC
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.method.HandlerMethod
@@ -24,7 +26,12 @@ import java.nio.charset.StandardCharsets
  * 改密端点(/api/members/me/password)不记录 body 段,避免任何形式的密码入日志。
  * 级别:写操作 INFO / 其余 DEBUG(logger yangzhou.api.access,yml 可调)。
  */
+/**
+ * YPJ-428(spec 0344):显式排在**最前**——比 Spring Security 的 `springSecurityFilterChain`(order -100)还早,
+ * 否则 MDC 建得比安全链晚,401 拒因那几行会落成 `[]`。
+ */
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 class AccessLogFilter(
     private val mapper: ObjectMapper,
 ) : OncePerRequestFilter() {

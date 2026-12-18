@@ -149,6 +149,18 @@ ApiError(code, message, req.requestURI, traceId = if (status.is5xxServerError) M
 - **集成黑盒 5xx 未做**:本仓无「可稳定触发 500」的端点(所有业务异常都有专属映射),注入故障属人为改代码 → 黑盒 5xx 走手工用例(§5 第 2 条),不为测试在生产线开口子。
 - `api.http` §16 增一段:404 错误体 `traceId === null`(字段存在性 = 契约)。
 
-**pattern(依赖 427)**
+**filters 顺序(实现时发现,已改)**:`AccessLogFilter` 原来排在最末(默认 order),导致 Spring Security 的 `FilterChainProxy`/`AnonymousAuthenticationFilter` DEBUG 行比 MDC 建得早、id 落成 `[]`——401 排障恰恰要看这几行。加 `@Order(Ordered.HIGHEST_PRECEDENCE)`(早于 `springSecurityFilterChain` 的 -100)。
 
-`logback-spring.xml` 的 pattern 加 `[%X{traceId}]` —— 本票分支从 main 起(427 尚未合入),等 427 进 main 后 rebase 再改这一行(避免同文件 add/add)。
+实跑(8092,test profile):
+
+```text
+04:04:54.748 DEBUG [http-nio-8092-exec-1] [e2f4bd78] FilterChainProxy:227 - Securing GET /api/projects/ZZZZZZ
+04:04:54.765 DEBUG [http-nio-8092-exec-1] [e2f4bd78] access:65 - method=GET path=/api/projects/ZZZZZZ status=401 durationMs=30
+```
+同一 id 贯通安全链与访问行;启动行/调度行无请求 → `[]`。
+
+**pattern(427 合入后落地)**
+
+`logback-spring.xml` 的 `PATTERN` 加 `[%X{traceId}]`(放在 `[线程]` 之后、`class:line` 之前)。427 已进 main(33492e0e),本分支 rebase 后改这一行。
+
+**测试补充**:`GlobalExceptionHandlerTraceIdTest` 增一例断言 **5xx 的 ERROR 日志事件** MDC 值 == 响应体 `traceId`(ListAppender 抓事件),即「ERROR 行与控制台 id 一致」不依赖黑盒 500。

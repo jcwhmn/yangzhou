@@ -1,5 +1,8 @@
 package yangzhou.api.error
 
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import org.slf4j.LoggerFactory
 import org.slf4j.MDC
 import org.springframework.mock.web.MockHttpServletRequest
 import yangzhou.api.general.TraceId
@@ -22,6 +25,21 @@ class GlobalExceptionHandlerTraceIdTest {
         val response = handler.internal(IllegalStateException("boom"), request)
         assertEquals(500, response.statusCode.value())
         assertEquals("abcd1234", response.body?.traceId)
+    }
+
+    @Test
+    fun `5xx 的 ERROR 日志事件带同一 traceId(pattern 才能打出来)`() {
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as ch.qos.logback.classic.Logger
+        logger.addAppender(appender)
+        try {
+            MDC.put(TraceId.KEY, "abcd1234")
+            val response = handler.internal(IllegalStateException("boom"), request)
+            val events = appender.list
+            assertEquals(response.body?.traceId, events[events.size - 1].mdc[TraceId.KEY])
+        } finally {
+            logger.detachAppender(appender)
+        }
     }
 
     @Test
