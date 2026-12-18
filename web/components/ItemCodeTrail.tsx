@@ -54,7 +54,7 @@ export function ItemCodeTrail({
       sx={{ whiteSpace: "nowrap" }}
     >
       {selfHref ? (
-        <Link href={selfHref} style={{ color: "inherit" }}>
+        <Link href={selfHref} prefetch={false} style={{ color: "inherit" }}>
           {child}
         </Link>
       ) : shorten ? (
@@ -65,6 +65,7 @@ export function ItemCodeTrail({
       {parentNumber && parentHref && (
         <Link
           href={parentHref}
+          prefetch={false}
           style={{ textDecoration: "none" }}
           onClick={(e) => e.stopPropagation()}
         >
