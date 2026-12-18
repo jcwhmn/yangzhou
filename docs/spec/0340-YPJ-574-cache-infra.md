@@ -134,4 +134,18 @@ yangzhou:
 
 ## 8. As-built
 
-(编码后补)
+- commit `a614cb46`:`spring-boot-starter-cache` + `caffeine` 依赖;`config/CacheConfig.kt`(五缓存名各自 Caffeine spec,yml 缺配置即 fail-fast);`cache/LookupCache.kt`(读 = @Cacheable,写 = evict*,共五类);`MemberService.current()` 优先读 request attribute(JwtAuthFilter 写入 `yangzhou.member`);`ProjectGuard.hasProjectRole` 改 `existsAnyRole` 定向 exists;写侧逐出接线在 MemberService(9 处)/ProjectService/WorkflowService/ProjectMemberService/ItemGroupService/FeasibilityService。
+- **偏离 spec §3.2 一处(已批准范围内的实现微调)**:`item_group_type` 的 key 由「projectObjectId+level」拆成三把(`list:` / `key:` / `level:`),共用同一缓存名;逐出按缓存名整体 clear(条目少,不值逐键枚举)。原因:把三种读全改成整表扫描会破坏既有单测 stub 形状且丢按需查询语义。
+- 测试:`CacheApiTest`(集成,4 例:member/project/groupType 写后立即回读 + 命中/回源等价);既有 10 个单测构造点同步补 `lookupCache`(mock 委托到原仓库 stub,断言零改动);`AbstractApiTest.cleanDatabase` 里 `clearAll()`——缓存按 key/memberId 键,测试复用 key 会跨用例串味。
+- 验证(2026-12-19):`gradle :api:test` 绿;`gradle build` 绿;`gradle integrationTest` 全量绿(约 13 分钟);`api.http` 追加缓存逐出冒烟段。
+- 未做:`hasProjectRole` 的 EXPLAIN 取证、`member` 缓存命中的响应时间实测——留手测(需 dev 容器 build 本分支)。
+
+## 9. 验证清单
+
+- [ ] manual test:登录后连续打开看板/详情,记录响应时间与 member/project 查询次数,对比报告 §8 基线
+- [ ] manual test:改成员名/禁用成员后,相关页面立即反映(不陈旧)
+- [ ] manual test:项目改名后看板/列表立即用新名
+- [ ] manual test:撤销某成员 lead 后,该成员立即失去对应操作权
+- [ ] api.http:YPJ-574 缓存逐出冒烟三段(改 github 用户名后 whoami 回读新值)
+- [ ] e2e:web/e2e/auth.spec.ts
+- [ ] e2e:web/e2e/board.spec.ts

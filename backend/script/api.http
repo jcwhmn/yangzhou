@@ -15,7 +15,7 @@
 # 提示:注释里不写双花括号变量引用——IDEA 会对注释也做变量替换,未替换就报「请求无效」。
 # 密码用变量 password 引用:值在 http-client.private.env.json(gitignore,从 .example 复制),须与 e2e 种子一致(E2E_PASSWORD,缺省见 e2e/config.ts);private env 缺该变量时登录 401。
 
-### ============ 0. Bootstrap(仅首次部署跑一次;之后再跑会 409 已初始化,同样绿) ============
+### ============ 0. Bootstrap(仅首次部署跑一次;之后再跑会 409 已初始化,同样绿) =====
 
 POST {{host}}/api/auth/bootstrap
 Content-Type: application/json
@@ -7573,3 +7573,22 @@ Authorization: Bearer {{token}}
 Accept-Encoding: identity
 
 > {% client.assert(!response.headers.valueOf("Content-Encoding"), "identity 不应压缩,实际 " + response.headers.valueOf("Content-Encoding")); %}
+=======
+### YPJ-574(spec 0340):缓存逐出——改 github 用户名后 whoami 立即回读新值(暖缓存路径)
+GET {{host}}/api/members/me
+Authorization: Bearer {{token}}
+
+### YPJ-574:改本人 github 用户名(写路径应逐出 member 缓存)
+PUT {{host}}/api/members/{{meId}}/github-username
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "githubUsername": "cache-smoke-574"
+}
+
+### YPJ-574:回读 whoami,githubUsername 必为新值(陈旧即缓存逐出失效)
+GET {{host}}/api/members/me
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.body.githubUsername === "cache-smoke-574", "缓存未逐出,实际 " + response.body.githubUsername); %}
