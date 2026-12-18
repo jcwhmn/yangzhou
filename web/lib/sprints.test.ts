@@ -125,7 +125,12 @@ describe("listSprints / listGroups / getSprint", () => {
   it("listSprints 只拉 level-1 并映射为 Sprint", async () => {
     apiMock.mockResolvedValueOnce([group("A", "sprint", "active")]);
     const list = await listSprints("P");
-    expect(apiMock).toHaveBeenCalledWith("/api/projects/P/groups?level=1");
+    // spec 0340(YPJ-577):listSprints 加 opts 透传(retries),缺省 undefined
+    expect(apiMock).toHaveBeenCalledWith(
+      "/api/projects/P/groups?level=1",
+      {},
+      undefined,
+    );
     expect(list).toEqual([plain("A", "active")]);
   });
 

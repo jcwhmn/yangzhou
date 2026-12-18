@@ -7,6 +7,15 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/p/YPJ",
 }));
 vi.mock("@/lib/api", () => ({ api: vi.fn() }));
+// spec 0340 §2.3(YPJ-577):memo 探针——卡片内部组件的渲染次数 = 卡片渲染次数
+const memberAvatarRender = vi.fn();
+vi.mock("@/components/MemberAvatar", () => ({
+  MemberAvatar: (props: { name: string | null }) => {
+    memberAvatarRender(props);
+    return null;
+  },
+  memberColor: () => undefined,
+}));
 
 import { t } from "@/lib/texts";
 import BoardCard from "./BoardCard";
@@ -197,5 +206,22 @@ describe("BoardCard density", () => {
     expect(screen.getByTestId("card-blocked").getAttribute("aria-label")).toBe(
       "被阻塞:等 YPJ-1、YPJ-4",
     );
+  });
+});
+
+describe("BoardCard memo(spec 0340 §2.3)", () => {
+  it("父级重渲染、props 未变 → 卡片不重渲染", () => {
+    const props = {
+      it: { ...base, assignee: "老大", assigneeColor: "#123456" },
+      projectKey: "YPJ",
+      removable: false,
+      onRemoved: vi.fn(),
+      onAssigneeChanged: vi.fn(),
+    };
+    const { rerender } = render(<BoardCard {...props} />);
+    const before = memberAvatarRender.mock.calls.length;
+    expect(before).toBeGreaterThan(0); // 探针有效:卡片内确有 MemberAvatar 渲染
+    rerender(<BoardCard {...props} />);
+    expect(memberAvatarRender.mock.calls.length).toBe(before);
   });
 });

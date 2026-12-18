@@ -7,10 +7,17 @@ export const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 // 连接失败退避重试间隔(0104):仍失败才置全局不可达
 const RETRY_DELAYS_MS = [1000, 2000];
 
+/** YPJ-577(spec 0340 D1):请求选项——`retries` 缺省跟退避表长度(2 次)。 */
+export type ApiOptions = {
+  /** 重试次数;轮询类传 0(后端过载时不再 ×3 放大,报告 D9) */
+  retries?: number;
+};
+
 /** 连接失败(TypeError/代理 502/504)退避重试;耗尽则 setDown + 抛 ApiError(0)。业务错误不进这里。 */
 async function fetchWithRetry(
   path: string,
   init: RequestInit,
+  retries: number = RETRY_DELAYS_MS.length,
 ): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -22,11 +29,16 @@ async function fetchWithRetry(
     } catch (e) {
       if (!(e instanceof TypeError)) throw e; // abort 等非网络层错误不重试
     }
-    if (attempt >= RETRY_DELAYS_MS.length) {
+    if (attempt >= retries) {
       setDown();
       throw new ApiError(0, "后端不可达");
     }
-    await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
+    await new Promise((r) =>
+      setTimeout(
+        r,
+        RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)],
+      ),
+    );
   }
 }
 
@@ -42,16 +54,21 @@ export class ApiError extends Error {
 export async function api<T = unknown>(
   path: string,
   init: RequestInit = {},
+  opts: ApiOptions = {},
 ): Promise<T> {
   const token = localStorage.getItem("yz-token");
-  const res = await fetchWithRetry(path, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init.headers ?? {}),
+  const res = await fetchWithRetry(
+    path,
+    {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(init.headers ?? {}),
+      },
     },
-  });
+    opts.retries,
+  );
   if (res.status === 401 && typeof window !== "undefined") {
     // 过期/无效 token:清掉,避免 login 页 401→跳转 死循环(V9-S2 铃铛后台请求引入)
     localStorage.removeItem("yz-token");

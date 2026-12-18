@@ -325,6 +325,49 @@ describe("useBoardData", () => {
     }
   });
 
+  // spec 0340 §2.2/§2.1(YPJ-577):回前台即刻补刷一次,且轮询请求 retries:0
+  it("隐藏后切回可见:visibilitychange 即刻补刷,轮询请求 retries=0", async () => {
+    vi.useFakeTimers();
+    let hidden = false;
+    const orig = Object.getOwnPropertyDescriptor(document, "hidden");
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    });
+    try {
+      renderHook(() => useBoardData("P"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const before = getCalls("/api/projects/P");
+
+      hidden = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(getCalls("/api/projects/P")).toBe(before);
+
+      hidden = false;
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(getCalls("/api/projects/P")).toBe(before + 1);
+      // 轮询 tick 的请求带 retries:0(D9 不放大)
+      const pollCall = apiMock.mock.calls.filter(
+        ([u]) => u === "/api/projects/P",
+      )[before];
+      expect(pollCall[2]).toEqual({ retries: 0 });
+      // 挂载那次仍是缺省重试
+      expect(
+        apiMock.mock.calls.filter(([u]) => u === "/api/projects/P")[0][2],
+      ).toBeUndefined();
+    } finally {
+      if (orig) Object.defineProperty(document, "hidden", orig);
+      else delete (document as { hidden?: boolean }).hidden;
+    }
+  });
+
   // spec 0336(YPJ-571):interval 依赖 [load],切 key 后 tick 打新 key(修 stale closure)
   it("切换 key 后 30s tick 打新 key,不再打旧 key", async () => {
     vi.useFakeTimers();

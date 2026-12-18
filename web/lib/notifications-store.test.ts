@@ -43,7 +43,12 @@ describe("notifications-store(未读数单例)", () => {
     const seen: number[] = [];
     const off = store.subscribeUnread((c) => seen.push(c));
     await flush();
-    expect(apiMock).toHaveBeenCalledWith("/api/notifications/unread-count");
+    // spec 0340 §2.1(YPJ-577):未读数轮询请求带 retries:0
+    expect(apiMock).toHaveBeenCalledWith(
+      "/api/notifications/unread-count",
+      {},
+      { retries: 0 },
+    );
     expect(seen).toEqual([0, 7]);
     off();
   });
