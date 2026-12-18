@@ -256,6 +256,30 @@ class NotificationServiceUnitTest {
         }
 
         @Test
+        fun emptyListShortCircuitsWithoutAssembly() {
+            // YPJ-576:排序/LIMIT 下推后空结果直接回,不再拉 item/actor/project
+            every { notifications.findLatestForRecipient(creatorObjectId) } returns emptyList()
+            assertEquals(emptyList(), service.list())
+            verify(exactly = 0) { items.findAllByObjectIdIn(any()) }
+        }
+
+        @Test
+        fun missingProjectAndActorDegradeToPlaceholders() {
+            // 项目/成员装配缺失时容错:projectKey → "?",actor → null
+            val n = notif(1L)
+            every { notifications.findLatestForRecipient(creatorObjectId) } returns listOf(n)
+            every { items.findAllByObjectIdIn(any()) } returns listOf(item)
+            every { members.findAllByObjectIdIn(any()) } returns emptyList()
+            every { projects.findAllByObjectIdIn(any()) } returns emptyList()
+            every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(openStatus)
+            val dto = service.list().single()
+            assertEquals("?", dto.projectKey)
+            assertEquals("?-3", dto.number)
+            assertEquals(null, dto.actor)
+            assertEquals(null, dto.action) // openStatus 已是唯一状态,无下一列
+        }
+
+        @Test
         fun finalStatusHasNoAction() {
             val final =
                 Status(id = 3L, objectId = UUID(0, 3), projectObjectId = projectObjectId, name = "Done", statusType = yangzhou.persistence.StatusType.FINAL, position = 2)
