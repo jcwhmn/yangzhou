@@ -2,6 +2,13 @@ spring:
   application:
     name: yangzhou-api
   datasource:
+    hikari: # YPJ-573(spec 0337):prod 为共享 postgres 实例,池上限须克制
+      maximum-pool-size: 20
+      connection-timeout: 5000
+  task:
+    scheduling:
+      pool:
+        size: 4 # GitHub 轮询 / 工时重算不再互堵
     url: jdbc:postgresql://localhost:5432/yangzhou
     # YPJ-391:凭据不入库。default(=prod)profile 缺这两个环境变量即启动失败,fail-fast;
     # prod 由 compose env_file 注入(infra/compose/prod.env,样例见 prod.env.example)
@@ -13,6 +20,10 @@ spring:
 server:
   error:
     include-message: never
+  compression: # YPJ-573(spec 0337)
+    enabled: true
+    mime-types: application/json,application/xml,text/plain,text/css,text/html
+    min-response-size: 1KB # 小响应压了反而变大
 
 yangzhou:
   security:
