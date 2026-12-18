@@ -26,7 +26,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 5. **验证 → commit → push → 才 move QA**:验证绿 → `commit` → `git push` → `git ls-remote origin <branch>` 回读 sha == 本地 HEAD → 才 `move QA`。**顺序不可换**:Runner 入库瞬间 `fetch` + `detach origin/<branch>`,push 晚一步它测的就是旧 commit(535 实锤)。
 6. **验证清单先落票面**:`## 验证清单`(**不是「验收清单」**,解析器只认前者)+ 每条 `- [ ]` + `e2e:all` 或 `e2e:web/e2e/x.spec.ts`(**整行只写路径,任何括号注释都会被当过滤正则 → 0 执行**)或 `api.http:<说明>` 或 `manual test:<可独立照做的步骤>`。自检:跑 `D:\code\yangzhou-qa\script\qa-runner\checklist.mjs` 的 `parseChecklist` + `planSummary`(e2e 正确、unknown 空;有 manual 条目 → 转人工而非建 PR)。
 
-**交票即停手**:开发 agent 到 `move QA` 为止;e2e/api.http 归 QA,不建 PR(PR 由 Runner 或原开发者在手测通过后建)。
+**交票即停手,停手前四源取活(2026-12-20 修订)**:开发 agent 到 `move QA` 为止;e2e/api.http 归 QA,不建 PR(PR 由 Runner 或原开发者在手测通过后建)。交票后不空转——按 `workflow.md` §9.1 四源按序取活(failed check → 通过的 manual test → failed QA → WIP 未满取本人 To Do 第一项),全空才停手写 handoff。
 
 ## 真相源(动笔前按触发条件读)
 
@@ -79,7 +79,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 - 票即计划;无 spec 不开工;外科手术式改动,不顺手重构无关代码
 - 最简可行实现,不加投机抽象;非平凡行为变更必须带测试
 - 格式化走工具链(backend `gradle ktlintFormat`、web `pnpm run format`;CI 有 format check)
-- 声称完成前跑通相关验证(后端 = `gradle build` + `integrationTest` 绿 + bootRun 能启动);验证绿 → commit → **push** → 票面追加 `## 验证清单` → `move QA` + 指派留在开发者本人名下(2026-12-18 用户修,不派 QA Agent/me),**到此停手**——e2e/api.http 归 QA,开发不跑、不建 PR(PR 由 QA/原开发者按 workflow.md 出;**agent 本地验证 ≠ QA/用户验收**)
+- 声称完成前跑通相关验证(后端 = `gradle build` + `integrationTest` 绿 + bootRun 能启动);验证绿 → commit → **push** → 票面追加 `## 验证清单` → `move QA` + 指派留在开发者本人名下(2026-12-18 用户修,不派 QA Agent/me)——e2e/api.http 归 QA,开发不跑、不建 PR(PR 由 QA/原开发者按 workflow.md 出;**agent 本地验证 ≠ QA/用户验收**);交票后按 §9.1 四源取活不空转
 - **架构破坏必须显要标注**:凡偏离 ADR/既定架构处,在 spec/PR/报告中专节置顶 + 加粗,不得混在设计细节里带过(2026-10-17 定)
 - 每验证绿点就地 commit(消息带票号);PR squash 进 main,本地分支永久保留不删
 

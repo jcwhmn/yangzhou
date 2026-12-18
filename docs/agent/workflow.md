@@ -164,6 +164,17 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 
 **自检结论必须落持久工件**:handoff「下一动作」首行写「已扫:ManualTest(自己)= X 张 / InProgress(自己)返工 = Y 张 / InReview(自己)CI 红 = Z 张」,空也写「无」。
 
+### 9.1 交票后续活:四源按序取活,不空转(2026-12-20 用户拍板)
+
+**一次交付动作(move QA / 建 PR / 修完返工)完成后不空转**,按固定顺序检查,取到即开工,循环直到无物可取:
+
+1. **failed check**:本人名下 In Review 票 CI 红(查法同上 §9.3)→ 红即修;
+2. **通过的 manual test**:Manual Test 列自己的票,最近 comment 用户回「通过」→ 按 §7 建 PR;
+3. **failed QA**:本人的票被 QA 打回(最近 comment 有 `[QA Runner] 验证失败`)→ 最高优先级返工,回 §4;
+4. **WIP 未满**(本人名下进行中 < 2):取当前 sprint 看板 To Do 队列中**已分配给自己的第一项**(boardOrder 序,不跳序),走 §4 开工(分支经 yz 建、spec 先行)。
+
+全空 → 停手并写 handoff。取第 4 类时若 move In Progress 被 WIP 409 拦下 → 不硬闯,停手上报用户(额度被谁占着,让人拍板)。本条是 §4「交票即停手」的例外来源;唤醒通道的「不自动取新票」(:203)仅限 wake-watcher 决策域,与此不冲突。
+
 ## 10. 唤醒通道(S2/S3/S4,544/545/546)
 
 > 设计真相源:`docs/planning/2026-12-21-唤醒通道设计.md`。**定调:事件只当契机,唤醒后 agent 自己扫三张表 + PR 冲突**,不按事件分派动作(否则就是第二套流程真相源)。
