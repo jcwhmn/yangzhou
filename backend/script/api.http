@@ -7544,3 +7544,16 @@ Content-Type: application/json
 }
 
 > {% client.assert(response.status === 200, "伞票满额应直进,实际 " + response.status); %}
+
+### YPJ-573(spec 0337):压缩对比——带 gzip 头,>1KB 响应应有 Content-Encoding: gzip,字节数显著小于不带时
+GET {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Accept-Encoding: gzip
+
+> {% client.log("size_download=" + response.body.length + " encoding=" + response.headers.valueOf("Content-Encoding")); %}
+
+### YPJ-573:不带 gzip 头,应明文(无 Content-Encoding)
+GET {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.headers.valueOf("Content-Encoding") === "", "不应压缩,实际 " + response.headers.valueOf("Content-Encoding")); %}
