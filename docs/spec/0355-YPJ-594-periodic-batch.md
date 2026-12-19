@@ -37,3 +37,10 @@
 - 单测:S1 三组等价 + 阻塞负例;S2 `activityEvents` 恰 1 次(verify exactly=1)+ 结果等价;S3 批量查询次数(verify)+ 数值等价。
 - `gradle build`(ktlint + 覆盖率)+ `integrationTest` 绿。
 - 票面清单:standup/feasibility api.http、工时重算手工、`web/e2e/dashboard.spec.ts`。
+
+## 6. As-built
+
+1. **S1 standup**:`DependencyService` 依赖剔除,改 `ItemDependencyRepository`;`blockedSnapshot` 的「前置已删/不存在 → 不阻塞」在本地实现中保留(首版写成 `?.let{} != FINAL` 会把已删前置当阻塞,单测实锤后修正)。顺序守衡:显式按「项目顺序 → 编号」排序(仓库窄查询无顺序保证)。
+2. **S2 WorkTimeEngine**:`reconcileItem(itemId)` 保留公共签名(内部委派给带预载 map 的私有重载),`ItemFinalizeService` 与集成测试直接调单 item 路径不受影响;`reconcileAll` 预载 projects/members + 按项目缓存 statuses。
+3. **S3 Feasibility**:`project(key)` 拆为 `projectOf(key, attrs, member)`;`workspaceShortfall` 循环外装配一次。首版 `project()` 内部重复装配属性名(definitions 查 2 次)被单测抓住,已修为传参。
+4. 验证:`api:test` 全绿;`gradle build` 绿;`integrationTest` **619 / 0 fail**(12m19s)。
