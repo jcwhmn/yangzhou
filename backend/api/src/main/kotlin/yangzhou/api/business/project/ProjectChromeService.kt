@@ -24,10 +24,9 @@ class ProjectChromeService(
         val favorite: Boolean,
     )
 
-    fun get(key: String): ProjectChromeDto =
-        ProjectChromeDto(
-            nav = items.listNav(key),
-            releases = releases.list(key),
-            favorite = favorites.isFavorite(key),
-        )
+    fun get(key: String): ProjectChromeDto = ProjectChromeDto(
+        nav = items.listNav(key),
+        releases = releases.list(key),
+        favorite = favorites.isFavorite(key),
+    )
 }

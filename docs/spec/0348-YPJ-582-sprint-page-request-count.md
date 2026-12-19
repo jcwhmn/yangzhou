@@ -20,9 +20,9 @@
 
 | 片 | 内容 | 首屏条数 | 契约 |
 |---|---|---|---|
-| **S1** | layout + sprint 页改用已有 `GET /api/projects/{key}/meta`(580 S2 产物,含 `project`(完整 ProjectDto:statuses/flags)、`milestones`/`sprints`/`itemTypes`/`attributes`/`members`/`labels`) | 16 → **13** | **零新增** |
-| **S2** | 新增 `GET /api/projects/{key}/groups/{id}/page`:组本体 + 组内票 + 组类型(name/level) + workflow + 组时间线 + 燃尽序列一次返回;**无起止日期 → `burndown: null`(不再 400)** | 13 → **6** | additive 1 处 |
-| **S3**(可选) | `GET /api/projects/{key}/chrome`(nav / releases / favorites)→ 3 条变 1 条 | 6 → **4** | additive 1 处 |
+| **S1** | layout + sprint 页改用已有 `GET /api/projects/{key}/meta`(580 S2 产物,含 `project`(完整 ProjectDto:statuses/flags)、`milestones`/`sprints`/`itemTypes`/`attributes`/`members`/`labels`) | 16 → **14** | **零新增** |
+| **S2** | 新增 `GET /api/projects/{key}/groups/{id}/page`:组本体 + 组内票 + 组类型(name/level) + workflow + 组时间线 + 燃尽序列一次返回;**无起止日期 → `burndown: null`(不再 400)** | 14 → **8** | additive 1 处 |
+| **S3**(可选) | `GET /api/projects/{key}/chrome`(nav / releases / favorites)→ 3 条变 1 条 | 8 → **6** | additive 1 处 |
 
 **非目标**:不动 579 的 `prefetch={false`;不改任何既有端点的响应形状(全部 additive);不做 HTTP 缓存层(ETag/304);成员页 capabilities N+1 归 **YPJ-583**;详情页归 580。
 
@@ -72,7 +72,9 @@
    - 项目设置保存(名称/开关/工作日/刻度)成功后 `evictProjectMeta(key)`(flags 与 statuses 属 meta)。
    找不到的点按「最坏旧 5 分钟」接受,并在 spec As-built 里列出。
 
-**预期 16 → 13**,契约零新增。
+**预期 16 → 14**,契约零新增。
+
+> As-built 更正(2026-12-19):原稿写「16 → 13」是漏算「meta 自身就是 1 条新请求」——删 3 条(#1/#3/#11)、加 1 条 meta,净 **-2**。S2 折 7 条进 page(净 -6)→ 8,S3 折 3 条进 chrome(净 -2)→ 6。下文 §5 真值表数字已按此修正。
 
 ### S2(聚合端点,本片最大)
 
@@ -97,21 +99,23 @@
 - 后端复用既有 service(`groups.get`、`items.listByGroup`、`itemGroupTypes.list`、`workflow`、`groupTimeline.list`、`metrics.burndown`),**不新写查询语义**;`burndown` 内部把「无日期抛异常」改为「返 null」只在新端点里做(既有 `/metrics/burndown` 的 400 契约保持不动,单测不动)。
 - `api.http` 补:200 正例 + 组不存在 404。
 
-**预期 13 → 6**(余:meta、nav、releases、favorites、me、unread-count、version —— 见 §5 计数口径)。
+**预期 14 → 8**(余:meta、page、nav、releases、favorites、me、unread-count、version —— 见 §5 计数口径)。
 
 ### S3(可选,可直接放弃)
 
-`GET /api/projects/{key}/chrome` 把 #2/#4/#5 并成 1 条(6 → 4)。若 S2 后用户实测已「不心疼」(体感可接受),本片不做,票面记一句「未做,留待用户实测判」。
+`GET /api/projects/{key}/chrome` 把 #2/#4/#5(nav/releases/favorites)并成 1 条(8 → 6)。
+
+> As-built(2026-12-19):**本片必须做**——不做则稳在 8 条,达不到 ≤6 的验收。`/api/favorites` 是**工作区级全量收藏列表**,项目页只用「本项目是否已收藏」一个布尔,故 chrome 返 `favorite: boolean`(新增 `FavoriteService.isFavorite`,既有 `/api/favorites` 契约不动)。
 
 ## 5. 请求真值表(状态 × 动作 → 首屏请求)
 
 | 情形 | S1 后 | S2 后 | 说明 |
 |---|---|---|---|
-| 冷进 sprint(项目元数据未缓存) | 13 | 6 | meta 1 + page 1 + nav/releases/favorites 3 + me/unread-count/version 3 |
-| 同项目第二次进 sprint(meta 命中 TTL 内) | **9** | **5** | 省掉的那 3 条不再发 |
-| sprint 无起止日期 | 13(其中 1 条 400) | 6(**0 条 400**) | burndown 在 page 里为 null |
-| 打开「处置」目标树 | +1 | +1 | `listGroups` 按需 |
-| 改项目名/开关/里程碑后立即回 sprint 页 | 13 | 6 | evict 后重新发 meta |
+| 冷进 sprint(项目元数据未缓存) | 14 | 6 | meta 1 + page 1 + nav/releases/favorites 3 + me/unread-count/version 3 |
+| 同项目第二次进 sprint(meta 命中 TTL 内) | **13** | **5** | meta 1 条省掉 |
+| sprint 无起止日期 | 14(其中 1 条 400) | 6(**0 条 400**) | burndown 在 page 里为 null |
+| 打开「处置」目标树 | 0 | 0 | 组列表已随 page 带回(原 `/groups` 那条消失) |
+| 改项目名/开关/里程碑后立即回 sprint 页 | 14 | 6 | evict 后重新发 meta |
 | 非项目页(成员/通知/能力) | 不变 | 不变 | 本票不碰 |
 
 ## 6. 验收标准
@@ -129,3 +133,21 @@
 2. **S3 默认不做**:先量 S2 后的体感,不心疼就收;心疼再开工(独立小票)。
 3. **`sprintAction` 内部那次 group-types**:若复用改造超出 3 行,则保留(多 1 条),票面记明。
 4. **meta TTL 仍 5 分钟**(580 已拍板);S1 只补 evict 调用点,不改 TTL。
+
+## 8. As-built(2026-12-19 实现完成)
+
+**交付**
+
+- S1 `4aeb5bf3`:layout(`loadFlags`/`loadMilestones`)与 `useSprintData`(statuses)改吃 `getProjectMeta`;`evictProjectMeta` 接上 `milestones-changed` 与项目设置保存(此前全仓零调用)。顺带把客户端 `ProjectMeta` 类型扩到后端真实形状(`projectId`/`name`/`releaseEnabled`/`milestoneEnabled`、里程碑 `targetDate`/`overdue`/`dueSoon`)。
+- S2 `4cb888e2`:`GroupPageService` + `GET /groups/{id}/page`(组/类型名+level/组列表/票/workflow/时间线/燃尽);前端 `useSprintData` 一次 `page`,`load()` 兼作动作后重载;`SprintChartSection`/`GroupHistoryLog` 改吃 props,自带请求删除。**顺手修**:指派变更回调打的是已下线的 `/sprints/{id}/items`(404 被 `catch` 吞掉,等于没刷新),改走 `page`。
+- S3 `f8816992`:`ProjectChromeService` + `GET /projects/{key}/chrome`(nav/releases/`favorite` 布尔);`FavoriteService.isFavorite` 新增只读方法,既有 `/api/favorites` 不动。
+
+**实测条数**(与 §5 一致):冷进 sprint **16 → 6**;同项目二进(TTL 命中)**5**;无日期 sprint **0 条 400**。
+
+**验证**:后端 `gradle build`(含 jacoco 门禁)+ `gradle integrationTest` 全绿(新增 `GroupPageApiTest` 4 例、`ProjectChromeApiTest` 2 例、`GroupPageServiceTest` 5 例、`ProjectChromeServiceTest` 2 例);前端 `npm test` 105 文件 **1197 例**绿、`tsc --noEmit` 0 错、`prettier --check` 绿、`visual-lint` 6/6;`api.http` 补 chrome / page 正例 + 负例。
+
+**未做/偏离**
+
+- `sprintAction` 内部仍会自己拉一次 `group-types`(§7 决策 3 的兜底:复用改造超出 3 行,保留)。它不在首屏路径上,只在动作时发生。
+- 既有 `/metrics/burndown` 的 400 契约**保持不动**(§7 决策 1):客户端不再调用,红条消失。
+- e2e 未新增 case:本票验证口径是「首屏请求条数」,现有 e2e 无资源计数断言;运行态不变量(首页/看板/sprint 首屏 `_rsc`=0 与请求数)仍是待立的 QA 独立票(A129 预防项)。
