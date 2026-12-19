@@ -3,6 +3,7 @@ package yangzhou.api.business.dependency
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import yangzhou.api.error.BadRequestException
@@ -161,12 +162,15 @@ class DependencyServiceUnitTest {
                     ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = UUID(0, 2)), // 未终态 → 阻塞
                     ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = UUID(0, 3)), // 终态 → 不阻塞
                 )
-            every { items.findByObjectId(UUID(0, 2)) } returns (item(2L, 2, status = open))
-            every { items.findByObjectId(UUID(0, 3)) } returns (item(3L, 3, status = done))
+            // YPJ-590(spec 0353 §4-3):被依赖 item 一次批量,不再逐条直查
+            every { items.findAllByObjectIdIn(any()) } returns listOf(item(2L, 2, status = open), item(3L, 3, status = done))
             val result = service.list(a.objectId)
             assertTrue(result.blocked)
             assertEquals(2, result.dependencies.size)
             assertEquals(listOf(false, true), result.dependencies.map { it.final })
+            verify(exactly = 1) { items.findAllByObjectIdIn(any()) }
+            verify(exactly = 0) { items.findByObjectId(UUID(0, 2)) }
+            verify(exactly = 0) { items.findByObjectId(UUID(0, 3)) }
         }
 
         @Test
