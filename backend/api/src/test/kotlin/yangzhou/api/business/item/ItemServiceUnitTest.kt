@@ -66,6 +66,9 @@ class ItemServiceUnitTest {
 
     private val statuses = mockk<StatusRepository>(relaxed = true)
 
+    /** YPJ-586:ItemService 的状态/组类型读已走 LookupCache;单测里让它委派给下面的 repository mock,存量 stub 全部照旧。 */
+    private val lookupCache = mockk<yangzhou.api.cache.LookupCache>(relaxed = true)
+
     private val numbering = mockk<ItemNumberRepository>(relaxed = true)
 
     private val memberService = mockk<yangzhou.api.business.member.MemberService>(relaxed = true)
@@ -129,6 +132,7 @@ class ItemServiceUnitTest {
             projects,
             itemRepo,
             statuses,
+            lookupCache,
             numbering,
             memberService,
             historyRepo,
@@ -182,6 +186,7 @@ class ItemServiceUnitTest {
             dependencies = dependencies,
             groups = groups,
             groupTypes = groupTypes,
+            lookupCache = lookupCache,
             memberships = memberships,
             notificationService = notificationService,
             memberHistory = memberHistory,
@@ -243,6 +248,10 @@ class ItemServiceUnitTest {
     @BeforeEach
     fun reset() {
         allMocks.forEach { clearMocks(it, answers = true, recordedCalls = true, childMocks = true) }
+
+        // YPJ-586:缓存门面委派给 repository mock(缓存命中语义由 574 的集成测守住)
+        every { lookupCache.statusesByProject(any()) } answers { statuses.findByProjectObjectIdOrderByPosition(firstArg()) }
+        every { lookupCache.groupTypeAtLevel(any(), any()) } answers { groupTypes.findByProjectObjectIdAndLevel(firstArg(), secondArg()) }
 
         // 与原 Clock.fixed 同刻:存量用例语义不变;周末/超窗用例自行重钉 instant
         every { clock.instant() } returns Instant.parse("2026-01-01T00:00:00Z")
@@ -695,6 +704,48 @@ class ItemServiceUnitTest {
             service.list("CHE")
 
             verify(exactly = 1) { groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1) }
+        }
+
+        @Test
+        fun `YPJ-586 组批量查询只打一次(原 buildCtx 里重查两遍)`() {
+            stubRows(row, newItem().copy(id = 998, objectId = UUID(0, 998), number = 36))
+            every { memberships.findByItemObjectIdIn(any()) } returns
+                listOf(
+                    ItemGroupMember(groupObjectId = UUID(0, 7), itemObjectId = itemOid),
+                    ItemGroupMember(groupObjectId = UUID(0, 8), itemObjectId = UUID(0, 998)),
+                )
+            every { groups.findAllByObjectIdIn(any()) } returns emptyList()
+
+            service.list("CHE")
+
+            verify(exactly = 1) { groups.findAllByObjectIdIn(any()) }
+        }
+
+        @Test
+        fun `YPJ-586 状态与组类型读走 LookupCache(直查 repository 不再发生)`() {
+            stubRows(row)
+            // 有组归属才会走 level1Key(sprintMembership 的早退分支不查组类型)
+            every { memberships.findByItemObjectIdIn(any()) } returns
+                listOf(ItemGroupMember(groupObjectId = UUID(0, 7), itemObjectId = itemOid))
+            every { groups.findAllByObjectIdIn(any()) } returns emptyList()
+
+            service.list("CHE")
+
+            verify(exactly = 1) { lookupCache.statusesByProject(projectObjectId) }
+            verify(exactly = 1) { lookupCache.groupTypeAtLevel(projectObjectId, 1) }
+        }
+
+        @Test
+        fun `YPJ-586 看板排序只取 visible 的行(不再拉全项目)`() {
+            val other = newItem().copy(id = 998, objectId = UUID(0, 998), number = 36, onBoard = true)
+            stubRows(row, other)
+            every { memberships.findByItemObjectIdIn(any()) } returns emptyList()
+            every { boardOrders.findByItemObjectIdIn(any()) } returns emptyList()
+
+            service.list("CHE", scope = ItemService.ListScope.NON_BACKLOG)
+
+            verify(exactly = 1) { boardOrders.findByItemObjectIdIn(any()) }
+            verify(exactly = 0) { boardOrders.findByProjectObjectId(any()) }
         }
 
         @Test
@@ -2766,7 +2817,17 @@ class ItemServiceUnitTest {
         private val itemC =
             Item(id = 103, objectId = UUID(0, 103), projectObjectId = projectObjectId, number = 3, title = "C", statusObjectId = doneStatus.objectId, onBoard = true)
 
+        /** YPJ-586:批量查询命中集合(用例里追加跨项目/未上板行)。 */
+        private val knownItems = mutableListOf<Item>()
+
         private fun stubBoard(vararg column: Item) {
+            // YPJ-586:applyBoardOrder 改为一次 findAllByObjectIdIn(原逐条 findByObjectId)
+            knownItems.clear()
+            knownItems.addAll(listOf(itemA, itemB, itemC))
+            every { itemRepo.findAllByObjectIdIn(any()) } answers {
+                val ids = firstArg<Set<java.util.UUID>>()
+                knownItems.filter { it.objectId in ids }
+            }
             listOf(itemA, itemB, itemC).forEach { every { itemRepo.findByObjectId(it.objectId) } returns it }
             every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns listOf(startStatus, doneStatus)
             every { itemRepo.findByProjectObjectIdAndStatusObjectId(projectObjectId, startStatus.objectId) } returns column.toList()
@@ -2965,8 +3026,8 @@ class ItemServiceUnitTest {
             stubBoard(itemA, itemB)
             val foreign = itemB.copy(objectId = UUID(0, 201), projectObjectId = UUID(0, 2))
             val offBoard = itemB.copy(objectId = UUID(0, 202), number = 9, onBoard = false)
-            every { itemRepo.findByObjectId(foreign.objectId) } returns foreign
-            every { itemRepo.findByObjectId(offBoard.objectId) } returns offBoard
+            knownItems.add(foreign)
+            knownItems.add(offBoard)
             every { itemRepo.findByProjectObjectIdAndStatusObjectId(projectObjectId, startStatus.objectId) } returns listOf(itemA, offBoard)
             every { boardOrders.save(any<BoardItemOrder>()) } answers { firstArg() }
 
