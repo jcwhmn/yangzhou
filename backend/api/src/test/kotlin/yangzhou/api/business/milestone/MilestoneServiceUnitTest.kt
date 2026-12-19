@@ -297,12 +297,11 @@ class MilestoneServiceUnitTest {
             val active = Item(id = 1, objectId = UUID(0, 2), projectObjectId = UUID(0, 1), number = 12, title = "A", statusObjectId = activeStatus.objectId)
             val done = Item(id = 2, objectId = UUID(0, 4), projectObjectId = UUID(0, 1), number = 13, title = "B", statusObjectId = finalStatus.objectId)
             every { milestones.findByProjectObjectIdOrderByCreatedAt(UUID(0, 1)) } returns listOf(gateM(), m2)
-            every { milestoneItems.findByMilestoneObjectId(gateM().objectId) } returns
+            every { milestoneItems.findByMilestoneObjectIdIn(any()) } returns
                 listOf(
                     MilestoneItem(milestoneObjectId = gateM().objectId, itemObjectId = active.objectId),
                     MilestoneItem(milestoneObjectId = gateM().objectId, itemObjectId = done.objectId),
                 )
-            every { milestoneItems.findByMilestoneObjectId(m2.objectId) } returns emptyList()
             every { items.findAllByObjectIdIn(any()) } returns listOf(active, done)
             every { statuses.findAllByObjectIdIn(any()) } returns listOf(activeStatus, finalStatus)
             val dtos = service.list("CHE")
@@ -310,6 +309,11 @@ class MilestoneServiceUnitTest {
             assertEquals(2, dtos[0].gateTotal)
             assertEquals(null, dtos[1].gateDone)
             assertEquals(null, dtos[1].gateTotal)
+            // YPJ-590(spec 0353 §4-2):2 个里程碑的列表 3 次批量查询,不再按里程碑循环
+            verify(exactly = 1) { milestoneItems.findByMilestoneObjectIdIn(any()) }
+            verify(exactly = 1) { items.findAllByObjectIdIn(any()) }
+            verify(exactly = 1) { statuses.findAllByObjectIdIn(any()) }
+            verify(exactly = 0) { milestoneItems.findByMilestoneObjectId(any()) }
         }
     }
 
