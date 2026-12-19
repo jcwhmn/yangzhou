@@ -101,8 +101,9 @@ test("完成组→处置弹窗列出非终态成员(Done 不列),默认全转入
   await expect(dialog.getByText(/转入进行中的「接盘B」/)).toBeVisible();
 
   // 等处置的组 items 刷新响应(处置是逐个异步 PUT,导航过早会中断)
+  // YPJ-582 S2(返工):处置后刷新走组页聚合端点(旧的 /groups/doneGid/items 已不在回刷路径上)
   const refreshed = page.waitForResponse((r) =>
-    r.url().includes(`/api/projects/${projectKey}/groups/${doneGid}/items`),
+    r.url().includes(`/api/projects/${projectKey}/groups/${doneGid}/page`),
   );
   await dialog.getByRole("button", { name: "进「接盘B」" }).click();
   await refreshed;
@@ -129,8 +130,9 @@ test("重开组——completed 回 active 可拉入,再完成走现行确认(010
   // 先完成:非终态成员经处置转出(复用既有 UI 完成流)
   await completeAndOpen(page, projectKey, gid);
   const disp = page.getByRole("dialog");
+  // YPJ-582 S2(返工):处置后刷新走组页聚合端点(旧的 /groups/gid/items 已不在回刷路径上)
   const refreshed = page.waitForResponse((r) =>
-    r.url().includes(`/api/projects/${projectKey}/groups/${gid}/items`),
+    r.url().includes(`/api/projects/${projectKey}/groups/${gid}/page`),
   );
   // 0109:无其它组 → 主按钮=进「新建组名」(内插名),用前缀匹配
   await disp.getByRole("button", { name: /进「/ }).click();
