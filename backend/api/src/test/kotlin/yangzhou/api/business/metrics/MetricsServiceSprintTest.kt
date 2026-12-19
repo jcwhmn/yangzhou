@@ -81,6 +81,7 @@ class MetricsServiceSprintTest {
         every { repo.statuses("YPJ") } returns
             listOf(MetricsStatusRow(startId, "To Do", "START", 1), MetricsStatusRow(finalId, "Done", "FINAL", 3))
         every { repo.groups("YPJ", null) } returns listOf(sprint)
+        every { repo.group(any(), any()) } answers { (listOf(sprint)).firstOrNull { it.groupObjectId == secondArg<java.util.UUID>() } }
         every { repo.groupMembers("YPJ") } returns
             listOf(
                 MetricsGroupMemberRow(sprintId, UUID(0, 1), Instant.parse("2026-03-01T09:00:00Z")),
@@ -122,6 +123,7 @@ class MetricsServiceSprintTest {
     fun `burndown sprint 缺起止日期 400_不存在 404`() {
         every { repo.groups("YPJ", null) } returns
             listOf(MetricsGroupRow(sprintId, "sprint", "S0", "planned", null, null, Instant.EPOCH))
+        every { repo.group("YPJ", sprintId) } returns MetricsGroupRow(sprintId, "sprint", "S0", "planned", null, null, Instant.EPOCH)
 
         assertFailsWith<BadRequestException> { service.burndown("YPJ", sprintId) }
         assertFailsWith<NotFoundException> { service.burndown("YPJ", UUID(0, 999)) }
@@ -143,6 +145,7 @@ class MetricsServiceSprintTest {
     fun `burnup 缺起止日期 400`() {
         every { repo.groups("YPJ", null) } returns
             listOf(MetricsGroupRow(sprintId, "sprint", "S0", "planned", LocalDate.parse("2026-03-01"), null, Instant.EPOCH))
+        every { repo.group("YPJ", sprintId) } returns MetricsGroupRow(sprintId, "sprint", "S0", "planned", LocalDate.parse("2026-03-01"), null, Instant.EPOCH)
 
         assertFailsWith<BadRequestException> { service.burnup("YPJ", sprintId) }
     }
@@ -166,6 +169,7 @@ class MetricsServiceSprintTest {
     fun `scopeChange 缺起止日期 400`() {
         every { repo.groups("YPJ", null) } returns
             listOf(MetricsGroupRow(sprintId, "sprint", "S0", "planned", null, LocalDate.parse("2026-03-05"), Instant.EPOCH))
+        every { repo.group("YPJ", sprintId) } returns MetricsGroupRow(sprintId, "sprint", "S0", "planned", null, LocalDate.parse("2026-03-05"), Instant.EPOCH)
 
         assertFailsWith<BadRequestException> { service.scopeChange("YPJ", sprintId) }
     }
@@ -177,6 +181,7 @@ class MetricsServiceSprintTest {
         val openEnded = MetricsGroupRow(UUID(0, 701), "sprint", "S2", "planned", LocalDate.parse("2026-03-06"), null, Instant.EPOCH)
         every { repo.level1TypeKey("YPJ") } returns listOf("sprint")
         every { repo.groups("YPJ", "sprint") } returns listOf(sprint, openEnded)
+        every { repo.group(any(), any()) } answers { (listOf(sprint, openEnded)).firstOrNull { it.groupObjectId == secondArg<java.util.UUID>() } }
 
         val res = service.velocity("YPJ")
 

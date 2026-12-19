@@ -656,7 +656,7 @@ class MetricsService(
     private fun findGroup(
         key: String,
         groupObjectId: UUID,
-    ): MetricsGroupRow = repo.groups(key, null).find { it.groupObjectId == groupObjectId } ?: throw NotFoundException("sprint 不存在")
+    ): MetricsGroupRow = repo.group(key, groupObjectId) ?: throw NotFoundException("sprint 不存在")
 
     /** (group, 各成员加入时刻, 各成员首次完成时刻)。 */
     private fun sprintData(
