@@ -170,6 +170,18 @@ class FeasibilityServiceUnitTest {
         }
 
         @Test
+        fun `需求按项目一次批量取,不逐 item 查`() {
+            every { projects.findByKey("YPJ") } returns project
+            stubItems(listOf(item(1L, 1, req(UUID(0, 10), 3)), item(2L, 2, req(UUID(0, 10), 4))))
+
+            service.project("YPJ")
+
+            io.mockk.verify(exactly = 0) { requirementRepo.findByItemObjectId(any()) }
+            io.mockk.verify(exactly = 1) { requirementRepo.findByItemObjectIdIn(any()) }
+            io.mockk.verify(exactly = 1) { definitions.findByWorkspaceObjectId(UUID(0, 1)) }
+        }
+
+        @Test
         fun `item 不存在 - 404`() {
             every { itemRepo.findByObjectId(any()) } returns null
             assertFailsWith<NotFoundException> { service.item(UUID.randomUUID()) }
@@ -304,6 +316,19 @@ class FeasibilityServiceUnitTest {
             assertEquals(1, byAttr["react"]!!.missingCount)
             assertEquals(0, byAttr["react"]!!.unratedCount) // missing ≠ unrated
             assertTrue(shortfall.all { s -> s.items.all { it.projectKey == "YPJ" } })
+        }
+
+        @Test
+        fun `属性与成员 capability 只装配一次,不随项目数重复`() {
+            stubItems(listOf(item(1L, 1, req(UUID(0, 10), 3))))
+            every { projects.findAll() } returns listOf(project, project.copy(id = 200L, objectId = UUID(0, 200), key = "B"))
+            every { projects.findByKey("YPJ") } returns project
+            every { projects.findByKey("B") } returns project.copy(id = 200L, objectId = UUID(0, 200), key = "B")
+
+            service.workspaceShortfall()
+
+            io.mockk.verify(exactly = 1) { definitions.findByWorkspaceObjectId(UUID(0, 1)) }
+            io.mockk.verify(exactly = 1) { capabilities.findByMemberObjectId(UUID(0, 5)) }
         }
     }
 }
