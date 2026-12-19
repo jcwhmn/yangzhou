@@ -84,6 +84,9 @@ class ItemServiceUnitTest {
 
     private val notificationService = mockk<yangzhou.api.business.notification.NotificationService>(relaxed = true)
 
+    // YPJ-595(spec 0356):assign/update 的通知与活动行走提交后副作用入口
+    private val effects = mockk<yangzhou.api.general.event.PostCommitEffects>(relaxed = true)
+
     private val feasibilityService = mockk<yangzhou.api.business.feasibility.FeasibilityService>(relaxed = true)
 
     private val itemTree = mockk<ItemTreeRepository>(relaxed = true)
@@ -140,6 +143,7 @@ class ItemServiceUnitTest {
             workflow,
             projectMembers,
             notificationService,
+            effects,
             feasibilityService,
             itemTree,
             requirementRepo,
@@ -189,6 +193,7 @@ class ItemServiceUnitTest {
             lookupCache = lookupCache,
             memberships = memberships,
             notificationService = notificationService,
+            effects = effects,
             memberHistory = memberHistory,
             milestoneItems = milestoneItems,
             itemFinalize = itemFinalize,
@@ -1021,10 +1026,7 @@ class ItemServiceUnitTest {
             stubTransition(startStatus, doneStatus)
             moveTo(doneStatus)
             assertEquals("done", row.closeReason)
-            val act = slot<ItemActivity>()
-            verify { activityRepo.save(capture(act)) }
-            assertEquals("status_changed", act.captured.kind)
-            assertEquals("Done", act.captured.newValue)
+            verify { effects.activity(any(), "status_changed", any(), "Done", any(), any()) }
         }
 
         @Test
@@ -1033,9 +1035,7 @@ class ItemServiceUnitTest {
             moveTo(doneStatus, reason = "superseded", note = "被 YPJ-1 取代")
             assertEquals("superseded", row.closeReason)
             assertEquals("被 YPJ-1 取代", row.closeNote)
-            val act = slot<ItemActivity>()
-            verify { activityRepo.save(capture(act)) }
-            assertEquals("Done(被取代:被 YPJ-1 取代)", act.captured.newValue)
+            verify { effects.activity(any(), "status_changed", any(), "Done(被取代:被 YPJ-1 取代)", any(), any()) }
         }
 
         @Test
@@ -1044,9 +1044,7 @@ class ItemServiceUnitTest {
 
             moveTo(doneStatus, reason = "superseded", note = "")
 
-            val act = slot<ItemActivity>()
-            verify { activityRepo.save(capture(act)) }
-            assertEquals("Done(被取代)", act.captured.newValue)
+            verify { effects.activity(any(), "status_changed", any(), "Done(被取代)", any(), any()) }
         }
 
         @Test
@@ -1125,7 +1123,7 @@ class ItemServiceUnitTest {
 
             assertEquals(startStatus.objectId, history.captured.fromStatusObjectId)
 
-            verify { notificationService.notifyStatusChange(any(), me.objectId, "To Do", "In Progress") }
+            verify { effects.statusChanged(any(), me.objectId, "To Do", "In Progress") }
         }
 
         @Test
@@ -1146,10 +1144,8 @@ class ItemServiceUnitTest {
 
             assertEquals(me.objectId, row.assigneeObjectId) // 隐式认领
 
-            val acts = mutableListOf<ItemActivity>()
-            verify { activityRepo.save(capture(acts)) }
-            assertTrue(acts.any { it.kind == "claimed" && it.newValue == "me" })
-            verify { notificationService.notifyClaimed(any(), me.objectId, "me") }
+            verify { effects.activity(any(), "claimed", null, "me", me.objectId, any()) }
+            verify { effects.claimed(any(), me.objectId, "me") }
         }
 
         @Test
@@ -1265,7 +1261,7 @@ class ItemServiceUnitTest {
             verify {
                 memberships.save(match { it.groupObjectId == sprint.objectId && it.itemObjectId == row.objectId })
                 feasibilityService.recomputeProjectSignal(projectObjectId)
-                notificationService.notifyStatusChange(any(), me.objectId, "To Do", "In Progress")
+                effects.statusChanged(any(), me.objectId, "To Do", "In Progress")
             }
         }
 
@@ -2196,15 +2192,9 @@ class ItemServiceUnitTest {
 
             assertEquals(assignee.objectId, row.assigneeObjectId)
 
-            val act = slot<ItemActivity>()
+            verify { effects.activity(any(), "assigned", null, "小王", me.objectId, any()) }
 
-            verify { activityRepo.save(capture(act)) }
-
-            assertEquals("assigned", act.captured.kind)
-
-            assertEquals("小王", act.captured.newValue)
-
-            verify { notificationService.notifyAssigned(any(), me.objectId, UUID(0, 7), "小王") }
+            verify { effects.assigned(any(), me.objectId, UUID(0, 7), "小王") }
         }
 
         @Test
@@ -2217,13 +2207,7 @@ class ItemServiceUnitTest {
 
             assertEquals(null, row.assigneeObjectId)
 
-            val act = slot<ItemActivity>()
-
-            verify { activityRepo.save(capture(act)) }
-
-            assertEquals("unassigned", act.captured.kind)
-
-            assertEquals("小王", act.captured.oldValue)
+            verify { effects.activity(any(), "unassigned", "小王", null, me.objectId, any()) }
         }
 
         @Test
@@ -2254,8 +2238,8 @@ class ItemServiceUnitTest {
             service.assign(itemOid, me.objectId)
 
             assertEquals(me.objectId, row.assigneeObjectId)
-            verify { activityRepo.save(match<ItemActivity> { it.kind == "claimed" }) }
-            verify { notificationService.notifyClaimed(any(), me.objectId, "me") }
+            verify { effects.activity(any(), "claimed", any(), "me", me.objectId, any()) }
+            verify { effects.claimed(any(), me.objectId, "me") }
         }
 
         @Test
@@ -2265,7 +2249,7 @@ class ItemServiceUnitTest {
             service.assign(itemOid, me.objectId)
 
             verify(exactly = 0) { activityRepo.save(any()) }
-            verify(exactly = 0) { notificationService.notifyClaimed(any(), any(), any()) }
+            verify(exactly = 0) { effects.claimed(any(), any(), any()) }
         }
 
         @Test
@@ -2286,7 +2270,7 @@ class ItemServiceUnitTest {
             service.assign(itemOid, me.objectId)
 
             assertEquals(me.objectId, row.assigneeObjectId)
-            verify { activityRepo.save(match<ItemActivity> { it.kind == "claimed" && it.oldValue == "小王" }) }
+            verify { effects.activity(any(), "claimed", "小王", any(), me.objectId, any()) }
         }
 
         @Test
@@ -2308,9 +2292,9 @@ class ItemServiceUnitTest {
             service.assign(itemOid, me.objectId, force = true)
 
             assertEquals(me.objectId, row.assigneeObjectId)
-            verify { activityRepo.save(match<ItemActivity> { it.kind == "reassigned" }) }
-            verify { notificationService.notifyReassigned(any(), me.objectId, assignee.objectId!!, "小王", "me") }
-            verify { notificationService.notifyClaimed(any(), me.objectId, "me") }
+            verify { effects.activity(any(), "reassigned", any(), "me", me.objectId, any()) }
+            verify { effects.reassigned(any(), me.objectId, assignee.objectId!!, "小王", "me") }
+            verify { effects.claimed(any(), me.objectId, "me") }
         }
 
         @Test
@@ -2352,8 +2336,8 @@ class ItemServiceUnitTest {
             service.assign(itemOid, UUID(0, 8))
 
             assertEquals(UUID(0, 8), row.assigneeObjectId)
-            verify { activityRepo.save(match<ItemActivity> { it.kind == "reassigned" && it.oldValue == "小王" && it.newValue == "小李" }) }
-            verify { notificationService.notifyReassigned(any(), me.objectId, assignee.objectId!!, "小王", "小李") }
+            verify { effects.activity(any(), "reassigned", "小王", "小李", me.objectId, any()) }
+            verify { effects.reassigned(any(), me.objectId, assignee.objectId!!, "小王", "小李") }
         }
 
         @Test
@@ -2370,8 +2354,8 @@ class ItemServiceUnitTest {
         fun `空票取消——直接放行写 unassigned(无守卫分支)`() {
             service.assign(itemOid, null)
 
-            verify { activityRepo.save(match<ItemActivity> { it.kind == "unassigned" }) }
-            verify(exactly = 0) { notificationService.notifyReassigned(any(), any(), any(), any(), any()) }
+            verify { effects.activity(any(), "unassigned", any(), null, me.objectId, any()) }
+            verify(exactly = 0) { effects.reassigned(any(), any(), any(), any(), any()) }
         }
 
         @Test
@@ -2382,7 +2366,7 @@ class ItemServiceUnitTest {
             service.assign(itemOid, null)
 
             assertEquals(null, row.assigneeObjectId)
-            verify { activityRepo.save(match<ItemActivity> { it.kind == "unassigned" }) }
+            verify { effects.activity(any(), "unassigned", any(), null, me.objectId, any()) }
         }
 
         @Test
@@ -2404,7 +2388,7 @@ class ItemServiceUnitTest {
             service.assign(itemOid, UUID(0, 8))
 
             assertEquals(UUID(0, 8), row.assigneeObjectId)
-            verify(exactly = 0) { notificationService.notifyReassigned(any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { effects.reassigned(any(), any(), any(), any(), any()) }
         }
 
         @Test
@@ -2413,7 +2397,7 @@ class ItemServiceUnitTest {
 
             service.assign(itemOid, assignee.objectId)
 
-            verify { notificationService.notifyActor(any(), me.objectId, "me", "小王") }
+            verify { effects.actorNudge(any(), me.objectId, "me", "小王") }
         }
     }
 

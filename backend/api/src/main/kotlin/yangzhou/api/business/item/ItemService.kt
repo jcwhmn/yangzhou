@@ -68,6 +68,8 @@ class ItemService(
     private val lookupCache: yangzhou.api.cache.LookupCache, // YPJ-586:sprint 归属与状态读走 574 缓存
     private val memberships: ItemGroupMemberRepository,
     private val notificationService: yangzhou.api.business.notification.NotificationService,
+    // YPJ-595(spec 0356):assign/update 的通知与活动行改为提交后执行(AFTER_COMMIT)
+    private val effects: yangzhou.api.general.event.PostCommitEffects,
     private val memberHistory: yangzhou.persistence.repository.ItemGroupMemberHistoryRepository,
     private val milestoneItems: MilestoneItemRepository,
     private val itemFinalize: ItemFinalizeService,
@@ -663,8 +665,8 @@ class ItemService(
                 status.statusType != StatusType.FINAL
             ) {
                 current = itemRepo.save(current.copy(assigneeObjectId = actorId))
-                logActivity(current.objectId!!, "claimed", null, actor.displayName, actorId)
-                notificationService.notifyClaimed(current, actorId, actor.displayName)
+                effects.activity(current.objectId!!, "claimed", null, actor.displayName, actorId)
+                effects.claimed(current, actorId, actor.displayName)
             }
             // YPJ-311(spec 0191):负责人停用禁启动(→ACTIVE 拒;回起点/终态不限,复职即解)
             val assigneeObjectId = current.assigneeObjectId
@@ -737,7 +739,7 @@ class ItemService(
                 } else {
                     ""
                 }
-            logActivity(current.objectId!!, "status_changed", oldStatus?.name, status.name + reasonLabel, actorId)
+            effects.activity(current.objectId!!, "status_changed", oldStatus?.name, status.name + reasonLabel, actorId)
             if (status.objectId != oldStatus?.objectId) {
                 // YPJ-238:迁移有序行 → 新列末尾 max+1
                 repositionAtEnd(projectObjectId, current.objectId!!, status.objectId)
@@ -751,7 +753,7 @@ class ItemService(
                     ),
                 )
             }
-            notificationService.notifyStatusChange(current, actorId, oldStatus?.name, status.name)
+            effects.statusChanged(current, actorId, oldStatus?.name, status.name)
             // YPJ-242(spec 0162):FINAL 冻结/rollup 排除靠迁移后重算生效;批量后亚秒级
             feasibilityService.recomputeProjectSignal(projectObjectId)
             // YPJ-120(spec 0089):开始动作自动入当前 sprint——离开 start 态、目标为进行态、且无 sprint 时,
@@ -1125,9 +1127,9 @@ class ItemService(
                 throw ForbiddenException("仅负责人本人或 lead 可取消指派")
             }
             itemRepo.save(item.copy(assigneeObjectId = null))
-            logActivity(item.objectId!!, "unassigned", oldName, null, actorId)
+            effects.activity(item.objectId!!, "unassigned", oldName, null, actorId)
             if (oldAssigneeId != null && oldAssigneeId != actorId && onDuty(project, oldAssigneeId)) {
-                notificationService.notifyReassigned(item, actorId, oldAssigneeId, oldName, null)
+                effects.reassigned(item, actorId, oldAssigneeId, oldName, null)
             }
             return getSlim(item.objectId)
         }
@@ -1149,23 +1151,23 @@ class ItemService(
                         throw ConflictException("已被 $oldName 认领")
                     }
                     itemRepo.save(item.copy(assigneeObjectId = actorId))
-                    logActivity(item.objectId!!, "reassigned", oldName, actor.displayName, actorId)
-                    notificationService.notifyReassigned(item, actorId, oldAssigneeId, oldName, actor.displayName)
-                    notificationService.notifyClaimed(item, actorId, actor.displayName)
+                    effects.activity(item.objectId!!, "reassigned", oldName, actor.displayName, actorId)
+                    effects.reassigned(item, actorId, oldAssigneeId, oldName, actor.displayName)
+                    effects.claimed(item, actorId, actor.displayName)
                     return getSlim(item.objectId)
                 }
             }
             itemRepo.save(item.copy(assigneeObjectId = actorId))
-            logActivity(item.objectId!!, "claimed", oldName, actor.displayName, actorId)
-            notificationService.notifyClaimed(item, actorId, actor.displayName)
+            effects.activity(item.objectId!!, "claimed", oldName, actor.displayName, actorId)
+            effects.claimed(item, actorId, actor.displayName)
         } else {
             itemRepo.save(item.copy(assigneeObjectId = assigneeItemObjectId))
             val verb = if (oldAssigneeId == null) "assigned" else "reassigned"
-            logActivity(item.objectId!!, verb, oldName, target.displayName, actorId)
-            notificationService.notifyAssigned(item, actorId, target.objectId!!, target.displayName)
-            notificationService.notifyActor(item, actorId, actor.displayName, target.displayName)
+            effects.activity(item.objectId!!, verb, oldName, target.displayName, actorId)
+            effects.assigned(item, actorId, target.objectId!!, target.displayName)
+            effects.actorNudge(item, actorId, actor.displayName, target.displayName)
             if (oldAssigneeId != null && oldAssigneeId != actorId && onDuty(project, oldAssigneeId)) {
-                notificationService.notifyReassigned(item, actorId, oldAssigneeId, oldName, target.displayName)
+                effects.reassigned(item, actorId, oldAssigneeId, oldName, target.displayName)
             }
         }
         return getSlim(item.objectId)
