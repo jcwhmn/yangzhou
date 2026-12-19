@@ -1,0 +1,131 @@
+# 0348 — YPJ-582 sprint 页首屏请求条数收敛(16 → ≤6)
+
+> 2026-12-19 立项。579 收掉「进视口预取风暴」、580 把 item 详情页收到 4 条;本票收 sprint 页。
+> 用户口径(本票终点):**一个聚合 API,首屏很少的条数**。
+> 附带修:V40 无起止日期 → `metrics/burndown` 每次开 sprint 页必 400(用户实测已见多次)。
+
+## 0. 影响面清单
+
+| 面 | 结论 |
+|---|---|
+| **入口** | sprint 页 `/p/{key}/sprint/{id}`(唯一入口);**S1 改 layout chrome**,连带影响所有项目页(侧栏里程碑/release/项目开关)→ 全项目页要回归;新端点进 `api.http` |
+| **数据面** | 纯读,零写表。新端点只投影既有数据(组/组内票/组类型/workflow/组时间线/metrics),不新增表、无迁移 |
+| **视图** | sprint 页内甘特/表格/看板视图与侧栏里程碑/release 显示不变;详情页共用 `meta` 缓存(5 分钟 TTL) |
+| **可观测面** | 无新事件;组时间线仍由 `GET /groups/{id}/timeline` 的同一 service 提供(进聚合端点不改变留痕) |
+| **反向操作** | 纯读,无撤销/恢复/删除语义;唯一不变量:meta 缓存失效不改任何写路径语义 |
+
+## 1. 目的与范围
+
+打开 sprint 页首屏的真数据 GET 从 **16** 降到 **≤6**,三片递进,每片独立可合、独立可验:
+
+| 片 | 内容 | 首屏条数 | 契约 |
+|---|---|---|---|
+| **S1** | layout + sprint 页改用已有 `GET /api/projects/{key}/meta`(580 S2 产物,含 `project`(完整 ProjectDto:statuses/flags)、`milestones`/`sprints`/`itemTypes`/`attributes`/`members`/`labels`) | 16 → **13** | **零新增** |
+| **S2** | 新增 `GET /api/projects/{key}/groups/{id}/page`:组本体 + 组内票 + 组类型(name/level) + workflow + 组时间线 + 燃尽序列一次返回;**无起止日期 → `burndown: null`(不再 400)** | 13 → **6** | additive 1 处 |
+| **S3**(可选) | `GET /api/projects/{key}/chrome`(nav / releases / favorites)→ 3 条变 1 条 | 6 → **4** | additive 1 处 |
+
+**非目标**:不动 579 的 `prefetch={false`;不改任何既有端点的响应形状(全部 additive);不做 HTTP 缓存层(ETag/304);成员页 capabilities N+1 归 **YPJ-583**;详情页归 580。
+
+## 2. 术语
+
+- **真数据 GET**:首屏发出的业务 GET,不含静态资源(`default_config`/`en.json` 等)、不含 `_rsc` 预取。
+- **meta**:`GET /api/projects/{key}/meta`,项目级 7 项合并端点(580 S2),前端按项目 key 做 5 分钟 TTL 内存缓存(`web/lib/projectMeta.ts`)。
+- **chrome**:项目页常驻外壳(侧栏导航树 / 里程碑 / release 列表 / 收藏 / 项目开关)。
+- **组**:ItemGroup 同义,sprint 是其一种(level-1 类型)。
+
+## 3. 现状实锤(2026-12-19,prod 从 main 构建 + 读码双证)
+
+首屏 16 条真数据 GET(票面表,`page.tsx`/`layout.tsx`/`useSprintData.ts` 逐条对码):
+
+| # | 请求 | 来源(文件:行) | 归属 |
+|---|---|---|---|
+| 1 | `/api/projects/{key}` | `layout.tsx:194` `loadFlags` | S1 删 |
+| 2 | `/api/projects/{key}/items?view=nav` | `layout.tsx:240` | S3 |
+| 3 | `/api/projects/{key}/milestones` | `layout.tsx:208` | S1 删 |
+| 4 | `/api/projects/{key}/releases` | `layout.tsx:222` | S3 |
+| 5 | `/api/favorites` | `layout.tsx:249` | S3 |
+| 6 | `/api/members/me` | `me-store` | 保留(全局) |
+| 7 | `/api/notifications/unread-count` | `notifications-store`(30s) | 保留(全局) |
+| 8 | `/api/version` | `Footer` | 保留 |
+| 9 | `/api/projects/{key}/groups/{id}` | `useSprintData.ts:40` `getSprint` | S2 |
+| 10 | `/api/projects/{key}/groups/{id}/items` | `useSprintData.ts:41` | S2 |
+| 11 | `/api/projects/{key}`(取 statuses) | `useSprintData.ts:42` | **S1 删**(meta.project.statuses 已有) |
+| 12 | `/api/projects/{key}/groups` | `useSprintData.ts:43` `listGroups` | S2(改按需懒取) |
+| 13 | `/api/projects/{key}/group-types` | `useSprintData.ts:44-46` | S2(折进 page:typeName/level) |
+| 14 | `/api/projects/{key}/group-types/{typeKey}/workflow` | `useSprintData.ts:58-60`(串行依赖 #13) | S2 |
+| 15 | `/api/projects/{key}/groups/{id}/timeline` | `GroupHistoryLog.tsx:94` | S2 |
+| 16 | `/api/projects/{key}/metrics/burndown?groupId=` | `SprintChartSection.tsx:56` | S2(+修 400) |
+
+**同一页内的重复**(用户截图实测,与 582 同源):`group-types` 被拉两次(`useSprintData.ts:45` 与 `lib/sprints.ts:84` 的 `sprintAction` 各自拉),`/api/projects/{key}` 被拉两次(#1 与 #11)。
+
+**burndown 400 的性质**:不是 bug 而是契约——`MetricsService.kt:457-458` 对无起止日期的组 `throw BadRequestException`,并有单测断言(`MetricsServiceSprintTest.kt:122`)。问题在**前端无条件请求**,明明自己已经知道组没有日期。S2 让这个客户端消失(数据并入 page 端点,无日期返 `null`),既不改既有 400 契约,也不再产生红条。
+
+## 4. 切片设计
+
+### S1(本片先做,纯前端,零后端改动)
+
+1. `layout.tsx` `loadFlags`:改 `getProjectMeta(key)` → `meta.project`(`projectId`/`name`/`releaseEnabled`/`milestoneEnabled` 全在 `ProjectService.ProjectDto` 里,已实锤)。删掉 #1。
+2. `layout.tsx` 里程碑段:改 `meta.milestones`。删掉 #3。
+3. `useSprintData`:statuses 改 `getProjectMeta(projectKey).project.statuses`,删掉 #11。
+4. **缓存失效(必做,否则是可见回归)**:`evictProjectMeta` 目前**全仓零调用**(580 遗留)。S1 起在既有写后广播点接上:
+   - `milestones-changed` / `releases-changed` 监听器里先 `evictProjectMeta(key)` 再重拉(里程碑属 meta);
+   - 项目设置保存(名称/开关/工作日/刻度)成功后 `evictProjectMeta(key)`(flags 与 statuses 属 meta)。
+   找不到的点按「最坏旧 5 分钟」接受,并在 spec As-built 里列出。
+
+**预期 16 → 13**,契约零新增。
+
+### S2(聚合端点,本片最大)
+
+`GET /api/projects/{key}/groups/{id}/page?level=1`(additive,新 controller 方法 `ItemGroupPageController` 或并入 `ItemGroupController`):
+
+```jsonc
+{
+  "group": {...GroupDto},            // 同 GET /groups/{id}
+  "typeName": "Sprint",              // 组类型显示名(按钮文案「开始{类型名}」)
+  "typeLevel": 1,                     // l1Key 判定:level===1 即 leaf 类型
+  "items": [...ItemLiteDto],          // 同 /groups/{id}/items 投影(575 轻量)
+  "workflow": [...WorkflowDto],       // 同 /group-types/{typeKey}/workflow
+  "timeline": [...TimelineDto],       // 同 /groups/{id}/timeline
+  "burndown": { "total":N, "ideal":[…], "actual":[…] } | null   // 无起止日期 → null
+}
+```
+
+- 无日期时 `burndown: null` ⇒ 前端直接渲染既有空态文案 `sprintCharts.burndownEmpty`,**0 条 400**。
+- `listGroups`(#12)改**按需**:处置目标树弹窗打开时才拉(现在首屏就拉,但只在处置/创建父组时用)。
+- `group-types` 那条与 `sprintAction` 的重复拉取随之消失:typeName/level 由 page 端点带,`sprintAction` 内部那次改为复用已取到的组类型(或接受留 1 条,见 §7)。
+- 前端 `useSprintData` 改为一次 `api(page)`;`GroupHistoryLog`/`SprintChartSection` 改吃 props。
+- 后端复用既有 service(`groups.get`、`items.listByGroup`、`itemGroupTypes.list`、`workflow`、`groupTimeline.list`、`metrics.burndown`),**不新写查询语义**;`burndown` 内部把「无日期抛异常」改为「返 null」只在新端点里做(既有 `/metrics/burndown` 的 400 契约保持不动,单测不动)。
+- `api.http` 补:200 正例 + 组不存在 404。
+
+**预期 13 → 6**(余:meta、nav、releases、favorites、me、unread-count、version —— 见 §5 计数口径)。
+
+### S3(可选,可直接放弃)
+
+`GET /api/projects/{key}/chrome` 把 #2/#4/#5 并成 1 条(6 → 4)。若 S2 后用户实测已「不心疼」(体感可接受),本片不做,票面记一句「未做,留待用户实测判」。
+
+## 5. 请求真值表(状态 × 动作 → 首屏请求)
+
+| 情形 | S1 后 | S2 后 | 说明 |
+|---|---|---|---|
+| 冷进 sprint(项目元数据未缓存) | 13 | 6 | meta 1 + page 1 + nav/releases/favorites 3 + me/unread-count/version 3 |
+| 同项目第二次进 sprint(meta 命中 TTL 内) | **9** | **5** | 省掉的那 3 条不再发 |
+| sprint 无起止日期 | 13(其中 1 条 400) | 6(**0 条 400**) | burndown 在 page 里为 null |
+| 打开「处置」目标树 | +1 | +1 | `listGroups` 按需 |
+| 改项目名/开关/里程碑后立即回 sprint 页 | 13 | 6 | evict 后重新发 meta |
+| 非项目页(成员/通知/能力) | 不变 | 不变 | 本票不碰 |
+
+## 6. 验收标准
+
+- [ ] 冷进 sprint 页首屏**真数据 GET ≤ 6**(硬导航、不悬停;不含静态资源与 `_rsc`)
+- [ ] 同项目第二次进 sprint(5 分钟 TTL 内)`≤ 5`
+- [ ] V40(无起止日期)打开 sprint 页 **0 条 400**,燃尽区显示既有空态文案;有起止日期的 sprint 燃尽/理想线渲染与改前一致
+- [ ] 页面功能不回退:侧栏树 / 里程碑 / release / 组时间线 / 开始 sprint / 加入 item / 表格行跳转 / 星标
+- [ ] `api.http` 覆盖新端点(200 + 组不存在 404);OpenAPI(Scalar)可见
+- [ ] 改项目开关或里程碑后回 sprint 页,侧栏与按钮文案 5 分钟内不出现旧值(evict 生效)
+
+## 7. 开放决策(默认已给,不另行等)
+
+1. **既有 `/metrics/burndown` 的 400 契约不动**:客户端消失即问题消失;改它要动单测 + api.http + 契约,收益仅是「有人写脚本调用时少一个 400」。若将来出现第三方调用,再立小票。
+2. **S3 默认不做**:先量 S2 后的体感,不心疼就收;心疼再开工(独立小票)。
+3. **`sprintAction` 内部那次 group-types**:若复用改造超出 3 行,则保留(多 1 条),票面记明。
+4. **meta TTL 仍 5 分钟**(580 已拍板);S1 只补 evict 调用点,不改 TTL。
