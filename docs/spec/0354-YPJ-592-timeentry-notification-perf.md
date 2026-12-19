@@ -62,3 +62,10 @@ LIMIT 50
 - 单测:report 时间过滤边界(跨月含边界条目 / 区间内无记录)两例;通知排序「未读在前 + 组内新→旧、已读补足」一例。
 - `gradle build`(ktlint + 覆盖率)+ `integrationTest` 绿。
 - api.http:time summary/report 同一 from/to 下数值与改前一致;notifications 200、未读在前、条数 ≤ 50。
+
+## 6. As-built
+
+1. **空集合短路(实现期发现)**:`@Query` 的 `IN (:itemObjectIds)` 在空集合时生成 `IN ()` → Postgres 语法错 500(集成测试 `空项目三空数组` 实锤)。service 侧 `itemIds.isEmpty()` 直接返回空列表;派生查询有此能力、`@Query` 没有,以后写下推 `IN` 一律带短路。
+2. **V111 未读部分索引**按计划落地(`idx_notification_recipient_unread`),未读段 EXPLAIN 走它、已读段走 V108。
+3. **单测调整**:`ReportServiceCall` 三例改为断言「区间参数逐字下推给仓库」(null/null 与跨月边界)+「区间内无记录三空」;原「内存过滤」断言随实现废弃。
+4. 验证:`api:test` 绿;`gradle build` 绿(ktlint + 覆盖率);`integrationTest` **619 tests / 0 fail**(12m10s)。
