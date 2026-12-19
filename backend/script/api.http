@@ -2802,9 +2802,14 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
 
-### 版本号(YPJ-101;构建期 git tag 注入,无 tag=dev)
+### 版本号(YPJ-101;构建期 git tag 注入,无 tag=dev;YPJ-601 spec 0359 另带 commit/commitSubject/builtAt/dirty,无 git=unknown)
 GET {{host}}/api/version
 Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 200, "预期 200,实际 " + response.status); %}
+> {% client.assert(["commit","commitSubject","builtAt","dirty"].every(k => k in response.body), "缺 git-info 四键:" + JSON.stringify(response.body)); %}
+> {% client.assert(/^[0-9a-f]{40}$/.test(response.body.commit) || response.body.commit === "unknown", "commit 形状不对:" + response.body.commit); %}
+> {% client.assert(response.body.dirty === "true" || response.body.dirty === "false" || response.body.dirty === "unknown", "dirty 取值不对:" + response.body.dirty); %}
 
 ### 自撤 lead(YPJ-299 S3:最后 leader 保护废除,admin 兜底,自撤放行)
 PUT {{host}}/api/projects/{{pkey}}/members/{{meId}}/role

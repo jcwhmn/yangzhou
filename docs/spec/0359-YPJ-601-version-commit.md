@@ -80,4 +80,9 @@
 
 ## 10. As-built
 
-(实现后回填)
+1. **构建期资源**:`backend/api/build.gradle.kts` 新增 `generateGitInfo` 任务 → `build/generated/git-info/git-info.properties`(`commit` / `commitSubject` / `builtAt` / `dirty`),挂进 `sourceSets.main.resources` 并由 `processResources` 依赖。commit/subject/dirty 用 `providers.exec`(配置期固化,configuration cache 安全),`builtAt` 执行期取 `OffsetDateTime.now()` 截到秒;`outputs.upToDateWhen { false }` 保证每次构建重写。用 `Properties.store` 写出(非 ASCII 转 `\uXXXX`),中文 commit subject 可原样读回(实测:文件内 `\u6784\u5EFA…`,decode 后与 `git log -1 --format=%s` 一致)。
+2. **接口**:`VersionController.version()` 改 `buildMap { version + GIT_INFO }`,响应形状仍是 `Map<String,String>`;`git-info.properties` 缺失时四键一律 `unknown`(键恒定,调用方不用判空)。资源级配置期 `java.util.Properties` 在 `.kts` 里会撞 Gradle 的 `java` extension → 用文件头 `import` 解决(实测踩到)。
+3. **镜像 label**:`backend/Dockerfile` 加 `ARG APP_COMMIT=unknown` + `LABEL org.opencontainers.image.revision=$APP_COMMIT`;三份 compose(`prod/dev/test`)的 `build:` 由字符串改 map,`args.APP_COMMIT: ${APP_COMMIT:-unknown}`;`script/app-infra.ps1` build 分支导出 `APP_COMMIT = git -C <repoRoot> rev-parse HEAD`(取不到则 unknown),build 日志同时打印。三份 compose 改法一致;`docker compose config` 只验了 dev/test(prod 依赖 gitignored 的 `prod.env`,worktree 里没有)。
+4. **api.http**:`/api/version` 段补三条断言(四键齐全 / commit 为 40 hex 或 unknown / dirty ∈ {true,false,unknown})。
+5. **验证**:`gradle build` 绿(ktlint + 覆盖率门);`VersionControllerTest` 2 例绿(五键集合 + dirty 取值);bootJar 内实测 `BOOT-INF/classes/git-info.properties` 与 `version.txt` 并存;`commit` 实测 `92f94cd0…` = 当前 HEAD,`dirty=true`(工作区有未提交改动时正确)。
+6. **未验**:容器侧 label 与 dev 镜像 `:8081/api/version` 实测 → 票面 `manual test`,归人工/QA(需重建 dev 镜像)。

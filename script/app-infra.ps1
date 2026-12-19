@@ -62,7 +62,10 @@ switch ($Action) {
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if (-not $jar) { throw "找不到 bootJar 产物(backend/api/build/libs/api-*-SNAPSHOT.jar)" }
         Copy-Item $jar.FullName (Join-Path $repoRoot "backend\app.jar") -Force
-        Write-Host "== [2/2] docker compose build ($Env)" -ForegroundColor Cyan
+        # YPJ-601(spec 0359):镜像 label 自证 commit(compose 经 build arg 传进 Dockerfile)
+        $env:APP_COMMIT = (git -C $repoRoot rev-parse HEAD 2>$null | Select-Object -First 1)
+        if (-not $env:APP_COMMIT) { $env:APP_COMMIT = "unknown" }
+        Write-Host "== [2/2] docker compose build ($Env) APP_COMMIT=$env:APP_COMMIT" -ForegroundColor Cyan
         Compose build
         Write-Host "`n镜像就绪:yangzhou-api:local / yangzhou-web:local" -ForegroundColor Green
     }
