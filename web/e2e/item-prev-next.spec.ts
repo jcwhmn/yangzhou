@@ -125,10 +125,8 @@ test("277 导航同谓词:多选过滤下只在选集内切换", async ({ page, 
   assertNotKicked(page); // spec 0243
   const chips = page.getByTestId("filter-chips");
   await expect(page.getByText("票一")).toBeVisible();
-  await chips.getByRole("button", { name: "👤 me", exact: true }).click();
-  await chips
-    .getByRole("button", { name: "👤 甲277导航", exact: true })
-    .click();
+  await chips.getByRole("button", { name: "me", exact: true }).click();
+  await chips.getByRole("button", { name: "甲277导航", exact: true }).click();
   await expect(page.getByText("票三")).toHaveCount(0); // 未指派票被滤掉
 
   await page.goto(`/p/${key}/i/${a.number}`);
