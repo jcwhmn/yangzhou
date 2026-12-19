@@ -2,6 +2,7 @@
 
 import { Button, Chip, Stack } from "@mui/material";
 import { t } from "@/lib/texts";
+import { disambiguateNames } from "@/lib/memberNames";
 import { BLOCKED_LABEL } from "@/components/BlockedChip";
 import type { Filter } from "../types";
 
@@ -27,6 +28,8 @@ export default function FilterChips({
             name,
           ],
     );
+  // YPJ-599:同名成员加序号区分;过滤值仍用原名
+  const labels = disambiguateNames(memberOptions);
   return (
     <Stack
       data-testid="filter-chips" // e2e 锚点:卡片同名片 chip 会撞 strict mode(A73)
@@ -57,10 +60,10 @@ export default function FilterChips({
       <Button size="small" variant="outlined" onClick={onOpenPull}>
         {t.board.pullItem}
       </Button>
-      {memberOptions.map((name) => (
+      {memberOptions.map((name, i) => (
         <Chip
           key={name}
-          label={`👤 ${name}`}
+          label={`👤 ${labels[i]}`}
           size="small"
           color={filter.includes(name) ? "primary" : "default"}
           onClick={() => toggleMember(name)}

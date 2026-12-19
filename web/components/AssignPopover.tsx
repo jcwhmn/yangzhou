@@ -19,6 +19,7 @@ import {
   Typography,
 } from "@mui/material";
 import { ApiError, api } from "@/lib/api";
+import { disambiguateNames } from "@/lib/memberNames";
 import { t } from "@/lib/texts";
 import {
   VerdictLine,
@@ -130,6 +131,10 @@ export function AssignPopover({
   }
 
   const others = cands?.filter((c) => c.memberId !== me?.memberId) ?? null;
+  // YPJ-599:候选人同名加序号区分(显示用;比较/请求仍用 memberId/displayName)
+  const candNames = disambiguateNames((cands ?? []).map((c) => c.displayName));
+  const candNameOf = (c: AssignCandidate) =>
+    candNames[(cands ?? []).indexOf(c)] ?? c.displayName;
   // spec 0291:me 已知才做「排除自己」;whoami 慢/失败时退化为全量渲染(闪烁窗口极小,好过死等)
 
   return (
@@ -211,7 +216,7 @@ export function AssignPopover({
                   <Stack direction="row" spacing={1} alignItems="center">
                     <Chip size="small" label={`#${c.rank}`} />
                     <Typography variant="body2">
-                      {c.displayName}
+                      {candNameOf(c)}
                       {c.virtual ? t.assign.virtualSuffix : ""}
                     </Typography>
                     {current && (
@@ -253,7 +258,7 @@ export function AssignPopover({
                 <Stack direction="row" spacing={1} alignItems="center">
                   <Chip size="small" label={`#${c.rank}`} />
                   <Typography variant="body2">
-                    {c.displayName}
+                    {candNameOf(c)}
                     {c.virtual ? t.assign.virtualSuffix : ""}
                   </Typography>
                 </Stack>
