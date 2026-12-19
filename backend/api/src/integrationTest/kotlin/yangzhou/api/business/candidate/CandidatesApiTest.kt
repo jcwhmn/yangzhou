@@ -86,13 +86,18 @@ class CandidatesApiTest : AbstractApiTest() {
         assertEquals(0, first["missingCount"].asInt())
         assertEquals("surplus", first["verdicts"][0]["kind"].asText()) // React 3 ≥ 2
 
-        // 我与小王同为(YELLOW, delta=1)——都在,名次在 小李 之后
+        // 我与小王同为(YELLOW, delta=1)——都在,名次在 小李 之后。
+        // 同分档内顺序不承诺(候选查询无 ORDER BY,实测全量执行下会 [小李,小王,me])→ 集合 + 档位断言(YPJ-602)
         val names = list.map { it["displayName"].asText() }
-        assertEquals(listOf("小李", "me", "小王"), names) // 稳定排序=成员插入序
-        val me = list[1]
+        assertEquals("小李", names.first()) // rank 1 固定
+        assertEquals(setOf("小李", "me", "小王"), names.toSet())
+        val me = list.first { it["displayName"].asText() == "me" }
         assertEquals("gap", me["verdicts"][0]["kind"].asText())
         assertEquals(1, me["verdicts"][0]["delta"].asInt())
         assertEquals(false, me["virtual"].asBoolean())
+        val wang = list.first { it["displayName"].asText() == "小王" }
+        assertEquals("gap", wang["verdicts"][0]["kind"].asText())
+        assertEquals(1, wang["verdicts"][0]["delta"].asInt())
     }
 
     @Test

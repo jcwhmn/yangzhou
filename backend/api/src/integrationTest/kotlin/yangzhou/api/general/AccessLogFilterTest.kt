@@ -67,9 +67,26 @@ class AccessLogFilterTest : AbstractApiTest() {
             .expectStatus()
             .isUnauthorized()
 
-        // body 未被下游消费 → 不落 body 段;POST=INFO 默认可见;JWT 短路在 interceptor 之前 → 无 handler 段
-        assertTrue("method=POST path=/api/projects status=401" in captured.toString(), captured.toString())
-        assertFalse("handler=" in captured.toString(), captured.toString())
+        // 访问日志在 servlet finally 写:客户端拿到 401 时日志可能还差几毫秒 → 轮询等行,不赌调度(YPJ-602/A94)
+        val logs = waitForLog(captured, "method=POST path=/api/projects status=401")
+        // 按本用例自己那一行做 absent 断言:同 JVM 先前用例的日志可能残留在累计缓冲里(A94)
+        val line = logs.lines().first { "method=POST path=/api/projects status=401" in it }
+        assertFalse("handler=" in line, line) // JWT 短路在 interceptor 之前 → 无 handler 段
+        assertFalse("body=" in line, line) // body 未被下游消费 → 不落 body 段
+    }
+
+    /** 轮询等日志行落地(客户端比 servlet finally 快,见 YPJ-602 spec 0361 §3.1);超时回最后一次快照。 */
+    private fun waitForLog(
+        captured: CapturedOutput,
+        needle: String,
+    ): String {
+        val deadline = System.currentTimeMillis() + 2_000
+        var logs = captured.toString()
+        while (needle !in logs && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+            logs = captured.toString()
+        }
+        return logs
     }
 }
 
