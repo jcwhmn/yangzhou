@@ -104,6 +104,7 @@ class ProjectService(
     private val checklists: yangzhou.persistence.repository.ChecklistItemRepository,
     private val memberRepo: yangzhou.persistence.repository.MemberRepository,
     private val timeEntries: yangzhou.persistence.repository.TimeEntryRepository,
+    private val itemDependencies: yangzhou.persistence.repository.ItemDependencyRepository,
     private val mapper: ObjectMapper,
     private val lookupCache: yangzhou.api.cache.LookupCache,
 ) {
@@ -351,6 +352,7 @@ class ProjectService(
 
     /** V8-S2 甘特数据:全量 item 按树序(父先子后,number 次序);日期可空;overdue 同看板语义。
      * spec 0141(YPJ-220):范围过滤,缺省 board(⚠ 契约变更,原缺省=全部);树形 = 命中 ∪ 后代 ∪ 祖先链(不截断)。 */
+    @Transactional(readOnly = true)
     fun gantt(
         key: String,
         scope: String = "board",
@@ -360,16 +362,22 @@ class ProjectService(
         val projectId = project.objectId ?: error("no id")
         val all = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectId)
         val matched = resolveScope(key, projectId, scope, scopeIds, all)
-        val blocked = dependencyService.blockedItemObjectIds(projectId) // YPJ-204(spec 0137):甘特行 blocked 标记
-        val anchors = dependencyService.predecessorAnchors(projectId) // YPJ-243(spec 0150):依赖锚点(前端点定位,YPJ-244)
-        val byId = all.associateBy { it.objectId }
         val statusById = statuses.findByProjectObjectIdOrderByPosition(projectId).associateBy { it.objectId }
+        // YPJ-591(spec 0354):阻塞 + 依赖锚点共用同一份快照(一次依赖行),不再让 dependencyService 重查 items/statuses/依赖
+        val depSnapshot = dependencyService.snapshot(
+            project.key,
+            all,
+            statusById,
+            itemDependencies.findByItemObjectIdIn(all.mapNotNull { it.objectId }),
+        )
+        val blocked = depSnapshot.blockedIds
+        val anchors = depSnapshot.anchors
+        val byId = all.associateBy { it.objectId }
         val now = LocalDateTime.now() // YPJ-208:时刻口径(spec 0138;甘特无 Clock seam,页面级展示容忍)
 
         // YPJ-222(spec 0147):实际起止 = status_history 首迁非 START / 首迁 FINAL;清单完成率;负责人名(均批量)
         val startIds = statusById.values.filter { it.statusType == StatusType.START }.mapNotNull { it.objectId }.toSet()
         val finalIds = statusById.values.filter { it.statusType == StatusType.FINAL }.mapNotNull { it.objectId }.toSet()
-        val histories = historyRepo.forProject(projectId).groupBy { it.itemObjectId }
         val checklistCounts = checklists.countByProject(projectId).associateBy { it.itemId }
         val assigneeIds = all.mapNotNull { it.assigneeObjectId }.toSet()
         val assigneeNames =
@@ -401,14 +409,17 @@ class ProjectService(
             }
         }
 
+        // YPJ-591(spec 0354):历史按可见集 keep 下推(原为全项目历史),与 byParentKept 同段
+        val histories = historyRepo.findByItemObjectIdInOrderByCreatedAtAscIdAsc(keep).groupBy { it.itemObjectId }
+
         // YPJ-245(spec 0152 §10.5):排序与未排期判定按过滤后可见树(keep)——包络/排序/fit 三处同源基于可见子孙
         val byParentKept = all.filter { it.objectId in keep }.groupBy { effectiveParent(it) }
 
         // YPJ-255(spec 0159):工时合计批量取——覆盖进度兜底分母(口径同 ItemService:minutes 优先,否则起止折算,进行中折算到 now)
-        val minutesByItem = timeEntries
-            .findByItemObjectIdIn(keep)
-            .groupBy { it.itemObjectId }
-            .mapValues { (_, rows) -> rows.sumOf { e -> e.minutes?.toLong() ?: java.time.Duration.between(e.startedAt, e.endedAt ?: java.time.Instant.now()).toMinutes() } }
+        val minutesByItem =
+            timeEntries
+                .sumMinutesByItemIn(keep, java.time.Instant.now())
+                .associate { it.itemObjectId to (it.minutes ?: 0L) }
 
         // YPJ-245(spec 0152 §8.2):借锚位 = 依赖锚 ?? 父链上溯最近祖先 startDate(与前端 groupStartOf 同口径,兜底 §5.3)
         fun groupStartOf(item: yangzhou.persistence.Item): LocalDateTime? {

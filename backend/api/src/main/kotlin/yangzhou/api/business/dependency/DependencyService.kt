@@ -125,11 +125,24 @@ class DependencyService(
         projectKey: String,
         projectItems: List<yangzhou.persistence.Item>,
         statusById: Map<UUID, yangzhou.persistence.Status>,
+    ): BlockedSnapshot = blockedSnapshot(
+        projectKey,
+        projectItems,
+        statusById,
+        dependencies.findByItemObjectIdIn(projectItems.mapNotNull { it.objectId }),
+    )
+
+    /** YPJ-591(spec 0354):调用方已有依赖行时直接传入,省一次全项目依赖查询。 */
+    fun blockedSnapshot(
+        projectKey: String,
+        projectItems: List<yangzhou.persistence.Item>,
+        statusById: Map<UUID, yangzhou.persistence.Status>,
+        depRows: List<ItemDependency>,
     ): BlockedSnapshot {
         val itemById = projectItems.associateBy { it.objectId }
         val blockedIds = mutableSetOf<UUID>()
         val blockedBy = mutableMapOf<UUID, MutableList<String>>()
-        for (row in dependencies.findByItemObjectIdIn(projectItems.mapNotNull { it.objectId })) {
+        for (row in depRows) {
             val target = itemById[row.dependsOnItemObjectId] ?: continue
             if (statusById[target.statusObjectId]?.statusType == yangzhou.persistence.StatusType.FINAL) continue
             blockedIds += row.itemObjectId
@@ -180,16 +193,39 @@ class DependencyService(
     /** YPJ-243(spec 0150):甘特行依赖锚点——successor → 前置中最晚 due(无 due 退 start);FS 语义,供前端点定位(YPJ-244)。 */
     fun predecessorAnchors(projectObjectId: UUID): Map<UUID, LocalDateTime> {
         val projectItems = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectObjectId)
-        val itemById = projectItems.associateBy { it.objectId }
-        return dependencies
-            .findByItemObjectIdIn(projectItems.mapNotNull { it.objectId })
-            .mapNotNull { row ->
-                val pred = itemById[row.dependsOnItemObjectId] ?: return@mapNotNull null
-                val anchor = pred.dueDate ?: pred.startDate ?: return@mapNotNull null
-                row.itemObjectId to anchor
-            }.groupBy({ it.first }) { it.second }
-            .mapValues { (_, v) -> v.max() }
+        return anchorsOf(
+            projectItems.associateBy { it.objectId },
+            dependencies.findByItemObjectIdIn(projectItems.mapNotNull { it.objectId }),
+        )
     }
+
+    /** YPJ-591(spec 0354):锚点纯函数(与 predecessorAnchors 同口径,吃调用方已加载的 items + 依赖行)。 */
+    fun anchorsOf(
+        itemById: Map<UUID, yangzhou.persistence.Item>,
+        depRows: List<ItemDependency>,
+    ): Map<UUID, LocalDateTime> = depRows
+        .mapNotNull { row ->
+            val pred = itemById[row.dependsOnItemObjectId] ?: return@mapNotNull null
+            val anchor = pred.dueDate ?: pred.startDate ?: return@mapNotNull null
+            row.itemObjectId to anchor
+        }.groupBy({ it.first }) { it.second }
+        .mapValues { (_, v) -> v.max() }
+
+    /** YPJ-591(spec 0354):甘特一次装配用——同一份 items/statusById/依赖行同时产出 blocked 与锚点。 */
+    data class DependencySnapshot(
+        val blockedIds: Set<UUID>,
+        val anchors: Map<UUID, LocalDateTime>,
+    )
+
+    fun snapshot(
+        projectKey: String,
+        projectItems: List<yangzhou.persistence.Item>,
+        statusById: Map<UUID, yangzhou.persistence.Status>,
+        depRows: List<ItemDependency>,
+    ): DependencySnapshot = DependencySnapshot(
+        blockedIds = blockedSnapshot(projectKey, projectItems, statusById, depRows).blockedIds,
+        anchors = anchorsOf(projectItems.associateBy { it.objectId }, depRows),
+    )
 
     private fun reaches(
         from: UUID,

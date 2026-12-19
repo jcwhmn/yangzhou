@@ -324,6 +324,33 @@ class DependencyServiceUnitTest {
     }
 
     @Nested
+    inner class Snapshot {
+        // YPJ-591(spec 0354):甘特一次装配——同一份依赖行产出 blocked + 锚点,且不再自己查库
+
+        @Test
+        fun `一份依赖行同时产出 blocked 与锚点,与两个旧方法逐项相等`() {
+            val open = status("Open", position = 0)
+            val done = status("Done", final = true, position = 1)
+            val a = item(1, 1, status = open).copy(dueDate = java.time.LocalDateTime.parse("2026-03-01T00:00"))
+            val b = item(2, 2, status = done)
+            val target = item(3, 3, status = open)
+            val statusById = mapOf(open.objectId!! to open, done.objectId!! to done)
+            val depRows =
+                listOf(
+                    ItemDependency(itemObjectId = target.objectId!!, dependsOnItemObjectId = a.objectId!!), // target 等未终态 a → 阻塞 + 锚 due
+                    ItemDependency(itemObjectId = target.objectId!!, dependsOnItemObjectId = b.objectId!!), // 前置终态 → 不阻塞
+                )
+
+            val snap = service.snapshot("CHE", listOf(a, b, target), statusById, depRows)
+
+            assertEquals(setOf(target.objectId!!), snap.blockedIds)
+            assertEquals(java.time.LocalDateTime.parse("2026-03-01T00:00"), snap.anchors[target.objectId])
+            // 调用方已给依赖行 → 不再回查(甘特少一次全项目依赖查询的断言)
+            verify(exactly = 0) { dependencies.findByItemObjectIdIn(any()) }
+        }
+    }
+
+    @Nested
     inner class UnfinishedBlockerNumbers {
         // YPJ-472(spec 0290 §3.2):单票版;空依赖早返,项目缺失返空
 
