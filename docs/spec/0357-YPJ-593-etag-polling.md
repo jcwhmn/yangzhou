@@ -93,4 +93,12 @@
 
 ## 9. As-built
 
-(实现后填)
+1. **S1 版本聚合**:`ProjectRepository.responseVersionTuple(projectObjectId)` 一条 `concat_ws('|', …)` 带 14 个子查询(item / item_attribute / item_label / requirement / item_dependency / item_status_history / time_entry / board_item_order / item_group / item_group_member / status / attribute_definition / member / project 行)。`ConditionalGet`(api/general)取 SHA-256 前 16 位 → `W/"<projectKey>-<投影>-<hex>"`,RFC 9110 弱比较(`W/` 前缀、逗号多值、`*`),命中回 304 无体 + `Cache-Control: private, no-store`;`projectGuard.requireMember` 仍在版本计算之前(403/404 不带头)。
+2. **两处实锤口径修正(集成测试抓出)**:
+   - `board_item_order` 的 `move`/`apply` 走 `saveRow` 写 position,实体 `updatedAt` 是普通 `val`(无 `@LastModifiedDate`)→ 按 `max(updated_at)` 聚合**永远 304**(挪板序不换版本)。改为按 `item_object_id||position` 的 `md5(string_agg)` 值聚合。
+   - `item_dependency` 无 `updated_at` 列,删除+新增同 count 时 `max(created_at)` 可能同瞬 → 同样改值聚合。
+3. **无审计列的表一律值聚合**:`status`(改名/图标/类型)、`member`(显示名/颜色)实体不映射 `updated_at`,按列值 md5,工作区级(任一成员改名 = 本项目换一次版本,可接受)。
+4. **运行中计时器**:`sum(COALESCE(minutes, FLOOR(EXTRACT(EPOCH FROM (COALESCE(ended_at, now()) - started_at)) / 60)))` 已是分钟口径,跨分钟才换版本;首版另加 `date_trunc('minute', now())` 桶属冗余,已删。
+5. **S2 前端**:新增 `apiEtag<T>(path, etag, opts)` 独立于 `api()`(不改既有签名,零波及);401 分支抽 `handleUnauthorized` 两处复用——**SSR 语义必须保留**:无 `window` 时不抛「未认证」而按普通错误体兜底(首版回归被既有单测抓出)。`useBoardData` 用 `etagRef` 存上次 ETag,轮询带 `If-None-Match`,304 时整板沿用(引用不变、零 setState);挂载/手刷不带旧头。
+6. **验证**:backend `build` 绿(ktlint + 覆盖率门);`integrationTest` **626 / 0 fail**(12m23s);web `vitest` **1213 绿**、`format:check` 绿、`ratio` 2863/178 = 16.08(≥8);`api.http` 三段条件 GET(200 带 ETag / 同头 304 / 写后 200 新 ETag)归 QA(8082)。
+7. **已知成本/未做**:每请求仍付 1 次版本聚合 SQL(prod 数据量实测 ~41ms,命中 304 也付);要再降需 `project.version` 列 + 触发器(§8-2,改 schema)。
