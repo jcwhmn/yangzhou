@@ -64,14 +64,15 @@ const pending = new Map<string, Promise<ProjectMeta>>();
 
 ## 5. 真值表(数据 GET 条数,硬导航,不含静态与 `_rsc`)
 
-> **本表是推演口径(按 0348 §10 的漏项清单 + 本票三处改动逐条数出),未在浏览器实测**;实测计数归 QA manual test,回填后按实测更正。
+> **实测已回填(2026-12-19 22:2x)。** 构建身份:dev 3001/8081 = 本分支 `05efa132`(`app-infra.ps1 build/up dev` 重建,web+api 同批),库 `yangzhou_dev`(本次启动应用 V109+V110)。口径:`fetch/xhr` 中 `GET /api/...` 真数据请求,不含静态与 `_rsc`(与票面 manual test 记录同源)。
 
-| 情形 | 本票前 | 本票后 |
-|---|---|---|
-| 冷进带起止日期的 sprint 页 | 12 | **6**(meta 1、page 1、chrome 1、version、me、unread-count) |
-| 冷进无日期 sprint 页 | 14(含 1 条 400) | **6**(0 条 400) |
-| 同项目 client-nav 二进(meta 命中 TTL) | — | **≤5** |
-| 看板 30s 轮询,数据未变 | 每次整板新引用 | **`items` 引用不变**;局部变化只换变化项 |
+| 情形 | 本票前 | 推演 | **实测** |
+|---|---|---|---|
+| 冷进带起止日期的 sprint 页 | 12 | 6 | **6**(meta 1、page 1、chrome 1、version、me、unread-count) |
+| 冷进无日期 sprint 页 | 14(含 1 条 400) | 6(0 条 400) | **6 / 0 条 4xx** |
+| 同项目 client-nav 二进 | — | ≤5 | **1**(仅 `groups/…/page`;meta/chrome 命中 TTL) |
+| 跨项目冷进(DEMO1107 Sprint 6) | — | — | **6** |
+| 看板 30s 轮询,数据未变 | 每次整板新引用 | `items` 引用不变 | 单测断言(§6-2);浏览器未单独计数 |
 
 ## 6. 验收标准
 
@@ -98,4 +99,5 @@ const pending = new Map<string, Promise<ProjectMeta>>();
 - `projectMeta`:模块级 `pending: Map<key, Promise>`,`fresh:true` 绕过复用,`finally` 清理;单测「同 tick 两次调用只发 1 条」。
 - `useBoardData`:`reuseItems(prev, next)` —— 元素序 + `itemId` + 逐字段(数组按值)全等时返回 `prev`;否则按 `itemId` 复用未变项(顺序/长度变化保留新数组)。单测 4 例(引用不变 / 单票变化 / 可选字段出现即变化 / 顺序变化复用对象)。
 - 582 第三轮:`stash@{0}` 取回时与 585 的 `parenSel` effect 冲突 —— 该 effect 整体退场(候选改吃 page 字段),`useSprintData.test.ts` 的 585 用例改写为「重载不再自拉 `/group-types` `/groups`」。
+- **e2e 口径缺口**(2026-12-19 记):清单 3 条 `e2e:` 行,但 qa-runner `checklist.mjs` 的 `plan.e2e` 是**单值**(后行覆盖前行)→ Runner 实际只跑 `group-tree-sidebar.spec.ts`(17/17 通过),`board.spec.ts` 与 `sprint.spec.ts` **未跑**。后续同类清单要么写单条 `e2e:all`,要么 qa-runner 改多值。
 - 解冲突后补充验证:`npm test` 1202 例 / `tsc` / `format:check` / `ratio 8.23`;后端 `gradle build` + `integrationTest` 全绿;rebase 到 `b1e5bd40`(586/587 合并后)重跑 `gradle build` 与相关前端 4 个测试文件,绿。
