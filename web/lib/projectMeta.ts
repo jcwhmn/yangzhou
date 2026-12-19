@@ -49,6 +49,9 @@ type RawMeta = Omit<ProjectMeta, "sprints"> & { sprints: GroupDto[] };
 const TTL_MS = 5 * 60 * 1000;
 
 const cache = new Map<string, { at: number; data: ProjectMeta }>();
+// YPJ-582 S3(spec 0348):同一 tick 的多个消费者(flags/里程碑/详情页)复用同一个 in-flight 请求,
+// 否则冷进一次 fire 3 条 `/meta`(TTL 缓存只挡串行第二次)。
+const pending = new Map<string, Promise<ProjectMeta>>();
 
 /** 项目级写操作后调用:下次进详情页重新拉(单标签页口径)。 */
 export function evictProjectMeta(key: string): void {
@@ -61,8 +64,17 @@ export async function getProjectMeta(
 ): Promise<ProjectMeta> {
   const hit = cache.get(key);
   if (!opts?.fresh && hit && Date.now() - hit.at < TTL_MS) return hit.data;
-  const raw = await api<RawMeta>(`/api/projects/${key}/meta`);
-  const data: ProjectMeta = { ...raw, sprints: raw.sprints.map(toSprint) };
-  cache.set(key, { at: Date.now(), data });
-  return data;
+  const inflight = pending.get(key);
+  if (!opts?.fresh && inflight) return inflight;
+  const p = api<RawMeta>(`/api/projects/${key}/meta`).then((raw) => {
+    const data: ProjectMeta = { ...raw, sprints: raw.sprints.map(toSprint) };
+    cache.set(key, { at: Date.now(), data });
+    return data;
+  });
+  pending.set(key, p);
+  try {
+    return await p;
+  } finally {
+    pending.delete(key);
+  }
 }

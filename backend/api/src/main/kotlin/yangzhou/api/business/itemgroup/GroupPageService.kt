@@ -30,6 +30,10 @@ class GroupPageService(
         val workflow: List<GroupWorkflowService.GroupStatusDto>,
         val timeline: List<ItemGroupService.GroupTimelineDto>,
         val burndown: BurndownResponse? = null,
+        /** L+1 类型的显示名(选择器标额);无上层类型为 null(=平面项目,不渲染). */
+        val parentTypeName: String? = null,
+        /** 上层组候选(原前端 `listParentCandidates` 自拉的那条 `/groups` + `/group-types`). */
+        val parentCandidates: List<ItemGroupService.GroupDto> = emptyList(),
     )
 
     fun page(
@@ -37,16 +41,21 @@ class GroupPageService(
         groupId: UUID,
     ): GroupPageDto {
         val g = groups.getGroup(key, groupId)
-        val type = groups.listTypes(key).find { it.typeKey == g.typeKey }
+        val types = groups.listTypes(key)
+        val type = types.find { it.typeKey == g.typeKey }
+        val up = type?.level?.let { lv -> types.find { it.level == lv + 1 } }
+        val allGroups = groups.listGroups(key, null)
         return GroupPageDto(
             group = g,
             typeName = type?.name,
             typeLevel = type?.level,
-            groups = groups.listGroups(key, null),
+            groups = allGroups,
             items = groups.items(key, groupId),
             workflow = groups.workflow(key, g.typeKey),
             timeline = groups.getGroupTimeline(key, groupId),
             burndown = if (g.startDate != null && g.endDate != null) metrics.burndown(key, g.groupId) else null,
+            parentTypeName = up?.name,
+            parentCandidates = up?.let { u -> allGroups.filter { it.typeKey == u.typeKey } } ?: emptyList(),
         )
     }
 }

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError } from "@/lib/api";
 import { getProjectMeta } from "@/lib/projectMeta";
-import { listParentCandidates, type GroupDto } from "@/lib/sprints";
+import type { GroupDto } from "@/lib/sprints";
 
 import type { GroupPage, Item, Status } from "../types";
 import { useSprintData } from "./useSprintData";
@@ -13,16 +13,10 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   api: vi.fn(),
 }));
-vi.mock("@/lib/sprints", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/sprints")>()),
-  // toSprint 必须用真实现(582 返工的映射点);只换会打网络的候选拉取
-  listParentCandidates: vi.fn(),
-}));
 vi.mock("@/lib/projectMeta", () => ({ getProjectMeta: vi.fn() }));
 
 const apiMock = vi.mocked(api);
 const getProjectMetaMock = vi.mocked(getProjectMeta);
-const listParentCandidatesMock = vi.mocked(listParentCandidates);
 
 const sprint = (overrides: Partial<GroupDto> = {}): GroupDto =>
   ({
@@ -61,6 +55,8 @@ function page(over: Partial<GroupPage> = {}): GroupPage {
       ideal: [{ date: "2026-12-01", remaining: 3 }],
       actual: [{ date: "2026-12-01", remaining: 3 }],
     },
+    parentTypeName: null,
+    parentCandidates: [],
     ...over,
   };
 }
@@ -70,7 +66,6 @@ beforeEach(() => {
   getProjectMetaMock.mockResolvedValue({
     project: { statuses: [status("To Do")] },
   } as never);
-  listParentCandidatesMock.mockResolvedValue(null);
   apiMock.mockImplementation(async () => page());
 });
 
@@ -152,21 +147,49 @@ describe("useSprintData", () => {
     await waitFor(() => expect(result.current.sprint?.name).toBe("S-1"));
   });
 
-  it("parentSel:成功落候选、失败落 null", async () => {
-    listParentCandidatesMock.mockResolvedValue({
-      name: "Epic",
-      options: [{ sprintId: "E1", name: "E-1" }],
-    } as never);
+  it("parentSel 随组页一次回:上层类型名 + 候选按 active→planned→completed 排序", async () => {
+    apiMock.mockImplementation(async () =>
+      page({
+        parentTypeName: "Epic",
+        parentCandidates: [
+          sprint({
+            groupId: "E1",
+            name: "E-1",
+            status: "planned",
+            typeKey: "epic",
+          }),
+          sprint({
+            groupId: "E2",
+            name: "E-2",
+            status: "active",
+            typeKey: "epic",
+          }),
+          sprint({
+            groupId: "E3",
+            name: "E-3",
+            status: "weird",
+            typeKey: "epic",
+          }),
+        ],
+      }),
+    );
     const ok = renderHook(() => useSprintData("P", "G"));
     await waitFor(() => expect(ok.result.current.parentSel?.name).toBe("Epic"));
-
-    listParentCandidatesMock.mockRejectedValueOnce(new Error("x"));
-    const bad = renderHook(() => useSprintData("P", "G"));
-    await waitFor(() => expect(bad.result.current.sprint).not.toBeNull());
-    expect(bad.result.current.parentSel).toBeNull();
+    // 未知状态排末
+    expect(ok.result.current.parentSel?.options).toEqual([
+      { sprintId: "E2", name: "E-2" },
+      { sprintId: "E1", name: "E-1" },
+      { sprintId: "E3", name: "E-3" },
+    ]);
   });
 
-  it("动作后重载不重拉上一层组候选(候选只认类型 key,YPJ-585)", async () => {
+  it("无上层类型 → parentSel 为 null(不渲染选择器)", async () => {
+    const { result } = renderHook(() => useSprintData("P", "G"));
+    await waitFor(() => expect(result.current.sprint).not.toBeNull());
+    expect(result.current.parentSel).toBeNull();
+  });
+
+  it("动作后重载不再自拉组类型/组列表(候选随 page 一次回,YPJ-585+589)", async () => {
     let n = 0;
     apiMock.mockImplementation(async () =>
       page({ group: sprint({ name: `S${++n}` }) }),
@@ -177,9 +200,10 @@ describe("useSprintData", () => {
     await waitFor(() => expect(result.current.sprint?.name).toBe("S2"));
     await result.current.load(); // 处置提交后的重载
     await waitFor(() => expect(result.current.sprint?.name).toBe("S3"));
-    // 修复前:每次 setSprint 新对象都重跑 effect → 3 次
-    expect(listParentCandidatesMock).toHaveBeenCalledTimes(1);
-    expect(listParentCandidatesMock).toHaveBeenCalledWith("P", "sprint");
+    // 修复前:每次 setSprint 新对象都重跑 effect → 每次两组请求(YPJ-585);
+    // 589 起候选随 page 字段回,这两条请求整体退场
+    const urls = apiMock.mock.calls.map(([u]) => String(u));
+    expect(urls.filter((u) => /\/group-types$|\/groups$/.test(u))).toEqual([]);
   });
 
   it("setError 写入后,下一次重载成功即清空(spec 0319/YPJ-551)", async () => {

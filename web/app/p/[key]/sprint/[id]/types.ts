@@ -112,4 +112,8 @@ export type GroupPage = {
   workflow: TypeWorkflow[];
   timeline: SprintTimelineRow[];
   burndown: Burndown | null;
+  /** YPJ-582(spec 0348):上层类型显示名(null=顶层/平面项目,不渲染选择器)。 */
+  parentTypeName: string | null;
+  /** 上层组候选(原前端按类型自拉的两条请求,现随组页一条回)。 */
+  parentCandidates: GroupDto[];
 };

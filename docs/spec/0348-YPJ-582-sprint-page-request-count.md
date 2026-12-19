@@ -160,3 +160,29 @@ Runner 首轮 e2e 170/178、api.http 1 处报错,已逐条实锤归因(取自 `.
 2. **meta 失效缺口(真 bug,S1 遗留)**:`evictProjectMeta` 只挂了两处写路径;侧栏「新建 Sprint」/组状态动作/改父后 `meta.sprints` 5 分钟内仍是旧表 → 详情页 Sprint 下拉(`sprints.length > 0` 才渲染)整段消失。修:`createSprint`/`sprintAction`/`updateGroupParent` 三处写后 evict。
 3. **api.http 格式错(真 bug)**:新增的 `> {% %}` 断言块与请求头之间少了空行 → 被解析成 HTTP 头,报 `invalid character 0x3e`。修:补空行,并补 `/projects/{key}/chrome` 未知项目 404 负例(票面验证清单要求 200 + 404)。
 4. **两处 e2e 断言过时(非本票引入)**:① `board.spec.ts` 的 settle 等 `GET /api/items/{id}`,而 580 起回填只走聚合端点 `GET /api/items/{id}/detail` → 必超时;② `group-types.spec.ts` 用 `getByText("Backlog")`,页面上「无组提示条」文案含 Backlog 时撞 strict mode → 改 `getByRole("link")`。
+
+## 10. 返工二:§5 真值表更正(手测实测 12 → ≤6,2026-12-19)
+
+**§5 的真值表算错了**——它只算了 client-nav 增量的坍缩,漏了三条首屏常驻来源,故 Runner 绿、实测仍 12:
+
+| 漏项 | 条数 | 出处 |
+|---|---|---|
+| `getProjectMeta` **无 in-flight 去重** | +2 | 冷进同一 tick 的 3 个消费者(flags/里程碑/详情页)各发一条 meta(模块级 TTL 缓存只挡串行第二次) |
+| 侧栏 Sprint 段 `listGroupTree` 自拉 `/groups` + `/group-types` | +2 | `layout.tsx` `loadSprints`(每次进项目页都会跑,不在 §3 的 16 条表里) |
+| sprint 页 `listParentCandidates` 自拉 `/groups` + `/group-types` | +2 | `useSprintData` 的 parentSel effect |
+
+**更正后真值表(硬导航,不含静态与 `_rsc`)**
+
+| 情形 | 返工二前 | 返工二后 |
+|---|---|---|
+| 冷进带日期/无日期 sprint | **12**(meta 3、page、chrome、version、me、unread-count、groups ×2、group-types ×2) | **6**(meta 1、page 1、chrome 1、version、me、unread-count) |
+| 同项目 client-nav 二进(meta 命中 TTL) | — | **5** |
+| 无日期 sprint 的 400 | 0 | 0 |
+
+**压法(全 additive,不改既有端点形状)**
+
+1. `ProjectChromeService.ProjectChromeDto` 增 `groups` + `groupTypes`:侧栏 Sprint 段的建树数据随 chrome 一次回(前端 `buildGroupTree` 用 chrome 数据组装,`listGroupTree` 不再被 layout 调用)。
+2. `GroupPageDto` 增 `parentTypeName` + `parentCandidates`:sprint 页选择器候选随组页一次回,删 `listParentCandidates`(前端函数与其两条请求整体退场)。
+3. `web/lib/projectMeta.ts` 加 in-flight 复用(`pending: Map<key, Promise>`):同 key 未落地的请求被复用,冷进 meta 由 3 条变 1 条。
+
+**As-built**:后端 `GroupPageService`/`ProjectChromeService` 各增 2 个聚合字段 + 单测 2 例 + 集成断言;前端 `buildGroupTree` 抽出、`applyChrome` 一次落位、`useSprintData.parentSel` 改吃 page 字段;`npm test`/`tsc`/`format:check`/`ratio` 绿。

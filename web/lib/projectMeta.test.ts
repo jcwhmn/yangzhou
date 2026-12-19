@@ -136,4 +136,16 @@ describe("getProjectMeta", () => {
 
     expect(apiMock).toHaveBeenCalledTimes(2);
   });
+
+  it("should share one in-flight request among same-tick consumers", async () => {
+    let resolve!: (v: unknown) => void;
+    apiMock.mockReturnValueOnce(new Promise((res) => (resolve = res)));
+
+    const a = getProjectMeta("NGX");
+    const b = getProjectMeta("NGX");
+    resolve(rawMeta());
+    await Promise.all([a, b]);
+
+    expect(apiMock).toHaveBeenCalledTimes(1);
+  });
 });
