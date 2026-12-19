@@ -52,7 +52,8 @@ export function collectNumbersFromGit(root = REPO_ROOT) {
 }
 
 export function nextNumber(dir = SPEC_DIR) {
-  const nums = [...collectNumbers(dir), ...collectNumbersFromGit(path.dirname(dir))];
+  // git 扫描必须走仓库根:早先误传 `path.dirname(dir)`(=docs/),`git log -- docs/spec` 在该 cwd 下找不到路径 → 全分支历史被静默漏掉(2026-12-20 YPJ-601/602 连撞 0359,台账 A146)。
+  const nums = [...collectNumbers(dir), ...collectNumbersFromGit(REPO_ROOT)];
   return String(Math.max(0, ...nums) + 1).padStart(4, "0");
 }
 
