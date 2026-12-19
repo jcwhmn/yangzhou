@@ -47,6 +47,12 @@ test("257 边界 Snackbar", async ({ page, request }) => {
   await page.goto(`/p/${key}/i/${a.number}`);
   assertNotKicked(page); // spec 0243:注入 token 后落 /login = 会话被踢
   await expect(page.getByLabel("标题")).toBeVisible();
+  // YPJ-584:带收/展开钮时面包屑不得折叠成 ellipsis —— MUI 把 children 都算进 maxItems=3,
+  // 钮子若塞回 Breadcrumbs 内部，「首页/项目名」会被折成 ...
+  const crumb = page.locator('nav[aria-label="breadcrumb"]');
+  await expect(crumb).not.toContainText("…");
+  await expect(crumb.getByRole("link", { name: p.name })).toBeVisible();
+  await expect(crumb.getByText(a.number.toUpperCase())).toBeVisible();
   await expect(page.getByText("1 / 2")).toBeVisible({ timeout: 10000 });
   await page.keyboard.press("Control+ArrowLeft");
   await expect(page.getByText("已经是第一条")).toBeVisible({ timeout: 5000 });
