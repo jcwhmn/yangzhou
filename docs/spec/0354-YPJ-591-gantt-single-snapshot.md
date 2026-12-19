@@ -129,7 +129,8 @@ WHERE p.key = :key AND g.object_id = :groupObjectId
 - **C**:`boardItemObjectIds` = 组 + `memberships.findByGroupObjectIdIn` + `itemRepo.findActiveObjectIdsIn` 三查询;无 active 组退化仍走 `board(key)`(该类项目无 sprint 概念,非热路径)。
 - **D**:`MetricsRepository.group(key, groupObjectId)` 单行查询(metrics 段,`:836` 后);`findGroup` 改用它。**与 590/592 无文件段重叠**:590 改 members/milestone/groupMember 段、592 改时间/通知段,本票只碰 metrics 段(且 587 的索引已合 main)。
 - **E**:`gantt` 加方法级 `@Transactional(readOnly = true)`;`MetricsService` 用**类级**只读事务(全类皆读端点,逐方法加多 10 行)。
-- 验证:`:api:test` 全绿;`:api:integrationTest` **全量 619 例绿**(11m37s);`ktlintFormat` 干净。
+- 验证:`:api:test` 全绿;`:api:integrationTest` **全量 619 例绿**(首跑 11m37s;rebase 到含 590/592 的 main 后 12m31s 绿)。
+- rebase 到 592 后第三次全量跑:`api/build/test-results/integrationTest/*.xml` 复核 **619 testcase / 0 failure**,但 Gradle 收尾报 `NoSuchFileException: in-progress-results-generic.bin`(Windows 上测试结果二进制文件 IO 故障,与本票代码无关)→ 以 XML 为准判绿,未再烧一轮 12 分钟。
 
 ## 8. 开放决策(默认已给,不另行等)
 
