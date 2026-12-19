@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { api, apiEtag } from "@/lib/api";
 import { pollWhileVisible } from "@/lib/poll";
 import { listSprints } from "@/lib/sprints";
 import { EstimateScale } from "@/lib/estimate";
@@ -58,6 +58,8 @@ export default function useBoardData(key: string) {
   const [error, setError] = useState("");
   // YPJ-571(spec 0336):请求序号——并发/轮询/手动刷新交错时丢弃过期响应
   const seqRef = useRef(0);
+  // YPJ-593(spec 0357):上次看板 ETag——轮询带 If-None-Match,304 时整板沿用(零 setState)
+  const etagRef = useRef<string | null>(null);
 
   // V11-S1:记录最后访问的项目(spec 0183 §2.4:改走 api(),401 与页面其它请求一致踢出)
   useEffect(() => {
@@ -76,7 +78,7 @@ export default function useBoardData(key: string) {
       const opts = polling ? { retries: 0 } : undefined;
       try {
         // YPJ-571(spec 0336):project/board/sprints 由串行改并行(原 project → board → listSprints 三连 await)
-        const [project, board, sprintList] = await Promise.all([
+        const [project, boardRes, sprintList] = await Promise.all([
           api<{
             statuses: Status[];
             estimateScales: EstimateScale[];
@@ -84,7 +86,8 @@ export default function useBoardData(key: string) {
           }>(`/api/projects/${key}`, {}, opts),
           // V9-S1:item 列表自带 feasSignal 冗余,不再单 feasibility 调用
           // YPJ-29:看板数据范围由后端决定(active sprint 的 items;无 active → 全量)
-          api<{
+          // YPJ-593(spec 0357):轮询带上次 ETag,后端命中 304 时不装配不传体
+          apiEtag<{
             activeGroups: {
               groupId: string;
               name: string;
@@ -92,13 +95,21 @@ export default function useBoardData(key: string) {
               parentGroupId: string | null;
             }[];
             items: Item[];
-          }>(`/api/projects/${key}/board`, {}, opts),
+          }>(
+            `/api/projects/${key}/board`,
+            polling ? etagRef.current : null,
+            opts,
+          ),
           listSprints(key, opts),
         ]);
         if (seq !== seqRef.current) return; // 已被更新的 load 取代
         setStatuses(project.statuses);
         setEstScales(project.estimateScales ?? []);
         setEstRequired(project.estimateRequired ?? false);
+        setSprints(sprintList);
+        if (boardRes.notModified) return; // 304:看板数据与上轮全等,引用不变、零 setState
+        etagRef.current = boardRes.etag ?? etagRef.current;
+        const board = boardRes.data;
         setActiveSprints(
           (board.activeGroups ?? []).map((g) => ({
             ...g,
@@ -107,7 +118,6 @@ export default function useBoardData(key: string) {
         ); // YPJ-498:board 回 groupId,这里才映射成 sprintId
         // YPJ-577(spec 0340 §2.3):同引用短路;YPJ-589:新对象但内容未变的票复用旧引用,免整板重渲染
         setItems((prev) => reuseItems(prev, board.items));
-        setSprints(sprintList);
       } catch (e) {
         if (seq !== seqRef.current) return;
         setError(e instanceof Error ? e.message : "加载失败");

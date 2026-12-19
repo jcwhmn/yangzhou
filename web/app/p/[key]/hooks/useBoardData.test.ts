@@ -1,13 +1,22 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api } from "@/lib/api";
+import { api, apiEtag } from "@/lib/api";
+import type { EtagResult } from "@/lib/api";
 
 import type { Item, SprintLite, Status } from "../types";
 import useBoardData from "./useBoardData";
 
-vi.mock("@/lib/api", () => ({ api: vi.fn() }));
+vi.mock("@/lib/api", () => ({ api: vi.fn(), apiEtag: vi.fn() }));
 const apiMock = vi.mocked(api);
+const apiEtagMock = vi.mocked(apiEtag);
+
+/** YPJ-593(spec 0357):看板走 apiEtag —— 200 形状夹具(304 用 { notModified: true })。 */
+const etagOk = (data: unknown) => ({
+  notModified: false as const,
+  data,
+  etag: 'W/"t"',
+});
 
 const status = (name: string): Status => ({
   statusId: `s-${name}`,
@@ -59,15 +68,15 @@ const getCalls = (url: string) =>
   apiMock.mock.calls.filter(([u]) => u === url).length;
 
 // spec 0336(YPJ-571):可控 deferred——验证并行发出与过期响应丢弃
-type Deferred = {
-  promise: Promise<unknown>;
-  resolve: (v: unknown) => void;
+type Deferred<T = unknown> = {
+  promise: Promise<T>;
+  resolve: (v: T) => void;
   reject: (e: unknown) => void;
 };
-const deferred = (): Deferred => {
-  let resolve!: (v: unknown) => void;
+const deferred = <T = unknown>(): Deferred<T> => {
+  let resolve!: (v: T) => void;
   let reject!: (e: unknown) => void;
-  const promise = new Promise<unknown>((res, rej) => {
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
     reject = rej;
   });
@@ -76,9 +85,10 @@ const deferred = (): Deferred => {
 
 beforeEach(() => {
   apiMock.mockReset();
+  apiEtagMock.mockReset();
   window.localStorage.clear();
+  apiEtagMock.mockImplementation(async () => etagOk(boardPayload));
   apiMock.mockImplementation(async (url) => {
-    if (url.endsWith("/board")) return boardPayload;
     if (url.endsWith("/groups?level=1")) return [groupDto("G1")];
     if (url.includes("last-project")) return undefined;
     return projectPayload();
@@ -106,8 +116,8 @@ describe("useBoardData", () => {
   });
 
   it("estimateScales/estimateRequired 缺省回退 []/false", async () => {
+    apiEtagMock.mockImplementation(async () => etagOk({ items: [] }));
     apiMock.mockImplementation(async (url) => {
-      if (url.endsWith("/board")) return { items: [] };
       if (url.endsWith("/groups?level=1")) return [];
       return { statuses: [] };
     });
@@ -165,8 +175,8 @@ describe("useBoardData", () => {
 
   it("30s 自动刷新(假定时器)", async () => {
     vi.useFakeTimers();
+    apiEtagMock.mockImplementation(async () => etagOk({ items: [] }));
     apiMock.mockImplementation(async (url) => {
-      if (url.endsWith("/board")) return { items: [] };
       if (url.endsWith("/groups?level=1")) return [];
       if (url.includes("last-project")) return undefined;
       return { statuses: [] };
@@ -192,20 +202,25 @@ describe("useBoardData", () => {
       pending.set(url, d);
       return d.promise;
     });
+    let boardPending: Deferred<EtagResult<unknown>>;
+    apiEtagMock.mockImplementation(() => {
+      boardPending = deferred<EtagResult<unknown>>();
+      return boardPending.promise;
+    });
     const { result } = renderHook(() => useBoardData("P"));
     await waitFor(() => {
       expect(pending.has("/api/projects/P")).toBe(true);
-      expect(pending.has("/api/projects/P/board")).toBe(true);
       expect(pending.has("/api/projects/P/groups?level=1")).toBe(true);
+      expect(apiEtagMock).toHaveBeenCalled();
     });
-    expect(pending.size).toBe(3);
+    expect(pending.size).toBe(2);
 
     await act(async () => {
       pending.get("/api/projects/P")!.resolve(projectPayload());
-      pending
-        .get("/api/projects/P/board")!
-        .resolve({ activeGroups: [], items: [boardItem("I1")] });
       pending.get("/api/projects/P/groups?level=1")!.resolve([groupDto("G1")]);
+      boardPending!.resolve(
+        etagOk({ activeGroups: [], items: [boardItem("I1")] }),
+      );
       await Promise.resolve();
     });
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -214,13 +229,13 @@ describe("useBoardData", () => {
 
   // spec 0336(YPJ-571):seqRef 丢弃过期响应,旧 board 晚到不覆盖新数据
   it("过期响应丢弃:第 1 次 load 晚到不覆盖第 2 次结果", async () => {
-    const boardCalls: Deferred[] = [];
+    const boardCalls: Deferred<EtagResult<unknown>>[] = [];
+    apiEtagMock.mockImplementation(() => {
+      const d = deferred<EtagResult<unknown>>();
+      boardCalls.push(d);
+      return d.promise;
+    });
     apiMock.mockImplementation((url) => {
-      if (url.endsWith("/board")) {
-        const d = deferred();
-        boardCalls.push(d);
-        return d.promise;
-      }
       if (url.endsWith("/groups?level=1")) return Promise.resolve([]);
       return Promise.resolve(projectPayload());
     });
@@ -228,9 +243,10 @@ describe("useBoardData", () => {
     await waitFor(() => expect(boardCalls).toHaveLength(1));
 
     // 第 2 次 load(广播触发)立刻返回新数据
+    apiEtagMock.mockImplementation(() =>
+      Promise.resolve(etagOk({ activeGroups: [], items: [boardItem("NEW")] })),
+    );
     apiMock.mockImplementation((url) => {
-      if (url.endsWith("/board"))
-        return Promise.resolve({ activeGroups: [], items: [boardItem("NEW")] });
       if (url.endsWith("/groups?level=1")) return Promise.resolve([]);
       return Promise.resolve(projectPayload());
     });
@@ -243,7 +259,9 @@ describe("useBoardData", () => {
 
     // 第 1 次的旧 board 迟到 → 必须丢弃
     await act(async () => {
-      boardCalls[0].resolve({ activeGroups: [], items: [boardItem("OLD")] });
+      boardCalls[0].resolve(
+        etagOk({ activeGroups: [], items: [boardItem("OLD")] }),
+      );
       await Promise.resolve();
     });
     expect(result.current.items.map((i) => i.itemId)).toEqual(["NEW"]);
@@ -253,9 +271,10 @@ describe("useBoardData", () => {
   it("过期 load 失败不覆盖现有 error", async () => {
     const projCalls: Deferred[] = [];
     let second = false;
+    apiEtagMock.mockImplementation(() =>
+      Promise.resolve(etagOk({ activeGroups: [], items: [boardItem("NEW")] })),
+    );
     apiMock.mockImplementation((url) => {
-      if (url.endsWith("/board"))
-        return Promise.resolve({ activeGroups: [], items: [boardItem("NEW")] });
       if (url.endsWith("/groups?level=1")) return Promise.resolve([]);
       if (url === "/api/projects/P") {
         if (!second) {
@@ -295,8 +314,8 @@ describe("useBoardData", () => {
       get: () => hidden,
     });
     try {
+      apiEtagMock.mockImplementation(async () => etagOk({ items: [] }));
       apiMock.mockImplementation(async (url) => {
-        if (url.endsWith("/board")) return { items: [] };
         if (url.endsWith("/groups?level=1")) return [];
         if (url.includes("last-project")) return undefined;
         return { statuses: [] };
@@ -371,8 +390,8 @@ describe("useBoardData", () => {
   // spec 0336(YPJ-571):interval 依赖 [load],切 key 后 tick 打新 key(修 stale closure)
   it("切换 key 后 30s tick 打新 key,不再打旧 key", async () => {
     vi.useFakeTimers();
+    apiEtagMock.mockImplementation(async () => etagOk({ items: [] }));
     apiMock.mockImplementation(async (url) => {
-      if (url.endsWith("/board")) return { items: [] };
       if (url.endsWith("/groups?level=1")) return [];
       if (url.includes("last-project")) return undefined;
       return { statuses: [] };
@@ -409,8 +428,10 @@ describe("useBoardData", () => {
         },
         { itemId: "I2", title: "B", requirements: [] },
       ].map((it) => ({ ...it, requirements: [...it.requirements] }));
+    apiEtagMock.mockImplementation(async () =>
+      etagOk({ activeGroups: [], items: rows() }),
+    );
     apiMock.mockImplementation(async (url) => {
-      if (url.endsWith("/board")) return { activeGroups: [], items: rows() };
       if (url.endsWith("/groups?level=1")) return [groupDto("G1")];
       if (url.includes("last-project")) return undefined;
       return projectPayload();
@@ -427,15 +448,16 @@ describe("useBoardData", () => {
 
   it("轮询内容变化:只换变化项,其余沿用旧引用", async () => {
     let title = "A";
+    apiEtagMock.mockImplementation(async () =>
+      etagOk({
+        activeGroups: [],
+        items: [
+          { itemId: "I1", title },
+          { itemId: "I2", title: "B" },
+        ],
+      }),
+    );
     apiMock.mockImplementation(async (url) => {
-      if (url.endsWith("/board"))
-        return {
-          activeGroups: [],
-          items: [
-            { itemId: "I1", title },
-            { itemId: "I2", title: "B" },
-          ],
-        };
       if (url.endsWith("/groups?level=1")) return [groupDto("G1")];
       if (url.includes("last-project")) return undefined;
       return projectPayload();
@@ -455,12 +477,13 @@ describe("useBoardData", () => {
 
   it("可选字段由缺省变出现:按变化处理(键数不同不复用)", async () => {
     let withLabels = false;
+    apiEtagMock.mockImplementation(async () =>
+      etagOk({
+        activeGroups: [],
+        items: [{ itemId: "I1", ...(withLabels ? { labels: [] } : {}) }],
+      }),
+    );
     apiMock.mockImplementation(async (url) => {
-      if (url.endsWith("/board"))
-        return {
-          activeGroups: [],
-          items: [{ itemId: "I1", ...(withLabels ? { labels: [] } : {}) }],
-        };
       if (url.endsWith("/groups?level=1")) return [groupDto("G1")];
       if (url.includes("last-project")) return undefined;
       return projectPayload();
@@ -478,20 +501,21 @@ describe("useBoardData", () => {
 
   it("顺序变化:数组是新引用,但对象沿用旧引用", async () => {
     let swap = false;
+    apiEtagMock.mockImplementation(async () =>
+      etagOk({
+        activeGroups: [],
+        items: swap
+          ? [
+              { itemId: "I2", title: "B" },
+              { itemId: "I1", title: "A" },
+            ]
+          : [
+              { itemId: "I1", title: "A" },
+              { itemId: "I2", title: "B" },
+            ],
+      }),
+    );
     apiMock.mockImplementation(async (url) => {
-      if (url.endsWith("/board"))
-        return {
-          activeGroups: [],
-          items: swap
-            ? [
-                { itemId: "I2", title: "B" },
-                { itemId: "I1", title: "A" },
-              ]
-            : [
-                { itemId: "I1", title: "A" },
-                { itemId: "I2", title: "B" },
-              ],
-        };
       if (url.endsWith("/groups?level=1")) return [groupDto("G1")];
       if (url.includes("last-project")) return undefined;
       return projectPayload();
@@ -507,5 +531,25 @@ describe("useBoardData", () => {
     expect(result.current.items).not.toBe(before);
     expect(result.current.items[0]).toBe(before[1]);
     expect(result.current.items[1]).toBe(before[0]);
+  });
+
+  // spec 0357(YPJ-593):轮询带上次 ETag;命中 304 时整板沿用(引用不变、零 setState)
+  it("轮询命中 304:items 引用不变,下一次仍带上次 ETag", async () => {
+    let notModified = false;
+    apiEtagMock.mockImplementation(async () =>
+      notModified ? { notModified: true } : etagOk(boardPayload),
+    );
+    const { result } = renderHook(() => useBoardData("P"));
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    const before = result.current.items;
+
+    notModified = true;
+    await act(async () => {
+      await result.current.load(true);
+    });
+    expect(result.current.items).toBe(before);
+    // 挂载那次不带 If-None-Match,轮询那次带 200 回的 ETag
+    expect(apiEtagMock.mock.calls[0][1]).toBeNull();
+    expect(apiEtagMock.mock.calls.at(-1)![1]).toBe('W/"t"');
   });
 });
