@@ -51,8 +51,12 @@ class WorkTimeEngine(
     fun reconcileAll() {
         val candidates = gitRefs.findItemObjectIdsWithBranch()
         var done = 0
+        // YPJ-594(spec 0355):项目/成员一次预载、状态按项目缓存,候选 N 项不再各查一次
+        val projectById = projects.findAll().associateBy { it.objectId }
+        val memberById = members.findAll().associateBy { it.objectId }
+        val statusesByProject = mutableMapOf<UUID, List<yangzhou.persistence.Status>>()
         for (itemObjectId in candidates) {
-            runCatching { reconcileItem(itemObjectId) }
+            runCatching { reconcileItem(itemObjectId, projectById, memberById, statusesByProject) }
                 .onSuccess { done++ }
                 .onFailure { log.warn("工时重算失败(不阻塞其它 item) item={}", itemObjectId, it) }
         }
@@ -64,7 +68,15 @@ class WorkTimeEngine(
      * 收口锚 = 首次进 FINAL ∪ 首次 pr_merged 取早;未收口 → min(now, 末活动 + idle)。
      */
     @Transactional
-    fun reconcileItem(itemObjectId: UUID) {
+    fun reconcileItem(itemObjectId: UUID): Unit = reconcileItem(itemObjectId, emptyMap(), emptyMap(), mutableMapOf())
+
+    /** 批量化入口(spec 0355):预载 map 命中即复用,直调单 item 路径(空 map)回落逐次查询。 */
+    private fun reconcileItem(
+        itemObjectId: UUID,
+        projectById: Map<UUID, yangzhou.persistence.Project>,
+        memberById: Map<UUID, yangzhou.persistence.Member>,
+        statusesByProject: MutableMap<UUID, List<yangzhou.persistence.Status>>,
+    ) {
         val item = items.findByObjectId(itemObjectId) ?: return
         val manual =
             timeEntries.findByItemObjectIdOrderByStartedAtDesc(itemObjectId)
@@ -78,7 +90,9 @@ class WorkTimeEngine(
             return
         }
 
-        val commits = activityEvents.findByItemObjectIdOrderByOccurredAt(itemObjectId).filter { it.kind == "commit" }
+        // YPJ-594(spec 0355):同一 item 的活动一次取回,commits / pr_merged 同源过滤
+        val events = activityEvents.findByItemObjectIdOrderByOccurredAt(itemObjectId)
+        val commits = events.filter { it.kind == "commit" }
         val start =
             ref.workStartedAt ?: leadStart(
                 ref.createdAt,
@@ -86,11 +100,10 @@ class WorkTimeEngine(
                 Duration.ofMinutes(leadMinutes),
             ).also { gitRefs.save(ref.copy(workStartedAt = it)) }
 
-        val mergeAnchor = activityEvents.findByItemObjectIdOrderByOccurredAt(itemObjectId)
-            .filter { it.kind == "pr_merged" }
-            .minOfOrNull { it.occurredAt }
+        val mergeAnchor = events.filter { it.kind == "pr_merged" }.minOfOrNull { it.occurredAt }
         val finalIds =
-            statuses.findByProjectObjectIdOrderByPosition(item.projectObjectId)
+            statusesByProject
+                .getOrPut(item.projectObjectId) { statuses.findByProjectObjectIdOrderByPosition(item.projectObjectId) }
                 .filter { it.statusType == StatusType.FINAL }
                 .mapNotNull { it.objectId }
                 .toSet()
@@ -125,7 +138,7 @@ class WorkTimeEngine(
                 }
             }
 
-        val project = projects.findByObjectId(item.projectObjectId) ?: return
+        val project = projectById[item.projectObjectId] ?: projects.findByObjectId(item.projectObjectId) ?: return
         val dismissed = dismissals.findByItemObjectId(itemObjectId)
         val (ws, we) = workdayBounds(project)
         val skipWeekends = project.workMode == "work"
@@ -149,7 +162,7 @@ class WorkTimeEngine(
 
         timeEntries.deleteAutoByItemObjectId(itemObjectId)
         if (pieces.isEmpty()) return
-        val name = members.findByObjectId(assignee)?.displayName ?: "?"
+        val name = (memberById[assignee] ?: members.findByObjectId(assignee))?.displayName ?: "?"
         timeEntries.saveAll(
             pieces.map {
                 TimeEntry(

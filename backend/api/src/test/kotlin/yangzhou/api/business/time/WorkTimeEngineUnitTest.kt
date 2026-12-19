@@ -106,6 +106,15 @@ class WorkTimeEngineUnitTest {
     @Nested
     inner class reconcileItem {
         @Test
+        fun `should query activity events once per reconcile`() {
+            stubCommon(item(), ref(workStartedAt = Instant.parse("2026-12-07T10:00:00Z")), commits = listOf(commit("2026-12-07T10:30:00Z")))
+
+            engine.reconcileItem(itemId)
+
+            verify(exactly = 1) { activityEvents.findByItemObjectIdOrderByOccurredAt(itemId) }
+        }
+
+        @Test
         fun `should skip unknown item`() {
             every { items.findByObjectId(itemId) } returns null
 
@@ -393,10 +402,41 @@ class WorkTimeEngineUnitTest {
             every { items.findByObjectId(itemId) } throws RuntimeException("boom")
             every { items.findByObjectId(other) } returns item()
             every { gitRefs.findByItemObjectId(other) } returns emptyList()
+            every { projects.findAll() } returns emptyList()
+            every { members.findAll() } returns emptyList()
 
             engine.reconcileAll()
 
             verify(exactly = 1) { timeEntries.deleteAutoByItemObjectId(other) }
+        }
+
+        @Test
+        fun `should preload projects and members and cache statuses by project`() {
+            val proj =
+                mockk<Project> {
+                    every { objectId } returns projectId
+                    every { workdayStart } returns "00:00"
+                    every { workdayEnd } returns "24:00"
+                    every { workMode } returns "wall"
+                    every { workdayBreakStart } returns null
+                    every { workdayBreakEnd } returns null
+                }
+            val it1 = item()
+            stubCommon(it1, ref(workStartedAt = Instant.parse("2026-12-07T10:00:00Z")), commits = listOf(commit("2026-12-07T10:30:00Z")), project = proj)
+            every { gitRefs.findItemObjectIdsWithBranch() } returns listOf(itemId)
+            every { projects.findAll() } returns listOf(proj)
+            every { members.findAll() } returns listOf(
+                mockk {
+                    every { objectId } returns assignee
+                    every { displayName } returns "甲"
+                },
+            )
+
+            engine.reconcileAll()
+
+            verify(exactly = 0) { projects.findByObjectId(any()) }
+            verify(exactly = 0) { members.findByObjectId(any()) }
+            verify(exactly = 1) { statuses.findByProjectObjectIdOrderByPosition(projectId) }
         }
     }
 }
