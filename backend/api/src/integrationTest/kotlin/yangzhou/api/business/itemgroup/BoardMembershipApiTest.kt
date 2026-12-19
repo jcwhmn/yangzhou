@@ -93,7 +93,8 @@ class BoardMembershipApiTest : AbstractApiTest() {
         setBoard(authed, item, true)
         assertEquals(0, get(authed, "/api/projects/GRP/backlog").size())
         assertEquals(item, get(authed, "/api/projects/GRP/board")["items"][0]["itemId"].asText())
-        assertTrue(get(authed, "/api/projects/GRP/board")["items"][0]["onBoard"].asBoolean())
+        // YPJ-600(spec 0359):board 卡片投影无 onBoard——标记语义改在 /items 全量行上断
+        assertTrue(get(authed, "/api/projects/GRP/items").first { it["itemId"].asText() == item }["onBoard"].asBoolean())
         setBoard(authed, item, false)
         assertEquals(1, get(authed, "/api/projects/GRP/backlog").size())
         assertEquals(0, get(authed, "/api/projects/GRP/board")["items"].size()) // To Do 退回后既非终态也非标记
@@ -114,7 +115,7 @@ class BoardMembershipApiTest : AbstractApiTest() {
         setBoard(authed, item, true)
         // 拉入 = 同时挂最早 active sprint:成员行落库;0117 起有组不置标记
         assertEquals(1, get(authed, "/api/projects/GRP/groups/${s1["groupId"].asText()}/items").size())
-        assertTrue(!get(authed, "/api/projects/GRP/board")["items"][0]["onBoard"].asBoolean())
+        assertTrue(!get(authed, "/api/projects/GRP/items").first { it["itemId"].asText() == item }["onBoard"].asBoolean())
         setBoard(authed, item, false)
         // 退回 = 成员行清(非 completed)+ 回 backlog
         assertEquals(0, get(authed, "/api/projects/GRP/groups/${s1["groupId"].asText()}/items").size())
@@ -267,7 +268,7 @@ class BoardMembershipApiTest : AbstractApiTest() {
         assertEquals("active", get(authed, "/api/projects/GRP/groups/${s1["groupId"].asText()}")["status"].asText())
         val board = get(authed, "/api/projects/GRP/board")
         assertEquals(item, board["items"][0]["itemId"].asText())
-        assertTrue(!board["items"][0]["onBoard"].asBoolean())
+        assertTrue(!get(authed, "/api/projects/GRP/items").first { it["itemId"].asText() == item }["onBoard"].asBoolean())
         assertEquals(0, get(authed, "/api/projects/GRP/backlog").size())
     }
 

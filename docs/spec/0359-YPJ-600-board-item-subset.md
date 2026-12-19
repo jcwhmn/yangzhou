@@ -80,8 +80,8 @@ assemble(project, ctx, rows, numbersByItem)                    # 与原尾段同
 
 ## 5. 验收标准(票面验证清单 + 本 spec 追加)
 
-1. `api.http`:board 200;items 条数、顺序(编号升序)、每项字段与派生值与 `GET /items` 同 id 行一致(响应体 diff 仅允许服务端时间派生字段差)。
-2. `BoardReadPathApiTest` 全绿 + 追加的「board↔items 逐项一致」用例绿。
+1. `api.http`:board 200;items 条数、顺序(编号升序)与**卡片 23 字段集**符合投影;卡片每个字段与 `GET /items` 同 id 行**逐字段相等**(响应体 diff 仅允许服务端时间派生字段差)。
+2. `BoardReadPathApiTest` 全绿 + 追加的「卡片字段集恰 23」与「卡片逐字段与 items 同 id 行一致」用例绿。
 3. 复测(596 口径:20 预热 + 8 次,p50/p95 + 表扫描):p95 ≤ 300 ms,p50 明显下降,语句数与扫描数不增加。
 4. `web/e2e/board-order.spec.ts` 归 QA。
 

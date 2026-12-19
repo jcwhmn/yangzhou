@@ -72,12 +72,12 @@ class ItemsAutoSprintApiTest : AbstractApiTest() {
         assertEquals("A", resp["sprintName"].asText())
         assertEquals("A", resp["autoAssignedSprintName"].asText())
 
-        // board 归属断言
+        // board 归属断言(YPJ-600/spec 0359:board 卡片投影无 sprintId,以 sprintName 断同一事实)
         val board = json.readTree(
             authed.get().uri("/api/projects/CHE/board").exchange()
                 .expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!,
         )
-        assertEquals(a, board["items"].first { it["itemId"].asText() == itemId }["sprintId"].asText())
+        assertEquals("A", board["items"].first { it["itemId"].asText() == itemId }["sprintName"].asText())
     }
 
     @Test
