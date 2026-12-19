@@ -446,6 +446,14 @@ interface NotificationRepository : CrudRepository<Notification, Long> {
     fun countByRecipientMemberObjectIdAndReadAtIsNull(recipientMemberObjectId: UUID): Long
 
     fun countByActorMemberObjectId(actorMemberObjectId: UUID?): Long
+
+    /** YPJ-590(spec 0353 §4-5):全部已读一次批量 UPDATE(N 条 save → 1 条 update)。 */
+    @Modifying
+    @Query("update notification set read_at = :now where recipient_member_object_id = :me and read_at is null")
+    fun markAllRead(
+        me: UUID,
+        now: Instant,
+    ): Int
 }
 
 interface TimeEntryRepository : CrudRepository<TimeEntry, Long> {
