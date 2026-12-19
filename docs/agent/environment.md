@@ -61,7 +61,7 @@ actuator 独立管理端口(spec 0342 §4.6 端口表),不经 JWT,宿主只绑 `
 | dev(8081) | **9091** | 同上换 9091 |
 | test(8082) | **9092** | 同上换 9092 |
 
-- 业务端口 8080/8081/8082 上 `/actuator/*` 是 **404**(不是 401):路由只在管理端口,业务上下文压根没挂(spec 0346 §3.3)。
+- 业务端口 8080/8081/8082 上 `/actuator/*` 是 **500 `{"code":"INTERNAL"}`**(既不是 404 也不是 401):actuator 路由只在管理端口、业务上下文没挂(spec 0346 §3.3),请求落到 `GlobalExceptionHandler` 的 `Exception::class` 兜底,未映射路径也判 500(2026-12-19 在 test 8082 实测 `/actuator`、`/actuator/health`、`/actuator/prometheus` 三路径同为 500;台账 A140)。**别用业务端口探指标**,一律走 909X。
 - 容器内 `MANAGEMENT_SERVER_ADDRESS=0.0.0.0`(否则 docker 端口发布够不到容器 loopback),「不进局域网」靠宿主侧 `"127.0.0.1:909X:909X"` 发布——改之前先看 spec 0346 §3.2。
 - 宿主 `gradle bootRun`/IDE:default(=prod)落 9090,`dev`/`test` profile 落 9091/9092,**与容器同号**——起容器前先停 bootRun,否则 `app-infra.ps1 up` 的端口预检会拒(YPJ-430 已把 909X 纳入预检)。
 - 健康检查:`curl -s http://127.0.0.1:909X/actuator/health`。
