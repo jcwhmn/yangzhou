@@ -63,6 +63,7 @@ class ProjectServiceUnitTest {
     private val checklists = mockk<yangzhou.persistence.repository.ChecklistItemRepository>(relaxed = true)
     private val memberRepo = mockk<yangzhou.persistence.repository.MemberRepository>(relaxed = true)
     private val timeEntries = mockk<yangzhou.persistence.repository.TimeEntryRepository>(relaxed = true)
+    private val itemDependencies = mockk<yangzhou.persistence.repository.ItemDependencyRepository>(relaxed = true)
     private val adminGuard = mockk<yangzhou.api.guard.AdminGuard>(relaxed = true)
     private val service =
         ProjectService(
@@ -89,6 +90,7 @@ class ProjectServiceUnitTest {
             checklists,
             memberRepo,
             timeEntries,
+            itemDependencies,
             ObjectMapper(),
             lookupCache,
         )
@@ -289,12 +291,12 @@ class ProjectServiceUnitTest {
         private fun stubItems(vararg all: yangzhou.persistence.Item) {
             every { statuses.findByProjectObjectIdOrderByPosition(pid) } returns listOf(start, active, done)
             every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(pid) } returns all.toList()
-            every { historyRepo.forProject(pid) } returns emptyList()
+            every { historyRepo.findByItemObjectIdInOrderByCreatedAtAscIdAsc(any()) } returns emptyList()
             every { checklists.countByProject(pid) } returns emptyList()
             every { memberRepo.findAllByObjectIdIn(any()) } returns emptyList()
-            every { timeEntries.findByItemObjectIdIn(any()) } returns emptyList()
-            every { dependencyService.blockedItemObjectIds(pid) } returns emptySet()
-            every { dependencyService.predecessorAnchors(pid) } returns emptyMap()
+            every { timeEntries.sumMinutesByItemIn(any(), any()) } returns emptyList()
+            every { dependencyService.snapshot(any(), any(), any(), any()) } returns
+                yangzhou.api.business.dependency.DependencyService.DependencySnapshot(emptySet(), emptyMap())
         }
 
         @Test
@@ -304,9 +306,12 @@ class ProjectServiceUnitTest {
             val grand = item(4, 4, parent = childA.objectId)
             val childB = item(3, 3, parent = root.objectId, status = done, dueDate = LocalDateTime.parse("2026-01-20T00:00"))
             stubItems(root, childA, childB, grand)
-            every { dependencyService.blockedItemObjectIds(pid) } returns setOf(childB.objectId!!)
-            every { dependencyService.predecessorAnchors(pid) } returns mapOf(grand.objectId!! to LocalDateTime.parse("2026-01-02T00:00"))
-            every { historyRepo.forProject(pid) } returns
+            every { dependencyService.snapshot(any(), any(), any(), any()) } returns
+                yangzhou.api.business.dependency.DependencyService.DependencySnapshot(
+                    setOf(childB.objectId!!),
+                    mapOf(grand.objectId!! to LocalDateTime.parse("2026-01-02T00:00")),
+                )
+            every { historyRepo.findByItemObjectIdInOrderByCreatedAtAscIdAsc(any()) } returns
                 listOf(
                     yangzhou.persistence.ItemStatusHistory(
                         itemObjectId = childB.objectId!!,
@@ -317,8 +322,8 @@ class ProjectServiceUnitTest {
                 )
             every { checklists.countByProject(pid) } returns
                 listOf(yangzhou.persistence.repository.ChecklistCount(childB.objectId!!, 4, 3))
-            every { timeEntries.findByItemObjectIdIn(any()) } returns
-                listOf(yangzhou.persistence.TimeEntry(itemObjectId = childB.objectId!!, memberObjectId = me.objectId!!, startedAt = Instant.parse("2026-01-01T00:00:00Z"), minutes = 90))
+            every { timeEntries.sumMinutesByItemIn(any(), any()) } returns
+                listOf(yangzhou.persistence.repository.TimeMinutesByItem(childB.objectId!!, 90L))
             every { memberRepo.findAllByObjectIdIn(any()) } returns listOf(me)
 
             val rows = service.gantt("CHE", "all", null).rows

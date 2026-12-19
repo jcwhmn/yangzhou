@@ -863,6 +863,18 @@ interface MetricsRepository : Repository<Status, Long> {
         type: String?,
     ): List<MetricsGroupRow>
 
+    /** YPJ-591(spec 0354):单 sprint 端点(spec 0041/0261)不再拉全项目组再 find——按 (key, group) 直取一行。 */
+    @Query(
+        """SELECT g.object_id AS group_object_id, g.type, g.name,
+            g.status, g.start_date, g.end_date, g.created_at
+            FROM item_group g JOIN project p ON p.object_id = g.project_object_id
+            WHERE p.key = :key AND g.object_id = :groupObjectId""",
+    )
+    fun group(
+        key: String,
+        groupObjectId: UUID,
+    ): MetricsGroupRow?
+
     /** level-1 类型 key(spec 0100 切片B 唯一口径);无则空表。 */
     @Query(
         """SELECT t.type_key FROM item_group_type t JOIN project p ON p.object_id = t.project_object_id
