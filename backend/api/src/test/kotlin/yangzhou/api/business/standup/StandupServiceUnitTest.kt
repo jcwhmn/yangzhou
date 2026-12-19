@@ -3,18 +3,20 @@ package yangzhou.api.business.standup
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
-import yangzhou.api.business.dependency.DependencyService
 import yangzhou.api.business.member.MemberService
 import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
 import yangzhou.api.guard.AdminGuard
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemActivity
+import yangzhou.persistence.ItemDependency
 import yangzhou.persistence.Member
 import yangzhou.persistence.Project
 import yangzhou.persistence.Status
 import yangzhou.persistence.repository.ItemActivityRepository
+import yangzhou.persistence.repository.ItemDependencyRepository
 import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.ProjectRepository
@@ -32,10 +34,10 @@ class StandupServiceUnitTest {
     private val statuses = mockk<StatusRepository>(relaxed = true)
     private val members = mockk<MemberRepository>(relaxed = true)
     private val activities = mockk<ItemActivityRepository>(relaxed = true)
-    private val dependencyService = mockk<DependencyService>(relaxed = true)
+    private val dependencies = mockk<ItemDependencyRepository>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
     private val adminGuard = mockk<AdminGuard>(relaxed = true)
-    private val service = StandupService(projects, items, statuses, members, activities, dependencyService, memberService, adminGuard)
+    private val service = StandupService(projects, items, statuses, members, activities, dependencies, memberService, adminGuard)
 
     private val me =
         Member(id = 5L, objectId = UUID(0, 5), workspaceObjectId = UUID(0, 9), username = null, passwordHash = "h", displayName = "me")
@@ -59,11 +61,12 @@ class StandupServiceUnitTest {
 
     @BeforeEach
     fun setup() {
-        clearMocks(projects, items, statuses, members, activities, dependencyService, memberService, adminGuard)
+        clearMocks(projects, items, statuses, members, activities, dependencies, memberService, adminGuard)
         every { memberService.current() } returns me
         every { projects.findAll() } returns listOf(project)
-        every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns listOf(open, done)
-        every { dependencyService.blockedItemObjectIds(UUID(0, 1)) } returns emptySet()
+        every { statuses.findAllByObjectIdIn(any()) } returns listOf(open, done)
+        every { dependencies.findByItemObjectIdIn(any()) } returns emptyList()
+        every { items.findAllByObjectIdIn(any()) } returns emptyList()
         // 窗口桩:任一活动都算「昨日推进」
         every { activities.findByKindAndCreatedAtBetween(any(), any<Instant>(), any<Instant>()) } returns
             listOf(
@@ -87,7 +90,7 @@ class StandupServiceUnitTest {
     @Test
     fun threeBucketsByAssignee() {
         // item1:昨日推进且未终态 → done + today;item2:终态 → done only;item3:未推进未终态 → today
-        every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(UUID(0, 1)) } returns
+        every { items.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId!!) } returns
             listOf(
                 item(1L, 1, open),
                 item(2L, 2, done),
@@ -101,17 +104,39 @@ class StandupServiceUnitTest {
 
     @Test
     fun blockedIntersectsWithToday() {
-        every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(UUID(0, 1)) } returns listOf(item(1L, 1, open))
-        every { dependencyService.blockedItemObjectIds(UUID(0, 1)) } returns setOf(UUID(0, 1))
+        val blocker = item(4L, 4, open).copy(assigneeObjectId = UUID(0, 6))
+        every { items.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId!!) } returns listOf(item(1L, 1, open))
+        every { dependencies.findByItemObjectIdIn(any()) } returns
+            listOf(ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = blocker.objectId!!))
+        every { items.findAllByObjectIdIn(any()) } returns listOf(blocker)
         assertEquals(listOf("CHE-1"), service.standup(null).blocked.map { it.number })
     }
 
     @Test
+    fun blockerFinishedOrDeletedNotBlocking() {
+        val finished = item(4L, 4, done).copy(assigneeObjectId = UUID(0, 6))
+        val deleted = item(5L, 5, open).copy(assigneeObjectId = UUID(0, 6), deletedAt = Instant.now())
+        every { items.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId!!) } returns
+            listOf(item(1L, 1, open), item(3L, 3, open))
+        every { dependencies.findByItemObjectIdIn(any()) } returns
+            listOf(
+                ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = finished.objectId!!),
+                ItemDependency(itemObjectId = UUID(0, 3), dependsOnItemObjectId = deleted.objectId!!),
+            )
+        every { items.findAllByObjectIdIn(any()) } returns listOf(finished, deleted)
+
+        assertEquals(emptyList(), service.standup(null).blocked)
+        assertEquals(emptyList(), service.standup(null).blocked)
+    }
+
+    @Test
     fun otherMembersItemsExcluded() {
-        val other = item(1L, 1, open).copy(assigneeObjectId = UUID.randomUUID())
-        every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(UUID(0, 1)) } returns listOf(other)
+        // YPJ-594(spec 0355):排除责任在仓库窄查询(assignee 条件),服务层不再内存筛
+        every { items.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId!!) } returns emptyList()
         val dto = service.standup(null)
         assertEquals(emptyList(), dto.today)
+        verify(exactly = 1) { items.findByAssigneeObjectIdAndDeletedAtIsNull(me.objectId!!) }
+        verify(exactly = 0) { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(any()) }
     }
 
     @Test

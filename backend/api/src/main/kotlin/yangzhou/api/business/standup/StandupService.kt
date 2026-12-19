@@ -1,12 +1,12 @@
 package yangzhou.api.business.standup
 
 import org.springframework.stereotype.Service
-import yangzhou.api.business.dependency.DependencyService
 import yangzhou.api.business.member.MemberService
 import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
 import yangzhou.api.guard.AdminGuard
 import yangzhou.persistence.repository.ItemActivityRepository
+import yangzhou.persistence.repository.ItemDependencyRepository
 import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.ProjectRepository
@@ -28,7 +28,7 @@ class StandupService(
     private val statuses: StatusRepository,
     private val members: MemberRepository,
     private val activities: ItemActivityRepository,
-    private val dependencyService: DependencyService,
+    private val dependencies: ItemDependencyRepository,
     private val memberService: MemberService,
     private val adminGuard: AdminGuard,
 ) {
@@ -42,7 +42,6 @@ class StandupService(
             memberObjectId?.let { members.findByObjectId(it) ?: throw NotFoundException("成员不存在") }
                 ?: me
         val memberObjectId = member.objectId!!
-
         val zone = ZoneId.systemDefault()
         val todayStart = LocalDate.now(zone).atStartOfDay(zone).toInstant()
         val yesterdayStart = todayStart.minus(Duration.ofDays(1))
@@ -52,32 +51,55 @@ class StandupService(
                 .map { it.itemObjectId }
                 .toSet()
 
+        // YPJ-594(spec 0355):按 assignee 窄查询取代「遍历全项目 → 内存筛 assignee」;顺序保持原「项目顺序 → 编号」
+        val projectOrder = projects.findAll().mapNotNull { p -> p.objectId?.let { it to p.key } }
+        val orderById = projectOrder.withIndex().associate { (i, p) -> p.first to i }
+        val keyById = projectOrder.toMap()
+        val mine =
+            items.findByAssigneeObjectIdAndDeletedAtIsNull(member.objectId!!)
+                .sortedWith(compareBy({ orderById[it.projectObjectId] ?: Int.MAX_VALUE }, { it.number }))
+        val preds = if (mine.isEmpty()) emptyList() else dependencies.findByItemObjectIdIn(mine.mapNotNull { it.objectId })
+        val predById =
+            if (preds.isEmpty()) {
+                emptyMap()
+            } else {
+                items
+                    .findAllByObjectIdIn(preds.map { it.dependsOnItemObjectId }.toSet())
+                    .filter { it.deletedAt == null }
+                    .associateBy { it.objectId }
+            }
+        val statusById =
+            statuses
+                .findAllByObjectIdIn((mine.map { it.statusObjectId } + predById.values.map { it.statusObjectId }).toSet())
+                .associateBy { it.objectId }
+        // 阻塞 = 前置票(未删)未终态;语义同 DependencyService.blockedSnapshot,只对本人票取前置
+        val blockedIds =
+            preds
+                .filter { row ->
+                    val target = predById[row.dependsOnItemObjectId] ?: return@filter false // 前置已删/不存在 = 不阻塞
+                    statusById[target.statusObjectId]?.statusType != yangzhou.persistence.StatusType.FINAL
+                }.map { it.itemObjectId }
+                .toSet()
+
         val done = mutableListOf<StandupItemDto>()
         val today = mutableListOf<StandupItemDto>()
         val blocked = mutableListOf<StandupItemDto>()
 
-        projects.findAll().forEach { project ->
-            val key = project.key
-            val pid = project.objectId!!
-            val blockedIds = dependencyService.blockedItemObjectIds(pid)
-            val statusById = statuses.findByProjectObjectIdOrderByPosition(pid).associateBy { it.objectId }
-            items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(pid).forEach { item ->
-                if (item.assigneeObjectId != member.objectId) return@forEach
-                val status = statusById[item.statusObjectId] ?: return@forEach
-                val dto =
-                    StandupItemDto(
-                        itemId = item.objectId,
-                        number = "$key-${item.number}",
-                        projectKey = key,
-                        title = item.title,
-                        statusName = status.name,
-                    )
-                val iid = item.objectId!!
-                if (iid in movedYesterday) done.add(dto)
-                if (status.statusType != yangzhou.persistence.StatusType.FINAL) {
-                    today.add(dto)
-                    if (iid in blockedIds) blocked.add(dto)
-                }
+        for (item in mine) {
+            val status = statusById[item.statusObjectId] ?: continue
+            val dto =
+                StandupItemDto(
+                    itemId = item.objectId,
+                    number = "${keyById[item.projectObjectId] ?: "?"}-${item.number}",
+                    projectKey = keyById[item.projectObjectId] ?: "?",
+                    title = item.title,
+                    statusName = status.name,
+                )
+            val iid = item.objectId!!
+            if (iid in movedYesterday) done.add(dto)
+            if (status.statusType != yangzhou.persistence.StatusType.FINAL) {
+                today.add(dto)
+                if (iid in blockedIds) blocked.add(dto)
             }
         }
         return StandupDto(member.objectId, member.displayName, done, today, blocked)
