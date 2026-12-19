@@ -1109,12 +1109,14 @@ class ItemGroupService(
         val all = groups.findByProjectObjectIdOrderByCreatedAt(pid)
         val byId = all.associateBy { it.objectId }
         val out = mutableSetOf<UUID>()
+        val leafIds = mutableListOf<UUID>()
         for (gid in groupIds) {
             val g = byId[gid] ?: throw NotFoundException("group 不存在")
             val childIds = all.filter { it.parentObjectId == g.objectId }.map { it.objectId }
-            val leafIds = if (childIds.isEmpty()) listOf(g.objectId) else childIds
-            leafIds.forEach { leaf -> out += memberships.findByGroupObjectId(leaf).map { it.itemObjectId } }
+            leafIds += if (childIds.isEmpty()) listOf(g.objectId) else childIds
         }
+        // YPJ-590(spec 0353 §4-4):叶子组一次批量(去重后),不再逐叶直查
+        if (leafIds.isNotEmpty()) out += memberships.findByGroupObjectIdIn(leafIds.toSet()).map { it.itemObjectId }
         return out
     }
 
