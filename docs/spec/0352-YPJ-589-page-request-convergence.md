@@ -64,6 +64,8 @@ const pending = new Map<string, Promise<ProjectMeta>>();
 
 ## 5. 真值表(数据 GET 条数,硬导航,不含静态与 `_rsc`)
 
+> **本表是推演口径(按 0348 §10 的漏项清单 + 本票三处改动逐条数出),未在浏览器实测**;实测计数归 QA manual test,回填后按实测更正。
+
 | 情形 | 本票前 | 本票后 |
 |---|---|---|
 | 冷进带起止日期的 sprint 页 | 12 | **6**(meta 1、page 1、chrome 1、version、me、unread-count) |
@@ -90,3 +92,10 @@ const pending = new Map<string, Promise<ProjectMeta>>();
 
 1. `sameItem` 的数组字段用 `JSON.stringify` 值比较(板规模下可接受),不引入深比较库。**标:** 若后端数组顺序不稳定(如 `blockedBy` 未排序)会误判「变化」→ 只多一次渲染,不丢数据。
 2. 582 第三轮 stash 是否并线:排期 §4 已定「是」。
+
+## 9. As-built(2026-12-19)
+
+- `projectMeta`:模块级 `pending: Map<key, Promise>`,`fresh:true` 绕过复用,`finally` 清理;单测「同 tick 两次调用只发 1 条」。
+- `useBoardData`:`reuseItems(prev, next)` —— 元素序 + `itemId` + 逐字段(数组按值)全等时返回 `prev`;否则按 `itemId` 复用未变项(顺序/长度变化保留新数组)。单测 4 例(引用不变 / 单票变化 / 可选字段出现即变化 / 顺序变化复用对象)。
+- 582 第三轮:`stash@{0}` 取回时与 585 的 `parenSel` effect 冲突 —— 该 effect 整体退场(候选改吃 page 字段),`useSprintData.test.ts` 的 585 用例改写为「重载不再自拉 `/group-types` `/groups`」。
+- 解冲突后补充验证:`npm test` 1202 例 / `tsc` / `format:check` / `ratio 8.23`;后端 `gradle build` + `integrationTest` 全绿;rebase 到 `b1e5bd40`(586/587 合并后)重跑 `gradle build` 与相关前端 4 个测试文件,绿。
