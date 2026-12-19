@@ -73,13 +73,15 @@ export function useSprintData(projectKey: string, groupId: string) {
     void load();
   }, [load]);
 
+  // YPJ-585(spec 0350):候选只认类型 key —— load() 每次 setSprint 出新对象,不能因此重拉 L+1 组
+  const parentTypeKey = sprint?.typeKey ?? null;
   useEffect(() => {
     // spec 0114:上一层组候选按本组类型 L+1 动态拉取;无上层类型(顶层/平面)→ null
-    if (!sprint) return;
-    listParentCandidates(projectKey, sprint.typeKey)
+    if (!parentTypeKey) return;
+    listParentCandidates(projectKey, parentTypeKey)
       .then(setParentSel)
       .catch(() => setParentSel(null));
-  }, [projectKey, sprint]);
+  }, [projectKey, parentTypeKey]);
 
   return {
     sprint,

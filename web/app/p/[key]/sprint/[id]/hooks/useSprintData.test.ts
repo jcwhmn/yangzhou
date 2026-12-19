@@ -166,6 +166,22 @@ describe("useSprintData", () => {
     expect(bad.result.current.parentSel).toBeNull();
   });
 
+  it("动作后重载不重拉上一层组候选(候选只认类型 key,YPJ-585)", async () => {
+    let n = 0;
+    apiMock.mockImplementation(async () =>
+      page({ group: sprint({ name: `S${++n}` }) }),
+    );
+    const { result } = renderHook(() => useSprintData("P", "G"));
+    await waitFor(() => expect(result.current.sprint?.name).toBe("S1"));
+    await result.current.load(); // 关 sprint 的门禁预检
+    await waitFor(() => expect(result.current.sprint?.name).toBe("S2"));
+    await result.current.load(); // 处置提交后的重载
+    await waitFor(() => expect(result.current.sprint?.name).toBe("S3"));
+    // 修复前:每次 setSprint 新对象都重跑 effect → 3 次
+    expect(listParentCandidatesMock).toHaveBeenCalledTimes(1);
+    expect(listParentCandidatesMock).toHaveBeenCalledWith("P", "sprint");
+  });
+
   it("setError 写入后,下一次重载成功即清空(spec 0319/YPJ-551)", async () => {
     const { result } = renderHook(() => useSprintData("P", "G"));
     await waitFor(() => expect(result.current.sprint).not.toBeNull());
