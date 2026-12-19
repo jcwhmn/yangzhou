@@ -2,12 +2,13 @@ package yangzhou.api.guard
 
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Member
 import yangzhou.persistence.Project
 import yangzhou.persistence.Role
-import yangzhou.persistence.repository.MemberRepository
 import yangzhou.persistence.repository.MemberRoleRepository
 import yangzhou.persistence.repository.ProjectMemberRepository
 import yangzhou.persistence.repository.ProjectRepository
@@ -27,7 +28,6 @@ import java.util.UUID
 class ProjectGuard(
     private val projects: ProjectRepository,
     private val projectMembers: ProjectMemberRepository,
-    private val members: MemberRepository,
     private val memberRoles: MemberRoleRepository,
     private val adminGuard: AdminGuard,
     private val lookupCache: yangzhou.api.cache.LookupCache,
@@ -38,7 +38,7 @@ class ProjectGuard(
     }
 
     fun requireMember(projectObjectId: UUID) {
-        val project = projects.findByObjectId(projectObjectId) ?: throw NotFoundException(MESSAGE_ACCESS)
+        val project = lookupCache.projectByObjectId(projectObjectId) ?: throw NotFoundException(MESSAGE_ACCESS)
         requireMember(project)
     }
 
@@ -51,12 +51,12 @@ class ProjectGuard(
     }
 
     fun requireEditor(projectKey: String) {
-        val project = projects.findByKey(projectKey) ?: throw NotFoundException(MESSAGE_EDIT)
+        val project = lookupCache.projectByKey(projectKey) ?: throw NotFoundException(MESSAGE_EDIT)
         requireEditor(project)
     }
 
     fun requireEditor(projectObjectId: UUID) {
-        val project = projects.findByObjectId(projectObjectId) ?: throw NotFoundException(MESSAGE_EDIT)
+        val project = lookupCache.projectByObjectId(projectObjectId) ?: throw NotFoundException(MESSAGE_EDIT)
         requireEditor(project)
     }
 
@@ -114,13 +114,17 @@ class ProjectGuard(
     }
 
     private fun currentMember(): Member {
+        // YPJ-588(spec 0352):同请求复用 JwtAuthFilter 写入的成员(与 MemberService.current() 同源),缺省走缓存
+        (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request?.let { req ->
+            (req.getAttribute("yangzhou.member") as? Member)?.let { return it }
+        }
         val principal =
             SecurityContextHolder.getContext().authentication?.principal as? String
                 ?: throw ForbiddenException(MESSAGE_ACCESS)
         val objectId =
             runCatching { UUID.fromString(principal) }.getOrNull()
                 ?: throw ForbiddenException(MESSAGE_ACCESS)
-        return members.findByObjectId(objectId)
+        return lookupCache.memberByObjectId(objectId)
             ?: throw ForbiddenException(MESSAGE_ACCESS)
     }
 

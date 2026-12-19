@@ -2,9 +2,14 @@ package yangzhou.api.guard
 
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import yangzhou.api.cache.LookupCache
 import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
@@ -31,7 +36,7 @@ class ProjectGuardUnitTest {
     private val memberRoles = mockk<MemberRoleRepository>(relaxed = true)
     private val adminGuard = mockk<AdminGuard>(relaxed = true)
     private val lookupCache = mockk<LookupCache>(relaxed = true)
-    private val guard = ProjectGuard(projects, projectMembers, membersRepo, memberRoles, adminGuard, lookupCache)
+    private val guard = ProjectGuard(projects, projectMembers, memberRoles, adminGuard, lookupCache)
 
     private val projectObjectId = UUID(0, 7)
     private val projectId = 100L
@@ -45,8 +50,12 @@ class ProjectGuardUnitTest {
     @BeforeEach
     fun setUp() {
         SecurityContextHolder.clearContext()
+        RequestContextHolder.resetRequestAttributes()
         // YPJ-574:guard 读经 LookupCache——委托到仓库 mock,既有 stub 继续生效;existsAnyRole 语义镜像
         every { lookupCache.projectByKey(any()) } answers { projects.findByKey(firstArg()) }
+        // YPJ-588(spec 0352):guard 改走缓存的两条新入口
+        every { lookupCache.projectByObjectId(any()) } answers { projects.findByObjectId(firstArg()) }
+        every { lookupCache.memberByObjectId(any()) } answers { membersRepo.findByObjectId(firstArg()) }
         every { lookupCache.memberRolesByMember(any()) } answers { memberRoles.findByMemberId(firstArg()) }
         every { memberRoles.existsAnyRole(any(), any(), any()) } answers {
             memberRoles.findByMemberId(firstArg()).any { it.projectId == secondArg<Long>() && it.role in thirdArg<List<String>>() }
@@ -54,6 +63,28 @@ class ProjectGuardUnitTest {
         every { projects.findByKey("PAG") } returns project
         every { projects.findByObjectId(projectObjectId) } returns project
         every { adminGuard.isAdmin() } returns false
+    }
+
+    @AfterEach
+    fun tearDown() {
+        RequestContextHolder.resetRequestAttributes()
+        SecurityContextHolder.clearContext()
+    }
+
+    /** YPJ-588(spec 0352):把成员放进请求属性(JwtAuthFilter 的生产形态),无属性时走缓存。 */
+    private fun attributeMember(objectId: UUID = meObjectId): Member = Member(
+        id = memberId,
+        objectId = objectId,
+        workspaceObjectId = UUID(0, 9),
+        username = null,
+        passwordHash = null,
+        displayName = "m$objectId",
+    )
+
+    private fun givenRequestAttribute(member: Member) {
+        MockHttpServletRequest().apply { setAttribute("yangzhou.member", member) }.let {
+            RequestContextHolder.setRequestAttributes(ServletRequestAttributes(it))
+        }
     }
 
     private fun loginAs(objectId: UUID = meObjectId) {
@@ -263,5 +294,44 @@ class ProjectGuardUnitTest {
     fun `poolEditor admin 兜底通过`() {
         every { adminGuard.isAdmin() } returns true
         guard.requirePoolEditor(otherObjectId)
+    }
+
+    // ---------- YPJ-588(spec 0352):请求属性复用 + 缓存收口 ----------
+
+    @Test
+    fun `有请求属性——成员零查库(不进仓库也不进缓存)`() {
+        givenRequestAttribute(attributeMember())
+        givenRoleRows(Role.LEAD.value)
+        guard.requireEditor(projectObjectId)
+        verify(exactly = 0) { membersRepo.findByObjectId(any()) }
+        verify(exactly = 0) { lookupCache.memberByObjectId(any()) }
+    }
+
+    @Test
+    fun `无请求属性——回退成员缓存(仓库只经缓存跌像调用)`() {
+        loginAs()
+        givenPoolMember()
+        guard.requireMember(projectObjectId)
+        verify(exactly = 1) { lookupCache.memberByObjectId(meObjectId) }
+        verify(exactly = 1) { membersRepo.findByObjectId(meObjectId) }
+    }
+
+    @Test
+    fun `项目三处入口均经缓存门面(不再直查仓库)`() {
+        loginAs()
+        givenPoolMember()
+        givenRoleRows(Role.LEAD.value)
+        guard.requireMember(projectObjectId)
+        guard.requireEditor(projectObjectId)
+        guard.requireEditor("PAG")
+        verify(exactly = 2) { lookupCache.projectByObjectId(projectObjectId) }
+        verify(exactly = 1) { lookupCache.projectByKey("PAG") }
+    }
+
+    @Test
+    fun `无请求属性且成员不存在——仍 ForbiddenException(语义不变)`() {
+        loginAs()
+        every { membersRepo.findByObjectId(meObjectId) } returns null
+        assertFailsWith<ForbiddenException> { guard.requireMember(projectObjectId) }
     }
 }

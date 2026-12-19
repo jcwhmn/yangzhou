@@ -163,7 +163,7 @@ class FeasibilityService(
         changed.sortedBy { it.number }.forEach { itemRepo.save(it) } // 编号序锁序(YPJ-26)
         if (project.feasSignal != worst) {
             projects.save(project.copy(feasSignal = worst))
-            lookupCache.evictProject(project.key)
+            lookupCache.evictProject(project)
         }
         return worst
     }

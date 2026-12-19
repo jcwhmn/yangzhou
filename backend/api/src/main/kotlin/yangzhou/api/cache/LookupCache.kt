@@ -35,6 +35,10 @@ class LookupCache(
     @Cacheable(cacheNames = ["project"], key = "#key")
     fun projectByKey(key: String): Project? = projects.findByKey(key)
 
+    /** YPJ-588(spec 0352):同名缓存第二把键。与 [projectByKey] 必须成对逐出([evictProject])。 */
+    @Cacheable(cacheNames = ["project"], key = "'id:' + #objectId")
+    fun projectByObjectId(objectId: UUID): Project? = projects.findByObjectId(objectId)
+
     @Cacheable(cacheNames = ["member_role"], key = "#memberId")
     fun memberRolesByMember(memberId: Long): List<MemberRole> = memberRoles.findByMemberId(memberId)
 
@@ -64,7 +68,12 @@ class LookupCache(
     // 写侧逐出:各业务 service 落库后调用(TTL 30/60s 兼遗漏兕底)
     fun evictMember(objectId: UUID?) = objectId?.let { cacheManager.getCache("member")?.evict(it) }
 
-    fun evictProject(key: String?) = key?.let { cacheManager.getCache("project")?.evict(it) }
+    /** 项目缓存两把键(key 与 'id:'+objectId)成对清:只清一把会留下互相矛盾的副本。 */
+    fun evictProject(project: Project) {
+        val cache = cacheManager.getCache("project") ?: return
+        cache.evict(project.key)
+        project.objectId?.let { cache.evict("id:" + it) }
+    }
 
     fun evictMemberRoles(memberId: Long) = cacheManager.getCache("member_role")?.evict(memberId)
 
