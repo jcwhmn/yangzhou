@@ -11,10 +11,13 @@ import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
 import yangzhou.api.guard.AdminGuard
 import yangzhou.persistence.Member
+import yangzhou.persistence.MemberRole
 import yangzhou.persistence.MemberStatus
 import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectMember
+import yangzhou.persistence.Role
 import yangzhou.persistence.repository.MemberRepository
+import yangzhou.persistence.repository.MemberRoleRepository
 import yangzhou.persistence.repository.ProjectMemberRepository
 import yangzhou.persistence.repository.ProjectRepository
 import java.util.UUID
@@ -99,15 +102,32 @@ class ProjectMemberServiceUnitTest {
     inner class ListPool {
         @Test
         fun orderedByJoin() {
-            val other = member.copy(id = 6L, displayName = "bob")
+            val other = member.copy(id = 6L, objectId = UUID(0, 6), displayName = "bob")
             every { projectMembers.findByProjectObjectIdOrderByIdAsc(UUID(0, 1)) } returns
                 listOf(
                     ProjectMember(id = 10L, projectObjectId = UUID(0, 1), memberObjectId = UUID(0, 5)),
                     ProjectMember(id = 11L, projectObjectId = UUID(0, 1), memberObjectId = UUID(0, 6)),
                 )
-            every { members.findByObjectId(UUID(0, 5)) } returns (member)
-            every { members.findByObjectId(UUID(0, 6)) } returns (other)
+            every { members.findAllByObjectIdIn(any()) } returns listOf(member, other)
             assertEquals(listOf("alice", "bob"), service.list("CHE").map { it.displayName })
+        }
+
+        @Test
+        fun batchQueriesOnce() {
+            val other = member.copy(id = 6L, objectId = UUID(0, 6), displayName = "bob")
+            every { projectMembers.findByProjectObjectIdOrderByIdAsc(UUID(0, 1)) } returns
+                listOf(
+                    ProjectMember(id = 10L, projectObjectId = UUID(0, 1), memberObjectId = UUID(0, 5)),
+                    ProjectMember(id = 11L, projectObjectId = UUID(0, 1), memberObjectId = UUID(0, 6)),
+                )
+            every { members.findAllByObjectIdIn(any()) } returns listOf(member, other)
+            every { memberRoles.findByMemberIdInAndProjectId(any(), 1L) } returns
+                listOf(MemberRole(id = 21, memberId = 6L, role = Role.LEAD.value, projectId = 1L))
+            assertEquals(listOf("member", "lead"), service.list("CHE").map { it.role })
+            verify(exactly = 1) { members.findAllByObjectIdIn(any()) }
+            verify(exactly = 1) { memberRoles.findByMemberIdInAndProjectId(any(), 1L) }
+            verify(exactly = 0) { members.findByObjectId(any()) }
+            verify(exactly = 0) { memberRoles.findByMemberIdAndProjectId(any(), any()) }
         }
     }
 
@@ -158,16 +178,16 @@ class ProjectMemberServiceUnitTest {
         @Test
         fun dtoDisabledMapping() {
             every { projectMembers.findByProjectObjectIdOrderByIdAsc(UUID(0, 1)) } returns listOf(poolRow)
-            every { members.findByObjectId(UUID(0, 5)) } returns member.copy(status = MemberStatus.DISABLED)
+            every { members.findAllByObjectIdIn(any()) } returns listOf(member.copy(status = MemberStatus.DISABLED))
             assertEquals(true, service.list("CHE").single().disabled)
-            every { members.findByObjectId(UUID(0, 5)) } returns member
+            every { members.findAllByObjectIdIn(any()) } returns listOf(member)
             assertEquals(false, service.list("CHE").single().disabled)
         }
 
         @Test
         fun dtoAdminMapping() {
             every { projectMembers.findByProjectObjectIdOrderByIdAsc(UUID(0, 1)) } returns listOf(poolRow)
-            every { members.findByObjectId(UUID(0, 5)) } returns member
+            every { members.findAllByObjectIdIn(any()) } returns listOf(member)
             // YPJ-317:admin 透出真值,role 不虚报 lead
             every { adminGuard.workspaceAdminMemberIds() } returns setOf(5L)
             assertEquals(true, service.list("CHE").single().admin)
@@ -240,7 +260,7 @@ class ProjectMemberServiceUnitTest {
         @Test
         fun `授 lead——删旧 lead 行后落新行`() {
             stubPoolRow()
-            val old = yangzhou.persistence.MemberRole(memberId = 5L, role = "lead", projectId = 1L)
+            val old = MemberRole(memberId = 5L, role = "lead", projectId = 1L)
             every { memberRoles.findByMemberIdAndProjectId(5L, 1L) } returns listOf(old)
             every { memberRoles.save(any()) } answers { firstArg() }
             val dto = service.setRole("CHE", member.objectId!!, "lead")
@@ -252,7 +272,7 @@ class ProjectMemberServiceUnitTest {
         @Test
         fun `收 lead 改 member——只删不增`() {
             stubPoolRow()
-            val old = yangzhou.persistence.MemberRole(memberId = 5L, role = "lead", projectId = 1L)
+            val old = MemberRole(memberId = 5L, role = "lead", projectId = 1L)
             every { memberRoles.findByMemberIdAndProjectId(5L, 1L) } returns listOf(old)
             val dto = service.setRole("CHE", member.objectId!!, "member")
             assertEquals("member", dto.role)

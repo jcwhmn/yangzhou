@@ -1160,6 +1160,12 @@ interface MemberRoleRepository : CrudRepository<MemberRole, Long> {
 
     /** S3(YPJ-299):成员在某项目的全部角色行(池角色读/授收 upsert 用)。 */
     fun findByMemberIdAndProjectId(memberId: Long, projectId: Long): List<MemberRole>
+
+    /** YPJ-590(spec 0353 §4-1):池列表一次批量取角色行,替掉「每成员一查」。 */
+    fun findByMemberIdInAndProjectId(
+        memberIds: Collection<Long>,
+        projectId: Long,
+    ): List<MemberRole>
 }
 
 /** YPJ-292(spec 0248):邀请;token 只落 hash,markUsed 原子置位防并发双注册。 */
