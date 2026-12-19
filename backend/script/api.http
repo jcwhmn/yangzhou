@@ -894,6 +894,10 @@ Authorization: Bearer {{token}}
 GET {{host}}/api/projects/{{pkey}}/groups
 Authorization: Bearer {{token}}
 
+### 项目页常驻外壳聚合(YPJ-582 S3/spec 0348):侧栏导航树 + release 列表 + 本项目是否已收藏
+GET {{host}}/api/projects/{{pkey}}/chrome
+Authorization: Bearer {{token}}
+
 ### 组页首屏聚合(YPJ-582 S2/spec 0348):组 + 类型名/level + 组列表 + 组内票 + workflow + 时间线 + 燃尽一次返回
 ### 无起止日期时 burndown=null(不再让前端去打 /metrics/burndown 拿 400)
 GET {{host}}/api/projects/{{pkey}}/groups/{{sprintId}}/page

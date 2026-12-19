@@ -45,6 +45,13 @@ class FavoriteService(
         favorites.findByMemberObjectIdAndProjectObjectId(meId, project.objectId!!)?.let { favorites.delete(it) }
     }
 
+    /** YPJ-582 S3(spec 0348):项目页 chrome 只需要「本项目是否已收藏」,不必拉全量收藏列表。 */
+    fun isFavorite(projectKey: String): Boolean {
+        val meId = memberService.current().objectId!!
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
+        return favorites.existsByMemberObjectIdAndProjectObjectId(meId, project.objectId!!)
+    }
+
     fun list(): List<FavoriteDto> {
         val meId = memberService.current().objectId!!
         val visible = projectService.visibleProjectObjectIds()

@@ -152,7 +152,7 @@ describe("useSprintData", () => {
     listParentCandidatesMock.mockResolvedValue({
       name: "Epic",
       options: [{ sprintId: "E1", name: "E-1" }],
-    });
+    } as never);
     const ok = renderHook(() => useSprintData("P", "G"));
     await waitFor(() => expect(ok.result.current.parentSel?.name).toBe("Epic"));
 

@@ -22,6 +22,7 @@ class ProjectController(
     private val feasibilityService: yangzhou.api.business.feasibility.FeasibilityService,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
     private val metaService: ProjectMetaService,
+    private val chromeService: ProjectChromeService,
 ) {
     /** 矩阵行 25:建项目 = admin ∨ editor-anywhere(创建即管在 service 落 creator editor 行)。 */
     @PostMapping("/projects")
@@ -53,6 +54,15 @@ class ProjectController(
     ): ProjectMetaService.ProjectMetaDto {
         projectGuard.requireMember(key)
         return metaService.get(key)
+    }
+
+    /** YPJ-582 S3(spec 0348):项目页常驻外壳一次取回(侧栏导航树 + release 列表 + 本项目是否已收藏)。 */
+    @GetMapping("/projects/{key}/chrome")
+    fun chrome(
+        @PathVariable key: String,
+    ): ProjectChromeService.ProjectChromeDto {
+        projectGuard.requireMember(key)
+        return chromeService.get(key)
     }
 
     /** YPJ-151:项目设置(release/milestone 启停);null=不改。 */

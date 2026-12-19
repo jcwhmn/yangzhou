@@ -233,19 +233,23 @@ export default function ProjectLayout({
       .catch(() => setMilestones([]));
   };
 
-  const loadReleases = () => {
-    api<
-      {
+  /** YPJ-582 S3(spec 0348):侧栏导航树 + release 列表 + 本项目是否已收藏 一次取回(chrome)。 */
+  const loadChrome = () => {
+    api<{
+      nav: NavItem[];
+      releases: {
         releaseId: string;
         name: string;
         targetDate: string | null;
         status: string;
         overdue: boolean;
-      }[]
-    >(`/api/projects/${key}/releases`)
-      .then((rs) =>
+      }[];
+      favorite: boolean;
+    }>(`/api/projects/${key}/chrome`)
+      .then((c) => {
+        setItems(c.nav ?? []);
         setReleases(
-          rs
+          (c.releases ?? [])
             .filter((r) => r.status === "planned")
             .map(({ releaseId, name, targetDate, overdue }) => ({
               releaseId,
@@ -253,29 +257,20 @@ export default function ProjectLayout({
               targetDate,
               overdue,
             })),
-        ),
-      )
-      .catch(() => setReleases([]));
+        );
+        setFav(c.favorite);
+      })
+      .catch(() => {
+        setItems([]);
+        setReleases([]);
+        setFav(false);
+      });
   };
 
   const loadSide = () => {
     loadFlags();
-    api<NavItem[]>(`/api/projects/${key}/items?view=nav`) // YPJ-575:侧栏轻量投影,响应体从 ~1MB 降到 KB 级
-      .then(setItems)
-      .catch(() => setItems([]));
+    loadChrome();
     loadMilestones();
-    loadReleases();
-  };
-
-  // YPJ-107:header 星标收藏状态(null=加载中;失败静默视为未收藏)
-  const loadFav = () => {
-    api<{ projectId: string; key: string }[]>("/api/favorites")
-      .then((favs) =>
-        setFav(
-          favs.some((f) => f.key.toUpperCase() === String(key).toUpperCase()),
-        ),
-      )
-      .catch(() => setFav(false));
   };
 
   async function toggleFav() {
@@ -293,7 +288,6 @@ export default function ProjectLayout({
   useEffect(() => {
     loadSprints();
     loadSide();
-    loadFav();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -313,7 +307,7 @@ export default function ProjectLayout({
       loadMilestones();
     };
     window.addEventListener("milestones-changed", onMilestonesChanged);
-    const onReleasesChanged = () => loadReleases();
+    const onReleasesChanged = () => loadChrome();
     window.addEventListener("releases-changed", onReleasesChanged);
     return () => {
       window.removeEventListener("milestones-changed", onMilestonesChanged);
