@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError } from "@/lib/api";
 import { getProjectMeta } from "@/lib/projectMeta";
-import { listParentCandidates } from "@/lib/sprints";
+import { listParentCandidates, type GroupDto } from "@/lib/sprints";
 
-import type { GroupPage, Item, Sprint, Status } from "../types";
+import type { GroupPage, Item, Status } from "../types";
 import { useSprintData } from "./useSprintData";
 
 // 保留真实 ApiError(404 判定靠 instanceof),只换 api 实现
@@ -13,16 +13,20 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   api: vi.fn(),
 }));
-vi.mock("@/lib/sprints", () => ({ listParentCandidates: vi.fn() }));
+vi.mock("@/lib/sprints", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/sprints")>()),
+  // toSprint 必须用真实现(582 返工的映射点);只换会打网络的候选拉取
+  listParentCandidates: vi.fn(),
+}));
 vi.mock("@/lib/projectMeta", () => ({ getProjectMeta: vi.fn() }));
 
 const apiMock = vi.mocked(api);
 const getProjectMetaMock = vi.mocked(getProjectMeta);
 const listParentCandidatesMock = vi.mocked(listParentCandidates);
 
-const sprint = (overrides: Partial<Sprint> = {}): Sprint =>
+const sprint = (overrides: Partial<GroupDto> = {}): GroupDto =>
   ({
-    sprintId: "G",
+    groupId: "G",
     name: "S-1",
     status: "active",
     startDate: null,
@@ -30,7 +34,7 @@ const sprint = (overrides: Partial<Sprint> = {}): Sprint =>
     parentGroupId: null,
     typeKey: "sprint",
     ...overrides,
-  }) as Sprint;
+  }) as GroupDto;
 
 const status = (name: string): Status => ({
   statusId: `s-${name}`,
@@ -47,7 +51,7 @@ function page(over: Partial<GroupPage> = {}): GroupPage {
     group: sprint(),
     typeName: "Sprint",
     typeLevel: 1,
-    groups: [sprint(), sprint({ sprintId: "G2", name: "T" })],
+    groups: [sprint(), sprint({ groupId: "G2", name: "T" })],
     items,
     workflow: [{ name: "planned", statusType: "PLANNED", transitions: [] }],
     timeline: [
@@ -80,7 +84,7 @@ describe("useSprintData", () => {
     expect(apiMock.mock.calls).toHaveLength(1);
     expect(result.current.items).toEqual(items);
     expect(result.current.statuses.map((s) => s.name)).toEqual(["To Do"]);
-    expect(result.current.groups.map((g) => g.sprintId)).toEqual(["G", "G2"]);
+    expect(result.current.groups.map((g) => g.sprintId)).toEqual(["G", "G2"]); // 线型 groupId → Sprint 语义映射(582 返工回归点)
     expect(result.current.l1Key).toBe("sprint");
     expect(result.current.typeName).toBe("Sprint");
     expect(result.current.wf).toHaveLength(1);

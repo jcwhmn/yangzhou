@@ -80,13 +80,14 @@ test("日期与超期标识——详情设置日期,看板红标,甘特可见", 
   const dueTimeInput = page.getByLabel("截止时刻");
   await expect(dueTimeInput).not.toHaveValue("");
 
-  // 逐段录入:每段等本轮防抖自动保存(PATCH)→ 回填(精确 item GET)落定再录下一段。
+  // 逐段录入:每段等本轮防抖自动保存(PATCH)后的回填落定再录下一段。
+  // 回填走 580 的聚合端点 GET /api/items/{id}/detail(不再有单实体 GET);等旧路径 = 必超时。
   // 否则晚到的回填 setState 会覆盖正在录的下一段(A10 竞态,2026-11-18/11-24 两次实锤;
   // 并行 8 worker 下两段 fill 间隔可超 800ms 防抖窗,单次 fill 两段必 flake)。
-  const itemGet = new RegExp(`/api/items/${itemId}$`);
+  const itemDetailGet = new RegExp(`/api/items/${itemId}/detail`);
   const settle = () =>
     page.waitForResponse(
-      (r) => r.request().method() === "GET" && itemGet.test(r.url()),
+      (r) => r.request().method() === "GET" && itemDetailGet.test(r.url()),
       { timeout: 15000 },
     );
   let s = settle();

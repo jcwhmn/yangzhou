@@ -151,3 +151,12 @@
 - `sprintAction` 内部仍会自己拉一次 `group-types`(§7 决策 3 的兜底:复用改造超出 3 行,保留)。它不在首屏路径上,只在动作时发生。
 - 既有 `/metrics/burndown` 的 400 契约**保持不动**(§7 决策 1):客户端不再调用,红条消失。
 - e2e 未新增 case:本票验证口径是「首屏请求条数」,现有 e2e 无资源计数断言;运行态不变量(首页/看板/sprint 首屏 `_rsc`=0 与请求数)仍是待立的 QA 独立票(A129 预防项)。
+
+## 9. 返工(QA 首轮红,2026-12-19)
+
+Runner 首轮 e2e 170/178、api.http 1 处报错,已逐条实锤归因(取自 `.qa-runs/2026-12-19T07-27-00-YPJ-582` 的 trace/error-context 与容器日志):
+
+1. **线型契约错位(真 bug,S2)**:`GroupPageDto` 回的是统一组 DTO(`groupId`),前端 `GroupPage.group/groups` 却声明成 `Sprint`(`sprintId`)且未映射 → 运行时 `sprintId` 恒 undefined。实锤:处置弹窗把**被完成的组自己**列成转移目标(截图 `button "冲刺A"` 与本组并排),单目标标题退化成多选标题;开始流把 `undefined` 当 id 去拉 `/groups/undefined/items` → `setRollover(null)` 把弹窗关掉。修:types.ts 改 `GroupDto`,`useSprintData.load()` 走 `toSprint` 映射;单测 fixture 同步改成线型(此前 fixture 直接写 `sprintId`,把错契约测成了绿)。
+2. **meta 失效缺口(真 bug,S1 遗留)**:`evictProjectMeta` 只挂了两处写路径;侧栏「新建 Sprint」/组状态动作/改父后 `meta.sprints` 5 分钟内仍是旧表 → 详情页 Sprint 下拉(`sprints.length > 0` 才渲染)整段消失。修:`createSprint`/`sprintAction`/`updateGroupParent` 三处写后 evict。
+3. **api.http 格式错(真 bug)**:新增的 `> {% %}` 断言块与请求头之间少了空行 → 被解析成 HTTP 头,报 `invalid character 0x3e`。修:补空行,并补 `/projects/{key}/chrome` 未知项目 404 负例(票面验证清单要求 200 + 404)。
+4. **两处 e2e 断言过时(非本票引入)**:① `board.spec.ts` 的 settle 等 `GET /api/items/{id}`,而 580 起回填只走聚合端点 `GET /api/items/{id}/detail` → 必超时;② `group-types.spec.ts` 用 `getByText("Backlog")`,页面上「无组提示条」文案含 Backlog 时撞 strict mode → 改 `getByRole("link")`。

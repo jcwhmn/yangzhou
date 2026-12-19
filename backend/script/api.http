@@ -906,7 +906,14 @@ Authorization: Bearer {{token}}
 ### [负例] 组页聚合:组不存在 404
 GET {{host}}/api/projects/{{pkey}}/groups/00000000-0000-0000-0000-000000000000/page
 Authorization: Bearer {{token}}
+
 > {% client.assert(response.status === 404, "不存在的组应 404,实际 " + response.status); %}
+
+### [负例] 项目 chrome:未知项目 404
+GET {{host}}/api/projects/ZZZZZZ/chrome
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 404, "未知项目应 404,实际 " + response.status); %}
 
 ### 组时间线(YPJ-284/spec 0175 + YPJ-387/spec 0270):DESC 后进先见;kind=status(组迁移)/member(+加入/−移出)/group(改名/起止/搬父/收尾)
 ### spec 0201(YPJ-329):member 行 join 带 from=来源组名 + reason(disposition/manual),leave 带 to=去向组名(null=回 Backlog)+ reason;存量/直挂行三者皆空

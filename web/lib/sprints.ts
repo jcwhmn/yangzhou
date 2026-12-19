@@ -1,5 +1,8 @@
 // spec 0100 切片C:sprint = level-1 组(不再按 typeKey 寻型);本 helper 把统一组端点映射成 sprint 语义,页面零散调用收敛于此。
 import { api, type ApiOptions } from "./api";
+// YPJ-582 返工:meta(580 的 5 分钟 TTL 缓存)含 sprints/groupTypes,组写操作不 evict 会让页面拿旧表
+// (QA e2e 实锤:侧栏建 Sprint 后详情页 Sprint 下拉不出现)。环依赖只是调用期用(两向引号皆在函数体内)。
+import { evictProjectMeta } from "./projectMeta";
 import { t } from "./texts";
 
 export type Sprint = {
@@ -296,7 +299,7 @@ export async function createSprint(
   },
 ): Promise<Sprint> {
   const { parentGroupId, typeKey, ...rest } = body;
-  return toSprint(
+  const created = toSprint(
     await api<GroupDto>(`/api/projects/${key}/groups`, {
       method: "POST",
       body: JSON.stringify({
@@ -306,6 +309,8 @@ export async function createSprint(
       }),
     }),
   );
+  evictProjectMeta(key); // meta.sprints 并入新建组
+  return created;
 }
 
 /** 0237/0264:旧 sprint 未完成 item 去向。 */
@@ -337,6 +342,7 @@ export async function sprintAction(
     ),
   );
   // YPJ-74/0105:组状态变化广播,sidebar 即时重拉(sprint 详情页手工派发收口至此)
+  evictProjectMeta(key); // meta.sprints 含 status:不 evict 会让处置/开始候选读到旧 active/planned
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event("sprints-changed"));
   }
@@ -427,4 +433,5 @@ export async function updateGroupParent(
     method: "PATCH",
     body: JSON.stringify({ parentGroupId }),
   });
+  evictProjectMeta(key); // meta.sprints 含 parentGroupId
 }

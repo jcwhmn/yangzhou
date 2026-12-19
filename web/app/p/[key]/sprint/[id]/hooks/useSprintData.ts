@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
-import { listParentCandidates } from "@/lib/sprints";
+import { listParentCandidates, toSprint } from "@/lib/sprints";
 import { getProjectMeta } from "@/lib/projectMeta";
 import {
   type Burndown,
@@ -50,10 +50,11 @@ export function useSprintData(projectKey: string, groupId: string) {
         getProjectMeta(projectKey),
         api<GroupPage>(`/api/projects/${projectKey}/groups/${groupId}/page`),
       ]);
-      if (sprintVer.current === ver) setSprint(p.group); // YPJ-345(A77):守卫为 sprint 唯一写入口,慢首响不覆盖动作后本地状态
+      if (sprintVer.current === ver) setSprint(toSprint(p.group)); // YPJ-345(A77):守卫为 sprint 唯一写入口,慢首响不覆盖动作后本地状态
       setItems(p.items);
       setStatuses(m.project.statuses);
-      setGroups(p.groups);
+      // 线型是统一组 DTO(groupId):处置/开始流的候选都按 sprintId 取,必领映射(YPJ-582 返工)
+      setGroups(p.groups.map(toSprint));
       // spec 0114:level-1 类型 key 判定叶层;类型名供「开始{类型名}」按钮
       setL1Key(p.typeLevel === 1 ? p.group.typeKey : null);
       setTypeName(p.typeName ?? null);

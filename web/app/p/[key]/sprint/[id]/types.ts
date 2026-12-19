@@ -1,4 +1,5 @@
 import { type Signal } from "@/components/Verdict";
+import { type GroupDto } from "@/lib/sprints";
 
 export type Sprint = {
   sprintId: string;
@@ -102,10 +103,11 @@ export type Burndown = {
 };
 
 export type GroupPage = {
-  group: Sprint;
+  /** 线型 = 统一组 DTO(`groupId`);Sprint 语义 sprintId 由 useSprintData 走 toSprint 映射(YPJ-582 返工:此前直接把 DTO 当 Sprint 用,sprintId 恒 undefined) */
+  group: GroupDto;
   typeName: string | null;
   typeLevel: number | null;
-  groups: Sprint[];
+  groups: GroupDto[];
   items: Item[];
   workflow: TypeWorkflow[];
   timeline: SprintTimelineRow[];
