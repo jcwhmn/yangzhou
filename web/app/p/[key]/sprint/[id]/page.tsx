@@ -11,7 +11,6 @@ import {
   sprintAction,
   assignSprint,
   createSprint,
-  listParentCandidates,
   updateGroupParent,
   rolloverStartBody,
   type CarryOver,

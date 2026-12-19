@@ -109,6 +109,35 @@ class GroupPageApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `上层类型与候选随组页一次返回`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "PG4")
+        authed
+            .post()
+            .uri("/api/projects/PG4/group-types")
+            .body(mapOf("typeKey" to "epic", "name" to "Epic"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+        val epic = createGroup(authed, "PG4", mapOf("typeKey" to "epic", "name" to "E-1"))["groupId"].asText()
+        val sid =
+            createGroup(authed, "PG4", mapOf("typeKey" to "sprint", "name" to "S-1", "parentGroupId" to epic))["groupId"].asText()
+        val p =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/projects/PG4/groups/$sid/page")
+                    .exchange()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        assertEquals("Epic", p["parentTypeName"].asText())
+        assertEquals(1, p["parentCandidates"].size())
+        assertEquals(epic, p["parentCandidates"][0]["groupId"].asText())
+    }
+
+    @Test
     fun `组不存在 404`() {
         val authed = bootstrapAndAuth()
         createProject(authed, "PG3")

@@ -29,13 +29,15 @@ import {
 } from "@/components/ProjectBreadcrumbs";
 import { t } from "@/lib/texts";
 import {
-  listGroupTree,
+  buildGroupTree,
   createSprint as createSprintApi,
   activeChainIds,
   pickSidebarSprints,
   sortSidebarSprints,
-  type GroupTree,
   type GroupNode,
+  type GroupDto,
+  type GroupTree,
+  type GroupTypeDto,
   type TreeSprint,
 } from "@/lib/sprints";
 import { evictProjectMeta, getProjectMeta } from "@/lib/projectMeta";
@@ -78,6 +80,21 @@ type NavItem = {
   type: string;
   parentItemId: string | null;
   feasSignal: Signal | null;
+};
+
+/** YPJ-582 S3(spec 0348):项目页常驻外壳一次取回(导航树 + release + 收藏 + 侧栏 Sprint 段数据)。 */
+type ChromeDto = {
+  nav: NavItem[];
+  releases: {
+    releaseId: string;
+    name: string;
+    targetDate: string | null;
+    status: string;
+    overdue: boolean;
+  }[];
+  favorite: boolean;
+  groups: GroupDto[];
+  groupTypes: GroupTypeDto[];
 };
 
 /**
@@ -161,38 +178,24 @@ export default function ProjectLayout({
 
   const [fav, setFav] = useState<boolean | null>(null);
 
-  const loadSprints = () => {
-    // CI 冷 JVM 偶发连接重置(status -1):失败隔 1s 重试一次
-    const apply = (t: GroupTree) => {
-      // YPJ-571(spec 0336):l1 复用 listGroupTree 已取到的 level-1 类型名,不再单独拉 group-types
-      setL1(t.leafTypeName ? { name: t.leafTypeName } : null);
-      if ((t.topLevel ?? 1) < 2) {
-        // 平面模式(无上层类型):全部叶层组现状渲染(spec 0114);spec 0252 改按类型判,
-        // 避免「已配两级类型但尚无父组」被误判平面(否则顶级组建了就显示成叶组)
-        setTree(null);
-        setSprints(t.leafSprints);
-        return;
-      }
-      setTree(t);
-      setSprints(t.orphans);
-      // spec 0252:创建语境已按点击行定父,不再需要「当前 epic」记忆(原 0112 currentParentId)
-      // 展开态:active 叶层父链默认展开(仅加入不移除,保留用户手动开合)
-      const chain = activeChainIds(t);
-      if (chain.length > 0) setExpanded((prev) => new Set([...prev, ...chain]));
-    };
-    listGroupTree(key)
-      .catch(
-        () =>
-          new Promise<GroupTree>((res) =>
-            setTimeout(() => res(listGroupTree(key)), 1000),
-          ),
-      )
-      .then(apply)
-      .catch(() => {
-        setTree(null);
-        setSprints([]);
-        setL1(null);
-      });
+  /** YPJ-582 S3(spec 0348):侧栏 Sprint 段建树——数据由 chrome 一次带回,不再自拉 `/groups` + `/group-types`。 */
+  const applyTree = (groups: GroupDto[], types: GroupTypeDto[]) => {
+    const t = buildGroupTree(groups, types);
+    // YPJ-571(spec 0336):l1 复用建树已取到的 level-1 类型名,不再单独拉 group-types
+    setL1(t.leafTypeName ? { name: t.leafTypeName } : null);
+    if ((t.topLevel ?? 1) < 2) {
+      // 平面模式(无上层类型):全部叶层组现状渲染(spec 0114);spec 0252 改按类型判,
+      // 避免「已配两级类型但尚无父组」被误判平面(否则顶级组建了就显示成叶组)
+      setTree(null);
+      setSprints(t.leafSprints);
+      return;
+    }
+    setTree(t);
+    setSprints(t.orphans);
+    // spec 0252:创建语境已按点击行定父,不再需要「当前 epic」记忆(原 0112 currentParentId)
+    // 展开态:active 叶层父链默认展开(仅加入不移除,保留用户手动开合)
+    const chain = activeChainIds(t);
+    if (chain.length > 0) setExpanded((prev) => new Set([...prev, ...chain]));
   };
 
   // YPJ-582 S1(spec 0348):项目 flags/状态/里程碑 改吃 meta(580 S2 产物,按项目 5 分钟 TTL 缓存),
@@ -233,38 +236,33 @@ export default function ProjectLayout({
       .catch(() => setMilestones([]));
   };
 
-  /** YPJ-582 S3(spec 0348):侧栏导航树 + release 列表 + 本项目是否已收藏 一次取回(chrome)。 */
+  /** YPJ-582 S3(spec 0348):chrome 一次取回导航树/release/收藏/侧栏 Sprint 段数据;侧栏整体重载只需这一条。 */
+  const applyChrome = (c: ChromeDto | null) => {
+    setItems(c?.nav ?? []);
+    setReleases(
+      (c?.releases ?? [])
+        .filter((r) => r.status === "planned")
+        .map(({ releaseId, name, targetDate, overdue }) => ({
+          releaseId,
+          name,
+          targetDate,
+          overdue,
+        })),
+    );
+    setFav(c?.favorite ?? false);
+    applyTree(c?.groups ?? [], c?.groupTypes ?? []);
+  };
+
   const loadChrome = () => {
-    api<{
-      nav: NavItem[];
-      releases: {
-        releaseId: string;
-        name: string;
-        targetDate: string | null;
-        status: string;
-        overdue: boolean;
-      }[];
-      favorite: boolean;
-    }>(`/api/projects/${key}/chrome`)
-      .then((c) => {
-        setItems(c.nav ?? []);
-        setReleases(
-          (c.releases ?? [])
-            .filter((r) => r.status === "planned")
-            .map(({ releaseId, name, targetDate, overdue }) => ({
-              releaseId,
-              name,
-              targetDate,
-              overdue,
-            })),
-        );
-        setFav(c.favorite);
-      })
-      .catch(() => {
-        setItems([]);
-        setReleases([]);
-        setFav(false);
-      });
+    const fetch = () => api<ChromeDto>(`/api/projects/${key}/chrome`);
+    // CI 冷 JVM 偶发连接重置(status -1):失败隔 1s 重试一次
+    fetch()
+      .catch(
+        () =>
+          new Promise<ChromeDto>((res) => setTimeout(() => res(fetch()), 1000)),
+      )
+      .then((c) => applyChrome(c))
+      .catch(() => applyChrome(null));
   };
 
   const loadSide = () => {
@@ -286,14 +284,14 @@ export default function ProjectLayout({
   }
 
   useEffect(() => {
-    loadSprints();
-    loadSide();
+    loadSide(); // = flags + chrome(含侧栏 Sprint 段建树) + 里程碑,三次进页各一条
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   // YPJ-74:sprint 页改状态后广播 sprints-changed,sidebar 即时重拉(不再等下次挂载)
+  // YPJ-582 S3:chrome 自带 groups,故重拉仍是一条请求
   useEffect(() => {
-    const onSprintsChanged = () => loadSprints();
+    const onSprintsChanged = () => loadChrome();
     window.addEventListener("sprints-changed", onSprintsChanged);
     return () =>
       window.removeEventListener("sprints-changed", onSprintsChanged);
@@ -330,7 +328,7 @@ export default function ProjectLayout({
       setStartDate("");
       setEndDate("");
       setError("");
-      loadSprints();
+      loadChrome();
     } catch (e) {
       setError(e instanceof Error ? e.message : "创建失败");
     }
@@ -968,7 +966,7 @@ export default function ProjectLayout({
           }
           onGroupTypesClosed={() => {
             setSettingsHubOpen(false);
-            loadSprints(); // YPJ-150:类型管理可能新建 level-1 → 重判 Sprint 段显隐
+            loadChrome(); // YPJ-150:类型管理可能新建 level-1 → 重判 Sprint 段显隐
           }}
         />
       </Box>

@@ -12,6 +12,40 @@ function sameRefs<T>(a: T[], b: T[]): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
+/** YPJ-589(spec 0352):同 itemId + 逐字段相等(数组字段按值比)= 环比没变,可沿用旧对象引用。 */
+function sameItem(a: Item, b: Item): boolean {
+  if (a === b) return true;
+  if (a.itemId !== b.itemId) return false;
+  const keys = Object.keys(a) as (keyof Item)[];
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((k) => {
+    const x = a[k] as unknown;
+    const y = b[k] as unknown;
+    if (x === y) return true;
+    return (
+      Array.isArray(x) &&
+      Array.isArray(y) &&
+      JSON.stringify(x) === JSON.stringify(y)
+    );
+  });
+}
+
+/** 轮询响应必是全新反序列化对象:未变的票沿用上一轮引用,才让 BoardCard 的 memo 有意义。 */
+function reuseItems(prev: Item[], next: Item[]): Item[] {
+  if (sameRefs(prev, next)) return prev;
+  // 顺序/长度与内容全等 → 整轮引用不变(零渲染)
+  if (
+    prev.length === next.length &&
+    next.every((it, i) => sameItem(prev[i], it))
+  )
+    return prev;
+  const byId = new Map(prev.map((it) => [it.itemId, it]));
+  return next.map((it) => {
+    const old = byId.get(it.itemId);
+    return old && sameItem(old, it) ? old : it;
+  });
+}
+
 /** 看板数据球:project+board+sprints 三拉并行(YPJ-571/spec 0336);30s 自动刷新(V9-Q3)+ `yz:project-changed` 广播重拉(YPJ-13)+ last-project 记忆(V11-S1)。setItems 外露供 moveTo 乐观更新。 */
 export default function useBoardData(key: string) {
   const [statuses, setStatuses] = useState<Status[]>([]);
@@ -71,8 +105,8 @@ export default function useBoardData(key: string) {
             sprintId: g.groupId,
           })),
         ); // YPJ-498:board 回 groupId,这里才映射成 sprintId
-        // YPJ-577(spec 0340 §2.3):同引用短路——车片对象未变就不 setState(深比较成本 > 重渲染,不上 deep-equal)
-        setItems((prev) => (sameRefs(prev, board.items) ? prev : board.items));
+        // YPJ-577(spec 0340 §2.3):同引用短路;YPJ-589:新对象但内容未变的票复用旧引用,免整板重渲染
+        setItems((prev) => reuseItems(prev, board.items));
         setSprints(sprintList);
       } catch (e) {
         if (seq !== seqRef.current) return;

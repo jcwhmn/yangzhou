@@ -397,4 +397,115 @@ describe("useBoardData", () => {
     expect(getCalls("/api/projects/Q")).toBe(qBefore + 1);
     expect(getCalls("/api/projects/P")).toBe(pBefore);
   });
+
+  // spec 0352(YPJ-589):轮询响应是全新反序列化对象;内容未变时沿用旧引用,BoardCard memo 才有意义
+  it("轮询返回内容相同的板:items 引用不变", async () => {
+    const rows = () =>
+      [
+        {
+          itemId: "I1",
+          title: "A",
+          requirements: [{ attribute: "k", minLevel: null }],
+        },
+        { itemId: "I2", title: "B", requirements: [] },
+      ].map((it) => ({ ...it, requirements: [...it.requirements] }));
+    apiMock.mockImplementation(async (url) => {
+      if (url.endsWith("/board")) return { activeGroups: [], items: rows() };
+      if (url.endsWith("/groups?level=1")) return [groupDto("G1")];
+      if (url.includes("last-project")) return undefined;
+      return projectPayload();
+    });
+    const { result } = renderHook(() => useBoardData("P"));
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    const before = result.current.items;
+
+    await act(async () => {
+      await result.current.load(true);
+    });
+    expect(result.current.items).toBe(before);
+  });
+
+  it("轮询内容变化:只换变化项,其余沿用旧引用", async () => {
+    let title = "A";
+    apiMock.mockImplementation(async (url) => {
+      if (url.endsWith("/board"))
+        return {
+          activeGroups: [],
+          items: [
+            { itemId: "I1", title },
+            { itemId: "I2", title: "B" },
+          ],
+        };
+      if (url.endsWith("/groups?level=1")) return [groupDto("G1")];
+      if (url.includes("last-project")) return undefined;
+      return projectPayload();
+    });
+    const { result } = renderHook(() => useBoardData("P"));
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    const before = result.current.items;
+
+    title = "A2";
+    await act(async () => {
+      await result.current.load(true);
+    });
+    expect(result.current.items[0]).not.toBe(before[0]);
+    expect(result.current.items[0].title).toBe("A2");
+    expect(result.current.items[1]).toBe(before[1]);
+  });
+
+  it("可选字段由缺省变出现:按变化处理(键数不同不复用)", async () => {
+    let withLabels = false;
+    apiMock.mockImplementation(async (url) => {
+      if (url.endsWith("/board"))
+        return {
+          activeGroups: [],
+          items: [{ itemId: "I1", ...(withLabels ? { labels: [] } : {}) }],
+        };
+      if (url.endsWith("/groups?level=1")) return [groupDto("G1")];
+      if (url.includes("last-project")) return undefined;
+      return projectPayload();
+    });
+    const { result } = renderHook(() => useBoardData("P"));
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    const before = result.current.items;
+
+    withLabels = true;
+    await act(async () => {
+      await result.current.load(true);
+    });
+    expect(result.current.items[0]).not.toBe(before[0]);
+  });
+
+  it("顺序变化:数组是新引用,但对象沿用旧引用", async () => {
+    let swap = false;
+    apiMock.mockImplementation(async (url) => {
+      if (url.endsWith("/board"))
+        return {
+          activeGroups: [],
+          items: swap
+            ? [
+                { itemId: "I2", title: "B" },
+                { itemId: "I1", title: "A" },
+              ]
+            : [
+                { itemId: "I1", title: "A" },
+                { itemId: "I2", title: "B" },
+              ],
+        };
+      if (url.endsWith("/groups?level=1")) return [groupDto("G1")];
+      if (url.includes("last-project")) return undefined;
+      return projectPayload();
+    });
+    const { result } = renderHook(() => useBoardData("P"));
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    const before = result.current.items;
+
+    swap = true;
+    await act(async () => {
+      await result.current.load(true);
+    });
+    expect(result.current.items).not.toBe(before);
+    expect(result.current.items[0]).toBe(before[1]);
+    expect(result.current.items[1]).toBe(before[0]);
+  });
 });

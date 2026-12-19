@@ -78,7 +78,11 @@ export type GroupDto = {
   capacityUnit?: string | null;
 };
 
-type GroupTypeDto = { typeKey: string; name: string; level: number | null };
+export type GroupTypeDto = {
+  typeKey: string;
+  name: string;
+  level: number | null;
+};
 
 /** level-1 类型(typeKey+显示名);未配置返回 null(= 项目无组概念,S0)。 */
 export async function level1Type(
@@ -139,6 +143,15 @@ export async function listGroups(key: string): Promise<Sprint[]> {
 /** spec 0114:多层树数据——一次全量组,按 parentGroupId 组装递归结构;无 level-2 → parentCandidates 空(=平面模式)。 */
 export async function listGroupTree(key: string): Promise<GroupTree> {
   const types = await api<GroupTypeDto[]>(`/api/projects/${key}/group-types`);
+  const groups = await api<GroupDto[]>(`/api/projects/${key}/groups`);
+  return buildGroupTree(groups, types);
+}
+
+/** YPJ-582(spec 0348):同一组装逻辑,数据由 chrome 一次带回(侧栏 Sprint 段不再自拉两条)。 */
+export function buildGroupTree(
+  groups: GroupDto[],
+  types: GroupTypeDto[],
+): GroupTree {
   const l1 = types.find((tp) => tp.level === 1)?.typeKey;
   const l2 = types.find((tp) => tp.level === 2);
   // spec 0252:level 双向表——行内 + 按当前组 level−1 取下一层类型;最高 level = 顶级
@@ -147,7 +160,6 @@ export async function listGroupTree(key: string): Promise<GroupTree> {
     types.flatMap((tp) => (tp.level === null ? [] : [[tp.level, tp.typeKey]])),
   );
   const typeByKey = new Map(types.map((tp) => [tp.typeKey, tp]));
-  const groups = await api<GroupDto[]>(`/api/projects/${key}/groups`);
   const toTree = (g: GroupDto): TreeSprint => {
     const level = levelOf.get(g.typeKey) ?? null;
     return {
@@ -255,36 +267,6 @@ export async function getSprint(
     await api<GroupDto>(`/api/projects/${key}/groups/${sprintId}`),
   );
 }
-
-/** spec 0114:某组类型 L 的上一层组候选(L+1 类型组列表);无上层类型返回 null(顶层/平面项目,不渲染选择器)。 */
-export async function listParentCandidates(
-  key: string,
-  groupTypeKey: string,
-): Promise<{ name: string; options: TreeSprint[] } | null> {
-  const types = await api<GroupTypeDto[]>(`/api/projects/${key}/group-types`);
-  const self = types.find((tp) => tp.typeKey === groupTypeKey);
-  const up =
-    self?.level != null
-      ? types.find((tp) => tp.level === self.level! + 1)
-      : undefined;
-  if (!up) return null;
-  const groups = await api<GroupDto[]>(`/api/projects/${key}/groups`);
-  const options = groups
-    .filter((g) => g.typeKey === up.typeKey)
-    .map((g) => ({
-      ...toSprint(g),
-      isParent: true,
-      level: null,
-      childTypeKey: null,
-      childTypeName: null,
-    }));
-  options.sort(byRank);
-  return { name: up.name, options };
-}
-const rank3 = { active: 0, planned: 1, completed: 2 } as const;
-const byRank = (a: TreeSprint, b: TreeSprint) =>
-  (rank3[a.status as keyof typeof rank3] ?? 9) -
-  (rank3[b.status as keyof typeof rank3] ?? 9);
 
 export async function createSprint(
   key: string,

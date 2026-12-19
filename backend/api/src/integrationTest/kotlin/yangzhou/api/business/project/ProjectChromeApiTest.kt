@@ -39,6 +39,9 @@ class ProjectChromeApiTest : AbstractApiTest() {
         assertEquals("甲票", c["nav"][0]["title"].asText())
         assertTrue(c["releases"].size() >= 1)
         assertFalse(c["favorite"].asBoolean())
+        // 侧栏 Sprint 段数据随 chrome 回(原前端 listGroupTree 自拉的两条)
+        assertTrue(c["groups"].isArray)
+        assertTrue(c["groupTypes"].size() >= 1)
 
         // 收藏后同一端点翻转(替掉项目页那条 /api/favorites)
         authed

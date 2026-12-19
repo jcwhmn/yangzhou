@@ -85,6 +85,27 @@ class GroupPageServiceTest {
     }
 
     @Test
+    fun `有上层类型 → parentTypeName 与同类型候选透传(不再让前端自拉两条)`() {
+        val epic = group().copy(groupId = UUID(0, 8), typeKey = "epic", name = "E-1")
+        every { groups.listTypes(any()) } returns
+            listOf(
+                ItemGroupService.GroupTypeDto("epic", "Epic", true, 2),
+                ItemGroupService.GroupTypeDto("sprint", "Sprint", true, 1),
+            )
+        every { groups.listGroups(any(), any()) } returns listOf(group(), epic)
+        val p = service.page("P", gid)
+        assertEquals("Epic", p.parentTypeName)
+        assertEquals(listOf("E-1"), p.parentCandidates.map { it.name })
+    }
+
+    @Test
+    fun `无上层类型 → parentTypeName null 且候选空`() {
+        val p = service.page("P", gid)
+        assertNull(p.parentTypeName)
+        assertTrue(p.parentCandidates.isEmpty())
+    }
+
+    @Test
     fun `items_workflow_timeline 都来自既有 service 的投影`() {
         every { groups.items(any(), any()) } returns listOf(mockk<ItemService.ItemDto>(relaxed = true))
         val p = service.page("P", gid)

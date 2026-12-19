@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
-import { listParentCandidates, toSprint } from "@/lib/sprints";
+import { toSprint } from "@/lib/sprints";
 import { getProjectMeta } from "@/lib/projectMeta";
 import {
   type Burndown,
@@ -13,6 +13,12 @@ import {
   type Status,
   type TypeWorkflow,
 } from "../types";
+
+/** 选择器候选排序:active→planned→completed(未知状态排末)。 */
+const rank = (status: string) =>
+  (({ active: 0, planned: 1, completed: 2 }) as Record<string, number>)[
+    status
+  ] ?? 9;
 
 /** useSprintData(YPJ-252 spec 0155 拍板 1:单屏单一数据球收数据层;动作编排与弹窗态留 page) */
 export function useSprintData(projectKey: string, groupId: string) {
@@ -61,6 +67,18 @@ export function useSprintData(projectKey: string, groupId: string) {
       setWf(p.workflow ?? []);
       setTimeline(p.timeline ?? []);
       setBurndown(p.burndown ?? null);
+      // spec 0114/YPJ-582:上层组候选随组页一次回(原按本组类型自拉 /group-types + /groups 两条)
+      setParentSel(
+        p.parentTypeName
+          ? {
+              name: p.parentTypeName,
+              options: [...p.parentCandidates]
+                .map(toSprint)
+                .sort((a, b) => rank(a.status) - rank(b.status))
+                .map((s) => ({ sprintId: s.sprintId, name: s.name })),
+            }
+          : null,
+      );
       return p;
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) setGone(true);
@@ -72,16 +90,6 @@ export function useSprintData(projectKey: string, groupId: string) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  // YPJ-585(spec 0350):候选只认类型 key —— load() 每次 setSprint 出新对象,不能因此重拉 L+1 组
-  const parentTypeKey = sprint?.typeKey ?? null;
-  useEffect(() => {
-    // spec 0114:上一层组候选按本组类型 L+1 动态拉取;无上层类型(顶层/平面)→ null
-    if (!parentTypeKey) return;
-    listParentCandidates(projectKey, parentTypeKey)
-      .then(setParentSel)
-      .catch(() => setParentSel(null));
-  }, [projectKey, parentTypeKey]);
 
   return {
     sprint,

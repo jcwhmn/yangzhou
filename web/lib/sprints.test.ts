@@ -13,7 +13,6 @@ import {
   level1TypeKey,
   listGroupTree,
   listGroups,
-  listParentCandidates,
   listSprints,
   sprintAction,
   syncCurrentParent,
@@ -320,42 +319,6 @@ describe("activeChainIds", () => {
       tree([node(r1), node(r2, [node(leaf)])], [leaf]),
     );
     expect(result).toEqual(["R2"]);
-  });
-});
-
-describe("listParentCandidates", () => {
-  it("取 L+1 候选并排序", async () => {
-    apiMock.mockResolvedValueOnce([
-      { typeKey: "sprint", name: "Sprint", level: 1 },
-      { typeKey: "epic", name: "Epic", level: 2 },
-    ]);
-    apiMock.mockResolvedValueOnce([
-      group("E1", "epic", "planned"),
-      group("E2", "epic", "active"),
-      group("S1", "sprint", "active"),
-    ]);
-    const result = await listParentCandidates("P", "sprint");
-    expect(result?.name).toBe("Epic");
-    expect(result?.options.map((s) => s.sprintId)).toEqual(["E2", "E1"]);
-    expect(result?.options.every((s) => s.isParent)).toBe(true);
-  });
-
-  it("无上层类型 / 未知类型 / level 缺失 → null", async () => {
-    apiMock.mockResolvedValueOnce([
-      { typeKey: "epic", name: "Epic", level: 2 },
-    ]);
-    expect(await listParentCandidates("P", "sprint")).toBeNull();
-
-    apiMock.mockResolvedValueOnce([
-      { typeKey: "sprint", name: "Sprint", level: 1 },
-      { typeKey: "epic", name: "Epic", level: 2 },
-    ]);
-    expect(await listParentCandidates("P", "nope")).toBeNull();
-
-    apiMock.mockResolvedValueOnce([
-      { typeKey: "sprint", name: "Sprint", level: null },
-    ]);
-    expect(await listParentCandidates("P", "sprint")).toBeNull();
   });
 });
 
