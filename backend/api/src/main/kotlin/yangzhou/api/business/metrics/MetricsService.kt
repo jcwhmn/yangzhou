@@ -1,6 +1,7 @@
 package yangzhou.api.business.metrics
 
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.ItemGroupMemberHistory
@@ -256,6 +257,8 @@ data class VelocityResponse(
 
 // ---------- 服务 ----------
 
+/** YPJ-591(spec 0354):本类全为读端点 —— 类级只读事务,不给连接池留脏写上下文。 */
+@Transactional(readOnly = true)
 @Service
 class MetricsService(
     private val repo: MetricsRepository,
