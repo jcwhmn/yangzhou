@@ -136,6 +136,13 @@ class MemberController(
 
     // ---------- 成员维度能力(虚拟成员/我 通用) ----------
 
+    /** YPJ-583(spec 0349):成员管理页一次取回全部成员能力目录(替掉每成员一条的 N+1);跨成员数据面 → admin only。 */
+    @GetMapping("/members/capabilities")
+    fun listAllCapabilities(): List<CapabilityService.BulkCapabilityDto> {
+        adminGuard.requireAdmin()
+        return capabilityService.listAllForWorkspace()
+    }
+
     @GetMapping("/members/{memberId}/capabilities")
     fun listCapabilities(
         @PathVariable memberId: UUID,

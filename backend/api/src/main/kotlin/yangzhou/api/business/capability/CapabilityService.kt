@@ -29,7 +29,24 @@ class CapabilityService(
         val level: Int?,
     )
 
+    /** YPJ-583(spec 0349):批量能力目录的一行;只在 `/api/members/capabilities` 出口用,不复用 CapabilityDto。 */
+    data class BulkCapabilityDto(
+        val memberId: UUID,
+        val attribute: String,
+        val level: Int?,
+    )
+
     fun list(): List<CapabilityDto> = listFor(memberService.current())
+
+    /** YPJ-583:一次读回成员能力目录(属性名 + 一次批量查询);成员为空不发查询。 */
+    fun listAllForWorkspace(): List<BulkCapabilityDto> {
+        val memberIds = memberService.list().map { it.memberId }
+        if (memberIds.isEmpty()) return emptyList()
+        val names = definitionNames()
+        return capabilities.findAllByMemberObjectIdIn(memberIds).map {
+            BulkCapabilityDto(it.memberObjectId, names[it.attributeDefinitionObjectId] ?: "?", it.level)
+        }
+    }
 
     fun listFor(member: Member): List<CapabilityDto> {
         val names = definitionNames()

@@ -52,7 +52,8 @@ GET /api/members/capabilities
 - [ ] 能力格子显示 + STAR 等级点选 + 移除 行为与现状一致(仍走单成员 PUT/DELETE)。
 - [ ] 非 admin 访问新端点 = **403**,且成员页仍不发任何 admin API。
 - [ ] `backend/script/api.http` 补新端点例子(admin 200 / 非 admin 403)。
-- [ ] 后端:集成测试覆盖「多成员多属性一次取回 + 顺序无关 + 空表」与 admin 守卫;前端:members 页单测断言只发 1 条。
+- [ ] 后端:集成测试覆盖「多成员多属性一次取回 + 顺序无关 + 空表」与 admin 守卫(`MemberCapabilitiesBatchApiTest`)。
+  - **前端不新增单测(As-built 说明)**:改动是 `page.tsx`(纪律归 e2e,不硬造单测)+ 3 行 Map 组装,`npm test` 现有 members 页覆盖不变;条数断言本身是 Network 观测量,落票面 manual test。
 - [ ] tsc / prettier / npm test / unit-ratio / gradle build + integrationTest 全绿。
 
 ## 6. 开放决策(已按现有惯例取值,请复核)

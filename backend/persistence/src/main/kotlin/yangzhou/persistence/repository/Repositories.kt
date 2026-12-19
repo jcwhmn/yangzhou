@@ -206,6 +206,9 @@ interface AttributeDefinitionRepository : CrudRepository<AttributeDefinition, Lo
 interface CapabilityRepository : CrudRepository<Capability, Long> {
     fun findByMemberObjectId(memberObjectId: UUID): List<Capability>
 
+    /** YPJ-583:成员页一次读全部成员的能力目录(1 条查询替掉 N 条)。 */
+    fun findAllByMemberObjectIdIn(memberObjectIds: Collection<UUID>): List<Capability>
+
     fun findByMemberObjectIdAndAttributeDefinitionObjectId(
         memberObjectId: UUID,
         attributeDefinitionObjectId: UUID,
