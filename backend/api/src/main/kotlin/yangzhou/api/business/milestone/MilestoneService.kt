@@ -11,6 +11,7 @@ import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Item
 import yangzhou.persistence.Milestone
 import yangzhou.persistence.MilestoneItem
+import yangzhou.persistence.Status
 import yangzhou.persistence.StatusType
 import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.MemberRepository
@@ -137,14 +138,16 @@ class MilestoneService(
     fun list(key: String): List<MilestoneDto> {
         val rank = mapOf("in_progress" to 0, "planned" to 1, "completed" to 2, "cancelled" to 3)
         val today = today()
-        return milestones
-            .findByProjectObjectIdOrderByCreatedAt(project(key).objectId!!)
+        val all = milestones.findByProjectObjectIdOrderByCreatedAt(project(key).objectId!!)
+        // YPJ-590(spec 0353 §4-2):门禁行一次批量取(3N → 3),分组后与单里程碑渲染同口径
+        val gateByMilestone = gateRowsByMilestone(all.mapNotNull { it.objectId })
+        return all
             .sortedWith(
                 compareBy<Milestone> { rank.getValue(it.status) }
                     .thenBy { it.targetDate ?: LocalDate.MAX }
                     .thenBy { it.objectId },
             ).map { m ->
-                val rows = gateRows(m.objectId)
+                val rows = gateByMilestone[m.objectId].orEmpty()
                 m.toDto(today).copy(
                     gateDone = rows.takeIf { it.isNotEmpty() }?.count { it.final },
                     gateTotal = rows.takeIf { it.isNotEmpty() }?.size,
@@ -277,6 +280,21 @@ class MilestoneService(
     private fun gateRows(milestoneObjectId: UUID): List<GateRow> {
         val rows = milestoneItems.findByMilestoneObjectId(milestoneObjectId)
         if (rows.isEmpty()) return emptyList()
+        val (itemMap, statusMap) = loadGateMaps(rows)
+        return renderGateRows(rows, itemMap, statusMap)
+    }
+
+    /** YPJ-590(spec 0353 §4-2):一批里程碑的门禁行一次取回(挂接行/items/statuses 各 1 次),按里程碑分组。 */
+    private fun gateRowsByMilestone(milestoneObjectIds: List<UUID>): Map<UUID, List<GateRow>> {
+        if (milestoneObjectIds.isEmpty()) return emptyMap()
+        val rows = milestoneItems.findByMilestoneObjectIdIn(milestoneObjectIds)
+        if (rows.isEmpty()) return emptyMap()
+        val (itemMap, statusMap) = loadGateMaps(rows)
+        return rows.groupBy { it.milestoneObjectId }
+            .mapValues { (_, attached) -> renderGateRows(attached, itemMap, statusMap) }
+    }
+
+    private fun loadGateMaps(rows: List<MilestoneItem>): Pair<Map<UUID, Item>, Map<UUID, Status>> {
         val itemMap =
             items.findAllByObjectIdIn(rows.map { it.itemObjectId }.toSet())
                 .filter { it.deletedAt == null }
@@ -284,13 +302,19 @@ class MilestoneService(
         val statusMap =
             statuses.findAllByObjectIdIn(itemMap.values.map { it.statusObjectId }.toSet())
                 .associateBy { it.objectId }
-        return rows.mapNotNull { itemMap[it.itemObjectId] }
-            .sortedBy { it.number }
-            .map {
-                val s = statusMap[it.statusObjectId]
-                GateRow(it, s?.name ?: "?", s?.statusType == StatusType.FINAL)
-            }
+        return itemMap to statusMap
     }
+
+    private fun renderGateRows(
+        rows: List<MilestoneItem>,
+        itemMap: Map<UUID, Item>,
+        statusMap: Map<UUID, Status>,
+    ): List<GateRow> = rows.mapNotNull { itemMap[it.itemObjectId] }
+        .sortedBy { it.number }
+        .map {
+            val s = statusMap[it.statusObjectId]
+            GateRow(it, s?.name ?: "?", s?.statusType == StatusType.FINAL)
+        }
 
     /** 依据清单(US-M7)。 */
     fun gateItems(

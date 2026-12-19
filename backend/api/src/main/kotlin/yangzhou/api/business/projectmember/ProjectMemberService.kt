@@ -74,10 +74,18 @@ class ProjectMemberService(
         projectGuard.requireMember(projectKey)
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         val adminIds = adminGuard.workspaceAdminMemberIds()
-        return projectMembers.findByProjectObjectIdOrderByIdAsc(project.objectId!!).map {
-            val member =
-                members.findByObjectId(it.memberObjectId) ?: throw NoSuchElementException("No value present")
-            member.toDto(poolRoleOf(project.id!!, member.id!!), member.id!! in adminIds) // FK 保证成员在
+        val rows = projectMembers.findByProjectObjectIdOrderByIdAsc(project.objectId!!)
+        // YPJ-590(spec 0353 §4-1):成员与角色各一次批量,替掉每成员 2 查(2N+1 → 3)
+        val memberByObjectId = members.findAllByObjectIdIn(rows.map { it.memberObjectId }.toSet()).associateBy { it.objectId }
+        val leadMemberIds =
+            memberRoles
+                .findByMemberIdInAndProjectId(memberByObjectId.values.mapNotNull { it.id }, project.id!!)
+                .filter { it.role == Role.LEAD.value }
+                .map { it.memberId }
+                .toSet()
+        return rows.map {
+            val member = memberByObjectId[it.memberObjectId] ?: throw NoSuchElementException("No value present") // FK 保证成员在
+            member.toDto(if (member.id!! in leadMemberIds) Role.LEAD.value else Role.MEMBER.value, member.id!! in adminIds)
         }
     }
 

@@ -382,10 +382,15 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         val a = UUID(0, 51)
         val b = UUID(0, 52)
         every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(parent, leaf1, leaf2)
-        every { memberships.findByGroupObjectId(leaf1.objectId!!) } returns listOf(member(leaf1.objectId!!, a))
-        every { memberships.findByGroupObjectId(leaf2.objectId!!) } returns listOf(member(leaf2.objectId!!, b))
+        every { memberships.findByGroupObjectIdIn(any()) } answers {
+            val ids = firstArg<Collection<UUID>>()
+            listOf(member(leaf1.objectId!!, a), member(leaf2.objectId!!, b)).filter { it.groupObjectId in ids }
+        }
         assertEquals(setOf(a), service.groupMemberItemObjectIds("CHE", listOf(leaf1.objectId!!)))
         assertEquals(setOf(a, b), service.groupMemberItemObjectIds("CHE", listOf(parent.objectId!!)))
+        // 两次调用(leaf 组 / 父组)各一次批量,恒不逐叶直查
+        verify(exactly = 2) { memberships.findByGroupObjectIdIn(any()) }
+        verify(exactly = 0) { memberships.findByGroupObjectId(any()) }
         val ghost = UUID(0, 99)
         assertFailsWith<NotFoundException> { service.groupMemberItemObjectIds("CHE", listOf(ghost)) }
     }

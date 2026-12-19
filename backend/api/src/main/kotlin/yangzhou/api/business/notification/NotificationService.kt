@@ -260,11 +260,7 @@ class NotificationService(
 
     @Transactional
     fun readAll() {
-        val meId = memberService.current().objectId!!
-        val now = Instant.now()
-        notifications
-            .findByRecipientMemberObjectId(meId)
-            .filter { it.readAt == null }
-            .forEach { notifications.save(it.copy(readAt = now)) }
+        // YPJ-590(spec 0353 §4-5):一条批量 UPDATE 替掉「拉全量 + 逐条 save」;效果态等价(未读才置 read_at)
+        notifications.markAllRead(memberService.current().objectId!!, Instant.now())
     }
 }

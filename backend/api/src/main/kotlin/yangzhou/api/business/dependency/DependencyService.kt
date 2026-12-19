@@ -48,9 +48,12 @@ class DependencyService(
         val projectObjectId = item.projectObjectId
         val project = projects.findByObjectId(projectObjectId)
         val statusById = statuses.findByProjectObjectIdOrderByPosition(projectObjectId).associateBy { it.objectId }
+        val depRows = dependencies.findByItemObjectId(item.objectId!!)
+        // YPJ-590(spec 0353 §4-3):被依赖 item 一次批量取回(N+1 → 1)
+        val targetById = items.findAllByObjectIdIn(depRows.map { it.dependsOnItemObjectId }.toSet()).associateBy { it.objectId }
         val deps =
-            dependencies.findByItemObjectId(item.objectId!!).map { row ->
-                val target = items.findByObjectId(row.dependsOnItemObjectId)
+            depRows.map { row ->
+                val target = targetById[row.dependsOnItemObjectId]
                 val status = target?.let { statusById[it.statusObjectId] }
                 DependencyDto(
                     dependencyItemId = row.objectId,

@@ -446,6 +446,14 @@ interface NotificationRepository : CrudRepository<Notification, Long> {
     fun countByRecipientMemberObjectIdAndReadAtIsNull(recipientMemberObjectId: UUID): Long
 
     fun countByActorMemberObjectId(actorMemberObjectId: UUID?): Long
+
+    /** YPJ-590(spec 0353 §4-5):全部已读一次批量 UPDATE(N 条 save → 1 条 update)。 */
+    @Modifying
+    @Query("update notification set read_at = :now where recipient_member_object_id = :me and read_at is null")
+    fun markAllRead(
+        me: UUID,
+        now: Instant,
+    ): Int
 }
 
 interface TimeEntryRepository : CrudRepository<TimeEntry, Long> {
@@ -1160,6 +1168,12 @@ interface MemberRoleRepository : CrudRepository<MemberRole, Long> {
 
     /** S3(YPJ-299):成员在某项目的全部角色行(池角色读/授收 upsert 用)。 */
     fun findByMemberIdAndProjectId(memberId: Long, projectId: Long): List<MemberRole>
+
+    /** YPJ-590(spec 0353 §4-1):池列表一次批量取角色行,替掉「每成员一查」。 */
+    fun findByMemberIdInAndProjectId(
+        memberIds: Collection<Long>,
+        projectId: Long,
+    ): List<MemberRole>
 }
 
 /** YPJ-292(spec 0248):邀请;token 只落 hash,markUsed 原子置位防并发双注册。 */

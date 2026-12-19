@@ -370,8 +370,12 @@ class NotificationServiceUnitTest {
                     readAt = java.time.Instant.now(),
                 )
             every { notifications.findByRecipientMemberObjectId(creatorObjectId) } returns listOf(unread, read)
+            every { notifications.markAllRead(any(), any()) } returns 1
             service.readAll()
-            verify(exactly = 1) { notifications.save(any()) }
+            // YPJ-590(spec 0353 §4-5):批量 UPDATE 一次,不再逐条 save
+            verify(exactly = 1) { notifications.markAllRead(creatorObjectId, any()) }
+            verify(exactly = 0) { notifications.save(any()) }
+            verify(exactly = 0) { notifications.findByRecipientMemberObjectId(any()) }
         }
     }
 }
