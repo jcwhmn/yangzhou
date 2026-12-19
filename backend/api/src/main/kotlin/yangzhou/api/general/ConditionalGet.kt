@@ -10,7 +10,7 @@ import yangzhou.persistence.repository.ProjectRepository
 import java.security.MessageDigest
 
 /**
- * YPJ-593(spec 0357 §2):/items、/board 的条件 GET——弱 ETag + If-None-Match 命中回 304 无体。
+ * YPJ-593(spec 0362 §2):/items、/board 的条件 GET——弱 ETag + If-None-Match 命中回 304 无体。
  * 版本元组走 ProjectRepository 一条聚合 SQL(§3);命中时不执行 body 装配,只付版本查询这一笔。
  * 契约纯加法:不带 If-None-Match 的请求体逐字同现状,只多一个 ETag / Cache-Control 头。
  */
@@ -60,7 +60,7 @@ class ConditionalGet(
 
         private fun normalize(value: String) = value.trim().removePrefix("W/").trim().removeSurrounding("\"")
 
-        /** 投影标记(spec 0357 §2):全量列表 / nav 轻量投影 / 看板三套版本元组语义不同。 */
+        /** 投影标记(spec 0362 §2):全量列表 / nav 轻量投影 / 看板三套版本元组语义不同。 */
         const val PROJECTION_ITEMS = "items"
         const val PROJECTION_NAV = "nav"
         const val PROJECTION_BOARD = "board"

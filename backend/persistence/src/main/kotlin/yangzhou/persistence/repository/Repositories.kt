@@ -230,7 +230,7 @@ interface ProjectRepository : CrudRepository<Project, Long> {
     fun existsByKey(key: String): Boolean
 
     /**
-     * YPJ-593(spec 0357 §3):项目响应版本元组——覆盖影响 /items、/board 响应体的全部表。
+     * YPJ-593(spec 0362 §3):项目响应版本元组——覆盖影响 /items、/board 响应体的全部表。
      * 无审计列可用的表(status/member/time_entry/item_group_member/item_dependency/board_item_order)改取值聚合
      * (board_item_order 的 move 不碰 updated_at,必须按 position 聚合);
      * 运行中计时按分钟口径计入 sum(ended_at 折算分钟数),分钟数不跳则元组不变。

@@ -566,7 +566,7 @@ Authorization: Bearer {{token}}
     if (JSON.stringify(keys) !== JSON.stringify(want)) throw new Error("view=nav 投影应恰好 6 字段 " + JSON.stringify(want) + ",实际 " + JSON.stringify(keys));
  %}
 
-### item 列表——条件 GET(YPJ-593 spec 0357):首打 200 带弱 ETag + private,no-store
+### item 列表——条件 GET(YPJ-593 spec 0362):首打 200 带弱 ETag + private,no-store
 GET {{host}}/api/projects/{{pkey}}/items
 Authorization: Bearer {{token}}
 
@@ -621,7 +621,7 @@ Content-Type: application/json
     if (response.status !== 200) throw new Error("改标题应 200,实际 " + response.status);
 %}
 
-### 写后旧 If-None-Match 不命中:200 + 新 ETag(YPJ-593 spec 0357)
+### 写后旧 If-None-Match 不命中:200 + 新 ETag(YPJ-593 spec 0362)
 GET {{host}}/api/projects/{{pkey}}/items
 Authorization: Bearer {{token}}
 If-None-Match: {{etagItems}}
@@ -1842,7 +1842,7 @@ Authorization: Bearer {{token}}
     client.global.set("etagBoard", tag);
 %}
 
-### 看板同版本再打:If-None-Match 命中 304 且无体(YPJ-593 spec 0357)
+### 看板同版本再打:If-None-Match 命中 304 且无体(YPJ-593 spec 0362)
 GET {{host}}/api/projects/{{pkey}}/board
 Authorization: Bearer {{token}}
 If-None-Match: {{etagBoard}}

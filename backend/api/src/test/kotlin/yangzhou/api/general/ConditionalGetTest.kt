@@ -7,7 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
-/** YPJ-593(spec 0357 §7):弱比较与 ETag 构造纯函数。 */
+/** YPJ-593(spec 0362 §7):弱比较与 ETag 构造纯函数。 */
 class ConditionalGetTest {
     @Nested
     inner class matches {

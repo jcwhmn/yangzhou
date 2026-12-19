@@ -37,7 +37,7 @@ function jsonRes(body: unknown, status = 200): Response {
   return res;
 }
 
-/** YPJ-593(spec 0357):带 ETag 头的响应(304 无体)。 */
+/** YPJ-593(spec 0362):带 ETag 头的响应(304 无体)。 */
 function etagRes(body: unknown, etag: string | null, status = 200): Response {
   const res = {
     status,
@@ -452,7 +452,7 @@ describe("API_BASE(自部署时 NEXT_PUBLIC_API_URL 覆盖)", () => {
   });
 });
 
-describe("apiEtag():条件 GET(YPJ-593 spec 0357)", () => {
+describe("apiEtag():条件 GET(YPJ-593 spec 0362)", () => {
   it("200:回 data + ETag;无上次 ETag 时不带 If-None-Match", async () => {
     fetchMock.mockResolvedValue(etagRes([{ itemId: "I1" }], 'W/"P-items-abc"'));
     await expect(apiEtag("/api/x", null)).resolves.toEqual({

@@ -11,7 +11,7 @@ vi.mock("@/lib/api", () => ({ api: vi.fn(), apiEtag: vi.fn() }));
 const apiMock = vi.mocked(api);
 const apiEtagMock = vi.mocked(apiEtag);
 
-/** YPJ-593(spec 0357):看板走 apiEtag —— 200 形状夹具(304 用 { notModified: true })。 */
+/** YPJ-593(spec 0362):看板走 apiEtag —— 200 形状夹具(304 用 { notModified: true })。 */
 const etagOk = (data: unknown) => ({
   notModified: false as const,
   data,
@@ -533,7 +533,7 @@ describe("useBoardData", () => {
     expect(result.current.items[1]).toBe(before[0]);
   });
 
-  // spec 0357(YPJ-593):轮询带上次 ETag;命中 304 时整板沿用(引用不变、零 setState)
+  // spec 0362(YPJ-593):轮询带上次 ETag;命中 304 时整板沿用(引用不变、零 setState)
   it("轮询命中 304:items 引用不变,下一次仍带上次 ETag", async () => {
     let notModified = false;
     apiEtagMock.mockImplementation(async () =>

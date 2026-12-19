@@ -1,4 +1,4 @@
-# spec 0357 — YPJ-593 /board、/items 加弱 ETag + If-None-Match(轮询命中 304)
+# spec 0362 — YPJ-593 /board、/items 加弱 ETag + If-None-Match(轮询命中 304)
 
 > 来源:票面(`docs/planning/2026-12-18-性能体检.md` §D12、`docs/planning/2026-12-19-性能优化review.md` §4-P2 10)。预估 16h → 2 个垂直切片,每切片各自可合并、各自验绿。契约**纯加法**。
 

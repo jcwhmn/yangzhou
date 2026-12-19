@@ -58,7 +58,7 @@ export default function useBoardData(key: string) {
   const [error, setError] = useState("");
   // YPJ-571(spec 0336):请求序号——并发/轮询/手动刷新交错时丢弃过期响应
   const seqRef = useRef(0);
-  // YPJ-593(spec 0357):上次看板 ETag——轮询带 If-None-Match,304 时整板沿用(零 setState)
+  // YPJ-593(spec 0362):上次看板 ETag——轮询带 If-None-Match,304 时整板沿用(零 setState)
   const etagRef = useRef<string | null>(null);
 
   // V11-S1:记录最后访问的项目(spec 0183 §2.4:改走 api(),401 与页面其它请求一致踢出)
@@ -86,7 +86,7 @@ export default function useBoardData(key: string) {
           }>(`/api/projects/${key}`, {}, opts),
           // V9-S1:item 列表自带 feasSignal 冗余,不再单 feasibility 调用
           // YPJ-29:看板数据范围由后端决定(active sprint 的 items;无 active → 全量)
-          // YPJ-593(spec 0357):轮询带上次 ETag,后端命中 304 时不装配不传体
+          // YPJ-593(spec 0362):轮询带上次 ETag,后端命中 304 时不装配不传体
           apiEtag<{
             activeGroups: {
               groupId: string;

@@ -12,7 +12,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * YPJ-593(spec 0357 §5):条件 GET 黑盒——200 带 ETag / 命中 304 无体 / 写后换版本 / 投影隔离 / 弱比较。
+ * YPJ-593(spec 0362 §5):条件 GET 黑盒——200 带 ETag / 命中 304 无体 / 写后换版本 / 投影隔离 / 弱比较。
  * 写后换版本每例覆盖 §3 一张表:item、item_attribute、time_entry、item_group_member、status、board_item_order。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)

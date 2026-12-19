@@ -100,7 +100,7 @@ export async function api<T = unknown>(
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
-/** YPJ-593(spec 0357 §2):条件 GET 的结果 —— 304 回 `notModified`,调用方沿用旧数据。 */
+/** YPJ-593(spec 0362 §2):条件 GET 的结果 —— 304 回 `notModified`,调用方沿用旧数据。 */
 export type EtagResult<T> =
   { notModified: true } | { notModified: false; data: T; etag: string | null };
 

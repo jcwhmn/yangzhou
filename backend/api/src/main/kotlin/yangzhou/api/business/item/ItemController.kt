@@ -60,7 +60,7 @@ class ItemController(
         @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) ifNoneMatch: String?,
     ): ResponseEntity<Any> {
         projectGuard.requireMember(key) // 行 6/7:项目内成员可读(spec 0182 读门)
-        // YPJ-593(spec 0357):条件 GET —— 命中 304 无体,nav 与全量版本元组不串用
+        // YPJ-593(spec 0362):条件 GET —— 命中 304 无体,nav 与全量版本元组不串用
         val nav = view == "nav"
         return conditionalGet.respond(key, if (nav) ConditionalGet.PROJECTION_NAV else ConditionalGet.PROJECTION_ITEMS, ifNoneMatch) {
             if (nav) service.listNav(key) else service.list(key)

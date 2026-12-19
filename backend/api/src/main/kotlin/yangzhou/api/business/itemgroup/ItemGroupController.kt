@@ -181,7 +181,7 @@ class ItemGroupController(
         @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) ifNoneMatch: String?,
     ): ResponseEntity<ItemGroupService.BoardDto> {
         projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
-        // YPJ-593(spec 0357):条件 GET —— 命中 304 无体,不装配看板
+        // YPJ-593(spec 0362):条件 GET —— 命中 304 无体,不装配看板
         return conditionalGet.respond(key, ConditionalGet.PROJECTION_BOARD, ifNoneMatch) { service.board(key) }
     }
 
