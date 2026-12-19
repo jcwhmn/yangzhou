@@ -33,6 +33,7 @@ export function ToolbarActions({
     <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
       <MuiLink
         component={Link}
+        prefetch={false}
         href={`/p/${projectKey}/time`}
         underline="hover"
         variant="body2"

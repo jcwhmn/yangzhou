@@ -338,6 +338,7 @@ export default function ProjectLayout({
     <ListItemButton
       key={s.sprintId}
       component={Link}
+      prefetch={false}
       href={`/p/${key}/sprint/${s.sprintId}`}
       selected={pathname === `/p/${key}/sprint/${s.sprintId}`}
       sx={{ ...itemSx, ...(plUnits > 0 ? { pl: plUnits } : {}) }}
@@ -510,6 +511,7 @@ export default function ProjectLayout({
           <List dense disablePadding sx={{ py: 2 }}>
             <ListItemButton
               component={Link}
+              prefetch={false}
               href={`/p/${key}/overview`}
               selected={pathname === `/p/${key}/overview`}
               sx={itemSx}
@@ -518,6 +520,7 @@ export default function ProjectLayout({
             </ListItemButton>
             <ListItemButton
               component={Link}
+              prefetch={false}
               href={`/p/${key}/flow`}
               selected={pathname === `/p/${key}/flow`}
               sx={itemSx}
@@ -526,6 +529,7 @@ export default function ProjectLayout({
             </ListItemButton>
             <ListItemButton
               component={Link}
+              prefetch={false}
               href={`/p/${key}/board`}
               selected={pathname === `/p/${key}/board`}
               sx={itemSx}
@@ -534,6 +538,7 @@ export default function ProjectLayout({
             </ListItemButton>
             <ListItemButton
               component={Link}
+              prefetch={false}
               href={`/p/${key}/gantt`}
               selected={pathname === `/p/${key}/gantt`}
               sx={itemSx}
@@ -542,6 +547,7 @@ export default function ProjectLayout({
             </ListItemButton>
             <ListItemButton
               component={Link}
+              prefetch={false}
               href={`/p/${key}/calendar`}
               selected={pathname === `/p/${key}/calendar`}
               sx={itemSx}
@@ -550,6 +556,7 @@ export default function ProjectLayout({
             </ListItemButton>
             <ListItemButton
               component={Link}
+              prefetch={false}
               href={`/p/${key}/table`}
               selected={pathname === `/p/${key}/table`}
               sx={itemSx}
@@ -559,6 +566,7 @@ export default function ProjectLayout({
             <Divider sx={{ my: 1 }} />
             <ListItemButton
               component={Link}
+              prefetch={false}
               href={`/p/${key}/backlog`}
               selected={pathname === `/p/${key}/backlog`}
               sx={itemSx}
@@ -635,6 +643,7 @@ export default function ProjectLayout({
                   }}
                 >
                   <Link
+                    prefetch={false}
                     href={`/p/${key}/releases`}
                     style={{
                       flex: 1,
@@ -649,6 +658,7 @@ export default function ProjectLayout({
                     aria-label="新建 Release"
                     data-testid="release-nav-create"
                     component={Link}
+                    prefetch={false}
                     href={`/p/${key}/releases?create=1`}
                   >
                     <AddIcon fontSize="small" />
@@ -659,6 +669,7 @@ export default function ProjectLayout({
                     <ListItemButton
                       key={r.releaseId}
                       component={Link}
+                      prefetch={false}
                       href={`/p/${key}/releases`}
                       sx={{ py: 0.25 }}
                     >
@@ -721,6 +732,7 @@ export default function ProjectLayout({
                   }}
                 >
                   <Link
+                    prefetch={false}
                     href={`/p/${key}/milestones`}
                     style={{
                       flex: 1,
@@ -735,6 +747,7 @@ export default function ProjectLayout({
                     aria-label="新建 Milestone"
                     data-testid="milestone-nav-create"
                     component={Link}
+                    prefetch={false}
                     href={`/p/${key}/milestones?create=1`}
                   >
                     <AddIcon fontSize="small" />
@@ -746,6 +759,7 @@ export default function ProjectLayout({
                     <ListItemButton
                       key={m.milestoneId}
                       component={Link}
+                      prefetch={false}
                       href={`/p/${key}/milestones`}
                       sx={{ py: 0.25 }}
                     >

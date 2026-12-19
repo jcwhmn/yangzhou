@@ -124,7 +124,13 @@ export default function CapabilitiesPage() {
           <Typography color="text.secondary">{t.caps.empty}</Typography>
         )}
       </Stack>
-      <Button variant="text" component={Link} href="/" sx={{ mt: 2 }}>
+      <Button
+        variant="text"
+        component={Link}
+        href="/"
+        prefetch={false}
+        sx={{ mt: 2 }}
+      >
         {t.caps.back}
       </Button>
     </PageShell>

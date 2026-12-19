@@ -230,6 +230,7 @@ export function GanttChart({
           />
           <OffsetBadge badge={badge} left={badgeLeft} number={r.number} />
           <Link
+            prefetch={false}
             href={`/p/${projectKey}/i/${r.number}?from=gantt`}
             style={{
               position: "absolute",

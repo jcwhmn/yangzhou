@@ -264,6 +264,7 @@ export default function OverviewPage() {
                     <Typography
                       component={Link}
                       href={`/p/${key}/sprint/${sprint.sprintId}`}
+                      prefetch={false}
                       variant="body2"
                       sx={{ color: "primary.main", textDecoration: "none" }}
                     >
@@ -306,6 +307,7 @@ function ItemRow({
     <Box
       component={Link}
       href={href}
+      prefetch={false}
       sx={{
         display: "flex",
         alignItems: "center",

@@ -142,6 +142,7 @@ export function AppNav() {
       <Typography
         variant="h6"
         component={Link}
+        prefetch={false}
         href="/"
         sx={{ textDecoration: "none", color: "inherit" }}
       >
@@ -150,6 +151,7 @@ export function AppNav() {
       {showBack && backKey && (
         <Typography
           component={Link}
+          prefetch={false}
           href={`/p/${backKey}/board`}
           sx={{ textDecoration: "none", color: "text.secondary" }}
         >
@@ -162,6 +164,7 @@ export function AppNav() {
           <Typography
             key={it.href}
             component={Link}
+            prefetch={false}
             href={it.href}
             sx={{
               textDecoration: "none",
@@ -203,6 +206,7 @@ export function AppNav() {
       />
       <Typography
         component={Link}
+        prefetch={false}
         href="/notifications"
         sx={{
           textDecoration: "none",
@@ -272,7 +276,7 @@ export function AppNav() {
             mt: 1,
           }}
         >
-          <Link href="/" onClick={() => setFavAnchor(null)}>
+          <Link prefetch={false} href="/" onClick={() => setFavAnchor(null)}>
             <Typography variant="caption">浏览项目</Typography>
           </Link>
         </Stack>
@@ -285,6 +289,7 @@ export function AppNav() {
             sx={{ px: 2, py: 0.5 }}
           >
             <Link
+              prefetch={false}
               href={`/p/${f.key}`}
               style={{ textDecoration: "none", color: "inherit" }}
             >

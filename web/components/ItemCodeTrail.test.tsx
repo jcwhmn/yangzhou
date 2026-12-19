@@ -1,6 +1,17 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+// next/link 不把 prefetch 渲染到 DOM,只能替身记录:YPJ-579 断言的「不预取」靠它守(改回可点的链接就红)
+vi.mock("next/link", () => ({
+  default: ({
+    prefetch,
+    ...rest
+  }: {
+    prefetch?: boolean;
+    [k: string]: unknown;
+  }) => <a data-prefetch={String(prefetch)} {...rest} />,
+}));
+
 import { ItemCodeTrail } from "./ItemCodeTrail";
 import { t } from "@/lib/texts";
 
@@ -62,5 +73,20 @@ describe("ItemCodeTrail", () => {
     );
     screen.getByText(`${t.item.parentArrow} YPJ-100`).click();
     expect(onOuter).not.toHaveBeenCalled();
+  });
+
+  it("CT5:子/父编号链接都不做进视口预取(YPJ-579:表格/backlog 每行一条 → _rsc 风暴)", () => {
+    render(
+      <ItemCodeTrail
+        number="YPJ-101"
+        parentNumber="YPJ-100"
+        selfHref="/p/YPJ/i/YPJ-101?from=table"
+        parentHref="/p/YPJ/i/YPJ-100"
+      />,
+    );
+    const anchors = Array.from(document.querySelectorAll("a"));
+    expect(anchors).toHaveLength(2);
+    for (const a of anchors)
+      expect(a.getAttribute("data-prefetch")).toBe("false");
   });
 });

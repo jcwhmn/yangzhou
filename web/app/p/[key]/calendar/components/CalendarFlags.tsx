@@ -41,6 +41,7 @@ export default function CalendarFlags({
           <Box
             component={Link}
             href={`/p/${projectKey}/${m.href}`}
+            prefetch={false}
             sx={{
               display: "inline-flex",
               alignItems: "center",

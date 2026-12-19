@@ -29,11 +29,18 @@ export function ProjectBreadcrumbs({
       }}
     >
       {leading}
-      <MuiLink component={Link} href="/" underline="hover" color="inherit">
+      <MuiLink
+        component={Link}
+        prefetch={false}
+        href="/"
+        underline="hover"
+        color="inherit"
+      >
         {t.nav.home}
       </MuiLink>
       <MuiLink
         component={Link}
+        prefetch={false}
         href={`/p/${projectKey}/board`}
         underline="hover"
         color="inherit"

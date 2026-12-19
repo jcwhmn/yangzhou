@@ -358,6 +358,7 @@ export function ItemSidebar({
         {item.sprintId && (
           <Link
             href={`/p/${projectKey}/sprint/${item.sprintId}`}
+            prefetch={false}
             style={{ textDecoration: "none" }}
           >
             <Typography variant="caption" color="primary">

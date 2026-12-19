@@ -245,7 +245,10 @@ export default function BacklogPage() {
                     />
                   </TableCell>
                   <TableCell>
-                    <Link href={`/p/${key}/i/${it.number}?from=backlog`}>
+                    <Link
+                      prefetch={false}
+                      href={`/p/${key}/i/${it.number}?from=backlog`}
+                    >
                       <Typography variant="body2">{it.title}</Typography>
                     </Link>
                   </TableCell>

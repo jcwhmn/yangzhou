@@ -225,6 +225,7 @@ export default function ProjectsPage() {
                       variant="body2"
                       component={Link}
                       href={`/p/${it.projectKey}/i/${it.number}`}
+                      prefetch={false}
                       sx={{
                         display: "block",
                         mb: 0.5,
@@ -327,6 +328,7 @@ export default function ProjectsPage() {
               variant="body2"
               component={Link}
               href="/notifications"
+              prefetch={false}
               sx={{
                 color: "primary.main",
                 textDecoration: "none",
@@ -342,6 +344,7 @@ export default function ProjectsPage() {
               variant="body2"
               component={Link}
               href={`/p/${n.projectKey}/i/${n.number}`}
+              prefetch={false}
               sx={{
                 display: "block",
                 textDecoration: "none",
@@ -440,7 +443,11 @@ export default function ProjectsPage() {
             >
               {favKeys.includes(p.key) ? "★" : "☆"}
             </Button>
-            <CardActionArea LinkComponent={Link} href={`/p/${p.key}`}>
+            <CardActionArea
+              component={Link}
+              href={`/p/${p.key}`}
+              prefetch={false}
+            >
               <CardContent>
                 <Stack direction="row" spacing={1} alignItems="center">
                   <Chip label={p.key} size="small" />
@@ -552,6 +559,7 @@ export default function ProjectsPage() {
                 >
                   {s.items.map((it, i) => (
                     <Link
+                      prefetch={false}
                       key={i}
                       href={`/p/${it.projectKey}/i/${it.number}`}
                       style={{
