@@ -33,7 +33,7 @@ test("建 item → 详情 → 评论 → 指派 → 状态 QA → 活动日志 @
   // spec 0291(YPJ-473):认领 = 「分配给我」置顶按钮,自己已从候选列表排除
   await pop.getByRole("button", { name: "分配给我" }).click();
   await expect(pop).toBeHidden();
-  await expect(page.getByText("👤 me").first()).toBeVisible();
+  await expect(page.getByText("me").first()).toBeVisible();
 
   await page.getByRole("combobox", { name: "item 状态" }).click();
   const listbox = page.getByRole("listbox");
@@ -298,7 +298,7 @@ test("隐式认领——空票开工自动 assign 给操作人(spec 0291,替代 
   await expect(page.getByRole("combobox", { name: "item 状态" })).toHaveValue(
     "In Progress",
   );
-  await expect(page.getByText("👤 me").first()).toBeVisible();
+  await expect(page.getByText("me").first()).toBeVisible();
 });
 
 test("board——根页=看板(无 active 显示补集);开始 sprint 后收窄", async ({
@@ -374,8 +374,8 @@ test("277 assignee 过滤多选:chip 多选 + 刷新持久", async ({
   const chips = page.getByTestId("filter-chips");
   await expect(page.getByText("277-me-票")).toBeVisible();
   // 多选:点 me 再点 甲277 → 只显两人文票(乙277 不显)
-  await chips.getByRole("button", { name: "👤 me", exact: true }).click();
-  await chips.getByRole("button", { name: "👤 甲277", exact: true }).click();
+  await chips.getByRole("button", { name: "me", exact: true }).click();
+  await chips.getByRole("button", { name: "甲277", exact: true }).click();
   await expect(page.getByText("277-me-票")).toBeVisible();
   await expect(page.getByText("277-甲-票")).toBeVisible();
   await expect(page.getByText("277-乙-票")).toHaveCount(0);
@@ -387,7 +387,7 @@ test("277 assignee 过滤多选:chip 多选 + 刷新持久", async ({
   await expect(page.getByText("277-乙-票")).toHaveCount(0);
 
   // 再点取消 → 选集空 = 回全部
-  await chips.getByRole("button", { name: "👤 me", exact: true }).click();
-  await chips.getByRole("button", { name: "👤 甲277", exact: true }).click();
+  await chips.getByRole("button", { name: "me", exact: true }).click();
+  await chips.getByRole("button", { name: "甲277", exact: true }).click();
   await expect(page.getByText("277-乙-票")).toBeVisible();
 });
