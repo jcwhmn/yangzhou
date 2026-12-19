@@ -115,6 +115,7 @@ class MetricsServiceFlowTest {
     fun `throughput 组限定只计该组成员`() {
         val groupObjectId = UUID(0, 700)
         every { repo.groups("YPJ", null) } returns listOf(MetricsGroupRow(groupObjectId, "sprint", "S1", "active", null, null, Instant.EPOCH))
+        every { repo.group(any(), any()) } answers { (listOf(MetricsGroupRow(groupObjectId, "sprint", "S1", "active", null, null, Instant.EPOCH))).firstOrNull { it.groupObjectId == secondArg<java.util.UUID>() } }
         every { repo.groupMembers("YPJ") } returns
             listOf(MetricsGroupMemberRow(groupObjectId, UUID(0, 1), Instant.parse("2026-03-01T00:00:00Z")))
         every { repo.items("YPJ") } returns listOf(item(1), item(2))
@@ -134,6 +135,7 @@ class MetricsServiceFlowTest {
     @Test
     fun `throughput 组不存在 404_bucket 非法 400`() {
         every { repo.groups("YPJ", null) } returns emptyList()
+        every { repo.group(any(), any()) } returns null
         assertFailsWith<yangzhou.api.error.NotFoundException> {
             service.throughput("YPJ", null, null, "day", UUID(0, 999))
         }
