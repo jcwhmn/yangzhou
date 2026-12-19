@@ -1095,9 +1095,18 @@ class ItemGroupService(
         return BoardDto(activeDto, itemService.list(key, onlyIds = objectIds))
     }
 
-    /** spec 0141(YPJ-220):甘特范围用——看板集合的 item objectId(与 board() 同口径,含无 active 退化为非 backlog 全量)。 */
+    /** spec 0141(YPJ-220):甘特范围用——看板集合的 item objectId(与 board() 同口径,含无 active 退化为非 backlog 全量)。
+     * YPJ-591(spec 0354):不再组装 board DTO 只为取 id——组/组员/未删投影三件查询,与 board() 段 :1083-1093 同谓词同序。 */
     @Transactional(readOnly = true)
-    fun boardItemObjectIds(key: String): Set<UUID> = board(key).items.map { it.itemId }.toSet()
+    fun boardItemObjectIds(key: String): Set<UUID> {
+        val p = project(key)
+        val pid = p.objectId!!
+        val l1 = level1Key(pid)
+        val active = groups.findByProjectObjectIdOrderByCreatedAt(pid).filter { it.type == l1 && it.status == "active" }
+        if (active.isEmpty()) return board(key).items.map { it.itemId }.toSet()
+        val rows = memberships.findByGroupObjectIdIn(active.mapNotNull { it.objectId })
+        return itemRepo.findActiveObjectIdsIn(rows.map { it.itemObjectId }.toSet()).toSet()
+    }
 
     /** spec 0141:group 范围——叶层组直取成员;父层组(level-2)= 叶子子组成员并集;多组并集。 */
     @Transactional(readOnly = true)

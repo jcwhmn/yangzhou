@@ -348,6 +348,7 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         val b = UUID(0, 52)
         every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(active, planned)
         every { memberships.findByGroupObjectId(active.objectId!!) } returns listOf(member(active.objectId!!, a))
+        every { memberships.findByGroupObjectIdIn(listOf(active.objectId!!)) } returns listOf(member(active.objectId!!, a))
         every { itemRepo.findActiveObjectIdsIn(setOf(a)) } returns listOf(a)
         every { itemService.list("CHE", onlyIds = setOf(a)) } returns listOf(itemDto(a))
         val out = service.board("CHE")
