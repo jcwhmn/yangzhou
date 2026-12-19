@@ -329,6 +329,14 @@ Authorization: Bearer {{token}}
 GET {{host}}/api/members/{{memberId1}}/capabilities
 Authorization: Bearer {{token}}
 
+### 全部成员能力目录(YPJ-583 批量,admin only;成员页首屏用它代替逐成员 N 条)
+GET {{host}}/api/members/capabilities
+Authorization: Bearer {{token}}
+
+> {%
+  client.assert(Array.isArray(response.body) && response.body.every(c => typeof c.memberId === "string" && typeof c.attribute === "string" && (c.level === null || (c.level >= 1 && c.level <= 4))), "目录每行应有 memberId/attribute/level(1-4 或 null)");
+%}
+
 ### ============ 6. 项目成员池(V3.5-B) ============
 # 池语义:无行 = 全 workspace 可用;有行 = 仅池内可指派/进候选。
 # 主链只演示正常路径:加小李 + 加小王 → 列出 → 移出小王 → 加我入池(13 区工时按本人计时)→ 池内剩小李、我。

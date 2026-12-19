@@ -60,7 +60,11 @@ type Attribute = {
   parentId: number | null;
   categoryName: string | null;
 };
-type Capability = { attribute: string; level: number | null };
+type BulkCapability = {
+  memberId: string;
+  attribute: string;
+  level: number | null;
+};
 
 /** 成员管理页:虚拟成员增删 + 逐成员能力自评 + Team 分组(Q2 dogfood:UI 面向"我管理一群人")。 */
 export default function MembersPage() {
@@ -97,11 +101,13 @@ export default function MembersPage() {
   const me = useMe();
 
   const load = useCallback(async () => {
-    const [ms, ts, attrs, ps] = await Promise.all([
+    const [ms, ts, attrs, ps, bulkCaps] = await Promise.all([
       api<Member[]>("/api/members"),
       api<Team[]>("/api/teams"),
       api<Attribute[]>("/api/attributes"),
       api<{ projectId: string; key: string; name: string }[]>("/api/projects"),
+      // YPJ-583(spec 0349):能力目录一条批量取回,不再每成员 fan-out(16 人 = 16 条)
+      api<BulkCapability[]>("/api/members/capabilities"),
     ]);
     setProjects(ps);
     api<TokenStatus>("/api/workspace/github-token")
@@ -112,14 +118,10 @@ export default function MembersPage() {
     setAttributes(attrs);
     // 逐成员拉能力(虚拟成员页是管理页,数量个位数,可接受)
     const map = new Map<string, Map<string, number | null>>();
-    await Promise.all(
-      ms.map(async (m) => {
-        const caps = await api<Capability[]>(
-          `/api/members/${m.memberId}/capabilities`,
-        );
-        map.set(m.memberId, new Map(caps.map((c) => [c.attribute, c.level])));
-      }),
-    );
+    for (const c of bulkCaps) {
+      if (!map.has(c.memberId)) map.set(c.memberId, new Map());
+      map.get(c.memberId)!.set(c.attribute, c.level);
+    }
     setCaps(map);
   }, []);
 
