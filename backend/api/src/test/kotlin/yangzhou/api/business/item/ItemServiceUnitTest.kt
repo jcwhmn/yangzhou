@@ -873,6 +873,69 @@ class ItemServiceUnitTest {
         }
     }
 
+    // ---------- listBoardItems(YPJ-600 / spec 0359) ----------
+
+    @Nested
+    inner class ListBoardItems {
+        @Test
+        fun `空 id 集——早退不查库`() {
+            assertTrue(service.listBoardItems("CHE", emptySet()).isEmpty())
+            verify(exactly = 0) { itemRepo.findAllByObjectIdIn(any()) }
+        }
+
+        @Test
+        fun `无命中行——仅软删命中时返回空,不建上下文`() {
+            val deleted = row.copy(deletedAt = Instant.parse("2026-01-01T00:00:00Z"))
+            every { itemRepo.findAllByObjectIdIn(any()) } returns listOf(deleted)
+
+            assertTrue(service.listBoardItems("CHE", setOf(itemOid)).isEmpty())
+            verify(exactly = 0) { dependencyService.blockerTargets(any()) }
+            verify(exactly = 0) { dependencyService.blockedSnapshot(any(), any(), any()) }
+        }
+
+        @Test
+        fun `项目不存在——抛 NotFound`() {
+            every { projects.findByKey("NOPE") } returns null
+            assertFailsWith<NotFoundException> { service.listBoardItems("NOPE", setOf(itemOid)) }
+        }
+
+        @Test
+        fun `无父票——不查父票表`() {
+            every { itemRepo.findAllByObjectIdIn(setOf(itemOid)) } returns listOf(row)
+
+            assertEquals("CHE-37", service.listBoardItems("CHE", setOf(itemOid)).single().number)
+            // 仅一次按 id 取行,无父票补查
+            verify(exactly = 1) { itemRepo.findAllByObjectIdIn(any()) }
+        }
+
+        @Test
+        fun `按编号升序装配——前置不在看板也补查,父票编号解析`() {
+            val parent = newItem().copy(id = 998, objectId = UUID(0, 1001), number = 1)
+            val later = newItem().copy(id = 997, objectId = UUID(0, 1002), number = 40, parentObjectId = parent.objectId)
+            val blocker = newItem().copy(id = 996, objectId = UUID(0, 1003), number = 3)
+            every { itemRepo.findAllByObjectIdIn(setOf(row.objectId!!, later.objectId!!)) } returns listOf(later, row)
+            every { itemRepo.findAllByObjectIdIn(setOf(parent.objectId!!)) } returns listOf(parent)
+            every { itemRepo.findParentObjectIdsIn(any()) } returns listOf(row.objectId!!)
+            every { dependencyService.blockerTargets(any()) } returns listOf(blocker)
+            every { dependencyService.blockedSnapshot(any(), any(), any()) } returns
+                yangzhou.api.business.dependency.DependencyService.BlockedSnapshot(
+                    setOf(itemOid),
+                    mapOf(itemOid to listOf("CHE-3")),
+                )
+
+            val dtos = service.listBoardItems("CHE", setOf(row.objectId!!, later.objectId!!))
+
+            assertEquals(listOf("CHE-37", "CHE-40"), dtos.map { it.number }) // 入参无序 → 编号升序
+            assertEquals("CHE-1", dtos[1].parentNumber)
+            assertTrue(dtos[0].blocked)
+            assertEquals(listOf("CHE-3"), dtos[0].blockedBy)
+            assertTrue(dtos[0].container) // 父票派生不受入参集合限制
+            assertTrue(!dtos[1].container)
+            // 阻塞前置不在看板:以「看板行 + 前置票」建快照
+            verify(exactly = 1) { dependencyService.blockedSnapshot("CHE", match<List<Item>> { it.size == 3 }, any()) }
+        }
+    }
+
     // ---------- get ----------
 
     @Nested

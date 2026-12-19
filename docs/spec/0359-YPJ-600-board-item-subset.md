@@ -98,4 +98,23 @@ board 的 `items` 元素类型从 `ItemDto` 收成 `BoardItemDto`(字段集 = �
 
 ## 7. 开放决策
 
-1. **P2 选 A / B / C**(默认 C = 本 PR 只做 P1)。
+1. **P2 选 A / B / C**(默认 C = 本 PR 只做 P1)——**待用户拍板**。
+2. 同型反模式「组页 `items()` 也是先 `findActiveObjectIdsIn` 再 `list(onlyIds)`(全项目 ctx)」——票外,建议另立票(本票不动,防顺手重构)。
+
+## 8. As-built(2026-12-20 06:5x)
+
+**实现**
+
+- `ItemService.list()` 尾段抽为 `assemble(ctx, visible, numberById)`(逐字搬移,无行为变更),`list()` 与新增 `listBoardItems()` 共用。
+- 新增 `ItemService.listBoardItems(projectKey, itemObjectIds)`:按 id 取行(滤软删/他项目)→ 编号升序 → `buildCtx(rows, blockedSourceItems = rows + blockerTargets)` → `assemble`;父票按 `parentObjectId` 定向补查供 `parentNumber`。
+- 新增 `DependencyService.blockerTargets(ids)`:前置票按依赖行定向取回(滤软删)。
+- `ItemGroupService.board()` 改调 `listBoardItems`(无 active 组退化分支不变)。
+
+**测试**
+
+- 单测 1611 例全绿(新增 `ItemServiceUnitTest$ListBoardItems` 5 例 / `DependencyServiceUnitTest$BlockerTargets` 3 例,覆盖空集/无命中/项目不存在/无父票/软删前置)。
+- 集成 620 例全绿(新增 `BoardReadPathApiTest$board` 1 例:board 行与 `/items` 同 id 行**整行 JSON 相等**,前置票与父票均不在看板集时 `blocked`/`blockedBy`/`parentNumber`/`container` 照常解析)。
+- 覆盖门禁:BRANCH 0.848→通过(`blockerTargets` 由单测补齐,补齐前 0.84 红)。
+- `api.http`:board 段增字段集断言(防 P1 漏字段);P2 若拍板需同步改。
+
+**复测**:本票的 p50/p95 只能在 prod 取(prod 部署 = main,见 spec 0357 §3),**留到 QA/manual 阶段**(596 同路)。静态预估:`+0.26 ms/item`(596 规模曲线)× (581−38) ≈ **−141 ms**;DB 侧本就 ≈4.6 ms,收益主要在应用侧装配,与 596 结论「瓶颈是往返条数,不是单条查询」一致。
