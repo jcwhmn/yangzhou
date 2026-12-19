@@ -443,7 +443,11 @@ export default function ProjectsPage() {
             >
               {favKeys.includes(p.key) ? "★" : "☆"}
             </Button>
-            <CardActionArea LinkComponent={Link} href={`/p/${p.key}`}>
+            <CardActionArea
+              component={Link}
+              href={`/p/${p.key}`}
+              prefetch={false}
+            >
               <CardContent>
                 <Stack direction="row" spacing={1} alignItems="center">
                   <Chip label={p.key} size="small" />

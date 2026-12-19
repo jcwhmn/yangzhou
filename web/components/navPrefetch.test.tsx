@@ -38,10 +38,15 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** 取出每处 Link 的标签文本(从 `component={Link}` / `<Link` 到该标签结束的 `>`)。 */
+/** 取出每处 Link 的标签文本(标签起始到该标签结束的 `>`)。
+ *  2026-12-19 返工第 4 轮:原正则只有 `component={Link}` / `<Link`,漏了 MUI 的
+ *  `CardActionArea LinkComponent={Link}`(首页项目卡),于是第四轮手测才抓到。这里改成
+ *  「**Link 作为 JSX 属性值**的所有形」:任何 `={…Link}`(`component` / `LinkComponent` /
+ *  `as` / 别名 `NextLink` 都算)与 `<Link`。新增第三种写法(slots 里的 `root: Link` 等)
+ *  须同步扩这里,否则守卫静默放过。 */
 function linkTags(src: string): string[] {
   const tags: string[] = [];
-  const re = /component=\{Link\}|<Link\b/g;
+  const re = /<Link\b|=\s*\{\s*[A-Za-z0-9_$]*Link\s*\}/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src)) !== null) {
     const end = src.indexOf(">", m.index);
