@@ -34,6 +34,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me-store";
 import { t } from "@/lib/texts";
+import { disambiguateNames } from "@/lib/memberNames";
 import { tokens } from "@/lib/tokens";
 
 type Member = {
@@ -69,6 +70,10 @@ type BulkCapability = {
 /** 成员管理页:虚拟成员增删 + 逐成员能力自评 + Team 分组(Q2 dogfood:UI 面向"我管理一群人")。 */
 export default function MembersPage() {
   const [members, setMembers] = useState<Member[]>([]);
+  // YPJ-599:同名成员加序号区分(显示用;请求/比较仍用 displayName)
+  const displayNames = disambiguateNames(members.map((m) => m.displayName));
+  const nameOf = (m: Member) =>
+    displayNames[members.indexOf(m)] ?? m.displayName;
   // YPJ-312:项目数格 Tooltip 用 projectId → 「name (KEY)」
   const [projects, setProjects] = useState<
     {
@@ -477,7 +482,7 @@ export default function MembersPage() {
                           variant="body2"
                           sx={{ whiteSpace: "nowrap" }}
                         >
-                          {m.displayName}
+                          {nameOf(m)}
                         </Typography>
                         <Chip
                           size="small"
