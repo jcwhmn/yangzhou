@@ -689,11 +689,13 @@ class TimeEntryServiceUnitTest {
         ) = TimeEntry(id = id, objectId = UUID(0, id), itemObjectId = item.objectId!!, memberObjectId = member, startedAt = Instant.parse(startedAt), minutes = minutes)
 
         @Test
-        fun `全项目——时间窗过滤并按成员、类型、日聚合`() {
+        fun `全项目——区间下推仓库层并按成员、类型、日聚合`() {
             every { projects.findByKey("CHE") } returns che
             every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectOid) } returns listOf(item)
-            every { timeEntries.findByItemObjectIdIn(any()) } returns
-                listOf(entry(1, "2026-11-10T08:00:00Z", 90), entry(2, "2026-11-20T08:00:00Z", 10))
+            val from = Instant.parse("2026-11-01T00:00:00Z")
+            val to = Instant.parse("2026-11-15T00:00:00Z")
+            every { timeEntries.findByItemObjectIdInAndStartedAtRange(any(), from, to) } returns
+                listOf(entry(1, "2026-11-10T08:00:00Z", 90))
             every { members.findAllByObjectIdIn(any()) } returns listOf(me)
             every { itemTypes.findByProjectObjectIdOrderByCreatedAt(projectOid) } returns
                 listOf(yangzhou.persistence.ItemType(objectId = UUID(0, 31), projectObjectId = projectOid, typeKey = "task", name = "杂活"))
@@ -708,6 +710,38 @@ class TimeEntryServiceUnitTest {
         }
 
         @Test
+        fun `区间解析后逐字传给仓库层——null 与可空边界`() {
+            every { projects.findByKey("CHE") } returns che
+            every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectOid) } returns listOf(item)
+            every { members.findAllByObjectIdIn(any()) } returns listOf(me)
+            every { itemTypes.findByProjectObjectIdOrderByCreatedAt(projectOid) } returns emptyList()
+            val from = Instant.parse("2026-10-01T00:00:00Z")
+            val to = Instant.parse("2026-11-30T00:00:00Z") // 跨月区间
+            every { timeEntries.findByItemObjectIdInAndStartedAtRange(any(), null, null) } returns emptyList()
+            every { timeEntries.findByItemObjectIdInAndStartedAtRange(any(), from, to) } returns emptyList()
+
+            service.report("CHE", null, null, null)
+            service.report("CHE", "2026-10-01T00:00:00Z", "2026-11-30T00:00:00Z", null)
+
+            verify { timeEntries.findByItemObjectIdInAndStartedAtRange(any(), null, null) }
+            verify { timeEntries.findByItemObjectIdInAndStartedAtRange(any(), from, to) }
+        }
+
+        @Test
+        fun `区间内无记录——三组聚合均为空`() {
+            every { projects.findByKey("CHE") } returns che
+            every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectOid) } returns listOf(item)
+            every { timeEntries.findByItemObjectIdInAndStartedAtRange(any(), any(), any()) } returns emptyList()
+            every { itemTypes.findByProjectObjectIdOrderByCreatedAt(projectOid) } returns emptyList()
+
+            val report = service.report("CHE", "2026-11-01T00:00:00Z", "2026-11-15T00:00:00Z", null)
+
+            assertEquals(emptyList(), report.byMember)
+            assertEquals(emptyList(), report.byType)
+            assertEquals(emptyList(), report.byDay)
+        }
+
+        @Test
         fun `限组——只算组成员 item,组不存在 404`() {
             every { projects.findByKey("CHE") } returns che
             every { items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectOid) } returns listOf(item)
@@ -718,7 +752,7 @@ class TimeEntryServiceUnitTest {
             every { groups.findByProjectObjectIdAndObjectId(projectOid, gid) } returns
                 yangzhou.persistence.ItemGroup(objectId = gid, projectObjectId = projectOid, type = "sprint", name = "V33")
             every { groupMembers.findByGroupObjectId(gid) } returns listOf(yangzhou.persistence.ItemGroupMember(groupObjectId = gid, itemObjectId = item.objectId!!))
-            every { timeEntries.findByItemObjectIdIn(any()) } returns listOf(entry(1, "2026-11-10T08:00:00Z", 45))
+            every { timeEntries.findByItemObjectIdInAndStartedAtRange(any(), null, null) } returns listOf(entry(1, "2026-11-10T08:00:00Z", 45))
             every { members.findAllByObjectIdIn(any()) } returns listOf(me)
             every { itemTypes.findByProjectObjectIdOrderByCreatedAt(projectOid) } returns emptyList()
 
