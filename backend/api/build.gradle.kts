@@ -1,3 +1,7 @@
+import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
+import java.util.Properties
+
 plugins {
     kotlin("jvm")
     kotlin("plugin.spring")
@@ -31,6 +35,56 @@ tasks.processResources {
         expand("version" to v)
     }
 }
+
+// YPJ-601(spec 0359):构建产物自证 commit——jar 内 git-info.properties 与镜像 label 同源于此。
+// 无 git / shallow 一律 unknown,构建不失败(同 resolveVersion 风格);values 配置期固化,configuration cache 安全。
+val gitCommit =
+    providers
+        .exec {
+            commandLine("git", "rev-parse", "HEAD").isIgnoreExitValue = true
+        }.standardOutput.asText
+        .map { it.trim().ifEmpty { "unknown" } }
+        .orElse("unknown")
+val gitCommitSubject =
+    providers
+        .exec {
+            commandLine("git", "log", "-1", "--format=%s").isIgnoreExitValue = true
+        }.standardOutput.asText
+        .map { it.trim().replace('\n', ' ').take(72).ifEmpty { "unknown" } }
+        .orElse("unknown")
+val gitDirty =
+    providers
+        .exec {
+            commandLine("git", "status", "--porcelain").isIgnoreExitValue = true
+        }.standardOutput.asText
+        .map { if (it.isBlank()) "false" else "true" }
+        .orElse("unknown")
+
+val gitInfoDir = layout.buildDirectory.dir("generated/git-info")
+val generateGitInfo =
+    tasks.register("generateGitInfo") {
+        val commit = gitCommit.get()
+        val subject = gitCommitSubject.get()
+        val dirty = gitDirty.get()
+        val outDir = gitInfoDir
+        outputs.dir(outDir)
+        // builtAt = 构建时刻:必须每次重写,up-to-date 跳过会让它停在第一次构建
+        outputs.upToDateWhen { false }
+        doLast {
+            val props = Properties()
+            props.setProperty("commit", commit)
+            props.setProperty("commitSubject", subject)
+            props.setProperty("builtAt", OffsetDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString())
+            props.setProperty("dirty", dirty)
+            val f = outDir.get().file("git-info.properties").asFile
+            f.parentFile.mkdirs()
+            // Properties.store 把非 ASCII 转义成 \\uXXXX:中文 commit subject 才能原样读回
+            f.outputStream().use { props.store(it, null) }
+        }
+    }
+
+sourceSets.main.get().resources.srcDir(gitInfoDir)
+tasks.named("processResources") { dependsOn(generateGitInfo) }
 val integrationTestImplementation by configurations.getting {
     extendsFrom(configurations.testImplementation.get())
 }
