@@ -63,7 +63,7 @@ test("level 动线——面板建 timed level-1 类型 → 关面板刷新侧栏
   await expect(page.getByRole("button", { name: "新建 Sprint" })).toHaveCount(
     0,
   );
-  await expect(page.getByText("Backlog")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Backlog" })).toBeVisible();
 
   // 图标行入口开面板,UI 建 timed 类型:时间盒勾选 → 时间盒模板 + level-1
   const panel = await openPanel(page);

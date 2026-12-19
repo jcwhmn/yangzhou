@@ -20,6 +20,7 @@ import {
 import DeleteIcon from "@mui/icons-material/DeleteOutline";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { evictProjectMeta } from "@/lib/projectMeta";
 import { t } from "@/lib/texts";
 
 type EstimateScale = {
@@ -155,6 +156,8 @@ export function ProjectSettingsPanel({
         }),
       });
       setError("");
+      // YPJ-582 S1(spec 0348):开关/刻度/状态属 meta,不失效会 5 分钟内继续拿旧值
+      evictProjectMeta(projectKey);
       onChanged();
       onClose();
     } catch (e) {

@@ -7,6 +7,10 @@ import type { EstimateScale } from "./estimate";
 
 export type ProjectMeta = {
   project: {
+    projectId: string;
+    name: string;
+    releaseEnabled: boolean;
+    milestoneEnabled: boolean;
     statuses: {
       statusId: string;
       name: string;
@@ -27,7 +31,14 @@ export type ProjectMeta = {
     leveled: boolean;
   }[];
   sprints: Sprint[];
-  milestones: { milestoneId: string; name: string; status: string }[];
+  milestones: {
+    milestoneId: string;
+    name: string;
+    status: string;
+    targetDate: string | null;
+    overdue: boolean;
+    dueSoon: boolean;
+  }[];
   itemTypes: { typeKey: string; name: string; builtin: boolean }[];
   members: { memberId: string; displayName: string }[];
   labels: { name: string; count: number }[];

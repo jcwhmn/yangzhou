@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
-import { getSprint, listGroups, listParentCandidates } from "@/lib/sprints";
+import { listParentCandidates, toSprint } from "@/lib/sprints";
+import { getProjectMeta } from "@/lib/projectMeta";
 import {
+  type Burndown,
+  type GroupPage,
   type Item,
   type Sprint,
+  type SprintTimelineRow,
   type Status,
   type TypeWorkflow,
 } from "../types";
@@ -31,48 +35,53 @@ export function useSprintData(projectKey: string, groupId: string) {
   // spec 0114:本组类型显示名(按钮/确认弹窗文案「开始{类型名}」动态化)
   const [typeName, setTypeName] = useState<string | null>(null);
   const [wf, setWf] = useState<TypeWorkflow[]>([]);
+  /** YPJ-582 S2(spec 0348):燃尽随聚合带回;null = 组无起止日期(渲染空态,不再发会 400 的请求)。 */
+  const [burndown, setBurndown] = useState<Burndown | null>(null);
+  const [timeline, setTimeline] = useState<SprintTimelineRow[]>([]);
 
-  useEffect(() => {
+  /** 组页首屏:一次 `GET /groups/{id}/page` 拿全部(YPJ-582 S2)。 */
+  const load = useCallback(async (): Promise<GroupPage | null> => {
     const ver = ++sprintVer.current;
     // spec 0319(YPJ-551):重载成功即清上一次报错(失败由 catch 覆写)
     setError("");
-    Promise.all([
-      getSprint(projectKey, groupId),
-      api<Item[]>(`/api/projects/${projectKey}/groups/${groupId}/items`),
-      api<{ statuses: Status[] }>(`/api/projects/${projectKey}`),
-      listGroups(projectKey),
-      api<{ typeKey: string; name: string; level: number | null }[]>(
-        `/api/projects/${projectKey}/group-types`,
-      ),
-    ])
-      .then(([s, its, p, gs, tps]) => {
-        if (sprintVer.current === ver) setSprint(s); // YPJ-345(A77):守卫为 sprint 唯一写入口,慢首响不覆盖动作后本地状态
-        setItems(its);
-        setStatuses(p.statuses);
-        setGroups(gs);
-        const l1 = tps.find((tp) => tp.level === 1)?.typeKey ?? null;
-        setL1Key(l1);
-        setTypeName(tps.find((tp) => tp.typeKey === s.typeKey)?.name ?? null);
-        // spec 0114:workflow 按本组自身类型拉取(类型纯用户配置,不得硬编码 sprint)
-        api<TypeWorkflow[]>(
-          `/api/projects/${projectKey}/group-types/${s.typeKey}/workflow`,
-        )
-          .then(setWf)
-          .catch(() => setWf([]));
-      })
-      .catch((e) => {
-        if (e instanceof ApiError && e.status === 404) setGone(true);
-        else setError(e instanceof Error ? e.message : "加载失败");
-      });
+    try {
+      // statuses 仍吃 meta(S1);meta 按项目 TTL 缓存,第二次进同项目 0 条
+      const [m, p] = await Promise.all([
+        getProjectMeta(projectKey),
+        api<GroupPage>(`/api/projects/${projectKey}/groups/${groupId}/page`),
+      ]);
+      if (sprintVer.current === ver) setSprint(toSprint(p.group)); // YPJ-345(A77):守卫为 sprint 唯一写入口,慢首响不覆盖动作后本地状态
+      setItems(p.items);
+      setStatuses(m.project.statuses);
+      // 线型是统一组 DTO(groupId):处置/开始流的候选都按 sprintId 取,必领映射(YPJ-582 返工)
+      setGroups(p.groups.map(toSprint));
+      // spec 0114:level-1 类型 key 判定叶层;类型名供「开始{类型名}」按钮
+      setL1Key(p.typeLevel === 1 ? p.group.typeKey : null);
+      setTypeName(p.typeName ?? null);
+      setWf(p.workflow ?? []);
+      setTimeline(p.timeline ?? []);
+      setBurndown(p.burndown ?? null);
+      return p;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setGone(true);
+      else setError(e instanceof Error ? e.message : "加载失败");
+      return null;
+    }
   }, [projectKey, groupId]);
 
   useEffect(() => {
+    void load();
+  }, [load]);
+
+  // YPJ-585(spec 0350):候选只认类型 key —— load() 每次 setSprint 出新对象,不能因此重拉 L+1 组
+  const parentTypeKey = sprint?.typeKey ?? null;
+  useEffect(() => {
     // spec 0114:上一层组候选按本组类型 L+1 动态拉取;无上层类型(顶层/平面)→ null
-    if (!sprint) return;
-    listParentCandidates(projectKey, sprint.typeKey)
+    if (!parentTypeKey) return;
+    listParentCandidates(projectKey, parentTypeKey)
       .then(setParentSel)
       .catch(() => setParentSel(null));
-  }, [projectKey, sprint]);
+  }, [projectKey, parentTypeKey]);
 
   return {
     sprint,
@@ -85,6 +94,9 @@ export function useSprintData(projectKey: string, groupId: string) {
     l1Key,
     typeName,
     wf,
+    burndown,
+    timeline,
+    load,
     parentSel,
     error,
     setError,
