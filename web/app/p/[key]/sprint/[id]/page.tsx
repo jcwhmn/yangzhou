@@ -62,6 +62,9 @@ export default function SprintPage() {
     l1Key,
     typeName,
     wf,
+    burndown,
+    timeline,
+    load,
     parentSel,
     error,
     setError,
@@ -207,7 +210,7 @@ export default function SprintPage() {
       });
       sprintVer.current += 1;
       setSprint(s);
-      setItems(await api<Item[]>(`/api/projects/${key}/groups/${id}/items`));
+      await load(); // YPJ-582 S2:动作后一次 page 重载(票+时间线一起新)
       setRollover(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.board.startFailed);
@@ -231,8 +234,7 @@ export default function SprintPage() {
     // spec 0261(YPJ-403):处置行必须覆盖全部非终态成员,门禁 409——入口先重拉成员,防开页后新挂入的成员漏进计划(实测 DEMO1107 复现)
     let current = items ?? [];
     try {
-      current = await api<Item[]>(`/api/projects/${key}/groups/${id}/items`);
-      setItems(current);
+      current = (await load())?.items ?? current;
     } catch {
       // 重拉失败沿用已加载列表;门禁兜底显错
     }
@@ -340,7 +342,7 @@ export default function SprintPage() {
       setBusy(false);
       return;
     }
-    setItems(await api<Item[]>(`/api/projects/${key}/groups/${id}/items`));
+    await load();
     setDisp(null);
     setConfirmFlow(null);
     setBusy(false);
@@ -366,7 +368,7 @@ export default function SprintPage() {
       setBusy(false);
       return;
     }
-    setItems(await api<Item[]>(`/api/projects/${key}/groups/${id}/items`));
+    await load();
     setDisp(null);
     setConfirmFlow(null);
     setBusy(false);
@@ -518,7 +520,7 @@ export default function SprintPage() {
         await assignSprint(key, c.itemId, now ? id : null);
       }
       setAddOpen(false);
-      setItems(await api<Item[]>(`/api/projects/${key}/groups/${id}/items`));
+      await load();
       sprintVer.current += 1; // YPJ-284:成员进出影响时间线,信号重拉
     } catch (e) {
       setError(e instanceof Error ? e.message : "更新失败");
@@ -610,8 +612,7 @@ export default function SprintPage() {
               />
 
               <SprintChartSection
-                projectKey={key}
-                groupId={id}
+                burndown={burndown}
                 items={items}
                 statusOrder={statuses.map((s) => s.name)}
               />
@@ -621,11 +622,7 @@ export default function SprintPage() {
                   projectKey={key}
                   groupId={id}
                   items={items}
-                  onAssigneeChanged={() =>
-                    api<Item[]>(`/api/projects/${key}/sprints/${id}/items`)
-                      .then(setItems)
-                      .catch(() => {})
-                  }
+                  onAssigneeChanged={() => void load()}
                 />
               )}
               <AddMembersDialog
@@ -692,11 +689,7 @@ export default function SprintPage() {
             />
           </Box>
           {/* YPJ-284(spec 0175):详情页下方时间线(组迁移+成员进出);ver bump 重拉,存量组经成员史即有数据 */}
-          <GroupHistoryLog
-            projectKey={key}
-            groupId={id}
-            ver={sprintVer.current}
-          />
+          <GroupHistoryLog rows={timeline} projectKey={key} />
         </>
       )}
     </PageShell>

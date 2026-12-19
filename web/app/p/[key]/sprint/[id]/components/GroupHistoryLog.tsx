@@ -4,22 +4,10 @@
 // 自取数;ver=页面数据版本号(sprintVer),任何影响时间线的动作都会 bump → 重拉。存量组经成员史即有数据,纯空显示空态。
 import { useEffect, useState } from "react";
 import { Box, Button, Stack, Typography } from "@mui/material";
-import { api } from "@/lib/api";
 import { fmtDateTime } from "@/components/FactRow";
+import { type SprintTimelineRow } from "../types";
 
-type Row = {
-  objectId: string;
-  kind: string; // status | member | group
-  createdAt: string;
-  from?: string | null;
-  to?: string | null;
-  source?: string | null;
-  itemTitle?: string | null;
-  itemNumber?: number | null;
-  action?: string | null; // member:join/leave;group:renamed/dates_changed/parent_changed/closure
-  reason?: string | null; // 进出原因;空=存量/不标注
-  actor?: string | null; // 操作人显示名;空=系统/存量
-};
+type Row = SprintTimelineRow;
 
 const PAGE_SIZE = 50;
 
@@ -77,32 +65,20 @@ function itemText(projectKey: string, r: Row): string {
   return `${code}${r.itemTitle ?? "—"} · ${when}`;
 }
 
+/** YPJ-582 S2(spec 0348):时间线由组页聚合一并带回,本组件不再自拉;叙事与分页不变。 */
 export function GroupHistoryLog({
+  rows,
   projectKey,
-  groupId,
-  ver,
 }: {
+  rows: SprintTimelineRow[];
   projectKey: string;
-  groupId: string;
-  ver: number;
 }) {
-  const [rows, setRows] = useState<Row[] | null>(null);
   const [visible, setVisible] = useState(PAGE_SIZE);
+  // 动作后聚合整体换新 → 回到首页量(原 ver bump 的语义)
   useEffect(() => {
-    let alive = true;
     setVisible(PAGE_SIZE);
-    api<Row[]>(`/api/projects/${projectKey}/groups/${groupId}/timeline`)
-      .then((r) => {
-        if (alive) setRows(r);
-      })
-      .catch(() => {
-        if (alive) setRows([]); // 取数失败按空态兜底,不阻塞页面
-      });
-    return () => {
-      alive = false;
-    };
-  }, [projectKey, groupId, ver]);
-  const all = rows ?? [];
+  }, [rows]);
+  const all = rows;
   const shown = all.slice(0, visible);
   return (
     <Box sx={{ mt: 3 }}>
@@ -140,7 +116,7 @@ export function GroupHistoryLog({
             </Button>
           </Box>
         )}
-        {rows !== null && rows.length === 0 && (
+        {rows.length === 0 && (
           <Typography variant="caption" color="text.secondary">
             暂无记录
           </Typography>

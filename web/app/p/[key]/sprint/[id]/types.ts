@@ -77,3 +77,37 @@ export type Disp = {
   // spec 0200:未知 fn(如 cancel)到 FINAL 的处置流按边自身 fn 发动作;缺省走 finalFnOf()
   fn?: string;
 };
+
+/** YPJ-582 S2(spec 0348):`GET /groups/{id}/page` 聚合响应(组页首屏一次拿全)。 */
+export type SprintTimelineRow = {
+  objectId: string;
+  kind: string;
+  createdAt: string;
+  from?: string | null;
+  to?: string | null;
+  source?: string | null;
+  itemTitle?: string | null;
+  itemNumber?: number | null;
+  action?: string | null;
+  reason?: string | null;
+  actor?: string | null;
+};
+
+/** 燃尽序列;组无起止日期时聚合端点返 null(不再让前端打 /metrics/burndown 拿 400)。 */
+export type BurndownPoint = { date: string; remaining: number };
+
+export type Burndown = {
+  ideal: BurndownPoint[];
+  actual: BurndownPoint[];
+};
+
+export type GroupPage = {
+  group: Sprint;
+  typeName: string | null;
+  typeLevel: number | null;
+  groups: Sprint[];
+  items: Item[];
+  workflow: TypeWorkflow[];
+  timeline: SprintTimelineRow[];
+  burndown: Burndown | null;
+};

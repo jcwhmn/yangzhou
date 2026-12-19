@@ -20,6 +20,7 @@ import java.util.UUID
 @RequestMapping("/api")
 class ItemGroupController(
     private val service: ItemGroupService,
+    private val page: GroupPageService,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
     // ---------- 类型 ----------
@@ -96,6 +97,16 @@ class ItemGroupController(
     ): ItemGroupService.GroupDto {
         projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
         return service.getGroup(key, groupId)
+    }
+
+    // YPJ-582 S2(spec 0348):组页首屏聚合(组/类型/组列表/票/workflow/时间线/燃尽一次返回)
+    @GetMapping("/projects/{key}/groups/{groupId}/page")
+    fun groupPage(
+        @PathVariable key: String,
+        @PathVariable groupId: UUID,
+    ): GroupPageService.GroupPageDto {
+        projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
+        return page.page(key, groupId)
     }
 
     @GetMapping("/projects/{key}/groups/{groupId}/timeline")

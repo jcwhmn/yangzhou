@@ -1,9 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "@/lib/api";
 import { GroupHistoryLog } from "./GroupHistoryLog";
-
-vi.mock("@/lib/api", () => ({ api: vi.fn() }));
 
 // spec 0270(YPJ-387):组时间线 actor/组级事件/前端分页。工厂缺省集中一处,被测字段显式传
 type Row = {
@@ -29,14 +26,10 @@ function makeRow(over: Partial<Row> = {}): Row {
   };
 }
 
-function renderLog(rows: Row[], ver = 1) {
-  vi.mocked(api).mockResolvedValue(rows);
-  return render(<GroupHistoryLog projectKey="YPJ" groupId="g1" ver={ver} />);
+// YPJ-582 S2(spec 0348):时间线改由组页聚合一并带回,本组件不再自拉 → 直接给 rows
+function renderLog(rows: Row[]) {
+  return render(<GroupHistoryLog projectKey="YPJ" rows={rows} />);
 }
-
-afterEach(() => {
-  vi.mocked(api).mockReset();
-});
 
 describe("GroupHistoryLog", () => {
   it("shows the actor name and falls back to 系统", async () => {
@@ -107,7 +100,7 @@ describe("GroupHistoryLog", () => {
     expect(screen.queryByText(/加载更多/)).toBeNull();
   });
 
-  it("resets paging when ver changes", async () => {
+  it("resets paging when the aggregated rows are replaced", async () => {
     const rows = Array.from({ length: 55 }, (_, i) =>
       makeRow({ objectId: `x${i}`, source: "created", to: `row-${i}` }),
     );
@@ -115,7 +108,12 @@ describe("GroupHistoryLog", () => {
     await waitFor(() => expect(screen.getByText(/加载更多\(5\)/)).toBeTruthy());
     fireEvent.click(screen.getByText(/加载更多\(5\)/));
     expect(screen.getAllByText(/row-\d+/)).toHaveLength(55);
-    view.rerender(<GroupHistoryLog projectKey="YPJ" groupId="g1" ver={2} />);
+    view.rerender(
+      <GroupHistoryLog
+        projectKey="YPJ"
+        rows={rows.map((r) => ({ ...r, actor: "系统" }))}
+      />,
+    );
     await waitFor(() =>
       expect(screen.getAllByText(/row-\d+/)).toHaveLength(50),
     );
