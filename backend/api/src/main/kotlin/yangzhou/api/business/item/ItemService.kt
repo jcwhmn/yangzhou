@@ -65,6 +65,7 @@ class ItemService(
     private val boardOrders: yangzhou.persistence.repository.BoardItemOrderRepository,
     private val groups: ItemGroupRepository,
     private val groupTypes: ItemGroupTypeRepository,
+    private val lookupCache: yangzhou.api.cache.LookupCache, // YPJ-586:sprint 归属与状态读走 574 缓存
     private val memberships: ItemGroupMemberRepository,
     private val notificationService: yangzhou.api.business.notification.NotificationService,
     private val memberHistory: yangzhou.persistence.repository.ItemGroupMemberHistoryRepository,
@@ -371,18 +372,14 @@ class ItemService(
         val lastIndex = HashMap<UUID, Int>()
         rawIds.forEachIndexed { i, id -> lastIndex[id] = i }
         val deduped = rawIds.filterIndexed { i, id -> lastIndex[id] == i }
-        val dedupedReport =
-            rawIds.filterIndexed { i, id -> lastIndex[id] != i }
-                .map { itemRepo.findByObjectId(it)?.let { i -> "${project.key}-${i.number}" } ?: it.toString() }
+        // YPJ-586:一次批量取回本次涉及的全部 item,替代下面三处逐条 findByObjectId
+        val rowsById = itemRepo.findAllByObjectIdIn(rawIds.toSet()).associateBy { it.objectId!! }
+        fun codeOf(id: UUID): String = rowsById[id]?.let { "${project.key}-${it.number}" } ?: id.toString()
+        val dedupedReport = rawIds.filterIndexed { i, id -> lastIndex[id] != i }.map(::codeOf)
         // 宽容解析:不存在/不属该项目 → 忽略
-        val valid =
-            deduped.mapNotNull { id ->
-                itemRepo.findByObjectId(id)?.takeIf { it.projectObjectId == project.objectId }
-            }
+        val valid = deduped.mapNotNull { id -> rowsById[id]?.takeIf { it.projectObjectId == project.objectId } }
         val validIds = valid.mapNotNull { it.objectId }.toSet()
-        val ignored =
-            deduped.filter { it !in validIds }
-                .map { itemRepo.findByObjectId(it)?.let { i -> "${project.key}-${i.number}" } ?: it.toString() }
+        val ignored = deduped.filter { it !in validIds }.map(::codeOf)
         // 逐列重写:同列成员按列表相对序在前,未列入按显示序接后(物化);各列位次独立从 0 起
         val appliedIds = mutableSetOf<UUID>()
         val orderedOut = mutableListOf<OrderedBoardOrder>()
@@ -520,9 +517,9 @@ class ItemService(
                 it.objectId!! to
                     it.name
             }
-        // YPJ-238(spec 0166):看板排序记忆回填(无行 = null,前端沉底按编号)
+        // YPJ-238(spec 0166):看板排序记忆回填(无行 = null,前端沉底按编号);YPJ-586:只取 visible 的行
         val boardOrderMap =
-            boardOrders.findByProjectObjectId(project.objectId!!).associate { it.itemObjectId to it.position }
+            boardOrders.findByItemObjectIdIn(visible.mapNotNull { it.objectId }).associate { it.itemObjectId to it.position }
         // YPJ-575(spec 0339 D1):生命周期时刻 SQL 下推(等价 LifecycleTimes 轮次口径,公式单点仍归 get()/甘特出口)
         val startedByItem = historyRepo
             .startedAtByItemIn(visible.mapNotNull { it.objectId }, ctx.startIds, ctx.finalIds)
@@ -767,10 +764,11 @@ class ItemService(
                     groups.findAllByObjectIdIn(rows.map { it.groupObjectId }.toSet()).associateBy { it.objectId!! }
                 }
                 // spec 0097 泄漏 4 收口:只认 sprint 归属为 live(release/自定义组不再抑制自动挂载)
-                val hasLive = rows.any { rowGroups[it.groupObjectId]?.let { g -> g.status != "completed" && g.type == level1Key(projectObjectId) } == true }
+                val l1 = level1Key(projectObjectId) // YPJ-586:提到 lambda 外(原每行各查一次)
+                val hasLive = rows.any { rowGroups[it.groupObjectId]?.let { g -> g.status != "completed" && g.type == l1 } == true }
                 if (!hasLive) {
                     val first = groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId)
-                        .firstOrNull { it.type == level1Key(projectObjectId) && it.status == "active" } // spec 0100 切片B:自动挂载只挂 level-1
+                        .firstOrNull { it.type == l1 && it.status == "active" } // spec 0100 切片B:自动挂载只挂 level-1
                     if (first != null) { // 同 create 初始归属模式(YPJ-56):save + 留痕,同事务
                         memberships.save(ItemGroupMember(groupObjectId = first.objectId!!, itemObjectId = current.objectId!!))
                         memberHistory.recordAdd(
@@ -1570,7 +1568,7 @@ class ItemService(
     )
 
     /** 项目 level-1 类型 key(spec 0100 切片B 唯一口径);无 level-1 → null(项目无 sprint 语义)。 */
-    private fun level1Key(projectObjectId: UUID): String? = groupTypes.findByProjectObjectIdAndLevel(projectObjectId, 1)?.typeKey
+    private fun level1Key(projectObjectId: UUID): String? = lookupCache.groupTypeAtLevel(projectObjectId, 1)?.typeKey // YPJ-586:走 574 缓存(写侧已逐出)
 
     fun activity(itemId: UUID): List<ActivityDto> {
         val item = itemRepo.findByObjectId(itemId) ?: throw NotFoundException("item 不存在")
@@ -1706,7 +1704,7 @@ class ItemService(
         blockedSourceItems: List<Item> = projectItems, // YPJ-571(spec 0336):list() 复用已加载 projectItems;get() 显式传全项目(YPJ-572 再收窄)
     ): ItemCtx {
         val projectObjectId = project.objectId!!
-        val statusById = statuses.findByProjectObjectIdOrderByPosition(projectObjectId).associateBy { it.objectId }
+        val statusById = lookupCache.statusesByProject(projectObjectId).associateBy { it.objectId } // YPJ-586:走 574 缓存
         // YPJ-571(spec 0336):blocked 一次快照(原 blockedItemObjectIds + blockedByMap 各自重查全项目 item/status/dependency)
         val blockedSnapshot = dependencyService.blockedSnapshot(project.key, blockedSourceItems, statusById)
         val attrNames = definitions.findByWorkspaceObjectId(project.workspaceObjectId).associate { it.objectId!! to it.name }
@@ -1719,31 +1717,18 @@ class ItemService(
                 rows.map { attrNames[it.attributeDefinitionObjectId] ?: "?" }.sorted()
             }
         val ms = memberships.findByItemObjectIdIn(itemObjectIds)
+        // YPJ-586:一次算出并复用(原在 else 分支里重查一遍 findAllByObjectIdIn,前一次结果完全未使用)
         val groupById =
             if (ms.isEmpty()) {
                 emptyMap()
             } else {
-                groups
-                    .findAllByObjectIdIn(
-                        ms
-                            .map {
-                                it.groupObjectId
-                            }.toSet(),
-                    ).associateBy { it.objectId!! }
+                groups.findAllByObjectIdIn(ms.map { it.groupObjectId }.toSet()).associateBy { it.objectId!! }
             }
         // YPJ-572(spec 0338):level-1 sprint 归属单遍历(0336 口径)抽给 buildCtx 与单票装配共用
         val (currentSprint, latestSprint) =
             if (ms.isEmpty()) {
                 emptyMap<UUID, yangzhou.persistence.ItemGroup>() to emptyMap()
             } else {
-                val groupById =
-                    groups
-                        .findAllByObjectIdIn(
-                            ms
-                                .map {
-                                    it.groupObjectId
-                                }.toSet(),
-                        ).associateBy { it.objectId!! }
                 sprintMembership(projectObjectId, ms, groupById)
             }
         return ItemCtx(project, statusById, blockedSnapshot.blockedIds, attrNames, memberMap, reqs, currentSprint, latestSprint, labelsByItem, containerIds, blockedSnapshot.blockedBy)
