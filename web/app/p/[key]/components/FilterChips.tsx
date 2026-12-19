@@ -64,6 +64,8 @@ export default function FilterChips({
           // 与 BoardCard 同源头像(首字母 + name 派生色),便于认人(原 emoji 占位无辨识度)
           avatar={<MemberAvatar name={name} size={24} />}
           label={name}
+          // 头像里的首字母会进可访问名("M me"),显式 aria-label 固定为成员名 → e2e 与读屏都稳定
+          aria-label={name}
           size="small"
           color={filter.includes(name) ? "primary" : "default"}
           onClick={() => toggleMember(name)}
