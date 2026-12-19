@@ -62,11 +62,32 @@ class FeasibilityService(
     )
 
     fun project(projectKey: String): ProjectResultDto {
+        val attrs = attributeNames()
+        return projectOf(projectKey, attrs, domainMember(attrs))
+    }
+
+    /** YPJ-594(spec 0355):批量装配版——属性名/成员 capability 提到外层,需求按项目一次查,取代逐 item 三查。 */
+    private fun projectOf(
+        projectKey: String,
+        attrs: Map<UUID, String>,
+        member: yangzhou.domain.Member,
+    ): ProjectResultDto {
         projectGuard.requireMember(projectKey)
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
-        val member = domainMember()
         val projectItems = itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!)
-        val domainItems = projectItems.map { itemToDomain(it) }
+        val reqsByItem =
+            requirementRepo
+                .findByItemObjectIdIn(projectItems.mapNotNull { it.objectId })
+                .groupBy { it.itemObjectId }
+                .mapValues { (_, rs) -> rs.toDomainRequirements(attrs) }
+        val domainItems =
+            projectItems.map { item ->
+                yangzhou.domain.Item(
+                    "${project.key}-${item.number}",
+                    item.title,
+                    reqsByItem[item.objectId].orEmpty(),
+                )
+            }
         val rollup: RollupResult =
             MatchingEngine.rollupProject(
                 yangzhou.domain.Project(project.key, domainItems),
@@ -188,8 +209,11 @@ class FeasibilityService(
      *  YPJ-442:project() 已带 requireMember,池外项目在 runCatching 处被过滤 = 按可见性聚合。 */
     fun workspaceShortfall(): List<ShortfallDto> {
         val byAttr = LinkedHashMap<String, MutableList<Pair<ProjectResultDto, ItemResultDto>>>()
+        // YPJ-594(spec 0355):属性名/成员 capability 提到循环外(原本每项目重查一次)
+        val attrs = attributeNames()
+        val member = domainMember(attrs)
         projects.findAll().map { it.key }.forEach { key ->
-            runCatching { project(key) }.getOrNull()?.let { proj ->
+            runCatching { projectOf(key, attrs, member) }.getOrNull()?.let { proj ->
                 proj.items.forEach { item ->
                     item.verdicts
                         .filter { it.kind == "gap" || it.kind == "unrated" || it.kind == "missing" }
@@ -226,11 +250,26 @@ class FeasibilityService(
 
     // ---------- 装配 ----------
 
-    fun domainMember(): yangzhou.domain.Member = domainMemberOf(memberService.current())
+    fun domainMember(): yangzhou.domain.Member = domainMember(attributeNames())
+
+    private fun attributeNames(): Map<UUID, String> = definitions.findByWorkspaceObjectId(workspaceService.required().objectId!!).associate { it.objectId!! to it.name }
+
+    private fun domainMember(attrs: Map<UUID, String>): yangzhou.domain.Member {
+        val me = memberService.current()
+        val caps =
+            capabilities.findByMemberObjectId(me.objectId!!).mapNotNull { c ->
+                attrs[c.attributeDefinitionObjectId]?.let { yangzhou.domain.Capability(yangzhou.domain.Attribute(it), c.level) }
+            }
+        return yangzhou.domain.Member(me.displayName, caps)
+    }
+
+    private fun List<yangzhou.persistence.Requirement>.toDomainRequirements(attrs: Map<UUID, String>): List<yangzhou.domain.Requirement> = mapNotNull { r ->
+        attrs[r.attributeDefinitionObjectId]?.let { yangzhou.domain.Requirement(yangzhou.domain.Attribute(it), r.minLevel) }
+    }
 
     /** 装配:任一持久层成员 → 引擎输入(候选服务复用)。 */
     fun domainMemberOf(me: yangzhou.persistence.Member): yangzhou.domain.Member {
-        val attrNames = definitions.findByWorkspaceObjectId(workspaceService.required().objectId!!).associate { it.objectId!! to it.name }
+        val attrNames = attributeNames()
         val caps =
             capabilities.findByMemberObjectId(me.objectId!!).mapNotNull { c ->
                 attrNames[c.attributeDefinitionObjectId]?.let { yangzhou.domain.Capability(yangzhou.domain.Attribute(it), c.level) }
@@ -239,15 +278,8 @@ class FeasibilityService(
     }
 
     fun itemToDomain(item: yangzhou.persistence.Item): yangzhou.domain.Item {
-        val attrs = definitions.findByWorkspaceObjectId(workspaceService.required().objectId!!).associate { it.objectId!! to it.name }
-        val reqs =
-            requirementRepo
-                .findByItemObjectId(item.objectId!!)
-                .mapNotNull { r ->
-                    attrs[r.attributeDefinitionObjectId]?.let {
-                        yangzhou.domain.Requirement(yangzhou.domain.Attribute(it), r.minLevel)
-                    }
-                }
+        val attrs = attributeNames()
+        val reqs = requirementRepo.findByItemObjectId(item.objectId!!).toDomainRequirements(attrs)
         // domain Item.objectId 就是「编号」——引擎输出直接可读
         val project = projects.findAll().firstOrNull { p -> p.objectId == item.projectObjectId }
         val number = "${project?.key ?: "?"}-${item.number}"
