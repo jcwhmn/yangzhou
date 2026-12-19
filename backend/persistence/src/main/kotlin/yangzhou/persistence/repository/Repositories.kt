@@ -431,13 +431,20 @@ interface ProjectWorkflowRuleRepository : CrudRepository<ProjectWorkflowRule, Lo
 interface NotificationRepository : CrudRepository<Notification, Long> {
     fun findByRecipientMemberObjectId(recipientMemberObjectId: UUID): List<Notification>
 
-    /** YPJ-576(spec 0341 §3.2):排序下推,逐字等价 YPJ-566「未读在前 → createdAt 降序 → id 降序」,LIMIT 50 不变。
-     *  命中 V108 idx_notification_recipient_created(created_at desc 同向)。 */
+    /** YPJ-576(spec 0341)排序语义「未读在前 → createdAt 降序 → id 降序」不变;YPJ-592(spec 0354)改写为未读/已读两段 UNION ALL(各走索引取前 50,已够外层 LIMIT),
+     *  未读段命中 V111 部分索引、已读段命中 V108 idx_notification_recipient_created,消除 (read_at IS NULL) 表达式排序。 */
     @Query(
-        """SELECT * FROM notification
-            WHERE recipient_member_object_id = :recipientMemberObjectId
-            ORDER BY (read_at IS NULL) DESC, created_at DESC, id DESC
-            LIMIT 50""",
+        """SELECT * FROM (
+            (SELECT * FROM notification
+              WHERE recipient_member_object_id = :recipientMemberObjectId AND read_at IS NULL
+              ORDER BY created_at DESC, id DESC LIMIT 50)
+            UNION ALL
+            (SELECT * FROM notification
+              WHERE recipient_member_object_id = :recipientMemberObjectId AND read_at IS NOT NULL
+              ORDER BY created_at DESC, id DESC LIMIT 50)
+          ) n
+          ORDER BY (read_at IS NULL) DESC, created_at DESC, id DESC
+          LIMIT 50""",
     )
     fun findLatestForRecipient(recipientMemberObjectId: UUID): List<Notification>
 
@@ -462,6 +469,19 @@ interface TimeEntryRepository : CrudRepository<TimeEntry, Long> {
     fun findByMemberObjectIdAndEndedAtIsNull(memberObjectId: UUID): List<TimeEntry>
 
     fun findByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<TimeEntry>
+
+    /** YPJ-592(spec 0354):report from/to 区间下推,语义逐字等价原内存过滤(闭区间,锚 started_at,区间可选)。 */
+    @Query(
+        """SELECT * FROM time_entry t
+        WHERE t.item_object_id IN (:itemObjectIds)
+          AND (CAST(:from AS timestamptz) IS NULL OR t.started_at >= :from)
+          AND (CAST(:to AS timestamptz) IS NULL OR t.started_at <= :to)""",
+    )
+    fun findByItemObjectIdInAndStartedAtRange(
+        itemObjectIds: Collection<UUID>,
+        from: Instant?,
+        to: Instant?,
+    ): List<TimeEntry>
 
     /** YPJ-575(spec 0339 D2):分钟合计下推——口径同 TimeEntryService.minutesOf(minutes 优先,否则起止折算截断取整,进行中折算到服务端同一 now)。 */
     @Query(

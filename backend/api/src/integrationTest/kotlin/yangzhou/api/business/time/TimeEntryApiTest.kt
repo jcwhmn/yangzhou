@@ -417,6 +417,14 @@ class TimeEntryApiTest : AbstractApiTest() {
         assertEquals(120, win["byMember"][0]["totalMinutes"].asLong())
         assertEquals(1, win["byDay"].size())
 
+        // 闭区间边界(spec 0354):from/to 正好压在条目 startedAt 上 → 计入;跨月大区间(含 now 补录)→ 两笔都计入
+        val edge = reportJson(authed, "CHE", "?from=2026-11-06T01:00:00Z&to=2026-11-06T01:00:00Z")
+        assertEquals(120, edge["byMember"][0]["totalMinutes"].asLong())
+        val span = reportJson(authed, "CHE", "?from=2026-10-01T00:00:00Z&to=2027-01-01T00:00:00Z")
+        assertEquals(180, span["byMember"][0]["totalMinutes"].asLong())
+        val nohit = reportJson(authed, "CHE", "?from=2026-11-07T00:00:00Z&to=2026-11-08T00:00:00Z")
+        assertEquals(0, nohit["byMember"].size())
+
         // 空项目:三空数组
         createProject(authed, "CHE2")
         val empty = reportJson(authed, "CHE2", "")

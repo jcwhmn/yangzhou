@@ -278,10 +278,8 @@ class TimeEntryService(
                 val memberItemIds = groupMembers.findByGroupObjectId(g.objectId).map { it.itemObjectId }.toSet()
                 projectItems.filter { it.objectId in memberItemIds }
             } ?: projectItems
-        val entries =
-            timeEntries
-                .findByItemObjectIdIn(rows.mapNotNull { it.objectId })
-                .filter { (from == null || !it.startedAt.isBefore(from)) && (to == null || !it.startedAt.isAfter(to)) }
+        val itemIds = rows.mapNotNull { it.objectId }
+        val entries = if (itemIds.isEmpty()) emptyList() else timeEntries.findByItemObjectIdInAndStartedAtRange(itemIds, from, to)
         val memberMap = members.findAllByObjectIdIn(entries.map { it.memberObjectId }.toSet()).associateBy { it.objectId }
         val byMember =
             entries
