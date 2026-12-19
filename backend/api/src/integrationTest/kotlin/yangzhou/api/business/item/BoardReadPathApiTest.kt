@@ -1,6 +1,7 @@
 package yangzhou.api.business.item
 
 import com.fasterxml.jackson.databind.JsonNode
+import org.junit.jupiter.api.Nested
 import org.springframework.test.web.servlet.client.RestTestClient
 import yangzhou.api.AbstractApiTest
 import kotlin.test.Test
@@ -228,6 +229,43 @@ class BoardReadPathApiTest : AbstractApiTest() {
             }
             assertEquals("FLD-1", row["number"].asText())
             assertEquals("S1", row["sprintName"].asText())
+        }
+    }
+
+    @Nested
+    inner class board {
+        /** YPJ-600(spec 0359):board 只装配看板集后,逐项派生值与 /items 同 id 行一致(前置票与父票不在看板也照常解析)。 */
+        @Test
+        fun `should match items row for board item set with off-board blocker and parent`() {
+            val authed = bootstrapAndAuth()
+            createProject(authed, "PRJ")
+            val gid = createActiveSprint(authed, "PRJ", "S1")
+            val parent = createItem(authed, "PRJ", "父票")["itemId"].asText()
+            val child = createItem(authed, "PRJ", "子票", parentItemId = parent)["itemId"].asText()
+            val blocker = createItem(authed, "PRJ", "前置票(不在看板)")["itemId"].asText()
+            assignSprint(authed, parent, gid)
+            assignSprint(authed, child, gid)
+            // 先入组再建依赖:blocked 票禁拉入(spec 0290 窄口径开工闸)
+            authed
+                .post()
+                .uri("/api/items/$parent/dependencies")
+                .body(mapOf("dependsOnItemId" to blocker))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+
+            val board = boardItemsSource(authed, "PRJ")
+            val all = get(authed, "/api/projects/PRJ/items")
+            assertEquals(2, board.size())
+            for (row in board) {
+                val id = row["itemId"].asText()
+                assertEquals(all.first { it["itemId"].asText() == id }, row, "board 行与 items 行不一致:$id")
+            }
+            val parentRow = board.first { it["itemId"].asText() == parent }
+            assertTrue(parentRow["blocked"].asBoolean())
+            assertEquals("PRJ-3", parentRow["blockedBy"][0].asText())
+            assertTrue(parentRow["container"].asBoolean())
+            assertEquals("PRJ-1", board.first { it["itemId"].asText() == child }["parentNumber"].asText())
         }
     }
 

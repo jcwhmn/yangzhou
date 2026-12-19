@@ -1092,7 +1092,7 @@ class ItemGroupService(
         val objectIds = itemRepo.findActiveObjectIdsIn(rows.map { it.itemObjectId }.toSet()).toSet()
         if (objectIds.isEmpty()) return BoardDto(activeDto, emptyList())
         // spec 0117:onBoard 收窄至 S0——有组看板=纯 active sprint 成员,标记不参与(active 分支只可达于有组项目)
-        return BoardDto(activeDto, itemService.list(key, onlyIds = objectIds))
+        return BoardDto(activeDto, itemService.listBoardItems(key, objectIds)) // YPJ-600(spec 0359):只装配看板集
     }
 
     /** spec 0141(YPJ-220):甘特范围用——看板集合的 item objectId(与 board() 同口径,含无 active 退化为非 backlog 全量)。

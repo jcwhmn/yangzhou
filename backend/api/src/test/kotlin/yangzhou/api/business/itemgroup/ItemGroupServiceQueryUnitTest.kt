@@ -350,10 +350,11 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         every { memberships.findByGroupObjectId(active.objectId!!) } returns listOf(member(active.objectId!!, a))
         every { memberships.findByGroupObjectIdIn(listOf(active.objectId!!)) } returns listOf(member(active.objectId!!, a))
         every { itemRepo.findActiveObjectIdsIn(setOf(a)) } returns listOf(a)
-        every { itemService.list("CHE", onlyIds = setOf(a)) } returns listOf(itemDto(a))
+        every { itemService.listBoardItems("CHE", setOf(a)) } returns listOf(itemDto(a))
         val out = service.board("CHE")
         assertEquals(listOf("进行中"), out.activeGroups.map { it.name })
         assertEquals(listOf(a), out.items.map { it.itemId })
+        verify(exactly = 1) { itemService.listBoardItems("CHE", setOf(a)) } // YPJ-600:board 不再走 list(onlyIds)
         assertEquals(setOf(a), service.boardItemObjectIds("CHE"))
 
         every { memberships.findByGroupObjectId(active.objectId!!) } returns emptyList()
@@ -373,6 +374,7 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         assertEquals(listOf("进行中"), out.activeGroups.map { it.name })
         assertTrue(out.items.isEmpty())
         verify(exactly = 0) { itemService.list(any(), any(), any()) }
+        verify(exactly = 0) { itemService.listBoardItems(any(), any()) }
     }
 
     @Test

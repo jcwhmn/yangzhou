@@ -509,6 +509,38 @@ class ItemService(
         if (visible.isEmpty()) return emptyList()
         // YPJ-84 决策 2:父前缀标识(同项目全量行内可解析,直接查表)
         val numberById = projectItems.associate { it.objectId to "${project.key}-${it.number}" }
+        return assemble(ctx, visible, numberById)
+    }
+
+    /** YPJ-600(spec 0359):看板批量——只按 objectId 取看板行装配,不再先拉全项目再内存裁剪。
+     * 与原 list(onlyIds) 逐字段等价:阻塞前置/父票定向补查(spec §4 语义保持清单)。 */
+    @Transactional(readOnly = true)
+    fun listBoardItems(
+        projectKey: String,
+        itemObjectIds: Set<UUID>,
+    ): List<ItemDto> {
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
+        if (itemObjectIds.isEmpty()) return emptyList()
+        val rows =
+            itemRepo
+                .findAllByObjectIdIn(itemObjectIds)
+                .filter { it.projectObjectId == project.objectId && it.deletedAt == null }
+                .sortedBy { it.number }
+        if (rows.isEmpty()) return emptyList()
+        // blocked 判定要前置票本身(可能不在看板);parentNumber 要父票
+        val ctx = buildCtx(project, rows, blockedSourceItems = rows + dependencyService.blockerTargets(rows.mapNotNull { it.objectId }))
+        val parentIds = rows.mapNotNull { it.parentObjectId }.toSet()
+        val parents = if (parentIds.isEmpty()) emptyList() else itemRepo.findAllByObjectIdIn(parentIds).filter { it.deletedAt == null }
+        val numberById = (rows + parents).associate { it.objectId to "${project.key}-${it.number}" }
+        return assemble(ctx, rows, numberById)
+    }
+
+    /** YPJ-600(spec 0359):装配尾段——list() 与 listBoardItems() 共用,保证字段与派生值一致。 */
+    private fun assemble(
+        ctx: ItemCtx,
+        visible: List<Item>,
+        numberById: Map<UUID, String>,
+    ): List<ItemDto> {
         val attrsByItem = itemAttributes.findByItemObjectIdIn(visible.mapNotNull { it.objectId }).groupBy { it.itemObjectId }
         // YPJ-575(spec 0339 D2):时间合计 SQL SUM 下推(口径同 minutesOf:进行中折算到服务端同一 now)
         val minutesByItem = timeEntries
