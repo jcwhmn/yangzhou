@@ -416,10 +416,15 @@ class ProjectService(
         val byParentKept = all.filter { it.objectId in keep }.groupBy { effectiveParent(it) }
 
         // YPJ-255(spec 0159):工时合计批量取——覆盖进度兜底分母(口径同 ItemService:minutes 优先,否则起止折算,进行中折算到 now)
+        // 空集短路:原生 @Query 不解空 IN(空项目导出/写账会 500)
         val minutesByItem =
-            timeEntries
-                .sumMinutesByItemIn(keep, java.time.Instant.now())
-                .associate { it.itemObjectId to (it.minutes ?: 0L) }
+            if (keep.isEmpty()) {
+                emptyMap()
+            } else {
+                timeEntries
+                    .sumMinutesByItemIn(keep, java.time.Instant.now())
+                    .associate { it.itemObjectId to (it.minutes ?: 0L) }
+            }
 
         // YPJ-245(spec 0152 §8.2):借锚位 = 依赖锚 ?? 父链上溯最近祖先 startDate(与前端 groupStartOf 同口径,兜底 §5.3)
         fun groupStartOf(item: yangzhou.persistence.Item): LocalDateTime? {

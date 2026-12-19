@@ -122,6 +122,15 @@ WHERE p.key = :key AND g.object_id = :groupObjectId
 - 不新增 `memberHistory` 批量查询(§3-6 实测无此 N+1;真需要时随扫尾票加)。
 - 不动 `TimeEntryService` 日期下推、通知排序、索引(YPJ-592 范围)。
 
+## 9. As-built(2026-12-19)
+
+- **A**:`DependencyService.snapshot(projectKey, items, statusById, depRows)` = `blockedSnapshot(...)` + `anchorsOf(...)` 共用一份依赖行;`blockedSnapshot` 拆成 3 参(自取依赖行)/4 参(外部给)两个重载(**不用默认参数** —— 默认表达式在 mockk 打桩阶段会被求值,`dependencies` 为 null 直接 NPE,已踩)。`predecessorAnchors` 委托 `anchorsOf`;`blockedItemObjectIds`/`blockedByMap` 行为不变。UT:`DependencyServiceUnitTest.Snapshot` 断言「一份依赖行产出 blocked+锚点」且 `verify(exactly=0) { dependencies.findByItemObjectIdIn(any()) }`。
+- **B**:`gantt` 内 `histories = historyRepo.findByItemObjectIdInOrderByCreatedAtAscIdAsc(keep)`(替换 `forProject`)、`minutesByItem = timeEntries.sumMinutesByItemIn(keep, Instant.now())`(替换全量行内存求和)。**空集必须短路**:原生 `@Query` 不解空 `IN` — 空项目导出(`ExcelExportService` 内部调 `gantt(scope=all)`)曾因此 500,由 `ExcelExportApiTest` 抓出;现 `keep.isEmpty()` 直接空 map。
+- **C**:`boardItemObjectIds` = 组 + `memberships.findByGroupObjectIdIn` + `itemRepo.findActiveObjectIdsIn` 三查询;无 active 组退化仍走 `board(key)`(该类项目无 sprint 概念,非热路径)。
+- **D**:`MetricsRepository.group(key, groupObjectId)` 单行查询(metrics 段,`:836` 后);`findGroup` 改用它。**与 590/592 无文件段重叠**:590 改 members/milestone/groupMember 段、592 改时间/通知段,本票只碰 metrics 段(且 587 的索引已合 main)。
+- **E**:`gantt` 加方法级 `@Transactional(readOnly = true)`;`MetricsService` 用**类级**只读事务(全类皆读端点,逐方法加多 10 行)。
+- 验证:`:api:test` 全绿;`:api:integrationTest` **全量 619 例绿**(11m37s);`ktlintFormat` 干净。
+
 ## 8. 开放决策(默认已给,不另行等)
 
 1. **与 YPJ-590/592 的文件冲突**:排期注「`Repositories.kt` 唯一共享文件,先合 587/590/592 再动」。实测本票**只需 +1 条查询**(§4-D,metrics 段),与 592 的「时间/通知查询段」、590 的「members/milestone/dependency/groupMember 批量化段」**均不重叠**;工时与历史的下推查询 575 已落 main,本票零新增。**默认:按本票直接改,590/592 合并后 rebase**。若坚持串行,本票只能空等 —— 需人拍板。
