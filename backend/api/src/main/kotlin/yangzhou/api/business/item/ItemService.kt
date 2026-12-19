@@ -159,6 +159,65 @@ class ItemService(
         val completedAt: String? = null,
     )
 
+    /**
+     * YPJ-600(spec 0359 §6-A):看板卡片投影——恰好前端 `web/app/p/[key]/types.ts` Item 消费的 23 字段;
+     * 详情 nav 桶复用同一投影(前端同型)。加字段前先确认看板真读:board 响应体曾因 `description` 独占 65.7%。
+     */
+    data class ItemCardDto(
+        val itemId: UUID,
+        val number: String,
+        val title: String,
+        val status: String,
+        val assignee: String?,
+        val assigneeColor: String?,
+        val assigneeDisabled: Boolean,
+        val parentItemId: UUID?,
+        val parentNumber: String?,
+        val requirements: List<RequirementDto>,
+        val labels: List<String>,
+        val feasSignal: String?,
+        val dueDate: String?,
+        val overdue: Boolean,
+        val dueSoon: Boolean,
+        val estimateValue: Double?,
+        val estimateUnit: String?,
+        val boardOrder: Int?,
+        val blocked: Boolean,
+        val blockedBy: List<String>,
+        val sprintName: String?,
+        val closeReason: String?,
+        val closeNote: String?,
+    ) {
+        companion object {
+            /** 字段白名单单点(spec 0359 §6-A)。 */
+            fun of(d: ItemDto) = ItemCardDto(
+                itemId = d.itemId,
+                number = d.number,
+                title = d.title,
+                status = d.status,
+                assignee = d.assignee,
+                assigneeColor = d.assigneeColor,
+                assigneeDisabled = d.assigneeDisabled,
+                parentItemId = d.parentItemId,
+                parentNumber = d.parentNumber,
+                requirements = d.requirements,
+                labels = d.labels,
+                feasSignal = d.feasSignal,
+                dueDate = d.dueDate,
+                overdue = d.overdue,
+                dueSoon = d.dueSoon,
+                estimateValue = d.estimateValue,
+                estimateUnit = d.estimateUnit,
+                boardOrder = d.boardOrder,
+                blocked = d.blocked,
+                blockedBy = d.blockedBy,
+                sprintName = d.sprintName,
+                closeReason = d.closeReason,
+                closeNote = d.closeNote,
+            )
+        }
+    }
+
     @Transactional
     fun create(
         projectKey: String,
@@ -518,7 +577,7 @@ class ItemService(
     fun listBoardItems(
         projectKey: String,
         itemObjectIds: Set<UUID>,
-    ): List<ItemDto> {
+    ): List<ItemCardDto> {
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         if (itemObjectIds.isEmpty()) return emptyList()
         val rows =
@@ -532,7 +591,7 @@ class ItemService(
         val parentIds = rows.mapNotNull { it.parentObjectId }.toSet()
         val parents = if (parentIds.isEmpty()) emptyList() else itemRepo.findAllByObjectIdIn(parentIds).filter { it.deletedAt == null }
         val numberById = (rows + parents).associate { it.objectId to "${project.key}-${it.number}" }
-        return assemble(ctx, rows, numberById)
+        return assemble(ctx, rows, numberById).map(ItemCardDto::of)
     }
 
     /** YPJ-600(spec 0359):装配尾段——list() 与 listBoardItems() 共用,保证字段与派生值一致。 */

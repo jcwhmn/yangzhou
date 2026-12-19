@@ -350,7 +350,7 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         every { memberships.findByGroupObjectId(active.objectId!!) } returns listOf(member(active.objectId!!, a))
         every { memberships.findByGroupObjectIdIn(listOf(active.objectId!!)) } returns listOf(member(active.objectId!!, a))
         every { itemRepo.findActiveObjectIdsIn(setOf(a)) } returns listOf(a)
-        every { itemService.listBoardItems("CHE", setOf(a)) } returns listOf(itemDto(a))
+        every { itemService.listBoardItems("CHE", setOf(a)) } returns listOf(ItemService.ItemCardDto.of(itemDto(a)))
         val out = service.board("CHE")
         assertEquals(listOf("进行中"), out.activeGroups.map { it.name })
         assertEquals(listOf(a), out.items.map { it.itemId })

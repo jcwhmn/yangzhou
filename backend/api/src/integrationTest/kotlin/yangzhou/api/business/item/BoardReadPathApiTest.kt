@@ -208,28 +208,39 @@ class BoardReadPathApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `字段完整——board 与 items 抽验关键字段不缺失`() {
+    fun `字段集——board 恰为卡片投影 23 字段,items 仍全量(spec 0359 §6-A)`() {
         val authed = bootstrapAndAuth()
         createProject(authed, "FLD")
         val gid = createActiveSprint(authed, "FLD", "S1")
         val item = createItem(authed, "FLD", "字段票")["itemId"].asText()
         assignSprint(authed, item, gid)
 
-        for (source in listOf(boardItemsSource(authed, "FLD"), get(authed, "/api/projects/FLD/items"))) {
-            val row = source.first { it["itemId"].asText() == item }
-            for (
-            field in
+        val card =
             listOf(
-                "itemId", "number", "title", "status", "blocked", "blockedBy", "requirements",
-                "labels", "parentItemId", "sprintId", "sprintName", "boardOrder", "startedAt",
-                "createdAt", "onBoard",
+                "itemId", "number", "title", "status", "assignee", "assigneeColor", "assigneeDisabled",
+                "parentItemId", "parentNumber", "requirements", "labels", "feasSignal", "dueDate", "overdue",
+                "dueSoon", "estimateValue", "estimateUnit", "boardOrder", "blocked", "blockedBy",
+                "sprintName", "closeReason", "closeNote",
             )
-            ) {
-                assertTrue(row.has(field), "缺字段 $field")
-            }
-            assertEquals("FLD-1", row["number"].asText())
-            assertEquals("S1", row["sprintName"].asText())
+        val boardRow = boardItemsSource(authed, "FLD").first { it["itemId"].asText() == item }
+        val boardKeys = boardRow.fieldNames().asSequence().toList().sorted()
+        assertEquals(card.sorted(), boardKeys, "board 卡片字段集应恰为 23 字段")
+        assertEquals("FLD-1", boardRow["number"].asText())
+        assertEquals("S1", boardRow["sprintName"].asText())
+
+        val listRow = get(authed, "/api/projects/FLD/items").first { it["itemId"].asText() == item }
+        for (
+        field in
+        listOf(
+            "itemId", "number", "title", "status", "blocked", "blockedBy", "requirements",
+            "labels", "parentItemId", "sprintId", "sprintName", "boardOrder", "startedAt",
+            "createdAt", "onBoard",
+        )
+        ) {
+            assertTrue(listRow.has(field), "items 缺字段 $field")
         }
+        assertEquals("FLD-1", listRow["number"].asText())
+        assertEquals("S1", listRow["sprintName"].asText())
     }
 
     @Nested
@@ -257,14 +268,17 @@ class BoardReadPathApiTest : AbstractApiTest() {
             val board = boardItemsSource(authed, "PRJ")
             val all = get(authed, "/api/projects/PRJ/items")
             assertEquals(2, board.size())
+            val cardKeys = board.first().fieldNames().asSequence().toList()
             for (row in board) {
                 val id = row["itemId"].asText()
-                assertEquals(all.first { it["itemId"].asText() == id }, row, "board 行与 items 行不一致:$id")
+                val listRow = all.first { it["itemId"].asText() == id }
+                val picked = json.createObjectNode()
+                cardKeys.forEach { picked.set<JsonNode>(it, listRow[it]) }
+                assertEquals(picked, row, "board 行与 items 行同字段不一致:$id")
             }
             val parentRow = board.first { it["itemId"].asText() == parent }
             assertTrue(parentRow["blocked"].asBoolean())
             assertEquals("PRJ-3", parentRow["blockedBy"][0].asText())
-            assertTrue(parentRow["container"].asBoolean())
             assertEquals("PRJ-1", board.first { it["itemId"].asText() == child }["parentNumber"].asText())
         }
     }

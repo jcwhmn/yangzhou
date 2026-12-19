@@ -929,8 +929,7 @@ class ItemServiceUnitTest {
             assertEquals("CHE-1", dtos[1].parentNumber)
             assertTrue(dtos[0].blocked)
             assertEquals(listOf("CHE-3"), dtos[0].blockedBy)
-            assertTrue(dtos[0].container) // 父票派生不受入参集合限制
-            assertTrue(!dtos[1].container)
+            // 卡片投影不含 container(前端不读);字段集由集成「字段集」用例守
             // 阻塞前置不在看板:以「看板行 + 前置票」建快照
             verify(exactly = 1) { dependencyService.blockedSnapshot("CHE", match<List<Item>> { it.size == 3 }, any()) }
         }

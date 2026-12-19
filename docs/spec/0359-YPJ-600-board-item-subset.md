@@ -7,7 +7,9 @@
 | # | 文件 | 改动 |
 |---|---|---|
 | 1 | `backend/api/.../item/ItemService.kt` | 拆出 `assemble()` 装配尾段;新增 `listBoardItems(projectKey, ids)`——按下推 id 取行 + 定向取阻塞前置/父票 + 只对看板集建 ctx |
-| 2 | `backend/api/.../itemgroup/ItemGroupService.kt` | `board()` 改调 `listBoardItems`(无 active 组退化分支不变) |
+| 2 | `backend/api/.../itemgroup/ItemGroupService.kt` | `board()` 改调 `listBoardItems`(无 active 组退化分支不变);`BoardDto.items` 降型为 `ItemCardDto` |
+| 2b | `backend/api/.../item/ItemService.kt` | 新增 `ItemCardDto`(看板卡片投影,字段白名单单点 `of(ItemDto)`) |
+| 2c | `backend/api/.../item/ItemDetailService.kt` | 详情 `nav` 桶复用同一投影(`NavDto.items: List<ItemCardDto>`;backlog/组桶降型保持一致) |
 | 3 | `backend/api/src/integrationTest/.../BoardReadPathApiTest.kt` | 追加「board 与 items 逐项字段/派生值一致」锁;**P2 落地后**「字段完整」断言改按新契约 |
 | 4 | `backend/api/src/integrationTest/.../ItemServiceQueryApiTest`(或就近) | 若拆 `assemble` 触达单元测试则同步 |
 | 5 | `backend/script/api.http` | board 段补一条断言说明(响应字段集) |
@@ -83,23 +85,29 @@ assemble(project, ctx, rows, numbersByItem)                    # 与原尾段同
 3. 复测(596 口径:20 预热 + 8 次,p50/p95 + 表扫描):p95 ≤ 300 ms,p50 明显下降,语句数与扫描数不增加。
 4. `web/e2e/board-order.spec.ts` 归 QA。
 
-## 6. P2(契约变更,待用户拍板 → 未拍板不做)
+## 6. P2(契约变更,**2026-12-20 用户拍板选 A**)
 
-board 的 `items` 元素类型从 `ItemDto` 收成 `BoardItemDto`(字段集 = 看板前端 `web/app/p/[key]/types.ts` 的 `Item` 实际消费字段)。两档可选:
+board 的 `items` 元素类型从 `ItemDto` 收成 `ItemCardDto`(字段集 = 看板前端 `web/app/p/[key]/types.ts` 的 `Item` 实际消费字段)。
 
-| 档 | 字段集 | 预计响应体 | 变化 |
+| 档 | 字段集 | 响应体 | 变化 |
 |---|---|---|---|
-| A 推荐 | 23 字段:`itemId, parentItemId, parentNumber, number, title, status, assignee, assigneeColor, assigneeDisabled, requirements, labels, feasSignal, dueDate, overdue, dueSoon, estimateValue, estimateUnit, boardOrder, blocked, blockedBy, sprintName, closeReason, closeNote` | **22.4 KB(−80.7%)** | 去掉 `description`(65.7%)与 17 个看板不读字段 |
-| B 保守 | A + `sprintId, startedAt, completedAt, createdAt, onDate(onBoard)`(保住 571「board↔items 字段齐全」锁) | 39.3 KB(−66%) | 只去掉 `description` 与明显无用段 |
-| C 不裁 | 维持 `ItemDto` | 116.5 KB | 只做 §3 |
+| **A ✓ 已拍板** | 23 字段:`itemId, parentItemId, parentNumber, number, title, status, assignee, assigneeColor, assigneeDisabled, requirements, labels, feasSignal, dueDate, overdue, dueSoon, estimateValue, estimateUnit, boardOrder, blocked, blockedBy, sprintName, closeReason, closeNote` | **22,445 B(−80.7%)**(同 38 卡 prod 载荷逐字段投影实测) | 去掉 `description`(65.7%)与 17 个看板不读字段 |
+| B 未选 | A + `sprintId, startedAt, completedAt, createdAt, onBoard` | 39,292 B(−66%) | — |
+| C 未选 | 维持 `ItemDto` | 116,496 B | 只做 §3 |
 
 - 影响:`web` 侧 `types.ts` 已是窄类型,前端无需改动;其他消费方只有 e2e/api.http 断言与 `BoardReadPathApiTest`「字段完整」用例需按新契约改写。
 - 风险:若有第三方/脚本依赖 `board.items[].description`,会变 null → 需 user 确认(代码内未发现)。
 
 ## 7. 开放决策
 
-1. **P2 选 A / B / C**(默认 C = 本 PR 只做 P1)——**待用户拍板**。
+1. ~~P2 选 A / B / C~~ → **用户 2026-12-20 拍板 A**,已实现。
 2. 同型反模式「组页 `items()` 也是先 `findActiveObjectIdsIn` 再 `list(onlyIds)`(全项目 ctx)」——票外,建议另立票(本票不动,防顺手重构)。
+
+## 7b. P2-A 实现要点(改前已过目)
+
+- 投影单点:`ItemService.ItemCardDto.of(ItemDto)`,看板与详情 `nav` 桶共用(前端 `types.ts` 同型)。
+- 副作用声明:详情 `nav` 的 backlog/组桶随之降型(59 项全量 → 23 字段)。仓内消费方只有 `useItemNav`(读 `boardOrder/number/status/assignee/labels/blocked` 等,均在内),`api.http` 只断 `nav.source`;未发现第三方依赖 `nav.items[].description`。
+- 被改断言:`BoardReadPathApiTest` 字段集用例(board 恰 23 字段 / items 仍全量)、`ItemGroupApiTest`/搜索结果不涉、`api.http` board 段断言。
 
 ## 8. As-built(2026-12-20 06:5x)
 

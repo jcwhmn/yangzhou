@@ -1793,16 +1793,16 @@ Content-Type: application/json
 GET {{host}}/api/dashboard
 Authorization: Bearer {{token}}
 
-### 看板(YPJ-29 spec 0023;active sprint 的 items,无 active → 全量降级;YPJ-600 spec 0359:只装配看板集,响应字段仍与 items 同形)
+### 看板(YPJ-29 spec 0023;active sprint 的 items,无 active → 全量降级;YPJ-600 spec 0359:只装配看板集 + 卡片投影 23 字段)
 GET {{host}}/api/projects/{{pkey}}/board
 Authorization: Bearer {{token}}
 
 > {%
     if (!Array.isArray(response.body.items)) throw new Error("board 缺 items 数组");
     if (response.body.items.length) {
-      const want = ["itemId","number","title","description","status","type","assignee","parentItemId","requirements","attributes","labels","gitRefs","blocked","blockedBy","sprintId","sprintName","boardOrder","onBoard","startedAt","completedAt","createdAt","totalMinutes","milestoneIds","warnings"];
-      const miss = want.filter((k) => !(k in response.body.items[0]));
-      if (miss.length) throw new Error("board item 缺字段:" + miss.join(","));
+      const want = ["assignee","assigneeColor","assigneeDisabled","blocked","blockedBy","boardOrder","closeNote","closeReason","dueDate","dueSoon","estimateUnit","estimateValue","feasSignal","itemId","labels","number","overdue","parentItemId","parentNumber","requirements","sprintName","status","title"];
+      const got = Object.keys(response.body.items[0]).sort();
+      if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error("board 卡片投影应恰好 23 字段,实际 " + JSON.stringify(got));
     }
 %}
 
