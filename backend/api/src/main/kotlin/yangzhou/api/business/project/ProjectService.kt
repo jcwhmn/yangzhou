@@ -296,7 +296,7 @@ class ProjectService(
                     defaultStartOffsetMinutes = request.defaultStartOffsetMinutes ?: project.defaultStartOffsetMinutes,
                 ),
             )
-        lookupCache.evictProject(saved.key)
+        lookupCache.evictProject(saved)
         return get(saved.key)
     }
 
