@@ -566,6 +566,29 @@ Authorization: Bearer {{token}}
     if (JSON.stringify(keys) !== JSON.stringify(want)) throw new Error("view=nav 投影应恰好 6 字段 " + JSON.stringify(want) + ",实际 " + JSON.stringify(keys));
  %}
 
+### item 列表——条件 GET(YPJ-593 spec 0357):首打 200 带弱 ETag + private,no-store
+GET {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+
+> {%
+    const tag = response.headers.valueOf("ETag");
+    const cache = response.headers.valueOf("Cache-Control");
+    if (response.status !== 200) throw new Error("首打应 200,实际 " + response.status);
+    if (!tag || tag.indexOf('W/"') !== 0) throw new Error("应带弱 ETag,实际 " + tag);
+    if (!cache || cache.indexOf("no-store") < 0) throw new Error("Cache-Control 应含 no-store,实际 " + cache);
+    client.global.set("etagItems", tag);
+%}
+
+### 同版本再打:If-None-Match 命中 304 且无体
+GET {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+If-None-Match: {{etagItems}}
+
+> {%
+    if (response.status !== 304) throw new Error("同版本再打应 304,实际 " + response.status);
+    if (response.body && response.body.length) throw new Error("304 不应有体");
+%}
+
 ### item 详情
 GET {{host}}/api/items/{{itemId}}
 Authorization: Bearer {{token}}
@@ -593,6 +616,22 @@ Content-Type: application/json
 {
   "title": "写前端看板(改)"
 }
+
+> {%
+    if (response.status !== 200) throw new Error("改标题应 200,实际 " + response.status);
+%}
+
+### 写后旧 If-None-Match 不命中:200 + 新 ETag(YPJ-593 spec 0357)
+GET {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+If-None-Match: {{etagItems}}
+
+> {%
+    if (response.status !== 200) throw new Error("写后旧 ETag 应 200,实际 " + response.status);
+    const fresh = response.headers.valueOf("ETag");
+    if (fresh === client.global.get("etagItems")) throw new Error("写后 ETag 应换,仍是 " + fresh);
+    client.global.set("etagItems", fresh);
+%}
 
 ### 预估:设置(成对 value+unit,快照语义;YPJ-186)
 PATCH {{host}}/api/items/{{itemId}}
@@ -1796,6 +1835,22 @@ Authorization: Bearer {{token}}
 ### 看板(YPJ-29 spec 0023;active sprint 的 items,无 active → 全量降级)
 GET {{host}}/api/projects/{{pkey}}/board
 Authorization: Bearer {{token}}
+
+> {%
+    const tag = response.headers.valueOf("ETag");
+    if (response.status !== 200 || !tag) throw new Error("看板首打应 200 带 ETag,实际 " + response.status + " / " + tag);
+    client.global.set("etagBoard", tag);
+%}
+
+### 看板同版本再打:If-None-Match 命中 304 且无体(YPJ-593 spec 0357)
+GET {{host}}/api/projects/{{pkey}}/board
+Authorization: Bearer {{token}}
+If-None-Match: {{etagBoard}}
+
+> {%
+    if (response.status !== 304) throw new Error("看板同版本再打应 304,实际 " + response.status);
+    if (response.body && response.body.length) throw new Error("304 不应有体");
+%}
 
 ### ============ 12. GitHub(V6 配置 + V16-2 按需拉取;轮询兑底见 application.yml yangzhou.github) ============
 ### 前置(2026-11-28 修正):①CLI 跑须 `-e <env>` 激活环境,且 `-v/-p` 显式指 env 文件(ijhttp 不自动发现);②token 真值在 gitignored http-client.private.env.json;③挂载仓须真实存在且 PAT 可写(现挂 jcwhmn/demo,可废弃沙盒)。缺任一 → 建分支 400「GitHub API 错误(401/404)」→ attachRepo/attachRef 不回填 → 补挂例级联未解析,属预期
