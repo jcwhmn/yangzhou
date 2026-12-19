@@ -47,3 +47,10 @@
 2. **同一请求内顺序**:载荷按发布序逐个在提交后执行,通知顺序与改前一致(同线程,无 @Async)。
 3. **活动行的 `reason`/`actorId` 可空**原样透传,`ItemActivityLogger.log` 签名未变。
 4. **其余写路径仍同步写**:创建/评论/发布/GitHub 联动等留在事务内,票面「逐步」。
+
+## 6. As-built
+
+1. 实现件:`PostCommitEffect.kt`(6 类载荷)/ `PostCommitEffects.kt`(业务侧入口)/ `PostCommitListener.kt`(`AFTER_COMMIT` + `REQUIRES_NEW`);`ItemService` assign/update 全部通知与活动行改走 `effects.*`,共 11 处调用点。
+2. `ItemServiceUnitTest` 将 11 处断言从 `notificationService.notify*` / `activityRepo.save` 改为 `effects.*` 载荷逐参相等(活动行断言改用字符串直比,避开 mockk 可空 slot 的泛型坑)。新增 `PostCommitListenerTest`(6 类分发 + 两类失败吞咽 + 载荷自带 itemObjectId)。
+3. 集成验证:`NotificationApiTest`(assign 后未读计数)在真实事务下通过 → 证明提交后监听器确实执行且通知不丢。全量 `integrationTest` **619 / 0 fail**(12m55s),`build` 绿。
+4. matcher 纪律:mockk `verify` 里 `capture(slot<String?>)` 对可空参数编译不过 → 一律改用字面值直接匹配。
