@@ -1,6 +1,7 @@
 "use client";
 
 // YPJ-319(spec 0196):项目内面包屑 主页 › 项目名 › 当前页。非 item 页经 ProjectToolbar 左槽挂载;item 页(无 toolbar,YPJ-276)由 layout 以细条挂载
+// YPJ-584:前置元素(侧栏收起钮)一律由调用方包在 Breadcrumbs **外面**——MUI 把 children 都算进 maxItems,塞进里面会把「首页/项目名」折成 `…`
 import { Breadcrumbs, Link as MuiLink, Typography } from "@mui/material";
 import Link from "next/link";
 import { t } from "@/lib/texts";
@@ -10,14 +11,11 @@ export function ProjectBreadcrumbs({
   projectKey,
   projectName,
   current,
-  leading,
 }: {
   projectKey: string;
   projectName: string | null;
   /** 当前页名;null = 未知路由段,不渲染末节点 */
   current: string | null;
-  /** YPJ-534:面包屑前置元素(如侧栏收起钮);不参与省略 */
-  leading?: React.ReactNode;
 }) {
   return (
     <Breadcrumbs
@@ -28,7 +26,6 @@ export function ProjectBreadcrumbs({
         "& .MuiBreadcrumbs-li": { fontSize: tokens.font.base },
       }}
     >
-      {leading}
       <MuiLink
         component={Link}
         prefetch={false}

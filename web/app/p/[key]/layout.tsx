@@ -822,27 +822,34 @@ export default function ProjectLayout({
           {/* YPJ-534(用户反馈定稿):收起/展开钮同位——固定在面包屑行左端;收起后钮仍在原位,图标 ‹/› 随态切换 */}
           {/^\/p\/[^/]+\/i\/[^/]+$/.test(pathname) && (
             <Box sx={{ px: 3, pt: 1 }}>
-              <ProjectBreadcrumbs
-                leading={
-                  <IconButton
-                    size="small"
-                    aria-label={navOpen ? "收起侧栏" : "展开侧栏"}
-                    data-testid={navOpen ? "nav-collapse" : "nav-expand"}
-                    onClick={toggleNav}
-                  >
-                    {navOpen ? (
-                      <ChevronLeftIcon fontSize="small" />
-                    ) : (
-                      <ChevronRightIcon fontSize="small" />
-                    )}
-                  </IconButton>
-                }
-                projectKey={String(key)}
-                projectName={projName}
-                current={(
-                  pathname.match(/\/i\/([^/]+)$/)?.[1] ?? ""
-                ).toUpperCase()}
-              />
+              {/* YPJ-584:收起钮在 Breadcrumbs 外面——MUI 把 children 都算进 maxItems=3,塞进里面会把「首页/项目名」折成 `…` */}
+              <Stack
+                direction="row"
+                spacing={0.5}
+                alignItems="center"
+                sx={{ minWidth: 0 }}
+              >
+                <IconButton
+                  size="small"
+                  aria-label={navOpen ? "收起侧栏" : "展开侧栏"}
+                  data-testid={navOpen ? "nav-collapse" : "nav-expand"}
+                  onClick={toggleNav}
+                  sx={{ flexShrink: 0 }}
+                >
+                  {navOpen ? (
+                    <ChevronLeftIcon fontSize="small" />
+                  ) : (
+                    <ChevronRightIcon fontSize="small" />
+                  )}
+                </IconButton>
+                <ProjectBreadcrumbs
+                  projectKey={String(key)}
+                  projectName={projName}
+                  current={(
+                    pathname.match(/\/i\/([^/]+)$/)?.[1] ?? ""
+                  ).toUpperCase()}
+                />
+              </Stack>
             </Box>
           )}
           {!/^\/p\/[^/]+\/i\/[^/]+$/.test(pathname) && (
