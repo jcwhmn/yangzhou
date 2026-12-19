@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, Chip, Stack } from "@mui/material";
+import { MemberAvatar } from "@/components/MemberAvatar";
 import { t } from "@/lib/texts";
 import { BLOCKED_LABEL } from "@/components/BlockedChip";
 import type { Filter } from "../types";
@@ -60,7 +61,9 @@ export default function FilterChips({
       {memberOptions.map((name) => (
         <Chip
           key={name}
-          label={`👤 ${name}`}
+          // 与 BoardCard 同源头像(首字母 + name 派生色),便于认人(原 emoji 占位无辨识度)
+          avatar={<MemberAvatar name={name} size={24} />}
+          label={name}
           size="small"
           color={filter.includes(name) ? "primary" : "default"}
           onClick={() => toggleMember(name)}
