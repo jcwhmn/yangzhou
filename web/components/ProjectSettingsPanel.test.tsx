@@ -8,13 +8,20 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
+import { evictProjectMeta } from "@/lib/projectMeta";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
 
 /** spec 0222 P1–P17:项目设置(开关/工作量刻度/缺省预估/保存体)。 */
 vi.mock("@/lib/api", () => ({ api: vi.fn() }));
+// YPJ-582 S1(spec 0348):项目开关/刻度属 meta,保存后必须 evict 缓存
+vi.mock("@/lib/projectMeta", () => ({ evictProjectMeta: vi.fn() }));
 const apiMock = vi.mocked(api);
+const evictMock = vi.mocked(evictProjectMeta);
 // vitest 5.1.2:重置放 beforeEach 时,被 mock 拒绝但组件已 catch 的 promise 仍记测试错误 → 放 afterEach
-afterEach(() => apiMock.mockReset());
+afterEach(() => {
+  apiMock.mockReset();
+  evictMock.mockReset();
+});
 
 const PROJECT = "/api/projects/P1";
 const SETTINGS = "/api/projects/P1/settings";
@@ -278,6 +285,8 @@ describe("ProjectSettingsPanel", () => {
       milestoneEnabled: true,
       estimateRequired: true,
     });
+    // YPJ-582 S1(spec 0348):保存成功即失效 meta 缓存,否则开关 5 分钟内不生效
+    expect(evictMock).toHaveBeenCalledWith("P1");
   });
 
   it("P12:缺省预估区:档位/单位显示回退,偏移只留数字", async () => {

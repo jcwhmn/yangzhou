@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { getSprint, listGroups, listParentCandidates } from "@/lib/sprints";
+import { getProjectMeta } from "@/lib/projectMeta";
 import {
   type Item,
   type Sprint,
@@ -39,16 +40,17 @@ export function useSprintData(projectKey: string, groupId: string) {
     Promise.all([
       getSprint(projectKey, groupId),
       api<Item[]>(`/api/projects/${projectKey}/groups/${groupId}/items`),
-      api<{ statuses: Status[] }>(`/api/projects/${projectKey}`),
+      // YPJ-582 S1(spec 0348):statuses 改吃 meta(不再单拉 /api/projects/{key})
+      getProjectMeta(projectKey),
       listGroups(projectKey),
       api<{ typeKey: string; name: string; level: number | null }[]>(
         `/api/projects/${projectKey}/group-types`,
       ),
     ])
-      .then(([s, its, p, gs, tps]) => {
+      .then(([s, its, m, gs, tps]) => {
         if (sprintVer.current === ver) setSprint(s); // YPJ-345(A77):守卫为 sprint 唯一写入口,慢首响不覆盖动作后本地状态
         setItems(its);
-        setStatuses(p.statuses);
+        setStatuses(m.project.statuses);
         setGroups(gs);
         const l1 = tps.find((tp) => tp.level === 1)?.typeKey ?? null;
         setL1Key(l1);

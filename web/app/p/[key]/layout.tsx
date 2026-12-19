@@ -38,8 +38,18 @@ import {
   type GroupNode,
   type TreeSprint,
 } from "@/lib/sprints";
-import type { Milestone } from "@/components/MilestonePage";
+import { evictProjectMeta, getProjectMeta } from "@/lib/projectMeta";
 import { ProjectSettingsDialog } from "@/components/ProjectSettingsDialog";
+
+/** 侧栏只用到这几个字段(YPJ-582 S1:改吃 `meta.milestones`,不再单拉 /milestones)。 */
+type MilestoneNav = {
+  milestoneId: string;
+  name: string;
+  status: string;
+  targetDate: string | null;
+  overdue: boolean;
+  dueSoon: boolean;
+};
 import {
   ProjectToolbar,
   ProjectToolbarContext,
@@ -86,7 +96,7 @@ export default function ProjectLayout({
   // YPJ-150 案B:level-1 类型完全用户配置——段头显示类型名;无类型 → 无段(null=加载中不渲染)
   const [l1, setL1] = useState<{ name: string } | null>(null);
   const [items, setItems] = useState<NavItem[]>([]);
-  const [milestones, setMilestones] = useState<Milestone[]>([]);
+  const [milestones, setMilestones] = useState<MilestoneNav[]>([]);
   // YPJ-201(spec 0134):侧栏 Releases 段——planned 行,最多显 3 条超出折叠
   const [releases, setReleases] = useState<
     {
@@ -185,17 +195,17 @@ export default function ProjectLayout({
       });
   };
 
+  // YPJ-582 S1(spec 0348):项目 flags/状态/里程碑 改吃 meta(580 S2 产物,按项目 5 分钟 TTL 缓存),
+  // 不再各自单拉 `/api/projects/{key}` 与 `/milestones`。
   const loadFlags = () => {
-    api<{
-      projectId: string;
-      name: string;
-      releaseEnabled: boolean;
-      milestoneEnabled: boolean;
-    }>(`/api/projects/${key}`)
-      .then((p) => {
-        setProjectId(p.projectId);
-        setProjName(p.name ?? null);
-        setFlags({ release: p.releaseEnabled, milestone: p.milestoneEnabled });
+    getProjectMeta(key)
+      .then((m) => {
+        setProjectId(m.project.projectId);
+        setProjName(m.project.name ?? null);
+        setFlags({
+          release: m.project.releaseEnabled,
+          milestone: m.project.milestoneEnabled,
+        });
       })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 403) setForbidden(true);
@@ -205,8 +215,21 @@ export default function ProjectLayout({
   };
 
   const loadMilestones = () => {
-    api<Milestone[]>(`/api/projects/${key}/milestones`)
-      .then(setMilestones)
+    getProjectMeta(key)
+      .then((m) =>
+        setMilestones(
+          m.milestones.map(
+            ({ milestoneId, name, status, targetDate, overdue, dueSoon }) => ({
+              milestoneId,
+              name,
+              status,
+              targetDate: targetDate ?? null,
+              overdue,
+              dueSoon,
+            }),
+          ),
+        ),
+      )
       .catch(() => setMilestones([]));
   };
 
@@ -285,7 +308,10 @@ export default function ProjectLayout({
 
   // YPJ-176:milestone 页建/改/删(含完成接棒级联)后广播 milestones-changed,sidebar 即时重拉(YPJ-74 同型)
   useEffect(() => {
-    const onMilestonesChanged = () => loadMilestones();
+    const onMilestonesChanged = () => {
+      evictProjectMeta(key); // 里程碑属 meta:不 evict 会 5 分钟内显示旧列表
+      loadMilestones();
+    };
     window.addEventListener("milestones-changed", onMilestonesChanged);
     const onReleasesChanged = () => loadReleases();
     window.addEventListener("releases-changed", onReleasesChanged);

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError } from "@/lib/api";
 import { getSprint, listGroups, listParentCandidates } from "@/lib/sprints";
+import { getProjectMeta } from "@/lib/projectMeta";
 
 import type { Item, Sprint, Status, TypeWorkflow } from "../types";
 import { useSprintData } from "./useSprintData";
@@ -17,10 +18,13 @@ vi.mock("@/lib/sprints", () => ({
   listGroups: vi.fn(),
   listParentCandidates: vi.fn(),
 }));
+// YPJ-582 S1(spec 0348):statuses 改由 meta 提供(原 /api/projects/{key} 那条不再发)
+vi.mock("@/lib/projectMeta", () => ({ getProjectMeta: vi.fn() }));
 const apiMock = vi.mocked(api);
 const getSprintMock = vi.mocked(getSprint);
 const listGroupsMock = vi.mocked(listGroups);
 const listParentCandidatesMock = vi.mocked(listParentCandidates);
+const getProjectMetaMock = vi.mocked(getProjectMeta);
 
 const sprint = (overrides: Partial<Sprint> = {}): Sprint =>
   ({
@@ -54,6 +58,9 @@ beforeEach(() => {
   getSprintMock.mockResolvedValue(sprint());
   listGroupsMock.mockResolvedValue(groups);
   listParentCandidatesMock.mockResolvedValue(null);
+  getProjectMetaMock.mockResolvedValue({
+    project: { statuses: [status("To Do")] },
+  } as never);
   apiMock.mockImplementation(async (url) => {
     if (url.endsWith("/items")) return items;
     if (url.endsWith("/group-types")) return types;
