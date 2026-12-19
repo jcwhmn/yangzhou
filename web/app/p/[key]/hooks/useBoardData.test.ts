@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, apiEtag } from "@/lib/api";
+import type { EtagResult } from "@/lib/api";
 
 import type { Item, SprintLite, Status } from "../types";
 import useBoardData from "./useBoardData";
@@ -67,15 +68,15 @@ const getCalls = (url: string) =>
   apiMock.mock.calls.filter(([u]) => u === url).length;
 
 // spec 0336(YPJ-571):可控 deferred——验证并行发出与过期响应丢弃
-type Deferred = {
-  promise: Promise<unknown>;
-  resolve: (v: unknown) => void;
+type Deferred<T = unknown> = {
+  promise: Promise<T>;
+  resolve: (v: T) => void;
   reject: (e: unknown) => void;
 };
-const deferred = (): Deferred => {
-  let resolve!: (v: unknown) => void;
+const deferred = <T = unknown>(): Deferred<T> => {
+  let resolve!: (v: T) => void;
   let reject!: (e: unknown) => void;
-  const promise = new Promise<unknown>((res, rej) => {
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
     reject = rej;
   });
@@ -201,9 +202,9 @@ describe("useBoardData", () => {
       pending.set(url, d);
       return d.promise;
     });
-    let boardPending: Deferred;
+    let boardPending: Deferred<EtagResult<unknown>>;
     apiEtagMock.mockImplementation(() => {
-      boardPending = deferred();
+      boardPending = deferred<EtagResult<unknown>>();
       return boardPending.promise;
     });
     const { result } = renderHook(() => useBoardData("P"));
@@ -228,9 +229,9 @@ describe("useBoardData", () => {
 
   // spec 0336(YPJ-571):seqRef 丢弃过期响应,旧 board 晚到不覆盖新数据
   it("过期响应丢弃:第 1 次 load 晚到不覆盖第 2 次结果", async () => {
-    const boardCalls: Deferred[] = [];
+    const boardCalls: Deferred<EtagResult<unknown>>[] = [];
     apiEtagMock.mockImplementation(() => {
-      const d = deferred();
+      const d = deferred<EtagResult<unknown>>();
       boardCalls.push(d);
       return d.promise;
     });
