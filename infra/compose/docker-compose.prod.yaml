@@ -9,6 +9,7 @@ services:
       args:
         # YPJ-601(spec 0359):镜像 label(org.opencontainers.image.revision)自证 commit
         APP_COMMIT: ${APP_COMMIT:-unknown}
+        APP_BUILT_AT: ${APP_BUILT_AT:-unknown}
     image: yangzhou-api:local
     restart: unless-stopped
     env_file:
