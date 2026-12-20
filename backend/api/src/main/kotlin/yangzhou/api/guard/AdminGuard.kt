@@ -2,6 +2,8 @@ package yangzhou.api.guard
 
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import yangzhou.api.error.ForbiddenException
 import yangzhou.persistence.Member
 import yangzhou.persistence.Role
@@ -20,11 +22,7 @@ class AdminGuard(
     private val memberRoles: MemberRoleRepository,
 ) {
     /** admin 判定单缝(spec 0177 §5):whoami/最后 admin 计数等业务侧读写一律走此守卫,不散落查叉表。 */
-    fun isAdmin(): Boolean {
-        val objectId = currentMemberObjectId()
-        val member = members.findByObjectId(objectId) ?: return false
-        return isAdminMember(member)
-    }
+    fun isAdmin(): Boolean = currentMember()?.let { isAdminMember(it) } ?: false
 
     fun requireAdmin() {
         if (!isAdmin()) throw ForbiddenException(MESSAGE)
@@ -36,16 +34,23 @@ class AdminGuard(
     /** YPJ-306:目录批量标 admin——workspace 级 admin 行的 member 内部 id 全集(判定单缝,service 不散落查叉表)。 */
     fun workspaceAdminMemberIds(): Set<Long> = memberRoles.findByRoleAndProjectIdIsNull(Role.ADMIN.value).mapTo(HashSet()) { it.memberId }
 
-    private fun isAdminMember(member: Member): Boolean = memberRoles
-        .findByMemberId(member.id!!)
-        .any { it.role == Role.ADMIN.value && it.projectId == null }
+    private fun isAdminMember(member: Member): Boolean = memberRoles.existsWorkspaceAdmin(member.id!!, Role.ADMIN.value)
 
-    private fun currentMemberObjectId(): UUID {
+    /** YPJ-597(spec 0364):与 MemberService.current()/ProjectGuard.currentMember() 同源,同请求复用 0 查库;
+     *  成员不进缓存(spec 0340 §4 disabled 即时生效)。isAdmin() 是布尔判定非断言,未认证语义 = false。 */
+    private fun currentMember(): Member? {
+        (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request?.let { req ->
+            (req.getAttribute("yangzhou.member") as? Member)?.let { return it }
+        }
+        val objectId = currentMemberObjectId() ?: return null
+        return members.findByObjectId(objectId)
+    }
+
+    private fun currentMemberObjectId(): UUID? {
         val principal =
             SecurityContextHolder.getContext().authentication?.principal as? String
-                ?: throw ForbiddenException(MESSAGE)
+                ?: return null
         return runCatching { UUID.fromString(principal) }.getOrNull()
-            ?: throw ForbiddenException(MESSAGE)
     }
 
     private companion object {
