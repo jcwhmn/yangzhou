@@ -1050,7 +1050,8 @@ class ItemGroupService(
         // YPJ-341:终态过滤按状态名(ItemDto.status 与状态表 name 同源);旧实现比 itemId/status 表 objectId 两域恒真
         val itemFinalNames =
             statuses.findByProjectObjectIdOrderByPosition(g.projectObjectId).filter { it.statusType == StatusType.FINAL }.map { it.name }.toSet()
-        val cands = itemService.list(key).filter { it.itemId in episodes && it.status !in itemFinalNames } // list 只出未删票,顺带排已删
+        // YPJ-604(spec 0365):按 episodes id 集直取(仿 600 listBoardItems),不再全项目装配后内存过滤
+        val cands = itemService.listBoardItems(key, episodes).filter { it.status !in itemFinalNames }
         if (cands.isEmpty()) return emptyList()
         val l1 = level1Key(g.projectObjectId)
         val l1FinalNames = l1?.let { workflow.finalStatusNames(typeOfPid(g.projectObjectId, it)) } ?: emptySet()
@@ -1096,14 +1097,15 @@ class ItemGroupService(
     }
 
     /** spec 0141(YPJ-220):甘特范围用——看板集合的 item objectId(与 board() 同口径,含无 active 退化为非 backlog 全量)。
-     * YPJ-591(spec 0354):不再组装 board DTO 只为取 id——组/组员/未删投影三件查询,与 board() 段 :1083-1093 同谓词同序。 */
+     * YPJ-591(spec 0354):不再组装 board DTO 只为取 id——组/组员/未删投影三件查询,与 board() 段同谓词同序。
+     * YPJ-604(spec 0365):无 active 退化分支改 nonBacklogObjectIds 窄投影,不再全装配 board()。 */
     @Transactional(readOnly = true)
     fun boardItemObjectIds(key: String): Set<UUID> {
         val p = project(key)
         val pid = p.objectId!!
         val l1 = level1Key(pid)
         val active = groups.findByProjectObjectIdOrderByCreatedAt(pid).filter { it.type == l1 && it.status == "active" }
-        if (active.isEmpty()) return board(key).items.map { it.itemId }.toSet()
+        if (active.isEmpty()) return itemService.nonBacklogObjectIds(key)
         val rows = memberships.findByGroupObjectIdIn(active.mapNotNull { it.objectId })
         return itemRepo.findActiveObjectIdsIn(rows.map { it.itemObjectId }.toSet()).toSet()
     }

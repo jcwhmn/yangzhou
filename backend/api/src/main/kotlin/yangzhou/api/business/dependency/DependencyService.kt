@@ -140,6 +140,9 @@ class DependencyService(
         return items.findAllByObjectIdIn(targetIds).filter { it.deletedAt == null }
     }
 
+    /** YPJ-604(spec 0365):原始依赖行公开——调用方一次取行,blockerTargets 与 blockedSnapshot 复用同一份。 */
+    fun dependencyRows(itemObjectIds: List<UUID>): List<ItemDependency> = if (itemObjectIds.isEmpty()) emptyList() else dependencies.findByItemObjectIdIn(itemObjectIds)
+
     /** YPJ-591(spec 0354):调用方已有依赖行时直接传入,省一次全项目依赖查询。 */
     fun blockedSnapshot(
         projectKey: String,

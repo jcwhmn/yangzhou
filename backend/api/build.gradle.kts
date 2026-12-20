@@ -55,7 +55,7 @@ val gitCommitSubject =
 val gitDirty =
     providers
         .exec {
-            commandLine("git", "status", "--porcelain").isIgnoreExitValue = true
+            commandLine("git", "status", "--porcelain", "--untracked-files=no").isIgnoreExitValue = true
         }.standardOutput.asText
         .map { if (it.isBlank()) "false" else "true" }
         .orElse("unknown")

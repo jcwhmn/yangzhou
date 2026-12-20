@@ -436,7 +436,7 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
             )
         every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns
             listOf(status("todo", StatusType.START, objectId = UUID(0, 201)))
-        every { itemService.list("CHE") } returns listOf(itemDto(gone), itemDto(live))
+        every { itemService.listBoardItems("CHE", setOf(gone)) } returns listOf(ItemService.ItemCardDto.of(itemDto(gone)))
         every { types.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns sprintType
         every { workflow.finalStatusNames(sprintType) } returns setOf("completed")
         val currentGroup = group("当前 Sprint", status = "active")
@@ -448,7 +448,7 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         assertEquals("当前 Sprint", out[0].currentGroupName)
 
         // 候选为空(成员全为现役/终态前移出) → 空段
-        every { itemService.list("CHE") } returns emptyList()
+        every { itemService.listBoardItems("CHE", setOf(gone)) } returns emptyList()
         assertTrue(service.formerMembers("CHE", gid).isEmpty())
     }
 
@@ -487,11 +487,11 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
                 yangzhou.persistence.Status(id = 201L, objectId = doneStatus, projectObjectId = projectObjectId, name = "Done", statusType = StatusType.FINAL),
                 yangzhou.persistence.Status(id = 202L, objectId = todoStatus, projectObjectId = projectObjectId, name = "Todo", statusType = StatusType.START),
             )
-        every { itemService.list("CHE") } returns
+        every { itemService.listBoardItems("CHE", setOf(goneFinal, goneOpen, goneInFinalGroup)) } returns
             listOf(
-                itemDto(goneFinal, status = "Done"), // YPJ-341:状态名与状态表同源,fixture 对齐
-                itemDto(goneOpen, status = "Todo"),
-                itemDto(goneInFinalGroup, status = "Todo"),
+                ItemService.ItemCardDto.of(itemDto(goneFinal, status = "Done")), // YPJ-341:状态名与状态表同源,fixture 对齐
+                ItemService.ItemCardDto.of(itemDto(goneOpen, status = "Todo")),
+                ItemService.ItemCardDto.of(itemDto(goneInFinalGroup, status = "Todo")),
             )
         every { types.findByProjectObjectIdAndLevel(projectObjectId, 1) } returns sprintType
         every { workflow.finalStatusNames(sprintType) } returns setOf("completed")
@@ -528,7 +528,7 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         every { memberHistory.findByGroupObjectId(gid) } returns
             listOf(ItemGroupMemberHistory(groupObjectId = gid, itemObjectId = gone, addedAt = fixedInstant, removedAt = fixedInstant.plusSeconds(60)))
         every { statuses.findByProjectObjectIdOrderByPosition(projectObjectId) } returns emptyList()
-        every { itemService.list("CHE") } returns listOf(itemDto(gone))
+        every { itemService.listBoardItems("CHE", setOf(gone)) } returns listOf(ItemService.ItemCardDto.of(itemDto(gone)))
         // level1Key 缺省 null → 现属组不解析
         val out = service.formerMembers("CHE", gid)
         assertEquals(listOf(gone), out.map { it.itemId })

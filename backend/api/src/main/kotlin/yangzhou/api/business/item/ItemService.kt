@@ -11,6 +11,7 @@ import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
 import yangzhou.api.general.DisplayEnum
 import yangzhou.persistence.Item
+import yangzhou.persistence.ItemDependency
 import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemStatusHistory
 import yangzhou.persistence.MemberStatus
@@ -586,12 +587,38 @@ class ItemService(
                 .filter { it.projectObjectId == project.objectId && it.deletedAt == null }
                 .sortedBy { it.number }
         if (rows.isEmpty()) return emptyList()
+        // YPJ-604(spec 0365):依赖行一次取,blockerTargets 与 blockedSnapshot 复用同一份(每请求省 1 条 SQL)
+        val depRows = dependencyService.dependencyRows(rows.mapNotNull { it.objectId })
+        val blockerIds = depRows.map { it.dependsOnItemObjectId }.toSet()
+        val blockers = if (blockerIds.isEmpty()) emptyList() else itemRepo.findAllByObjectIdIn(blockerIds).filter { it.deletedAt == null }
         // blocked 判定要前置票本身(可能不在看板);parentNumber 要父票
-        val ctx = buildCtx(project, rows, blockedSourceItems = rows + dependencyService.blockerTargets(rows.mapNotNull { it.objectId }))
+        val ctx = buildCtx(project, rows, blockedSourceItems = rows + blockers, depRows = depRows)
         val parentIds = rows.mapNotNull { it.parentObjectId }.toSet()
         val parents = if (parentIds.isEmpty()) emptyList() else itemRepo.findAllByObjectIdIn(parentIds).filter { it.deletedAt == null }
         val numberById = (rows + parents).associate { it.objectId to "${project.key}-${it.number}" }
         return assemble(ctx, rows, numberById).map(ItemCardDto::of)
+    }
+
+    /** YPJ-604(spec 0365):NON_BACKLOG id 投影——与 list() 退化分支同谓词,不为取 id 做全装配(board 甘特范围用)。 */
+    @Transactional(readOnly = true)
+    fun nonBacklogObjectIds(projectKey: String): Set<UUID> {
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
+        val projectItems = itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!)
+        val statusById = lookupCache.statusesByProject(project.objectId!!).associateBy { it.objectId }
+        val finalIds = statusById.filterValues { it.statusType == StatusType.FINAL }.keys
+        val itemObjectIds = projectItems.mapNotNull { it.objectId }
+        val ms = if (itemObjectIds.isEmpty()) emptyList() else memberships.findByItemObjectIdIn(itemObjectIds)
+        val groupById =
+            if (ms.isEmpty()) {
+                emptyMap()
+            } else {
+                groups.findAllByObjectIdIn(ms.map { it.groupObjectId }.toSet()).associateBy { it.objectId!! }
+            }
+        val currentSprint = if (ms.isEmpty()) emptyMap<UUID, yangzhou.persistence.ItemGroup>() else sprintMembership(project.objectId!!, ms, groupById).first
+        return projectItems
+            .filter { it.statusObjectId in finalIds || it.objectId in currentSprint || it.onBoard }
+            .mapNotNull { it.objectId }
+            .toSet()
     }
 
     /** YPJ-600(spec 0359):装配尾段——list() 与 listBoardItems() 共用,保证字段与派生值一致。 */
@@ -1795,11 +1822,17 @@ class ItemService(
         project: yangzhou.persistence.Project,
         projectItems: List<Item>,
         blockedSourceItems: List<Item> = projectItems, // YPJ-571(spec 0336):list() 复用已加载 projectItems;get() 显式传全项目(YPJ-572 再收窄)
+        depRows: List<ItemDependency>? = null, // YPJ-604(spec 0365):调用方已有依赖行时直传,省一次同集查询(591 重载)
     ): ItemCtx {
         val projectObjectId = project.objectId!!
         val statusById = lookupCache.statusesByProject(projectObjectId).associateBy { it.objectId } // YPJ-586:走 574 缓存
         // YPJ-571(spec 0336):blocked 一次快照(原 blockedItemObjectIds + blockedByMap 各自重查全项目 item/status/dependency)
-        val blockedSnapshot = dependencyService.blockedSnapshot(project.key, blockedSourceItems, statusById)
+        val blockedSnapshot =
+            if (depRows != null) {
+                dependencyService.blockedSnapshot(project.key, blockedSourceItems, statusById, depRows)
+            } else {
+                dependencyService.blockedSnapshot(project.key, blockedSourceItems, statusById)
+            }
         val attrNames = definitions.findByWorkspaceObjectId(project.workspaceObjectId).associate { it.objectId!! to it.name }
         val memberMap = members.findByWorkspaceObjectId(project.workspaceObjectId).associateBy { it.objectId }
         val itemObjectIds = projectItems.mapNotNull { it.objectId }
