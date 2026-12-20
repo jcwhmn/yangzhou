@@ -1,4 +1,4 @@
-# spec 0359 — YPJ-601 构建产物自证 commit(`/api/version` 补字段 + 镜像 label)
+# spec 0363 — YPJ-601 构建产物自证 commit(`/api/version` 补字段 + 镜像 label)
 
 > 来源:YPJ-601(YPJ-596 复测第 1 步实测缺口;A134「旧构建量出来的数一律作废」因无法证明 prod 跑的是哪个 commit 而无法执行)。预估 2h → **单切片**(理由见 §5)。
 

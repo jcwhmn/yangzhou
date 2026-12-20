@@ -2802,7 +2802,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 400, "预期 400,实际 " + response.status); %}
 
-### 版本号(YPJ-101;构建期 git tag 注入,无 tag=dev;YPJ-601 spec 0359 另带 commit/commitSubject/builtAt/dirty,无 git=unknown)
+### 版本号(YPJ-101;构建期 git tag 注入,无 tag=dev;YPJ-601 spec 0363 另带 commit/commitSubject/builtAt/dirty,无 git=unknown)
 GET {{host}}/api/version
 Authorization: Bearer {{token}}
 

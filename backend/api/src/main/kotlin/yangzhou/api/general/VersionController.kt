@@ -8,7 +8,7 @@ import java.util.Properties
 
 /**
  * YPJ-101:构建期注入的版本号(git 最近 tag,见 api/build.gradle.kts processResources);无 git 环境 = dev。
- * YPJ-601(spec 0359):另带 commit / commitSubject / builtAt / dirty,让 jar 自证构建来源。
+ * YPJ-601(spec 0363):另带 commit / commitSubject / builtAt / dirty,让 jar 自证构建来源。
  */
 @RestController
 @RequestMapping("/api")
