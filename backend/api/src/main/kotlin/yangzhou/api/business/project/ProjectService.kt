@@ -344,6 +344,8 @@ class ProjectService(
         deletions.purgeItemGroupTypes(pid)
         deletions.purgeItemTypes(pid) // YPJ-177:item_type 随项目清(不清则 FK 违例 409)
         deletions.purgeMilestones(pid)
+        deletions.purgeReleaseItems(pid) // YPJ-461:弱引用叉表先清(指向 release 的 FK 在 release 本体)
+        deletions.purgeReleases(pid) // YPJ-461:fk_release_project 不清则删项目必 409
         deletions.purgeStatuses(pid) // transition/workflow_rule 级联
         deletions.purgeProjectViews(pid)
         deletions.clearLastProjectKey(key)
