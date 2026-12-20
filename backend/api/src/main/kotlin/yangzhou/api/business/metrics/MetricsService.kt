@@ -2,6 +2,7 @@ package yangzhou.api.business.metrics
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import yangzhou.api.cache.LookupCache
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.ItemGroupMemberHistory
@@ -13,7 +14,6 @@ import yangzhou.persistence.repository.MetricsItemRow
 import yangzhou.persistence.repository.MetricsMemberRow
 import yangzhou.persistence.repository.MetricsRepository
 import yangzhou.persistence.repository.MetricsStatusRow
-import yangzhou.persistence.repository.ProjectRepository
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -265,15 +265,16 @@ data class VelocityResponse(
 @Service
 class MetricsService(
     private val repo: MetricsRepository,
-    private val projects: ProjectRepository,
+    private val lookupCache: LookupCache,
     private val memberHistory: ItemGroupMemberHistoryRepository,
     private val itemTypes: ItemTypeRepository,
     private val clock: Clock,
 ) {
-    /** YPJ-607(spec 0367):项目级行快照(items/history/statuses/assignees)按版本元组共享——
+    /** YPJ-607(spec 0367 §8 as-built,手测打回修订):项目级行快照(items/history/statuses/assignees)跨端点共享——
      *  报表页一次挂载连打多端点,同批行不再反复全量拉。
-     *  键 = objectId + responseVersionTuple(0362):任何写入换元组 → 旧快照失效,
-     *  保持既有「写后立读」契约(不用 TTL,无新鲜度窗口)。lazy:未用到的查询不多付。 */
+     *  键只用 objectId + 30s expireAfterWrite(用户拍板「推荐 A」):去掉每次算
+     *  responseVersionTuple(约 30 子查询,最贵一条)的键计算开销;报表低频,30s 陈旧可接受
+     *  (与 603「TTL 兜底,写逐出保正确」哲学一致;metrics 无写路径,靠 TTL 失效)。lazy:未用到的查询不多付。 */
     private class MetricsSnapshot(
         private val key: String,
         private val repo: MetricsRepository,
@@ -288,13 +289,13 @@ class MetricsService(
         com.github.benmanes.caffeine.cache.Caffeine
             .newBuilder()
             .maximumSize(200)
+            .expireAfterWrite(java.time.Duration.ofSeconds(30))
             .build<String, MetricsSnapshot>()
 
     private fun snapshot(key: String): MetricsSnapshot {
-        val project = projects.findByKey(key) ?: throw NotFoundException("无权访问该项目")
-        val oid = project.objectId ?: throw NotFoundException("无权访问该项目")
-        val version = projects.responseVersionTuple(oid) ?: ""
-        return snapshots.get("$oid:$version") { MetricsSnapshot(key, repo) }
+        // 手测打回修订:project 行走 574/603 LookupCache(warm 0 SQL,写逐出现成),不再每次直查 findByKey
+        val oid = lookupCache.projectByKey(key)?.objectId ?: throw NotFoundException("无权访问该项目")
+        return snapshots.get("$oid") { MetricsSnapshot(key, repo) }
     }
     fun workload(key: String): WorkloadResponse {
         requireProject(key)
@@ -331,7 +332,7 @@ class MetricsService(
                     }
                 }.sortedWith(compareBy(nullsLast<String>()) { it.displayName })
         // YPJ-177(spec 0123):定义显示名注入(key→name),定义缺失回退 key(历史值防御)
-        val typeNames = projects.findByKey(key)?.let { itemTypes.findByProjectObjectIdOrderByCreatedAt(it.objectId!!) }
+        val typeNames = lookupCache.projectByKey(key)?.let { itemTypes.findByProjectObjectIdOrderByCreatedAt(it.objectId!!) }
             ?.associateBy({ it.typeKey }, { it.name }) ?: emptyMap()
         val byType =
             items
@@ -628,9 +629,9 @@ class MetricsService(
 
     // ---------- 内部 ----------
 
-    /** 沿项目级端点惯例:未知 key → 404(纯 join 查询对未知 key 返回空集,须显式守卫)。 */
+    /** 沿项目级端点惯例:未知 key → 404(纯 join 查询对未知 key 返回空集,须显式守卫)。手测打回修订:走 LookupCache(warm 0 SQL)。 */
     private fun requireProject(key: String) {
-        projects.findByKey(key) ?: throw NotFoundException("项目不存在")
+        lookupCache.projectByKey(key) ?: throw NotFoundException("项目不存在")
     }
 
     private fun window(

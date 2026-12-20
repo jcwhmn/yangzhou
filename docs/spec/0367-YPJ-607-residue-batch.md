@@ -76,3 +76,9 @@
 - §1.3 五类行批量 IN + `batch` 显式标志(弃 withDefault:语义不透明,单路径回退走逐查);单测补「批量路径逐查 0 次」断言 + stubCommon 双桩两路径等价。
 - §1.4 **部分交付**:`itemToDomain` 主键一行 ✓;`recomputeWorkspace` 的 requirements 跨项目批量预载**放弃**——需求查询在 project 行锁内,预取即「锁外读」,并发变更下会用陈旧 items 落账 signal(YPJ-242/YPJ-10 的锁序纪律优先),收益小风险实,不破例。
 - §1.5 快照(改版):键 = `objectId:responseVersionTuple`(0362 版本元组,任何写换键)→ 共享与写后立读两全;lazy 字段按需装配;单测「同 key 二连打只查一次 + 未用查询 0 次」。初版 TTL=15s 被 MetricsApiTest 的「写后立读」用例打回,当场改版。
+
+## 9. As-built 二次修订(2026-12-22 手测打回,用户拍板「推荐 A」)
+
+- 手测实锤:c70e88da 版 metrics 三端点单调用语句数 +2~+3,不达票面「语句数不增」——增量 = `snapshot()` 每次 `projects.findByKey` 直查 + 每次算 `responseVersionTuple`(约 30 子查询,最贵一条)。
+- **契约变化(显要标注)**:快照键改只用 `objectId` + `expireAfterWrite(30s)`;project 行改走 `LookupCache.projectByKey`(574/603 写逐出 + TTL 兼底)。**「写后立读」契约放弃**:metrics 读在写入后 30s 内可能陈旧;报表低频,可接受。MetricsApiTest 两例「写后读」用例改为「写前于首次读」重排,数值断言不变。
+- `requireProject`/typeNames 同改走 LookupCache;`ProjectRepository` 依赖从 MetricsService 移除。

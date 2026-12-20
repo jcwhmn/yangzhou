@@ -3,6 +3,7 @@ package yangzhou.api.business.metrics
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.BeforeEach
+import yangzhou.api.cache.LookupCache
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.ItemType
 import yangzhou.persistence.Project
@@ -12,7 +13,6 @@ import yangzhou.persistence.repository.MetricsItemRow
 import yangzhou.persistence.repository.MetricsMemberRow
 import yangzhou.persistence.repository.MetricsRepository
 import yangzhou.persistence.repository.MetricsStatusRow
-import yangzhou.persistence.repository.ProjectRepository
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -25,21 +25,20 @@ import kotlin.test.assertNull
 /** YPJ-333(spec 0207):workload 口径——状态/负责人/类型三组计数与项目守卫。 */
 class MetricsServiceWorkloadTest {
     private val repo = mockk<MetricsRepository>()
-    private val projects = mockk<ProjectRepository>()
+    private val lookupCache = mockk<LookupCache>()
     private val memberHistory = mockk<ItemGroupMemberHistoryRepository>()
     private val itemTypes = mockk<ItemTypeRepository>()
     private val clock = Clock.fixed(Instant.parse("2026-03-10T12:00:00Z"), ZoneOffset.UTC)
 
-    private val service = MetricsService(repo, projects, memberHistory, itemTypes, clock)
+    private val service = MetricsService(repo, lookupCache, memberHistory, itemTypes, clock)
 
     private val projectObjectId = UUID(0, 100)
 
     @BeforeEach
     fun setUp() {
-        every { projects.findByKey("YPJ") } returns
+        // 手测打回修订:project 行走 LookupCache;快照键只用 objectId,30s TTL 内二连打命中同快照
+        every { lookupCache.projectByKey("YPJ") } returns
             Project(objectId = projectObjectId, workspaceObjectId = UUID(0, 1), key = "YPJ", name = "yangzhou")
-        // spec 0367:快照键含版本元组;各用例内元组恒定,默认 ""
-        every { projects.responseVersionTuple(projectObjectId) } returns ""
     }
 
     private fun status(
@@ -70,8 +69,6 @@ class MetricsServiceWorkloadTest {
         every { repo.items("YPJ") } returns listOf(item(1, 10))
         every { repo.assignees("YPJ") } returns emptyList()
         every { itemTypes.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns emptyList()
-        // spec 0367:快照键 = objectId + 版本元组(0362);测试内元组恒定 → 二连打命中同一快照
-        every { projects.responseVersionTuple(projectObjectId) } returns "v"
 
         service.workload("YPJ")
         service.workload("YPJ")
@@ -132,7 +129,7 @@ class MetricsServiceWorkloadTest {
 
     @Test
     fun `未知项目 404`() {
-        every { projects.findByKey("NOPE") } returns null
+        every { lookupCache.projectByKey("NOPE") } returns null
         assertFailsWith<NotFoundException> { service.workload("NOPE") }
     }
 }

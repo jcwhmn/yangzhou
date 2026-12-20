@@ -3,6 +3,7 @@ package yangzhou.api.business.metrics
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.BeforeEach
+import yangzhou.api.cache.LookupCache
 import yangzhou.api.error.BadRequestException
 import yangzhou.persistence.Project
 import yangzhou.persistence.repository.ItemGroupMemberHistoryRepository
@@ -13,7 +14,6 @@ import yangzhou.persistence.repository.MetricsHistoryRow
 import yangzhou.persistence.repository.MetricsItemRow
 import yangzhou.persistence.repository.MetricsRepository
 import yangzhou.persistence.repository.MetricsStatusRow
-import yangzhou.persistence.repository.ProjectRepository
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -27,12 +27,12 @@ import kotlin.test.assertTrue
 /** YPJ-333(spec 0207):throughput / flowTimes / reopenRate 与窗口校验。 */
 class MetricsServiceFlowTest {
     private val repo = mockk<MetricsRepository>()
-    private val projects = mockk<ProjectRepository>()
+    private val lookupCache = mockk<LookupCache>()
     private val memberHistory = mockk<ItemGroupMemberHistoryRepository>()
     private val itemTypes = mockk<ItemTypeRepository>()
     private val clock = Clock.fixed(Instant.parse("2026-03-20T00:00:00Z"), ZoneOffset.UTC)
 
-    private val service = MetricsService(repo, projects, memberHistory, itemTypes, clock)
+    private val service = MetricsService(repo, lookupCache, memberHistory, itemTypes, clock)
 
     private val projectObjectId = UUID(0, 100)
     private val startId = UUID(0, 10)
@@ -69,10 +69,9 @@ class MetricsServiceFlowTest {
 
     @BeforeEach
     fun setUp() {
-        every { projects.findByKey("YPJ") } returns
+        // 手测打回修订:project 行走 LookupCache;快照键只用 objectId
+        every { lookupCache.projectByKey("YPJ") } returns
             Project(objectId = projectObjectId, workspaceObjectId = UUID(0, 1), key = "YPJ", name = "yangzhou")
-        // spec 0367:快照键含版本元组,默认恒定
-        every { projects.responseVersionTuple(projectObjectId) } returns ""
         every { repo.statuses("YPJ") } returns
             listOf(status(startId, "To Do", "START", 1), status(activeId, "In Progress", "ACTIVE", 2), status(finalId, "Done", "FINAL", 3))
     }
