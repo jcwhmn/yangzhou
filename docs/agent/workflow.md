@@ -21,8 +21,8 @@
 
 | 角色 | 载体 | 职责边界 |
 | --- | --- | --- |
-| **老大** | 主 checkout `D:\code\yangzhou` | 认领 item,实现到「build + integrationTest + test 全绿」,移 QA,手工测试通过后建 PR |
-| **老二** | worktree `D:\code\yangzhou-wt` | 同上;接班前先 `git fetch origin main` 并同步(本地 `.scratch` 副本不随 main 更新) |
+| **老大 / 老二**(每个 agent 都一样) | **每票一个 worktree `D:\code\yangzhou-wt-<票号>`**(2026-12-21 用户定,此后一切功能票在 worktree 做) | 认领 item,实现到「build + integrationTest + test 全绿」,移 QA;PR 由开发者(过手测后)或 QA Runner 建 |
+| **主 checkout** | `D:\code\yangzhou`(常驻 **main**,不切功能分支) | 管理面:文档/台账/handoff、worktree 的建立与清理;**不在这里实现功能票**;接班前先 `git fetch origin main` |
 | **QA Runner** | `script/qa-runner/`(主仓代码;运行时克隆 `D:\code\yangzhou-qa`) | 唯一消耗串行资源(e2e / api.http / 8082)的角色;**单实例**(`qa-runner.lock` 守卫,双开直接拒绝) |
 | **唤醒 watcher** | `script/wake-watcher.mjs` | 轮询通知未读 + PR 冲突 → 写 ping → 节流/退避/单飞 → 冷启 `pi --print` 叫醒 agent |
 | **用户** | — | 手工测试执行与结果回填;PR 审阅合并;全部不可逆决策 |
@@ -64,9 +64,22 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
   - 列名匹配按 **name** 不按索引(`IN_REVIEW_STATUS_NAME`);api.http 取状态 id 一律按 name(A119)。
 - **QA / Manual Test 两列 statusType 归 IN_PROGRESS 型**,故一次最多挂 2 张,与 8082 串行现实吻合。
 
-## 4. 五步开工 → 交付(每步都有守卫自检)
+## 4. 开工 → 交付(每步都有守卫自检)
 
 > 与 AGENTS.md §流程硬门 六步同构;此处给「怎么跑 + 谁在拦」。
+
+0. **先建 worktree(2026-12-21 用户定:一切功能票都在 worktree 做)**
+   ```
+   git fetch origin main
+   git worktree add --detach D:/code/yangzhou-wt-<票号> origin/main
+   cd D:/code/yangzhou-wt-<票号>
+   yz items branch YPJ-N feat/YPJ-N-<slug> --base main   # 必须在这个 worktree 里跑
+   ```
+   - 目录名 `yangzhou-wt-<票号>`(票号不带 `YPJ-`),与现有 `yangzhou-wt-378` 同型;**主 checkout 保持 main 干净**。
+   - **`yz items branch` 的 git 动作作用于当前目录** —— 在主 checkout 跑会把主 checkout 切走,必须在 worktree 里跑(它建远端分支 + 切本地跟踪分支)。
+   - 接班/开工前先 `git fetch origin main`,基线落后就先把 main 合并进来再动手。
+   - handoff 只在主 checkout `.scratch/handoff/CURRENT.md` 维护;worktree 内 `.scratch` 是 per-checkout 目录,不随 main 更新。
+   - 生命周期与清理纪律见 §4.1。
 
 1. **看票** `yz items show YPJ-N` —— 回读状态/指派/sprint;**看板 To Do 序为准**,不信 handoff 快照。
 2. **指派自己** `yz assign YPJ-N 老大|老二` —— 这是**顶层命令**;`yz items assign` 是挂 sprint(同名陷阱);建票时不 assign,永不用 `me`。
@@ -84,6 +97,14 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
      ③ **远端 `origin/<branch>` sha == 本地 HEAD**(未 push → 拦下;`git ls-remote` 回读)。
    - 拦下时按提示补齐,不要绕过。
    - **开发到此停手**:不建 PR、不跑 e2e。
+
+### 4.1 worktree 纪律(建 / 用 / 清)
+
+- **生命周期**:开工建 → 票进 **Done**(PR 合入,webhook 推 Done)后 `git worktree remove D:/code/yangzhou-wt-<票号>` + `git worktree prune`。**PR 未合不清理**(用户/QA 可能还要复验);本地分支照 §8「永久保留」,删的只是工作目录。
+- **并行前提**:每票独立 worktree 才敢多 agent 并行;**共享串行资源不变** —— e2e / api.http(8082)、dev(3001)、prod(3000)。
+- **不撞车**:同一文件被两张在飞票碰,票面 rtc 先声明并约定先后;合并按 §8 祖先链守卫。
+- **叠放分支**:后票基于前票未合分支时 `yz items branch … --base <前票分支>`(worktree 内);前票合 main 后仍须 `git rebase --onto origin/main <前票基点> <本票分支>`(A118)。
+- **构建烤哪个检出**:`app-infra.ps1 rebuild` 只烤当前检出 —— 在该票 worktree 里拉服务/复验,不要在主 checkout 烤别票代码(environment.md)。
 
 ## 5. 验证清单(票面固定段落,2026-12-13 拍板 + 542 守卫)
 
@@ -144,7 +165,8 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
   1. `git checkout main && git pull --ff-only`;
   2. 删**远程**分支(`git push origin --delete <branch>`);**本地分支永久保留**(考古用;`gh pr merge --delete-branch` 禁用);
   3. 等 webhook 推 Done(秒级)→ 约 1 分钟后 `yz items show` 核对;**webhook 未推才手动兜底** `yz items move YPJ-N "Done"`,并查 `gh api repos/jcwhmn/yangzhou/hooks/<id>/deliveries`;
-  4. 扫父票:子票全 Done → 父票 Done,否则 In Progress。
+  4. 扫父票:子票全 Done → 父票 Done,否则 In Progress;
+  5. 清 worktree:`git worktree remove D:/code/yangzhou-wt-<票号>`(票已 Done)→ `git worktree prune`。
 
 ## 9. 接班/停手前自检:先扫自己的三张表(2026-12-17 定;2026-12-19 修订:三表≠停手点)
 
@@ -273,4 +295,5 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 - 容器:`script/app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>`;端口 3000/8080 = prod,**3001/8081 = dev(仅手工)**,8082 = test(唯一自动化主场)。`rebuild` 只烤当前检出:**复验某分支前先在该 worktree checkout 到该分支再 rebuild**。
 - 端口占用先按 PID 找进程,**严禁 `taskkill /IM node.exe`**。
 - git-bash 下 `cmd //c ...`(否则 `/c` 被当路径)。
+- worktree:`git worktree add --detach D:/code/yangzhou-wt-<票号> origin/main` → 进目录跑 `yz items branch`;`git worktree list`;票 Done 后 `git worktree remove <目录>` + `git worktree prune`。
 - 多行正文/长文本用 `--desc-file`(或 `--n`);`head -N` 会截断 `yz` 列表输出,查多票逐张 `items show`。
