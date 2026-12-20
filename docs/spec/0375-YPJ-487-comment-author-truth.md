@@ -49,6 +49,13 @@ list(itemId)
 2. `api.http` §25 甲乙回读用例绿(归 QA 实跑)。
 3. 前端不回归(`pnpm test` 不涉及本改动;CommentsTab 用例不动)。
 
+## 4.1 As-built(2026-12-21,老二)
+
+- 变更面最终只有 1 个生产文件:`CommentService.list()` 改为按 `authorMemberObjectId` 批量查 member 显示名 + 注入 `MemberRepository`;无迁移、无实体改动、`entities.puml` 不动。
+- 反向探针(未提交):把 `names[...] ?: UNKNOWN_AUTHOR` 换回 `memberService.current().displayName` → 两条新单测同时红(`should report poster as author not current reader` / `should fall back to unknown author...`);还原后绿。
+- 验证:`gradle build` 绿 1m44s;`:api:integrationTest` 全量绿 11m56s;`api.http` 新增两条断言归 QA 实跑。
+- 前端零改动(CommentsTab 只渲染 `c.author`)。
+
 ## 5. 开放决策
 
 1. 存量评论作者是否从 `item_activity` 回填?**不需要**(列本就非空,写入时已落发表人)。
