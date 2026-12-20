@@ -4853,12 +4853,61 @@ Authorization: Bearer {{s3BeeToken}}
 
 > {% client.assert(response.status === 403, "lead 删项目应 403,实际 " + response.status); %}
 
+### [YPJ-461/spec 0374] 建 planned release(后面要验「带 release 的项目物理删不掉」这条已修)
+POST {{host}}/api/projects/{{s3AKey}}/releases
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "REL461 {{run}}"
+}
+
+> {% client.global.set("rel461Id", response.body.releaseId); %}
+
+### [YPJ-461] 建被挂 item 并挂到该 release(弱引用叉表 release_item)
+POST {{host}}/api/projects/{{s3AKey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "REL461 挂接 item {{run}}"
+}
+
+> {% client.global.set("rel461ItemId", response.body.itemId); %}
+
+### [YPJ-461] 挂接
+PUT {{host}}/api/items/{{rel461ItemId}}/release-membership
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "releaseId": "{{rel461Id}}"
+}
+
+> {% client.assert(response.status === 200, "挂接 release 应 200,实际 " + response.status); %}
+
+### [YPJ-461] 发布(终态 release 也不挡项目物理删:admin 清场语义优先)
+PATCH {{host}}/api/projects/{{s3AKey}}/releases/{{rel461Id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "status": "released"
+}
+
+> {% client.assert(response.status === 200, "发布 release 应 200,实际 " + response.status); %}
+
 ### 清场:admin 删 S3B(204,C3 正向)与 S3A
 DELETE {{host}}/api/projects/{{s3BKey}}?force=true
 Authorization: Bearer {{token}}
 
-### 清场:删 S3A
+> {% client.assert(response.status === 204, "删 S3B 应 204,实际 " + response.status); %}
+
+### 清场:删 S3A(YPJ-461:该项目带已发布 release + 挂接 item,修复前这里必 409 fk_release_project)
 DELETE {{host}}/api/projects/{{s3AKey}}?force=true
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 204, "带 release 的项目物理删应 204,实际 " + response.status); %}
 Authorization: Bearer {{token}}
 
 ### 清场:删 s3bee

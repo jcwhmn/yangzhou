@@ -1099,6 +1099,16 @@ interface ProjectDeletionRepository : Repository<Project, Long> {
     @Query("DELETE FROM milestone WHERE project_object_id = :pid")
     fun purgeMilestones(pid: UUID): Int
 
+    /** YPJ-461:release_item 是无 FK 弱引用叉表(V64),release 删了不先清会留孤儿挂接;history 按 V65 审计约定永不删。 */
+    @Modifying
+    @Query("DELETE FROM release_item WHERE release_object_id IN (SELECT object_id FROM release WHERE project_object_id = :pid)")
+    fun purgeReleaseItems(pid: UUID): Int
+
+    /** YPJ-461:release 的 fk_release_project(V63)是删项目 409 的根因;已发布 release 一并清(项目物理删 = admin 清场)。 */
+    @Modifying
+    @Query("DELETE FROM release WHERE project_object_id = :pid")
+    fun purgeReleases(pid: UUID): Int
+
     @Modifying
     @Query("DELETE FROM status WHERE project_object_id = :pid")
     fun purgeStatuses(pid: UUID): Int

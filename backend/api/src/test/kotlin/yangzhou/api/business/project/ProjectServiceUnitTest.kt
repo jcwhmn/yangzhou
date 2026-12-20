@@ -252,6 +252,8 @@ class ProjectServiceUnitTest {
                 deletions.purgeItemGroups(UUID(0, 1))
                 deletions.purgeItemGroupTypes(UUID(0, 1))
                 deletions.purgeMilestones(UUID(0, 1))
+                deletions.purgeReleaseItems(UUID(0, 1)) // YPJ-461:先子后父
+                deletions.purgeReleases(UUID(0, 1))
                 deletions.deleteProject(UUID(0, 1))
             }
         }

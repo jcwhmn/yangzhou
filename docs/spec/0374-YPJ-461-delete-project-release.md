@@ -41,6 +41,14 @@
 | 4 | 集成:上述删除后 | `release_item_history` 行数**不变**(审计保留) |
 | 5 | 集成:对照组项目(无 release) | 仍 204,不受影响 |
 
+## 4.1 As-built(2026-12-21,老二)
+
+- 修复后:`gradle build` 绿;`:api:integrationTest` 全量 12m22s 绿(含新增用例 5 条矩阵全覆盖)。
+- 反向探针(未提交):注释掉 `purgeReleaseItems`/`purgeReleases` → 新用例红,日志与实锤报错完全同形:
+  `ERROR: update or delete on table "project" violates foreign key constraint "fk_release_project" on table "release"` → HTTP 409;还原后 204。
+- `release_item` 断言按 release 对象 id 直接计数(不经 join release),所以旧写法的「join 后恒 0」假绿不存在。
+- 未动 `release_item_history`(审计口径保留);本票自验只到 build + integrationTest,api.http/e2e 实跑归 QA。
+
 ## 4. 验收标准
 
 1. `gradle build` 与 `gradle integrationTest`(api 模块全量)绿;新用例在修复前必红(反向探针,取证记 As-built)。
