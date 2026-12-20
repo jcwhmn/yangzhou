@@ -889,7 +889,7 @@ class ItemServiceUnitTest {
             every { itemRepo.findAllByObjectIdIn(any()) } returns listOf(deleted)
 
             assertTrue(service.listBoardItems("CHE", setOf(itemOid)).isEmpty())
-            verify(exactly = 0) { dependencyService.blockerTargets(any()) }
+            verify(exactly = 0) { dependencyService.dependencyRows(any()) }
             verify(exactly = 0) { dependencyService.blockedSnapshot(any(), any(), any()) }
         }
 
@@ -914,10 +914,13 @@ class ItemServiceUnitTest {
             val later = newItem().copy(id = 997, objectId = UUID(0, 1002), number = 40, parentObjectId = parent.objectId)
             val blocker = newItem().copy(id = 996, objectId = UUID(0, 1003), number = 3)
             every { itemRepo.findAllByObjectIdIn(setOf(row.objectId!!, later.objectId!!)) } returns listOf(later, row)
+            every { itemRepo.findAllByObjectIdIn(setOf(blocker.objectId!!)) } returns listOf(blocker)
             every { itemRepo.findAllByObjectIdIn(setOf(parent.objectId!!)) } returns listOf(parent)
             every { itemRepo.findParentObjectIdsIn(any()) } returns listOf(row.objectId!!)
-            every { dependencyService.blockerTargets(any()) } returns listOf(blocker)
-            every { dependencyService.blockedSnapshot(any(), any(), any()) } returns
+            // YPJ-604(spec 0365):依赖行一次取,blockerTargets 与 blockedSnapshot 复用同一份
+            every { dependencyService.dependencyRows(listOf(row.objectId!!, later.objectId!!)) } returns
+                listOf(yangzhou.persistence.ItemDependency(itemObjectId = row.objectId!!, dependsOnItemObjectId = blocker.objectId!!))
+            every { dependencyService.blockedSnapshot(any(), any(), any(), any()) } returns
                 yangzhou.api.business.dependency.DependencyService.BlockedSnapshot(
                     setOf(itemOid),
                     mapOf(itemOid to listOf("CHE-3")),
@@ -930,8 +933,57 @@ class ItemServiceUnitTest {
             assertTrue(dtos[0].blocked)
             assertEquals(listOf("CHE-3"), dtos[0].blockedBy)
             // 卡片投影不含 container(前端不读);字段集由集成「字段集」用例守
-            // 阻塞前置不在看板:以「看板行 + 前置票」建快照
-            verify(exactly = 1) { dependencyService.blockedSnapshot("CHE", match<List<Item>> { it.size == 3 }, any()) }
+            // 阻塞前置不在看板:以「看板行 + 前置票」建快照(591 重载,依赖行直传)
+            verify(exactly = 1) { dependencyService.blockedSnapshot("CHE", match<List<Item>> { it.size == 3 }, any(), any()) }
+        }
+    }
+
+    // ---------- nonBacklogObjectIds(YPJ-604 / spec 0365) ----------
+
+    @Nested
+    inner class NonBacklogObjectIds {
+        @Test
+        fun `项目不存在——抛 NotFound`() {
+            every { projects.findByKey("NOPE") } returns null
+            assertFailsWith<NotFoundException> { service.nonBacklogObjectIds("NOPE") }
+        }
+
+        @Test
+        fun `谓词与 list NON_BACKLOG 同口径——终态 ∪ 在sprint ∪ onBoard,空项目票不查 membership`() {
+            val finalItem = newItem().copy(id = 998, objectId = UUID(0, 998), number = 36, statusObjectId = doneStatus.objectId)
+            val onBoardItem = newItem().copy(id = 996, objectId = UUID(0, 996), number = 39, onBoard = true)
+            val inSprint = newItem().copy(id = 997, objectId = UUID(0, 997), number = 38)
+            val backlogItem = newItem().copy(id = 995, objectId = UUID(0, 995), number = 41)
+            every { itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectObjectId) } returns
+                listOf(row, finalItem, onBoardItem, inSprint, backlogItem)
+            val sprint = ItemGroup(id = 7, objectId = UUID(0, 7), projectObjectId = projectObjectId, name = "S", type = "sprint", status = "active")
+            every { memberships.findByItemObjectIdIn(any()) } returns
+                listOf(ItemGroupMember(groupObjectId = UUID(0, 7), itemObjectId = UUID(0, 997)))
+            every { groups.findAllByObjectIdIn(any()) } returns listOf(sprint)
+            every { lookupCache.groupTypeAtLevel(projectObjectId, 1) } returns
+                yangzhou.persistence.ItemGroupType(
+                    id = 1,
+                    objectId = UUID(0, 2),
+                    projectObjectId = projectObjectId,
+                    typeKey = "sprint",
+                    name = "Sprint",
+                    level = 1,
+                    timed = true,
+                )
+
+            val ids = service.nonBacklogObjectIds("CHE")
+
+            assertEquals(setOf(finalItem.objectId, onBoardItem.objectId, inSprint.objectId), ids)
+            assertTrue(backlogItem.objectId !in ids) // 非 final ∧ 不在 sprint ∧ 未 onBoard → 不入选
+        }
+
+        @Test
+        fun `无 membership——只按终态与 onBoard 判定,不查组表`() {
+            row = row.copy(onBoard = true)
+            every { itemRepo.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectObjectId) } returns listOf(row)
+            every { memberships.findByItemObjectIdIn(any()) } returns emptyList()
+
+            assertEquals(setOf(itemOid), service.nonBacklogObjectIds("CHE"))
         }
     }
 
