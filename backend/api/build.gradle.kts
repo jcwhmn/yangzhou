@@ -94,6 +94,7 @@ val integrationTestRuntimeOnly by configurations.getting {
 
 dependencies {
     implementation(project(":domain"))
+    implementation(project(":markdown")) // YPJ-612(spec 0373):内容策略/校验/纯文本
     implementation(project(":persistence"))
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-cache") // YPJ-574(spec 0340)

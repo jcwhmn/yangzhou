@@ -163,10 +163,11 @@ class MarkdownContentValidator(policy: ContentPolicy) {
 3. CLI:`yz items show YPJ-612` 描述段无 `##`/`**` 等控制符;`yz items comments` 同样。
 4. 通知:发一条含 Markdown 标记的评论 → 收件人通知摘要为纯文本(前 200 字符)。
 
-## 5. 待复核(显著标注,需人拍板)
+## 5. 决策记录(2026-12-21 用户拍板)
 
-1. **表格列数不设限**:用户 2026-12-21 质疑「需要限制 20 列吗」;本稿取「行 ≤200、列不限」——理由:总大小已由 50k 字符封顶,列数是渲染横滚的事,不是 DoS 面。**须同步改 SRS §3.3 一行**(现文写「20 × 200」)。
-2. **close_note 的 2000 vs 20000**:现役代码 `closeNote ≤2000`(spec 未知),SRS §3.3 写 20 000。本稿保留 2000(更严),不放大契约。
+1. **表格列数不设限**(已确认,「go」):行 ≤200、列不限;SRS §3.3 已同步改为「表格(行数上限,列不设限)」。
+2. **close_note 保留既有 ≤2000**(更严,不放大契约);SRS §3.3 的 20 000 只作校验器上限,实际由 2000 先拦。
+3. **链接协议**:无 scheme 的相对链接(`/path`、`#anchor`)放行——存量可能有,且无 XSS 面;只拦 `javascript:`/`data:`/`vbscript:`/`file:`/`ftp:`。
 
 ## 6. 票面原文留痕(已被 SRS 取代)
 
@@ -182,3 +183,19 @@ class MarkdownContentValidator(policy: ContentPolicy) {
 - [ ] `plainText` 在 CLI 两处 + 通知摘要生效
 - [ ] CSV 导入遇超限降级不中断
 - [ ] `api.http` 同步;`gradle build` + `integrationTest` 绿
+## 8. As-built(2026-12-21)
+
+| 交付 | 落点 | 证据 |
+|---|---|---|
+| 策略单源 | 仓库根 `content-policy.json`;`backend/markdown` 构建期 `processResources` 拷进 classpath,`ContentPolicy.load()` fail-fast | `ContentPolicyTest`(4 例:正常/坏 JSON/缺 surface/空协议) |
+| 校验器 | `backend/markdown/src/main/kotlin/yangzhou/markdown/MarkdownContentValidator.kt`(commonmark-java 0.33.0 + gfm-tables/strikethrough/task-list) | `MarkdownContentValidatorTest`(14 例:code points/标题/嵌套/表格行/宽表放行/链接计数/协议/附件图/提及/代码块豁免/原始 HTML 放行/存量形态) |
+| 字段级 400 | `BadRequestException(message, fields)` + `GlobalExceptionHandler` 透传;`requireValid(...)` 键 = 请求字段名 | `ContentValidationApiTest`(6 例:description/body/closeNote/milestone 四 surface + 存量不重写) |
+| 四 surface 接入 | `ItemService.create/update/closeNote`、`CommentService.create`、`MilestoneService.create/update` | 同上 |
+| plainText | `MarkdownPlainText.render`;CLI `items show`/`items comments`;通知摘要先剥离再 `take(200)` | `MarkdownPlainTextTest`(9 例)+ CLI `ExportImportTest`(2 例) |
+| 导入降级 | `ExportImport.sanitizeDescription`(同一策略本地预检 → 纯文本 → 必要时按 code points 截断) | `ExportImportTest` |
+| api.http | 末尾新增「YPJ-612 内容规范校验」5 段(400×2 / 存量 201 / 评论 400+201) | 手测脚本 |
+| 验证 | `gradle build` 绿 + `gradle integrationTest` 全量绿(11m41s) | 本机 |
+
+**实际新增/改动**:新模块 `backend/markdown`(3 个生产类 + 3 个测试类);api 侧 7 个文件;cli 侧 3 个文件;`api.http` 追加一节。**零迁移、零 schema 变更、零新 API 端点**。
+
+**留在后续票的**:前端读同一份 policy 做 sanitize(613)、渲染侧 raw HTML 转义(613)、`collapseThreshold` 的消费(613)。

@@ -92,7 +92,7 @@ class NotificationService(
         body: String,
     ) {
         val mentioned = mentionIds(item, body) - actorMemberObjectId
-        val excerpt = body.take(200)
+        val excerpt = yangzhou.markdown.MarkdownPlainText.render(body).take(200) // YPJ-612(spec 0373 §3.7):先剥离标记再截断
         val commentedRecipients = baseRecipients(item) - setOfNotNull(actorMemberObjectId) - mentioned
         commentedRecipients.forEach { save(it, item, KIND_COMMENTED, actorMemberObjectId, null, excerpt) }
         mentioned.forEach { save(it, item, KIND_MENTIONED, actorMemberObjectId, null, excerpt) }

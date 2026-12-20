@@ -10,6 +10,9 @@ import yangzhou.api.error.ConflictException
 import yangzhou.api.error.ForbiddenException
 import yangzhou.api.error.NotFoundException
 import yangzhou.api.general.DisplayEnum
+import yangzhou.api.general.requireValid
+import yangzhou.markdown.ContentSurface
+import yangzhou.markdown.MarkdownContentValidator
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemDependency
 import yangzhou.persistence.ItemGroupMember
@@ -69,6 +72,8 @@ class ItemService(
     private val lookupCache: yangzhou.api.cache.LookupCache, // YPJ-586:sprint 归属与状态读走 574 缓存
     private val memberships: ItemGroupMemberRepository,
     private val notificationService: yangzhou.api.business.notification.NotificationService,
+    // YPJ-612(spec 0373):内容规范校验(纯 Kotlin 模块,零 Spring)
+    private val contentValidator: MarkdownContentValidator,
     // YPJ-595(spec 0356):assign/update 的通知与活动行改为提交后执行(AFTER_COMMIT)
     private val effects: yangzhou.api.general.event.PostCommitEffects,
     private val memberHistory: yangzhou.persistence.repository.ItemGroupMemberHistoryRepository,
@@ -237,6 +242,7 @@ class ItemService(
     ): ItemDto {
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         projectGuard.requireMember(project.objectId!!) // 行 7:项目内成员可建(池∪角色∪admin)
+        contentValidator.requireValid(ContentSurface.DESCRIPTION, description, "description") // YPJ-612:建票前 fail-fast
         val editor = projectGuard.isEditor(project) // 行 9/R7:viewer 去向强制判定
         // 行 9/R7:viewer 去向强制判定;YPJ-384 带父创建时 sprintId 被忽略,不适用(组籍由后端按父派生)
         if (!editor && sprintId != null && parentItemId == null) throw ForbiddenException("viewer/池成员建 item 仅看板去向,归置由 editor 评审")
@@ -754,6 +760,8 @@ class ItemService(
         // YPJ-274(spec 0167):理由合法性先校验——非法枚举/非终态带理由(无 statusItemId 时按当前状态判)400
         if (closeReason != null && closeReason !in CLOSE_REASONS) throw BadRequestException("closeReason 取值非法")
         if (closeNote != null && closeNote.length > 2000) throw BadRequestException("closeNote 超长(≤2000)")
+        // YPJ-612(spec 0373):关闭说明走同一套内容校验(既有的 2000 更严,保留)
+        contentValidator.requireValid(ContentSurface.CLOSE_NOTE, closeNote, "closeNote")
         val targetStatusForReason =
             if (statusItemId != null) statuses.findByProjectObjectIdAndObjectId(projectObjectId, statusItemId) ?: throw BadRequestException("状态不属于该项目") else null
         if (closeReason != null && statusItemId == null && statuses.findByProjectObjectIdAndObjectId(projectObjectId, current.statusObjectId)?.statusType != StatusType.FINAL) {
@@ -958,6 +966,7 @@ class ItemService(
             current = itemRepo.save(current.copy(title = title))
         }
         if (description != null && description != current.description) {
+            contentValidator.requireValid(ContentSurface.DESCRIPTION, description, "description") // YPJ-612:同值跳过,异值先校验
             logActivity(current.objectId!!, "description_changed", current.description, description, actorId)
             current = itemRepo.save(current.copy(description = description))
         }

@@ -24,6 +24,10 @@ import kotlin.test.assertFailsWith
 
 /** YPJ-500(spec 0301):CommentService 评论带附件(预挂校验/回填/list 增改)。 */
 class CommentServiceUnitTest {
+
+/** YPJ-612:校验器用仓库策略的真实实例(纯函数,无需 mock)。 */
+    private fun realContentValidator() = yangzhou.markdown.MarkdownContentValidator(yangzhou.markdown.ContentPolicy.load())
+
     private val comments = mockk<CommentRepository>(relaxed = true)
     private val itemRepo = mockk<ItemRepository>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
@@ -32,7 +36,7 @@ class CommentServiceUnitTest {
     private val attachments = mockk<AttachmentRepository>(relaxed = true)
 
     private val service =
-        CommentService(comments, itemRepo, memberService, projectGuard, notificationService, attachments)
+        CommentService(comments, itemRepo, memberService, projectGuard, notificationService, attachments, realContentValidator())
 
     private val item =
         Item(

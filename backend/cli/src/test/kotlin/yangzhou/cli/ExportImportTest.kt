@@ -60,4 +60,19 @@ class ExportImportTest {
         assertEquals("\"a\"\"b\"", ExportImport.esc("a\"b"))
         assertEquals("\"a\nb\"", ExportImport.esc("a\nb"))
     }
+
+    @Test
+    fun `sanitizeDescription keeps valid markdown untouched`() {
+        val md = "## 标题\n\n- 甲\n- 乙"
+        assertEquals(md to false, ExportImport.sanitizeDescription(md))
+        assertEquals(null to false, ExportImport.sanitizeDescription(null))
+        assertEquals(null to false, ExportImport.sanitizeDescription("   "))
+    }
+
+    @Test
+    fun `sanitizeDescription downgrades invalid markdown to plain text`() {
+        val (desc, downgraded) = ExportImport.sanitizeDescription("#### 四级\n\n**粗** [x](javascript:alert(1))")
+        assertEquals(true, downgraded)
+        assertEquals("四级\n\n粗 x", desc)
+    }
 }

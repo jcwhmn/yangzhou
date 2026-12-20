@@ -60,6 +60,10 @@ import kotlin.test.assertTrue
  */
 
 class ItemServiceUnitTest {
+
+/** YPJ-612:校验器用仓库策略的真实实例(纯函数,无需 mock)。 */
+    private fun realContentValidator() = yangzhou.markdown.MarkdownContentValidator(yangzhou.markdown.ContentPolicy.load())
+
     private val projects = mockk<ProjectRepository>(relaxed = true)
 
     private val itemRepo = mockk<ItemRepository>(relaxed = true)
@@ -203,6 +207,7 @@ class ItemServiceUnitTest {
             projectGuard = projectGuard,
             boardOrders = boardOrders,
             clock = clock,
+            contentValidator = realContentValidator(),
         )
 
     private val projectObjectId = UUID(0, 1)
