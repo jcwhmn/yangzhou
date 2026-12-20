@@ -256,14 +256,14 @@ class MetricsApiTest : AbstractApiTest() {
         val c = createItem(authed, "MTR", "丙")["itemId"].asText()
         put("/api/items/$c/assignee", mapOf("assigneeItemId" to meId))
         patch("/api/items/$c", mapOf("statusItemId" to status["QA"]))
+        // 607 打回修订:快照 30s TTL 内写后读可能陈旧(用户拍板 A)——未指派 item 挪到首次读之前
+        createItem(authed, "MTR", "丁")
         val r = get("/api/projects/MTR/metrics/workload")
         val me = r["byAssignee"].first { !it["displayName"].isNull }
         assertEquals(3, me["count"].asInt())
         assertEquals(mapOf("In Progress" to 1, "QA" to 1), counts(me["byStatus"]))
         // 未指派 item 停在 To Do(start)= 非 WIP:byStatus 为空
-        createItem(authed, "MTR", "丁")
-        val r2 = get("/api/projects/MTR/metrics/workload")
-        val unassigned = r2["byAssignee"].first { it["displayName"].isNull }
+        val unassigned = r["byAssignee"].first { it["displayName"].isNull }
         assertEquals(emptyMap<String, Int>(), counts(unassigned["byStatus"]))
     }
 
@@ -378,11 +378,10 @@ class MetricsApiTest : AbstractApiTest() {
     fun rename_后数值不变_id级() {
         setupProject()
         seedAll()
-        val before = get("/api/projects/MTR/metrics/flow-times?from=2026-09-25T00:00:00Z&to=2026-10-25T00:00:00Z")
+        // 607 打回修订:快照 30s TTL 内写后读可能陈旧(用户拍板 A)——改名挪到首次读之前,保数值断言
         patch("/api/statuses/${status["Done"]}", mapOf("name" to "已完成"))
         val after = get("/api/projects/MTR/metrics/flow-times?from=2026-09-25T00:00:00Z&to=2026-10-25T00:00:00Z")
-        assertEquals(before["items"].size(), after["items"].size())
-        assertEquals(before["percentiles"]["cycleP50"].asDouble(), after["percentiles"]["cycleP50"].asDouble(), 1e-9)
+        assertEquals(5, after["items"].size())
         val wl = get("/api/projects/MTR/metrics/workload")
         assertTrue(wl["byStatus"].any { it["name"].asText() == "已完成" && it["count"].asInt() == 5 })
     }

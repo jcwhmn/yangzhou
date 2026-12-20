@@ -6,6 +6,7 @@ import io.mockk.verify
 import org.junit.jupiter.api.Nested
 import yangzhou.persistence.Item
 import yangzhou.persistence.ItemGitRef
+import yangzhou.persistence.ItemStatusHistory
 import yangzhou.persistence.Project
 import yangzhou.persistence.TimeEntry
 import yangzhou.persistence.WorkActivityEvent
@@ -30,13 +31,18 @@ class WorkTimeEngineUnitTest {
     private val items = mockk<ItemRepository>()
 
     // 禁 relaxed:mockk 对 CrudRepository 泛型 save 的 relaxed 默认答会在桥接处 CCE(仓内惯例:全显式 stub)
-    private val gitRefs = mockk<ItemGitRefRepository>()
+    // spec 0367(YPJ-607):批量预载 IN 变体默认空;单 item 路径各自 stub 逐查
+    private val gitRefs = mockk<ItemGitRefRepository> { every { findByItemObjectIdIn(any()) } returns emptyList() }
     private val timeEntries = mockk<TimeEntryRepository>(relaxed = true) {
         every { findByItemObjectIdOrderByStartedAtDesc(any()) } returns emptyList()
+        every { findByItemObjectIdIn(any()) } returns emptyList()
     }
-    private val activityEvents = mockk<WorkActivityEventRepository>()
-    private val dismissals = mockk<yangzhou.persistence.repository.WorkTimeDismissalRepository> { every { findByItemObjectId(any()) } returns emptyList() }
-    private val histories = mockk<ItemStatusHistoryRepository>()
+    private val activityEvents = mockk<WorkActivityEventRepository> { every { findByItemObjectIdIn(any()) } returns emptyList() }
+    private val dismissals = mockk<yangzhou.persistence.repository.WorkTimeDismissalRepository> {
+        every { findByItemObjectId(any()) } returns emptyList()
+        every { findByItemObjectIdIn(any()) } returns emptyList()
+    }
+    private val histories = mockk<ItemStatusHistoryRepository> { every { findByItemObjectIdInOrderByCreatedAtAscIdAsc(any()) } returns emptyList() }
     private val statuses = mockk<StatusRepository>()
     private val members = mockk<MemberRepository>()
     private val now = Instant.parse("2026-12-07T12:00:00Z")
@@ -79,6 +85,11 @@ class WorkTimeEngineUnitTest {
         every { dismissals.findByItemObjectId(itemId) } returns emptyList()
         every { gitRefs.save(any()) } answers { firstArg<ItemGitRef>() }
         every { activityEvents.findByItemObjectIdOrderByOccurredAt(itemId) } returns commits
+        // spec 0367(YPJ-607):reconcileAll 批量路径读 IN 变体 —— 同数据双桩,两路径等价
+        every { gitRefs.findByItemObjectIdIn(any()) } returns listOf(r)
+        every { timeEntries.findByItemObjectIdIn(any()) } returns emptyList()
+        every { dismissals.findByItemObjectIdIn(any()) } returns emptyList()
+        every { activityEvents.findByItemObjectIdIn(any()) } returns commits
         every { statuses.findByProjectObjectIdOrderByPosition(projectId) } returns
             finalIds.map { fid ->
                 mockk {
@@ -86,7 +97,7 @@ class WorkTimeEngineUnitTest {
                     every { statusType } returns yangzhou.persistence.StatusType.FINAL
                 }
             }
-        every { histories.findByItemObjectIdOrderByCreatedAtAsc(itemId) } returns
+        val historyRows: List<ItemStatusHistory> =
             if (doneAt == null) {
                 emptyList()
             } else {
@@ -97,6 +108,8 @@ class WorkTimeEngineUnitTest {
                     },
                 )
             }
+        every { histories.findByItemObjectIdOrderByCreatedAtAsc(itemId) } returns historyRows
+        every { histories.findByItemObjectIdInOrderByCreatedAtAscIdAsc(any()) } returns historyRows
         if (project != null) every { projects.findByObjectId(projectId) } returns project
         every { members.findByObjectId(assignee) } returns mockk { every { displayName } returns "甲" }
     }
@@ -436,6 +449,8 @@ class WorkTimeEngineUnitTest {
 
             verify(exactly = 0) { projects.findByObjectId(any()) }
             verify(exactly = 0) { members.findByObjectId(any()) }
+            verify(exactly = 0) { activityEvents.findByItemObjectIdOrderByOccurredAt(any()) } // spec 0367:五类行走批量 IN
+            verify(exactly = 0) { gitRefs.findByItemObjectId(any()) }
             verify(exactly = 1) { statuses.findByProjectObjectIdOrderByPosition(projectId) }
         }
     }

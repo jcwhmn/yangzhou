@@ -3,6 +3,7 @@ package yangzhou.api.business.metrics
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.BeforeEach
+import yangzhou.api.cache.LookupCache
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.ItemGroupMemberHistory
@@ -15,7 +16,6 @@ import yangzhou.persistence.repository.MetricsHistoryRow
 import yangzhou.persistence.repository.MetricsItemRow
 import yangzhou.persistence.repository.MetricsRepository
 import yangzhou.persistence.repository.MetricsStatusRow
-import yangzhou.persistence.repository.ProjectRepository
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -29,12 +29,12 @@ import kotlin.test.assertTrue
 /** YPJ-333(spec 0207):sprint 维度——burndown / burnup / scopeChange / velocity。 */
 class MetricsServiceSprintTest {
     private val repo = mockk<MetricsRepository>()
-    private val projects = mockk<ProjectRepository>()
+    private val lookupCache = mockk<LookupCache>()
     private val memberHistory = mockk<ItemGroupMemberHistoryRepository>()
     private val itemTypes = mockk<ItemTypeRepository>()
     private val clock = Clock.fixed(Instant.parse("2026-03-10T12:00:00Z"), ZoneOffset.UTC)
 
-    private val service = MetricsService(repo, projects, memberHistory, itemTypes, clock)
+    private val service = MetricsService(repo, lookupCache, memberHistory, itemTypes, clock)
 
     private val projectObjectId = UUID(0, 100)
     private val startId = UUID(0, 10)
@@ -76,7 +76,8 @@ class MetricsServiceSprintTest {
 
     @BeforeEach
     fun setUp() {
-        every { projects.findByKey("YPJ") } returns
+        // 手测打回修订:project 行走 LookupCache;快照键只用 objectId
+        every { lookupCache.projectByKey("YPJ") } returns
             Project(objectId = projectObjectId, workspaceObjectId = UUID(0, 1), key = "YPJ", name = "yangzhou")
         every { repo.statuses("YPJ") } returns
             listOf(MetricsStatusRow(startId, "To Do", "START", 1), MetricsStatusRow(finalId, "Done", "FINAL", 3))

@@ -406,6 +406,9 @@ interface ProjectRepoRepository : CrudRepository<ProjectRepo, Long> {
 interface ItemGitRefRepository : CrudRepository<ItemGitRef, Long> {
     fun findByItemObjectId(itemObjectId: UUID): List<ItemGitRef>
 
+    /** YPJ-607(spec 0367):定时重算批量预载。 */
+    fun findByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<ItemGitRef>
+
     /** spec 0254 v2(YPJ-271):定时重算候选——有分支 ref 的 item。 */
     @Query("select distinct item_object_id from item_git_ref where kind = 'branch'")
     fun findItemObjectIdsWithBranch(): List<UUID>
@@ -441,6 +444,9 @@ interface WorkActivityEventRepository : CrudRepository<WorkActivityEvent, Long> 
     fun findByDedupeKey(dedupeKey: String): WorkActivityEvent?
 
     fun findByItemObjectIdOrderByOccurredAt(itemObjectId: UUID): List<WorkActivityEvent>
+
+    /** YPJ-607(spec 0367):定时重算批量预载。 */
+    fun findByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<WorkActivityEvent>
 }
 
 /** YPJ-50:附件元数据;objectKey 唯一,行随 item 硬删级联。 */
@@ -699,6 +705,9 @@ interface ItemGroupRepository : CrudRepository<ItemGroup, Long> {
 
 interface GroupStatusRepository : CrudRepository<GroupStatus, Long> {
     fun findByGroupTypeIdOrderByPosition(groupTypeId: Long): List<GroupStatus>
+
+    /** YPJ-607(spec 0367):listGroups 多类型 completed 派生一次批量取回,内存按 groupTypeId 分组。 */
+    fun findByGroupTypeIdIn(groupTypeIds: Collection<Long>): List<GroupStatus>
 
     fun findByGroupTypeIdAndName(groupTypeId: Long, name: String): GroupStatus?
 
@@ -1277,6 +1286,9 @@ interface InviteRepository : CrudRepository<Invite, Long> {
 
 interface WorkTimeDismissalRepository : CrudRepository<WorkTimeDismissal, Long> {
     fun findByItemObjectId(itemObjectId: UUID): List<WorkTimeDismissal>
+
+    /** YPJ-607(spec 0367):定时重算批量预载。 */
+    fun findByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<WorkTimeDismissal>
 
     fun findByItemObjectIdAndSourceKey(
         itemObjectId: UUID,

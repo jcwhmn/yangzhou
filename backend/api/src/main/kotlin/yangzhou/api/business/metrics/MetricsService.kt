@@ -2,6 +2,7 @@ package yangzhou.api.business.metrics
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import yangzhou.api.cache.LookupCache
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.ItemGroupMemberHistory
@@ -9,8 +10,10 @@ import yangzhou.persistence.repository.ItemGroupMemberHistoryRepository
 import yangzhou.persistence.repository.ItemTypeRepository
 import yangzhou.persistence.repository.MetricsGroupRow
 import yangzhou.persistence.repository.MetricsHistoryRow
+import yangzhou.persistence.repository.MetricsItemRow
+import yangzhou.persistence.repository.MetricsMemberRow
 import yangzhou.persistence.repository.MetricsRepository
-import yangzhou.persistence.repository.ProjectRepository
+import yangzhou.persistence.repository.MetricsStatusRow
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -262,17 +265,44 @@ data class VelocityResponse(
 @Service
 class MetricsService(
     private val repo: MetricsRepository,
-    private val projects: ProjectRepository,
+    private val lookupCache: LookupCache,
     private val memberHistory: ItemGroupMemberHistoryRepository,
     private val itemTypes: ItemTypeRepository,
     private val clock: Clock,
 ) {
+    /** YPJ-607(spec 0367 §8 as-built,手测打回修订):项目级行快照(items/history/statuses/assignees)跨端点共享——
+     *  报表页一次挂载连打多端点,同批行不再反复全量拉。
+     *  键只用 objectId + 30s expireAfterWrite(用户拍板「推荐 A」):去掉每次算
+     *  responseVersionTuple(约 30 子查询,最贵一条)的键计算开销;报表低频,30s 陈旧可接受
+     *  (与 603「TTL 兜底,写逐出保正确」哲学一致;metrics 无写路径,靠 TTL 失效)。lazy:未用到的查询不多付。 */
+    private class MetricsSnapshot(
+        private val key: String,
+        private val repo: MetricsRepository,
+    ) {
+        val statuses: List<MetricsStatusRow> by lazy { repo.statuses(key) }
+        val items: List<MetricsItemRow> by lazy { repo.items(key) }
+        val history: List<MetricsHistoryRow> by lazy { repo.history(key) }
+        val assignees: List<MetricsMemberRow> by lazy { repo.assignees(key) }
+    }
+
+    private val snapshots =
+        com.github.benmanes.caffeine.cache.Caffeine
+            .newBuilder()
+            .maximumSize(200)
+            .expireAfterWrite(java.time.Duration.ofSeconds(30))
+            .build<String, MetricsSnapshot>()
+
+    private fun snapshot(key: String): MetricsSnapshot {
+        // 手测打回修订:project 行走 574/603 LookupCache(warm 0 SQL,写逐出现成),不再每次直查 findByKey
+        val oid = lookupCache.projectByKey(key)?.objectId ?: throw NotFoundException("无权访问该项目")
+        return snapshots.get("$oid") { MetricsSnapshot(key, repo) }
+    }
     fun workload(key: String): WorkloadResponse {
         requireProject(key)
-        val statuses = repo.statuses(key)
-        val items = repo.items(key)
+        val statuses = snapshot(key).statuses
+        val items = snapshot(key).items
         val statusByObjectId = statuses.associateBy { it.statusObjectId }
-        val members = repo.assignees(key).associateBy { it.memberObjectId }
+        val members = snapshot(key).assignees.associateBy { it.memberObjectId }
         val countByStatusId = items.groupingBy { statusByObjectId.getValue(it.statusObjectId).statusObjectId }.eachCount()
         val byStatus =
             statuses.map { s ->
@@ -302,7 +332,7 @@ class MetricsService(
                     }
                 }.sortedWith(compareBy(nullsLast<String>()) { it.displayName })
         // YPJ-177(spec 0123):定义显示名注入(key→name),定义缺失回退 key(历史值防御)
-        val typeNames = projects.findByKey(key)?.let { itemTypes.findByProjectObjectIdOrderByCreatedAt(it.objectId!!) }
+        val typeNames = lookupCache.projectByKey(key)?.let { itemTypes.findByProjectObjectIdOrderByCreatedAt(it.objectId!!) }
             ?.associateBy({ it.typeKey }, { it.name }) ?: emptyMap()
         val byType =
             items
@@ -356,10 +386,10 @@ class MetricsService(
     ): FlowTimesResponse {
         requireProject(key)
         val (from, to) = window(fromS, toS)
-        val statuses = repo.statuses(key)
+        val statuses = snapshot(key).statuses
         val finalIds = statuses.filter { it.statusType == "FINAL" }.map { it.statusObjectId }.toSet()
         val startIds = statuses.filter { it.statusType == "START" }.map { it.statusObjectId }.toSet()
-        val byItem = repo.history(key).groupBy { it.itemObjectId }
+        val byItem = snapshot(key).history.groupBy { it.itemObjectId }
         val flows =
             repo
                 .items(key)
@@ -395,10 +425,10 @@ class MetricsService(
     ): CfdResponse {
         requireProject(key)
         val (from, to) = window(fromS, toS)
-        val statuses = repo.statuses(key)
+        val statuses = snapshot(key).statuses
         val statusById = statuses.associateBy { it.statusObjectId }
-        val items = repo.items(key)
-        val byItem = repo.history(key).groupBy { it.itemObjectId }
+        val items = snapshot(key).items
+        val byItem = snapshot(key).history.groupBy { it.itemObjectId }
         val firstRow = byItem.values.minOfOrNull { rows -> rows.minOf { it.createdAt } } ?: from
         var d = maxOf(utcDate(from), utcDate(firstRow))
         val last = minOf(utcDate(to), utcDate(clock.instant()))
@@ -424,10 +454,10 @@ class MetricsService(
     fun aging(key: String): AgingResponse {
         requireProject(key)
         val now = clock.instant()
-        val statuses = repo.statuses(key)
+        val statuses = snapshot(key).statuses
         val statusByObjectId = statuses.associateBy { it.statusObjectId }
-        val items = repo.items(key)
-        val byItem = repo.history(key).groupBy { it.itemObjectId }
+        val items = snapshot(key).items
+        val byItem = snapshot(key).history.groupBy { it.itemObjectId }
         val aging =
             items
                 .mapNotNull { item ->
@@ -545,12 +575,12 @@ class MetricsService(
     ): ReopenRateResponse {
         requireProject(key)
         val (from, to) = window(fromS, toS)
-        val statuses = repo.statuses(key)
+        val statuses = snapshot(key).statuses
         val finalIds = statuses.filter { it.statusType == "FINAL" }.map { it.statusObjectId }.toSet()
-        val byItem = repo.history(key).groupBy { it.itemObjectId }
+        val byItem = snapshot(key).history.groupBy { it.itemObjectId }
         var completed = 0
         var reopened = 0
-        repo.items(key).forEach { item ->
+        snapshot(key).items.forEach { item ->
             val rows = byItem[item.itemObjectId] ?: return@forEach
             val firstFinal = completionTs(rows, finalIds) ?: return@forEach
             if (firstFinal !in from..to) return@forEach
@@ -599,9 +629,9 @@ class MetricsService(
 
     // ---------- 内部 ----------
 
-    /** 沿项目级端点惯例:未知 key → 404(纯 join 查询对未知 key 返回空集,须显式守卫)。 */
+    /** 沿项目级端点惯例:未知 key → 404(纯 join 查询对未知 key 返回空集,须显式守卫)。手测打回修订:走 LookupCache(warm 0 SQL)。 */
     private fun requireProject(key: String) {
-        projects.findByKey(key) ?: throw NotFoundException("项目不存在")
+        lookupCache.projectByKey(key) ?: throw NotFoundException("项目不存在")
     }
 
     private fun window(
@@ -646,8 +676,8 @@ class MetricsService(
                 .filter { it.statusType == "FINAL" }
                 .map { it.statusObjectId }
                 .toSet()
-        val items = repo.items(key).filter { itemObjectIdFilter == null || it.itemObjectId in itemObjectIdFilter }
-        val byItem = repo.history(key).groupBy { it.itemObjectId }
+        val items = snapshot(key).items.filter { itemObjectIdFilter == null || it.itemObjectId in itemObjectIdFilter }
+        val byItem = snapshot(key).history.groupBy { it.itemObjectId }
         return items.mapNotNull { item ->
             completionTs(byItem[item.itemObjectId] ?: emptyList(), finalIds)?.let { item.itemObjectId to it }
         }
