@@ -1,5 +1,8 @@
 // spec 编号纯函数单测(2026-12-19 撞号两次后加的 git 全分支扫描)。
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { collectNumbers, collectNumbersFromGit, collectNumbersFromPaths, nextNumber } from "./spec-next.mjs";
 
@@ -25,4 +28,10 @@ test("nextNumber 不小于工作区最大号", () => {
 test("nextNumber 不小于任一未合并分支上出现过的号(git 全分支历史)", () => {
   const next = Number(nextNumber());
   for (const n of collectNumbersFromGit()) assert.ok(next > n, `撞号:${n}`);
+});
+test("nextNumber:自定义目录时仍扫仓库全分支历史(回归 A146:早先误传 dirname 导致漏号)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "spec-next-"));
+  writeFileSync(path.join(dir, "0001-legacy.md"), "");
+  const gitMax = collectNumbersFromGit().at(-1) ?? 0;
+  assert.ok(Number(nextNumber(dir)) > gitMax, "应大于 git 全分支最大号 " + gitMax);
 });

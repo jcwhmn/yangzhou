@@ -228,6 +228,47 @@ interface ProjectRepository : CrudRepository<Project, Long> {
     fun findAllByObjectIdIn(objectIds: Collection<UUID>): List<Project>
 
     fun existsByKey(key: String): Boolean
+
+    /**
+     * YPJ-593(spec 0362 §3):项目响应版本元组——覆盖影响 /items、/board 响应体的全部表。
+     * 无审计列可用的表(status/member/time_entry/item_group_member/item_dependency/board_item_order)改取值聚合
+     * (board_item_order 的 move 不碰 updated_at,必须按 position 聚合);
+     * 运行中计时按分钟口径计入 sum(ended_at 折算分钟数),分钟数不跳则元组不变。
+     */
+    @Query(
+        """SELECT concat_ws('|',
+            (SELECT count(*) FROM item i WHERE i.project_object_id = :projectObjectId AND i.deleted_at IS NULL),
+            (SELECT COALESCE(max(i.updated_at)::text, '-') FROM item i WHERE i.project_object_id = :projectObjectId),
+            (SELECT count(*) FROM item_attribute a JOIN item i ON i.object_id = a.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT COALESCE(max(a.updated_at)::text, '-') FROM item_attribute a JOIN item i ON i.object_id = a.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT count(*) FROM item_label l JOIN item i ON i.object_id = l.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT COALESCE(max(l.updated_at)::text, '-') FROM item_label l JOIN item i ON i.object_id = l.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT count(*) FROM requirement r JOIN item i ON i.object_id = r.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT COALESCE(max(r.updated_at)::text, '-') FROM requirement r JOIN item i ON i.object_id = r.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT count(*) FROM item_dependency d JOIN item i ON i.object_id = d.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT COALESCE(max(d.created_at)::text, '-') FROM item_dependency d JOIN item i ON i.object_id = d.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT COALESCE(md5(string_agg(d.item_object_id::text || '>' || d.depends_on_item_object_id::text, ',')) , '-') FROM item_dependency d JOIN item i ON i.object_id = d.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT count(*) FROM item_status_history h JOIN item i ON i.object_id = h.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT COALESCE(max(h.updated_at)::text, '-') FROM item_status_history h JOIN item i ON i.object_id = h.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT count(*) FROM time_entry t JOIN item i ON i.object_id = t.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT COALESCE(sum(COALESCE(t.minutes, FLOOR(EXTRACT(EPOCH FROM (COALESCE(t.ended_at, now()) - t.started_at)) / 60)::bigint)), 0)::text FROM time_entry t JOIN item i ON i.object_id = t.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT COALESCE(max(t.started_at)::text, '-') FROM time_entry t JOIN item i ON i.object_id = t.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT COALESCE(max(t.ended_at)::text, '-') FROM time_entry t JOIN item i ON i.object_id = t.item_object_id WHERE i.project_object_id = :projectObjectId),
+            (SELECT count(*) FROM board_item_order b WHERE b.project_object_id = :projectObjectId),
+            (SELECT COALESCE(md5(string_agg(b.item_object_id::text || '>' || b.position::text, ',' ORDER BY b.item_object_id)), '-') FROM board_item_order b WHERE b.project_object_id = :projectObjectId),
+            (SELECT count(*) FROM item_group g WHERE g.project_object_id = :projectObjectId),
+            (SELECT COALESCE(max(g.updated_at)::text, '-') FROM item_group g WHERE g.project_object_id = :projectObjectId),
+            (SELECT count(*) FROM item_group_member m JOIN item_group g ON g.object_id = m.group_object_id WHERE g.project_object_id = :projectObjectId),
+            (SELECT COALESCE(max(m.created_at)::text, '-') FROM item_group_member m JOIN item_group g ON g.object_id = m.group_object_id WHERE g.project_object_id = :projectObjectId),
+            (SELECT count(*) FROM status s WHERE s.project_object_id = :projectObjectId),
+            (SELECT COALESCE(md5(string_agg(s.name || COALESCE(s.icon, '') || s.status_type || COALESCE(s.wip_limit::text, '') || s.position::text, ',' ORDER BY s.object_id)), '-') FROM status s WHERE s.project_object_id = :projectObjectId),
+            (SELECT count(*) FROM attribute_definition ad JOIN project p ON p.object_id = :projectObjectId WHERE ad.workspace_object_id = p.workspace_object_id),
+            (SELECT COALESCE(max(ad.updated_at)::text, '-') FROM attribute_definition ad JOIN project p ON p.object_id = :projectObjectId WHERE ad.workspace_object_id = p.workspace_object_id),
+            (SELECT count(*) FROM member mb JOIN project p ON p.object_id = :projectObjectId WHERE mb.workspace_object_id = p.workspace_object_id),
+            (SELECT COALESCE(md5(string_agg(mb.display_name || COALESCE(mb.color, ''), ',' ORDER BY mb.object_id)), '-') FROM member mb JOIN project p ON p.object_id = :projectObjectId WHERE mb.workspace_object_id = p.workspace_object_id),
+            (SELECT p.updated_at::text FROM project p WHERE p.object_id = :projectObjectId))""",
+    )
+    fun responseVersionTuple(projectObjectId: UUID): String?
 }
 
 interface ProjectMemberRepository : CrudRepository<ProjectMember, Long> {

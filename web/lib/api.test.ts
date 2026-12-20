@@ -17,6 +17,7 @@ import {
   API_BASE,
   ApiError,
   api,
+  apiEtag,
   bootstrapOrLogin,
   changeMyPassword,
   clearToken,
@@ -32,6 +33,18 @@ function jsonRes(body: unknown, status = 200): Response {
     json: async () => body,
   } as Response;
   // YPJ-369:401 分支读 clone() 判 code,真实 Response 恒有;mock 补同构
+  (res as unknown as { clone: () => Response }).clone = () => res;
+  return res;
+}
+
+/** YPJ-593(spec 0362):带 ETag 头的响应(304 无体)。 */
+function etagRes(body: unknown, etag: string | null, status = 200): Response {
+  const res = {
+    status,
+    ok: status >= 200 && status < 300,
+    json: async () => body,
+    headers: { get: (name: string) => (name === "ETag" ? etag : null) },
+  } as unknown as Response;
   (res as unknown as { clone: () => Response }).clone = () => res;
   return res;
 }
@@ -436,5 +449,58 @@ describe("API_BASE(自部署时 NEXT_PUBLIC_API_URL 覆盖)", () => {
     await mod.api("/api/x");
     expect(mod.API_BASE).toBe("https://api.example.com");
     expect(fetchMock.mock.calls[0][0]).toBe("https://api.example.com/api/x");
+  });
+});
+
+describe("apiEtag():条件 GET(YPJ-593 spec 0362)", () => {
+  it("200:回 data + ETag;无上次 ETag 时不带 If-None-Match", async () => {
+    fetchMock.mockResolvedValue(etagRes([{ itemId: "I1" }], 'W/"P-items-abc"'));
+    await expect(apiEtag("/api/x", null)).resolves.toEqual({
+      notModified: false,
+      data: [{ itemId: "I1" }],
+      etag: 'W/"P-items-abc"',
+    });
+    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty(
+      "If-None-Match",
+    );
+  });
+
+  it("有上次 ETag → 带 If-None-Match", async () => {
+    fetchMock.mockResolvedValue(etagRes({}, 'W/"P-items-abc"'));
+    await apiEtag("/api/x", 'W/"P-items-abc"', { retries: 0 });
+    expect(fetchMock.mock.calls[0][1].headers["If-None-Match"]).toBe(
+      'W/"P-items-abc"',
+    );
+  });
+
+  it("304 → notModified,不解析体、不报错", async () => {
+    fetchMock.mockResolvedValue(etagRes(null, 'W/"P-items-abc"', 304));
+    await expect(apiEtag("/api/x", 'W/"P-items-abc"')).resolves.toEqual({
+      notModified: true,
+    });
+  });
+
+  it("401 → 清 token、跳登录并抛 ApiError(与 api() 同口径)", async () => {
+    const loc = stubLocation("/p/YPJ");
+    localStorage.setItem("yz-token", "t");
+    fetchMock.mockResolvedValue(
+      etagRes({ code: "SESSION_REPLACED" }, null, 401),
+    );
+    await expect(apiEtag("/api/x", null)).rejects.toBeInstanceOf(ApiError);
+    expect(localStorage.getItem("yz-token")).toBeNull();
+    expect(loc.href).toBe("/login?reason=session-replaced");
+  });
+
+  it("500 → 透传后端 message", async () => {
+    fetchMock.mockResolvedValue({
+      status: 500,
+      ok: false,
+      json: async () => ({ message: "炸了" }),
+      headers: { get: () => null },
+    } as unknown as Response);
+    await expect(apiEtag("/api/x", null)).rejects.toMatchObject({
+      status: 500,
+      message: "炸了",
+    });
   });
 });

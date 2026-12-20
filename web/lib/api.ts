@@ -51,6 +51,23 @@ export class ApiError extends Error {
   }
 }
 
+/** 401 统一处置(YPJ-369/spec 0240 §8 + V9-S2):清 token 并跳登录;被单点踢出带 reason 提示。 */
+async function handleUnauthorized(res: Response): Promise<boolean> {
+  if (res.status !== 401 || typeof window === "undefined") return false;
+  localStorage.removeItem("yz-token");
+  const reason = await res
+    .clone()
+    .json()
+    .then((b: { code?: string }) =>
+      b.code === "SESSION_REPLACED" ? "session-replaced" : "",
+    )
+    .catch(() => "");
+  if (window.location.pathname !== "/login") {
+    window.location.href = reason ? `/login?reason=${reason}` : "/login";
+  }
+  return true;
+}
+
 export async function api<T = unknown>(
   path: string,
   init: RequestInit = {},
@@ -69,22 +86,7 @@ export async function api<T = unknown>(
     },
     opts.retries,
   );
-  if (res.status === 401 && typeof window !== "undefined") {
-    // 过期/无效 token:清掉,避免 login 页 401→跳转 死循环(V9-S2 铃铛后台请求引入)
-    localStorage.removeItem("yz-token");
-    // YPJ-369(spec 0240 §8):被单点规则踢出 → 带 reason 提示;其余裸跳
-    const reason = await res
-      .clone()
-      .json()
-      .then((b: { code?: string }) =>
-        b.code === "SESSION_REPLACED" ? "session-replaced" : "",
-      )
-      .catch(() => "");
-    if (window.location.pathname !== "/login") {
-      window.location.href = reason ? `/login?reason=${reason}` : "/login";
-    }
-    throw new ApiError(401, "未认证");
-  }
+  if (await handleUnauthorized(res)) throw new ApiError(401, "未认证");
   if (!res.ok) {
     let message = `${res.status}`;
     try {
@@ -96,6 +98,47 @@ export async function api<T = unknown>(
     throw new ApiError(res.status, message);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+/** YPJ-593(spec 0362 §2):条件 GET 的结果 —— 304 回 `notModified`,调用方沿用旧数据。 */
+export type EtagResult<T> =
+  { notModified: true } | { notModified: false; data: T; etag: string | null };
+
+/** YPJ-593:带上次 ETag 打 GET(`If-None-Match`);304 不解析体。除 304 外行为同 `api()`。 */
+export async function apiEtag<T>(
+  path: string,
+  etag: string | null,
+  opts: ApiOptions = {},
+): Promise<EtagResult<T>> {
+  const token = localStorage.getItem("yz-token");
+  const res = await fetchWithRetry(
+    path,
+    {
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(etag ? { "If-None-Match": etag } : {}),
+      },
+    },
+    opts.retries,
+  );
+  if (await handleUnauthorized(res)) throw new ApiError(401, "未认证");
+  if (res.status === 304) return { notModified: true };
+  if (!res.ok) {
+    let message = `${res.status}`;
+    try {
+      const body = await res.json();
+      message = body.message ?? message;
+    } catch {
+      /* 非 JSON 错误体 */
+    }
+    throw new ApiError(res.status, message);
+  }
+  return {
+    notModified: false,
+    data: (await res.json()) as T,
+    etag: res.headers.get("ETag"),
+  };
 }
 
 /** spec 0183 §2.2 自助改密:直调 fetchWithRetry,不走 api() 的 401 清 token/跳转分支——401 = 原密码错,就地抛给对话框;400 透传后端 message。 */

@@ -1,6 +1,8 @@
 package yangzhou.api.business.itemgroup
 
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
@@ -8,11 +10,13 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import yangzhou.api.business.item.ItemService
+import yangzhou.api.general.ConditionalGet
 import java.util.UUID
 
 /** 统一组端点(spec 0097 S2):/groups* + 动作 + group-membership;/sprints* 与 PUT /items/{id}/sprint 下线,无兼容层。 */
@@ -22,6 +26,7 @@ class ItemGroupController(
     private val service: ItemGroupService,
     private val page: GroupPageService,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
+    private val conditionalGet: ConditionalGet,
 ) {
     // ---------- 类型 ----------
 
@@ -173,9 +178,11 @@ class ItemGroupController(
     @GetMapping("/projects/{key}/board")
     fun board(
         @PathVariable key: String,
-    ): ItemGroupService.BoardDto {
+        @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) ifNoneMatch: String?,
+    ): ResponseEntity<ItemGroupService.BoardDto> {
         projectGuard.requireMember(key) // 行 6/7 读门(spec 0182)
-        return service.board(key)
+        // YPJ-593(spec 0362):条件 GET —— 命中 304 无体,不装配看板
+        return conditionalGet.respond(key, ConditionalGet.PROJECTION_BOARD, ifNoneMatch) { service.board(key) }
     }
 
     /** 归属替换(按组类型正交):{groupId|null, groupType}。 */
