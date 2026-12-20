@@ -18,7 +18,7 @@ import java.util.UUID
 /**
  * YPJ-574(spec 0340):五类读多写少实体的缓存门面。
  * 读 = @Cacheable(跨 bean 调用走代理);写侧在各业务 service 落库后显式调 evict*。
- * TTL(30/60s)是逐出遗漏的兜底;JWT filter 不走 member 缓存(禁用即时生效,spec §4)。
+ * TTL(10m,YPJ-603)是逐出遗漏的兜底;JWT filter 不走 member 缓存(禁用即时生效,spec §4)。
  */
 @Component
 class LookupCache(
@@ -65,7 +65,7 @@ class LookupCache(
         cacheManager.cacheNames.forEach { cacheManager.getCache(it)?.clear() }
     }
 
-    // 写侧逐出:各业务 service 落库后调用(TTL 30/60s 兼遗漏兕底)
+    // 写侧逐出:各业务 service 落库后调用(正确性靠这里,TTL 10m 兼遗漏兜底,YPJ-603)
     fun evictMember(objectId: UUID?) = objectId?.let { cacheManager.getCache("member")?.evict(it) }
 
     /** 项目缓存两把键(key 与 'id:'+objectId)成对清:只清一把会留下互相矛盾的副本。 */

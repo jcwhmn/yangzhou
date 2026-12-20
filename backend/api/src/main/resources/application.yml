@@ -49,12 +49,12 @@ management:
 
 yangzhou:
   cache:
-    specs: # YPJ-574(spec 0340):键 = 缓存名,值 = Caffeine spec;权限类取 30s 下限
-      member: "maximumSize=500,expireAfterWrite=30s"
-      project: "maximumSize=200,expireAfterWrite=60s"
-      member_role: "maximumSize=500,expireAfterWrite=30s"
-      status: "maximumSize=200,expireAfterWrite=60s"
-      item_group_type: "maximumSize=200,expireAfterWrite=60s"
+    specs: # YPJ-574(spec 0340):键 = 缓存名,值 = Caffeine spec;YPJ-603:TTL 拉到 10m——正确性靠写侧逐出(MemberService/ProjectService 等 evict*),TTL 只是逐出遗漏的兜底;30/60s 时 prod member 表两天 seq_scan 56.8 万次
+      member: "maximumSize=500,expireAfterWrite=10m"
+      project: "maximumSize=200,expireAfterWrite=10m"
+      member_role: "maximumSize=500,expireAfterWrite=10m"
+      status: "maximumSize=200,expireAfterWrite=10m"
+      item_group_type: "maximumSize=200,expireAfterWrite=10m"
   security:
     docs-public: false # YPJ-451(spec 0284 §3.6):prod 不公开 API 文档
   jwt:
