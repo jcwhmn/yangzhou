@@ -41,6 +41,9 @@
 | `next-work.mjs` | 取活扫描器（2026-12-19 拍板落地） | `node script/next-work.mjs --as <agent名>` | 一次扫全 workflow §9 三表 + §9.1 七源，按优先级输出下一步动作。只读无副作用。配对测试 `next-work.test.mjs` |
 | `spec-next.mjs` | spec 取号器 | `node script/spec-next.mjs` → 4 位号 | 扫全 `docs/spec/`（含子目录），一文件一号；两线并发**两边都跑，撞号后者让号**（A119 撞号两次实锤）。配对测试在旁 |
 | `m1-measure.mjs` | API 延迟探针（M1 体检口径） | `node script/m1-measure.mjs <baseURL> <token> [project]` | board/items/groups 等 9 端点各 8 次，输出 p50/p95 + 响应体大小；token 取自 `~/.yangzhou/sessions/<host>.json`。性能票（593/600/608 一族）复测用 |
+| `prod-switch.ps1` | 主线复验/发布切换（main 远端最新 → rebuild prod） | `.\script\prod-switch.ps1` | 脏工作区拒切；fetch origin main → detached checkout → `app-infra.ps1 rebuild prod`（3000+8080,PM 真实数据） |
+| `dev-switch.ps1` | 手测前切票分支 → rebuild dev | `.\script\dev-switch.ps1 <票号>` | 按票面 gitRefs 取分支，远端在则取远端最新（合并后退回本地分支）→ `app-infra.ps1 rebuild dev`；脏工作区拒切 |
+| `slack-notify.mjs` | 手测/QA 结论推 Slack（2026-12-19 约定） | `node script/slack-notify.mjs "<首行:票号+结论>" "<明细>" ...` | webhook 读 `D:/data/mianyang/slack-webhook.txt`；首行必须票号+结论；回 `slack ok`/`slack <code>`，失败 exit 1 |
 | `app-infra.ps1` | 应用容器一键管理（YPJ-118/spec 0087） | `.\script\app-infra.ps1 <build\|rebuild\|up\|down\|status> <prod\|dev\|test>` | 管 api/web 容器组；前置 postgres/rustfs 外部实例已起。prod 只在主 checkout 操作；容器重建是 QA Runner 的契约单点（`build.mjs` 只走它） |
 | `dev-infra.ps1` | 本机基础设施起停（YPJ-77） | `.\script\dev-infra.ps1 up\|down\|status` | 只管项目独用服务；postgres/rustfs 为外部共享实例（`F:/code/docker-compose/postgresql`），**不归它管** |
 | `wake-watcher.mjs` | 唤醒 watcher（YPJ-544/spec 0332，后台常驻） | watcher 进程起，不手动 | 轮询 notification 未读 + mailbox + PR 冲突 → ping → 5min 节流 + 退避(1/2/4min) → 单飞串行 → `pi --print` 冷启。`WAKE_DRY=1` 只记日志；`WAKE_PI_CMD` 替换唤醒命令；挂死封顶 30min 防单飞占锁。设计真相源 `docs/planning/2026-12-21-唤醒通道设计.md`。唤醒语只带前 3 条 next-work 建议 |
