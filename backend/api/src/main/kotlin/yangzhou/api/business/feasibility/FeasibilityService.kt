@@ -281,7 +281,8 @@ class FeasibilityService(
         val attrs = attributeNames()
         val reqs = requirementRepo.findByItemObjectId(item.objectId!!).toDomainRequirements(attrs)
         // domain Item.objectId 就是「编号」——引擎输出直接可读
-        val project = projects.findAll().firstOrNull { p -> p.objectId == item.projectObjectId }
+        // YPJ-607(spec 0367):主键一行替全表 findAll 扫描
+        val project = projects.findByObjectId(item.projectObjectId)
         val number = "${project?.key ?: "?"}-${item.number}"
         return yangzhou.domain.Item(number, item.title, reqs)
     }
