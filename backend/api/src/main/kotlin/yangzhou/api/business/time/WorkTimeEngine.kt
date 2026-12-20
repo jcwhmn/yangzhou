@@ -5,8 +5,12 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.business.item.workdayBounds
+import yangzhou.persistence.ItemGitRef
+import yangzhou.persistence.ItemStatusHistory
 import yangzhou.persistence.StatusType
 import yangzhou.persistence.TimeEntry
+import yangzhou.persistence.WorkActivityEvent
+import yangzhou.persistence.WorkTimeDismissal
 import yangzhou.persistence.repository.ItemGitRefRepository
 import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.ItemStatusHistoryRepository
@@ -55,9 +59,35 @@ class WorkTimeEngine(
         val projectById = projects.findAll().associateBy { it.objectId }
         val memberById = members.findAll().associateBy { it.objectId }
         val statusesByProject = mutableMapOf<UUID, List<yangzhou.persistence.Status>>()
+        // YPJ-607(spec 0367):逐 item 五类行(timeEntries/gitRefs/events/histories/dismissals)一次预载;
+        // withDefault = 批量路径缺行回空列表,不回落逐查;单 item 直调路径仍走仓内逐查
+        val manualByItem =
+            timeEntries.findByItemObjectIdIn(candidates).groupBy { it.itemObjectId }.withDefault { emptyList<TimeEntry>() }
+        val refsByItem =
+            gitRefs.findByItemObjectIdIn(candidates).groupBy { it.itemObjectId }.withDefault { emptyList<ItemGitRef>() }
+        val eventsByItem =
+            activityEvents.findByItemObjectIdIn(candidates).groupBy { it.itemObjectId }
+                .withDefault { emptyList<WorkActivityEvent>() }
+        val historiesByItem =
+            histories.findByItemObjectIdInOrderByCreatedAtAscIdAsc(candidates).groupBy { it.itemObjectId }
+                .withDefault { emptyList<ItemStatusHistory>() }
+        val dismissedByItem =
+            dismissals.findByItemObjectIdIn(candidates).groupBy { it.itemObjectId }
         for (itemObjectId in candidates) {
-            runCatching { reconcileItem(itemObjectId, projectById, memberById, statusesByProject) }
-                .onSuccess { done++ }
+            runCatching {
+                reconcileItem(
+                    itemObjectId,
+                    projectById,
+                    memberById,
+                    statusesByProject,
+                    manualByItem,
+                    refsByItem,
+                    eventsByItem,
+                    historiesByItem,
+                    dismissedByItem,
+                    batch = true,
+                )
+            }.onSuccess { done++ }
                 .onFailure { log.warn("工时重算失败(不阻塞其它 item) item={}", itemObjectId, it) }
         }
         if (candidates.isNotEmpty()) log.info("工时重算:候选 {} 项,成功 {}", candidates.size, done)
@@ -68,22 +98,52 @@ class WorkTimeEngine(
      * 收口锚 = 首次进 FINAL ∪ 首次 pr_merged 取早;未收口 → min(now, 末活动 + idle)。
      */
     @Transactional
-    fun reconcileItem(itemObjectId: UUID): Unit = reconcileItem(itemObjectId, emptyMap(), emptyMap(), mutableMapOf())
+    fun reconcileItem(itemObjectId: UUID): Unit = reconcileItem(
+        itemObjectId,
+        emptyMap(),
+        emptyMap(),
+        mutableMapOf(),
+        emptyMap(),
+        emptyMap(),
+        emptyMap(),
+        emptyMap(),
+        emptyMap(),
+    )
 
-    /** 批量化入口(spec 0355):预载 map 命中即复用,直调单 item 路径(空 map)回落逐次查询。 */
+    /** 批量化入口(spec 0355/0367):batch=true 时五类行走预载 map,否则逐查。 */
     private fun reconcileItem(
         itemObjectId: UUID,
         projectById: Map<UUID, yangzhou.persistence.Project>,
         memberById: Map<UUID, yangzhou.persistence.Member>,
         statusesByProject: MutableMap<UUID, List<yangzhou.persistence.Status>>,
+        manualByItem: Map<UUID, List<TimeEntry>>,
+        refsByItem: Map<UUID, List<ItemGitRef>>,
+        eventsByItem: Map<UUID, List<WorkActivityEvent>>,
+        historiesByItem: Map<UUID, List<ItemStatusHistory>>,
+        dismissedByItem: Map<UUID, List<WorkTimeDismissal>>,
+        batch: Boolean = false,
     ) {
         val item = items.findByObjectId(itemObjectId) ?: return
+        // YPJ-607(spec 0367):batch=true 缺行 = 真“无数据”,不回落逐查;组内排序对齐原 OrderBy 子句
         val manual =
-            timeEntries.findByItemObjectIdOrderByStartedAtDesc(itemObjectId)
+            (
+                if (batch) {
+                    manualByItem[itemObjectId] ?: emptyList()
+                } else {
+                    timeEntries.findByItemObjectIdOrderByStartedAtDesc(itemObjectId)
+                }
+                )
+                .sortedByDescending { it.startedAt }
                 .filter { it.source == "manual" && it.minutes == null }
                 .map { WorkInterval(it.startedAt, it.endedAt ?: clock.instant()) }
 
-        val ref = gitRefs.findByItemObjectId(itemObjectId).firstOrNull { it.kind == "branch" }
+        val ref = (
+            if (batch) {
+                refsByItem[itemObjectId] ?: emptyList()
+            } else {
+                gitRefs.findByItemObjectId(itemObjectId)
+            }
+            ).firstOrNull { it.kind == "branch" }
         val assignee = item.assigneeObjectId
         if (ref == null || assignee == null) {
             timeEntries.deleteAutoByItemObjectId(itemObjectId)
@@ -91,7 +151,13 @@ class WorkTimeEngine(
         }
 
         // YPJ-594(spec 0355):同一 item 的活动一次取回,commits / pr_merged 同源过滤
-        val events = activityEvents.findByItemObjectIdOrderByOccurredAt(itemObjectId)
+        val events = (
+            if (batch) {
+                eventsByItem[itemObjectId] ?: emptyList()
+            } else {
+                activityEvents.findByItemObjectIdOrderByOccurredAt(itemObjectId)
+            }
+            ).sortedBy { it.occurredAt }
         val commits = events.filter { it.kind == "commit" }
         val start =
             ref.workStartedAt ?: leadStart(
@@ -107,9 +173,16 @@ class WorkTimeEngine(
                 .filter { it.statusType == StatusType.FINAL }
                 .mapNotNull { it.objectId }
                 .toSet()
-        val doneAnchor = histories.findByItemObjectIdOrderByCreatedAtAsc(itemObjectId)
-            .firstOrNull { it.toStatusObjectId in finalIds }
-            ?.createdAt
+        val doneAnchor =
+            (
+                if (batch) {
+                    historiesByItem[itemObjectId] ?: emptyList()
+                } else {
+                    histories.findByItemObjectIdOrderByCreatedAtAsc(itemObjectId)
+                }
+                )
+                .firstOrNull { it.toStatusObjectId in finalIds }
+                ?.createdAt
 
         val now = clock.instant()
         val anchor = listOfNotNull(mergeAnchor, doneAnchor).minOrNull()
@@ -139,7 +212,12 @@ class WorkTimeEngine(
             }
 
         val project = projectById[item.projectObjectId] ?: projects.findByObjectId(item.projectObjectId) ?: return
-        val dismissed = dismissals.findByItemObjectId(itemObjectId)
+        val dismissed =
+            if (batch) {
+                dismissedByItem[itemObjectId] ?: emptyList()
+            } else {
+                dismissals.findByItemObjectId(itemObjectId)
+            }
         val (ws, we) = workdayBounds(project)
         val skipWeekends = project.workMode == "work"
         // YPJ-399(spec 0258):午休(可空);须落在工作窗内(写入侧校验),读取侧非法存值兑退 null
