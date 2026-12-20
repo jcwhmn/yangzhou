@@ -173,7 +173,7 @@ describe("useBoardData", () => {
     await waitFor(() => expect(getCalls("/api/projects/P")).toBe(before + 1));
   });
 
-  it("30s 自动刷新(假定时器)", async () => {
+  it("30s 自动刷新(假定时器):非 deep tick 只打 /board,deep tick(每10轮)才重拉 project/sprints", async () => {
     vi.useFakeTimers();
     apiEtagMock.mockImplementation(async () => etagOk({ items: [] }));
     apiMock.mockImplementation(async (url) => {
@@ -187,11 +187,89 @@ describe("useBoardData", () => {
     });
     const before = getCalls("/api/projects/P");
     expect(before).toBe(1);
-
+    // spec 0366(YPJ-605):第 1-9 个轮询 tick 非 deep → 只打 /board,project 不重拉
+    for (let i = 0; i < 9; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+    }
+    expect(getCalls("/api/projects/P")).toBe(before);
+    // 第 10 个 tick(deep ≈5 分钟)才重拉一次 project
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
     expect(getCalls("/api/projects/P")).toBe(before + 1);
+  });
+
+  // spec 0366(YPJ-605):非 deep tick 304 → 全程零 setState(引用全不变)
+  it("轮询非 deep tick 命中 304:project/sprints 不调用,引用全不变(真零 setState)", async () => {
+    const { result } = renderHook(() => useBoardData("P"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const items = result.current.items;
+    const statuses = result.current.statuses;
+    const sprints = result.current.sprints;
+    const projectCalls = getCalls("/api/projects/P");
+    const sprintCalls = getCalls("/api/projects/P/groups?level=1");
+    apiEtagMock.mockImplementation(async () => ({ notModified: true }));
+    await act(async () => {
+      await result.current.load(true);
+    });
+    expect(getCalls("/api/projects/P")).toBe(projectCalls);
+    expect(getCalls("/api/projects/P/groups?level=1")).toBe(sprintCalls);
+    expect(result.current.items).toBe(items);
+    expect(result.current.statuses).toBe(statuses);
+    expect(result.current.sprints).toBe(sprints);
+  });
+
+  // spec 0366(YPJ-605):deep tick 304 且 project/sprints 内容未变 → 沿用旧引用,不渲染
+  it("轮询 deep tick 命中 304 且数据未变:project/sprints 各调一次但 setter 不触发", async () => {
+    apiMock.mockImplementation(async (url) => {
+      if (url.endsWith("/groups?level=1")) return [groupDto("G1")];
+      if (url.includes("last-project")) return undefined;
+      return projectPayload();
+    });
+    const { result } = renderHook(() => useBoardData("P"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const items = result.current.items;
+    const statuses = result.current.statuses;
+    apiEtagMock.mockImplementation(async () => ({ notModified: true }));
+    for (let i = 0; i < 9; i++) {
+      await act(async () => {
+        await result.current.load(true);
+      });
+    }
+    expect(getCalls("/api/projects/P")).toBe(1); // 前 9 tick 非 deep
+    await act(async () => {
+      await result.current.load(true); // 第 10 tick = deep
+    });
+    expect(getCalls("/api/projects/P")).toBe(2);
+    expect(getCalls("/api/projects/P/groups?level=1")).toBe(2);
+    // 内容未变 → 引用沿用(setter 未触发)
+    expect(result.current.statuses).toBe(statuses);
+    expect(result.current.items).toBe(items);
+  });
+
+  // spec 0366(YPJ-605):deep tick 304 但 project 变了 → statuses 更新,items 引用不变
+  it("轮询 deep tick 命中 304 但 project 变化:statuses 更新且 items 引用不变", async () => {
+    const { result } = renderHook(() => useBoardData("P"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const items = result.current.items;
+    apiMock.mockImplementation(async (url) => {
+      if (url.endsWith("/groups?level=1")) return [groupDto("G1")];
+      if (url.includes("last-project")) return undefined;
+      return projectPayload({ statuses: [status("Done")] });
+    });
+    apiEtagMock.mockImplementation(async () => ({ notModified: true }));
+    for (let i = 0; i < 9; i++) {
+      await act(async () => {
+        await result.current.load(true);
+      });
+    }
+    await act(async () => {
+      await result.current.load(true); // deep
+    });
+    expect(result.current.statuses.map((s) => s.name)).toEqual(["Done"]);
+    expect(result.current.items).toBe(items);
   });
 
   // spec 0336(YPJ-571):project/board/sprints 三请求并行,不再串行等待
@@ -320,24 +398,27 @@ describe("useBoardData", () => {
         if (url.includes("last-project")) return undefined;
         return { statuses: [] };
       });
+      const boardCalls = () =>
+        apiEtagMock.mock.calls.filter(([u]) => u === "/api/projects/P/board")
+          .length;
       renderHook(() => useBoardData("P"));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
-      const before = getCalls("/api/projects/P");
+      const before = boardCalls();
       expect(before).toBe(1);
 
       hidden = true;
       await act(async () => {
         await vi.advanceTimersByTimeAsync(30_000);
       });
-      expect(getCalls("/api/projects/P")).toBe(before);
+      expect(boardCalls()).toBe(before);
 
       hidden = false;
       await act(async () => {
         await vi.advanceTimersByTimeAsync(30_000);
       });
-      expect(getCalls("/api/projects/P")).toBe(before + 1);
+      expect(boardCalls()).toBe(before + 1);
     } finally {
       if (orig) Object.defineProperty(document, "hidden", orig);
       else delete (document as { hidden?: boolean }).hidden;
@@ -358,28 +439,33 @@ describe("useBoardData", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
-      const before = getCalls("/api/projects/P");
+      const boardCalls = () =>
+        apiEtagMock.mock.calls.filter(([u]) => u === "/api/projects/P/board")
+          .length;
+      const before = boardCalls();
 
       hidden = true;
       await act(async () => {
         await vi.advanceTimersByTimeAsync(30_000);
       });
-      expect(getCalls("/api/projects/P")).toBe(before);
+      expect(boardCalls()).toBe(before);
 
       hidden = false;
       await act(async () => {
         document.dispatchEvent(new Event("visibilitychange"));
         await vi.advanceTimersByTimeAsync(0);
       });
-      expect(getCalls("/api/projects/P")).toBe(before + 1);
-      // 轮询 tick 的请求带 retries:0(D9 不放大)
-      const pollCall = apiMock.mock.calls.filter(
-        ([u]) => u === "/api/projects/P",
+      expect(boardCalls()).toBe(before + 1);
+      // 轮询 tick 的请求带 retries:0(D9 不放大);spec 0366:opts 在 apiEtag 第 3 参
+      const pollCall = apiEtagMock.mock.calls.filter(
+        ([u]) => u === "/api/projects/P/board",
       )[before];
       expect(pollCall[2]).toEqual({ retries: 0 });
       // 挂载那次仍是缺省重试
       expect(
-        apiMock.mock.calls.filter(([u]) => u === "/api/projects/P")[0][2],
+        apiEtagMock.mock.calls.filter(
+          ([u]) => u === "/api/projects/P/board",
+        )[0][2],
       ).toBeUndefined();
     } finally {
       if (orig) Object.defineProperty(document, "hidden", orig);
@@ -406,15 +492,26 @@ describe("useBoardData", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    const pBefore = getCalls("/api/projects/P");
-    const qBefore = getCalls("/api/projects/Q");
+    const pBefore = apiEtagMock.mock.calls.filter(
+      ([u]) => u === "/api/projects/P/board",
+    ).length;
+    const qBefore = apiEtagMock.mock.calls.filter(
+      ([u]) => u === "/api/projects/Q/board",
+    ).length;
     expect(qBefore).toBe(1);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
-    expect(getCalls("/api/projects/Q")).toBe(qBefore + 1);
-    expect(getCalls("/api/projects/P")).toBe(pBefore);
+    // spec 0366:tick 打新 key 的 /board,不再打旧 key
+    expect(
+      apiEtagMock.mock.calls.filter(([u]) => u === "/api/projects/Q/board")
+        .length,
+    ).toBe(qBefore + 1);
+    expect(
+      apiEtagMock.mock.calls.filter(([u]) => u === "/api/projects/P/board")
+        .length,
+    ).toBe(pBefore);
   });
 
   // spec 0352(YPJ-589):轮询响应是全新反序列化对象;内容未变时沿用旧引用,BoardCard memo 才有意义

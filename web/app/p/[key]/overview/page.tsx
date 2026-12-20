@@ -11,8 +11,9 @@ import {
 } from "@mui/material";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, apiEtag } from "@/lib/api";
+import type { EtagResult } from "@/lib/api";
 import { pollWhileVisible } from "@/lib/poll";
 import { useMe } from "@/lib/me-store";
 import { t } from "@/lib/texts";
@@ -58,20 +59,42 @@ export default function OverviewPage() {
   // YPJ-150 案B:无 level-1 类型 → 整段隐藏;段头/空态用类型名
   const [l1, setL1] = useState<{ name: string } | null>(null);
   const [error, setError] = useState("");
+  // YPJ-605(spec 0366):/items 吃 593 弱 ETag(304 不重拉 1MB);statuses/group-types 走 deep tick(≈5min)
+  const itemsEtagRef = useRef<string | null>(null);
+  const tickRef = useRef(0);
+  const statusesRef = useRef<Status[] | null>(null);
 
   // YPJ-577(spec 0340 D1):轮询 tick 传 polling=true → retries 0
   const load = useCallback(
     async (polling = false) => {
       const opts = polling ? { retries: 0 } : undefined;
+      const deep = !polling || (tickRef.current += 1) % 10 === 0;
       try {
-        const [proj, its, sps] = await Promise.all([
-          api<{ statuses: Status[] }>(`/api/projects/${key}`, {}, opts),
-          api<Item[]>(`/api/projects/${key}/items`, {}, opts),
+        const [proj, itsRes, sps] = await Promise.all([
+          deep
+            ? api<{ statuses: Status[] }>(`/api/projects/${key}`, {}, opts)
+            : null,
+          apiEtag<Item[]>(
+            `/api/projects/${key}/items`,
+            polling ? itemsEtagRef.current : null,
+            opts,
+          ),
           listSprints(key, opts),
         ]);
-        const finalByName = new Map(
-          proj.statuses.map((s) => [s.name, s.statusType === "FINAL"]),
+        if (itsRes.notModified && !deep) return; // 304 且非 deep:真零 setState
+        if (proj) {
+          statusesRef.current = proj.statuses;
+          setStatuses(proj.statuses);
+        }
+        const finalMap = new Map(
+          (statusesRef.current ?? []).map(
+            (s) => [s.name, s.statusType === "FINAL"] as const,
+          ),
         );
+        if (!itsRes.notModified) {
+          itemsEtagRef.current = itsRes.etag ?? itemsEtagRef.current;
+          setItems(itsRes.data);
+        }
         api<{ name: string; level: number | null }[]>(
           `/api/projects/${key}/group-types`,
           {},
@@ -79,8 +102,6 @@ export default function OverviewPage() {
         )
           .then((ts) => setL1(ts.find((tp) => tp.level === 1) ?? null))
           .catch(() => setL1(null));
-        setStatuses(proj.statuses);
-        setItems(its);
         const active = sps.find((s) => s.status === "active");
         if (!active) {
           setSprint(null);
@@ -94,7 +115,7 @@ export default function OverviewPage() {
         const byMember = new Map<string, { done: number; total: number }>();
         let done = 0;
         for (const it of sItems) {
-          const fin = finalByName.get(it.status) === true;
+          const fin = finalMap.get(it.status) === true;
           if (fin) done++;
           const name = it.assignee ?? t.overview.unassigned;
           const e = byMember.get(name) ?? { done: 0, total: 0 };
