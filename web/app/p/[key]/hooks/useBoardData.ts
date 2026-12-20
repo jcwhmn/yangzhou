@@ -102,32 +102,11 @@ export default function useBoardData(key: string) {
           items: Item[];
         }>(
           `/api/projects/${key}/board`,
-          polling ? etagRef.current : null,
+          // YPJ-606(spec 0368 §2):后端无头不再回 ETag,轮询首 tick 占位头引导一次(必不命中→200+ETag);挂载/手刷保持无头
+          polling ? (etagRef.current ?? 'W/"init"') : null,
           opts,
         );
         const [project, boardRes, sprintList] = await Promise.all([
-          api<{
-            statuses: Status[];
-            estimateScales: EstimateScale[];
-            estimateRequired: boolean;
-          }>(`/api/projects/${key}`, {}, opts),
-          // V9-S1:item 列表自带 feasSignal 冗余,不再单 feasibility 调用
-          // YPJ-29:看板数据范围由后端决定(active sprint 的 items;无 active → 全量)
-          // YPJ-593(spec 0362):轮询带上次 ETag,后端命中 304 时不装配不传体
-          apiEtag<{
-            activeGroups: {
-              groupId: string;
-              name: string;
-              status: string;
-              parentGroupId: string | null;
-            }[];
-            items: Item[];
-          }>(
-            `/api/projects/${key}/board`,
-            polling ? (etagRef.current ?? 'W/"init"') : null, // YPJ-606(spec 0368 §2):后端无头不再回 ETag,轮询首 tick 占位头引导一次(必不命中→200+ETag)
-            opts,
-          ),
-          listSprints(key, opts),
           deep
             ? api<{
                 statuses: Status[];
