@@ -50,6 +50,13 @@ refreshOnReturn(fn)
 2. `lib/**` 门禁不回退(新文件 5 例覆盖全分支)。
 3. 行为验收(归 QA / 人):另一客户端经 API 改组 → 切回标签页 → 侧栏 1 次请求内更新;页内点鼠标不产生请求。
 
+## 4.1 As-built(2026-12-21,老二)
+
+- 落地面:`web/lib/refreshOnReturn.ts`(新, 43 行)+ `layout.tsx` 3 行挂载 + 测试 5 例;无新依赖、无新端点、无样式/组件改动。
+- 去重实证:反向探针(未提交)删掉 `onFocus` 的 `if (!left) return` → 「同一次离开反复 focus 只补一次」「没离开过就不触发」**两例同红**;还原后 5/5 绿。
+- 验证:`npx vitest run lib/refreshOnReturn.test.ts` 5/5;`npm test` 1225/1225(108 files);`npx tsc --noEmit` 0 错;`npm run format:check` 干净;`npm run ratio` 16.29 ≥ 8.0 PASS(先在该 worktree 跑了 `backend ./gradlew test`,分子 1675/1225);`node --test scripts/visual-lint.test.mjs` 0 fail。
+- 新 worktree 需先 `pnpm install --frozen-lockfile`(25s),否则 vitest 报 `Cannot find package 'vitest'`。
+
 ## 5. 开放决策
 
 1. `loadMilestones` / `loadFlags` 是否同样随回页刷新?**本轮不做**(票面症状只在 Sprint 段;扩到全部侧栏段会把「回页」变成三条请求,要单独拍板)。
