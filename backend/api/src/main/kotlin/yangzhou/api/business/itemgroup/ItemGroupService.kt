@@ -366,14 +366,20 @@ class ItemGroupService(
             groupStatusHistories
                 .findByGroupObjectIdInOrderByCreatedAtAscIdAsc(completed.map { it.objectId!! })
                 .groupBy { it.groupObjectId }
+        // YPJ-607(spec 0367):类型与组状态各一次批量取回(原按 distinct type 逐类两查×N)
+        val typeList = types.findByProjectObjectIdOrderByCreatedAt(pid)
+        val idByKey = typeList.associate { it.typeKey to it.id }
+        val keyById = typeList.mapNotNull { t -> t.id?.let { it to t.typeKey } }.toMap()
         val finalIdsByType =
-            completed.map { it.type }.distinct().associateWith { typeKey ->
-                groupStatuses
-                    .findByGroupTypeIdOrderByPosition(types.findByProjectObjectIdAndTypeKey(pid, typeKey)?.id ?: -1L)
-                    .filter { it.statusType == StatusType.FINAL }
-                    .mapNotNull { it.objectId }
-                    .toSet()
-            }
+            groupStatuses
+                .findByGroupTypeIdIn(completed.mapNotNull { idByKey[it.type] })
+                .filter { it.statusType == StatusType.FINAL }
+                .groupBy { it.groupTypeId }
+                .entries
+                .associate { (typeId, rows) ->
+                    // 与原逐类版同序:position 升序
+                    (keyById[typeId] ?: "") to rows.sortedBy { it.position }.mapNotNull { it.objectId }.toSet()
+                }
         return filtered.map { g ->
             val dto = g.toDto()
             if (g.status != "completed") {

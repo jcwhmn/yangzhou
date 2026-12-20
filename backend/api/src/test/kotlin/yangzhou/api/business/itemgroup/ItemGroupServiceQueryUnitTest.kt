@@ -76,12 +76,37 @@ class ItemGroupServiceQueryUnitTest : ItemGroupServiceFixture() {
         every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(done, legacy, open)
         every { groupStatusHistories.findByGroupObjectIdInOrderByCreatedAtAscIdAsc(any()) } returns
             listOf(groupHistory(done.objectId!!, finalId, Instant.parse("2026-01-02T00:00:00Z")))
-        every { groupStatuses.findByGroupTypeIdOrderByPosition(1L) } returns
+        // spec 0367(YPJ-607):类型/组状态改批量取回(sprintType.id = 1L)
+        every { types.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(sprintType, phaseType, releaseType)
+        every { groupStatuses.findByGroupTypeIdIn(listOf(1L)) } returns
             listOf(groupStatus("completed", StatusType.FINAL, objectId = finalId))
         val byName = service.listGroups("CHE", typeKey = null).associateBy { it.name }
         assertEquals("2026-01-02T00:00:00Z", byName.getValue("D1").completedAt)
         assertNull(byName.getValue("G1").completedAt)
         assertNull(byName.getValue("S1").completedAt)
+    }
+
+    /** spec 0367(YPJ-607):多类型 completed 组一次批量派生,FINAL 集按 type 各自隔离。 */
+    @Test
+    fun listGroupsDerivesCompletedAtAcrossTypesInOneBatch() {
+        val doneSprint = group("D1", status = "completed")
+        val donePhase = group("P1", type = "phase", status = "completed")
+        every { groups.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(doneSprint, donePhase)
+        every { groupStatusHistories.findByGroupObjectIdInOrderByCreatedAtAscIdAsc(any()) } returns
+            listOf(
+                groupHistory(doneSprint.objectId!!, UUID(0, 201), Instant.parse("2026-01-02T00:00:00Z")),
+                groupHistory(donePhase.objectId!!, UUID(0, 202), Instant.parse("2026-01-03T00:00:00Z")),
+            )
+        every { types.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns listOf(sprintType, phaseType)
+        every { groupStatuses.findByGroupTypeIdIn(listOf(1L, 2L)) } returns
+            listOf(
+                groupStatus("completed", StatusType.FINAL, objectId = UUID(0, 201)), // groupTypeId=1(sprint)
+                groupStatus("done", StatusType.FINAL, objectId = UUID(0, 202)).copy(groupTypeId = 2L), // phase
+                groupStatus("active", StatusType.ACTIVE).copy(groupTypeId = 2L), // 非 FINAL 不入集合
+            )
+        val byName = service.listGroups("CHE", typeKey = null).associateBy { it.name }
+        assertEquals("2026-01-02T00:00:00Z", byName.getValue("D1").completedAt)
+        assertEquals("2026-01-03T00:00:00Z", byName.getValue("P1").completedAt)
     }
 
     @Test

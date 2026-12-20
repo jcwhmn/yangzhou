@@ -700,6 +700,9 @@ interface ItemGroupRepository : CrudRepository<ItemGroup, Long> {
 interface GroupStatusRepository : CrudRepository<GroupStatus, Long> {
     fun findByGroupTypeIdOrderByPosition(groupTypeId: Long): List<GroupStatus>
 
+    /** YPJ-607(spec 0367):listGroups 多类型 completed 派生一次批量取回,内存按 groupTypeId 分组。 */
+    fun findByGroupTypeIdIn(groupTypeIds: Collection<Long>): List<GroupStatus>
+
     fun findByGroupTypeIdAndName(groupTypeId: Long, name: String): GroupStatus?
 
     fun findByGroupTypeIdAndObjectId(groupTypeId: Long, objectId: UUID): GroupStatus?
