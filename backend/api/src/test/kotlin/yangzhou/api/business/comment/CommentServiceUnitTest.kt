@@ -39,7 +39,7 @@ class CommentServiceUnitTest {
     private val attachments = mockk<AttachmentRepository>(relaxed = true)
 
     private val service =
-        CommentService(comments, itemRepo, memberService, members, projectGuard, notificationService, attachments)
+        CommentService(comments, itemRepo, memberService, members, projectGuard, notificationService, attachments, realContentValidator())
 
     private val item =
         Item(
