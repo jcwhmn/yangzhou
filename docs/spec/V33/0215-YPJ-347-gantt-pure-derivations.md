@@ -117,3 +117,7 @@
   3. 时钟相关分支用 `vi.useFakeTimers` + `vi.setSystemTime(2026-01-06 09:00)` 固定(原计划只写「固定」)。
 - **发现(台账 A78,未改代码)**:`scheduled` 谓词漏 `actualEnd`,`scheduled`/`unscheduled` 不再互补,「仅 actualEnd」行两分组皆落空;现后端不可达(A169),未立票(建票归人,已在交付说明中提请)。
 - **未覆盖**:`useEnvelope` 的 6.1% 分支余量即 A78 缺口(`scheduled` 的 `actualEnd` 侧),按「不把缺口固化成契约」有意不写;其余两模块 100%。
+### 补记(2026-12-21,YPJ-355 / spec 0371)
+
+- §64/§84 的「`scheduled` 侧不写用例锁死」已**撤销**:`scheduled` 谓词补 `|| r.actualEnd`,`useEnvelope.test.ts` 新增「仅 actualEnd → 入 scheduled(两谓词互补)」。红绿实证:回退该行则新用例 FAIL,恢复则 57/57 绿。
+- §109 的分支数字按实测更新为 **93.97%(78/83,行/语句/函数 100%)**;未覆盖分支分布在 `summaryOf` 的短路比较、`wd?.[0] ?? 0`、`byId.get(cursor)?.parentItemId ?? null`、分组过滤回调等处,**不再是 A78 缺口**。

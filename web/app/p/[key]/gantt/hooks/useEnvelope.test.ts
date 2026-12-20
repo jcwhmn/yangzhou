@@ -485,6 +485,15 @@ describe("hasKid / 已排期分组(SRS §5.4)", () => {
     expect(only.unscheduled).toHaveLength(0);
   });
 
+  it("仅 actualEnd 的完成点入 scheduled(YPJ-355/A78:两谓词互补)", () => {
+    const only = env([row({ itemId: "x", actualEnd: "2026-01-05T10:00" })]);
+    expect(ids(only.scheduled)).toEqual(["x"]);
+    // 两分组互补:visible = scheduled ∪ unscheduled
+    expect([...ids(only.scheduled), ...ids(only.unscheduled)]).toEqual(
+      ids(only.visible),
+    );
+  });
+
   it("scheduled + unscheduled 都在 visible 内且不重叠", () => {
     const all = [...ids(e.scheduled), ...ids(e.unscheduled)];
     expect(new Set(all).size).toBe(all.length);
