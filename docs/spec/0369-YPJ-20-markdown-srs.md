@@ -104,4 +104,4 @@ select count(*), sum(coalesce(length(old_value),0)+coalesce(length(new_value),0)
 | C1 | 用户通读 SRS | 章节齐全(目的/术语/数据/真值表/验收/决策),无与代码实证冲突的断言 |
 | C2 | 用户逐条看开放决策清单 | 每条状态正确;"待用户确认"项给结论或改推荐 |
 | C3 | 用户核对探针数字 | 可复跑 SQL 得同量级结果(±10%) |
-| C4 | 用户确认术语 | 全文无 Issue/Task/PROJ- 等旧词 |
+| C4 | 用户确认术语 | 正文无 Issue/Task/`PROJ-` 旧词(附录差异表为对照用途,除外) |
