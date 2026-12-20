@@ -32,7 +32,7 @@
 
 ### 5. Metrics 快照共用(`MetricsService.kt` + `Repositories.kt:884`)
 
-现状:workload/flowTimes/cfd/aging/burndown/burnup/scope-change 等端点各自全量 `repo.items(key)`(3 处)/`repo.history(key)`(5 处);Flow/报表页一次挂载连打多个端点 = 同一批行反复装配。改:MetricsService 内加 Caffeine 快照缓存(key=project key,TTL **15s**,≤100 项目规模),`items/history/statuses/assignees` 四查询走快照;TTL 内的指标页连打只付首查。
+现状:workload/flowTimes/cfd/aging/burndown/burnup/scope-change 等端点各自全量 `repo.items(key)`(3 处)/`repo.history(key)`(5 处);Flow/报表页一次挂载连打多个端点 = 同一批行反复装配。改:MetricsService 内加 Caffeine 快照缓存,**键 = objectId + responseVersionTuple(0362)**——任何写入换元组即失效,**零新鲜度窗口**(写后立读契约保持);lazy 字段未用到的查询不多付。
 
 ## 2. 术语
 
@@ -66,5 +66,13 @@
 
 ## 6. 开放决策清单(请人复核)
 
-1. **§1.5 指标快照 TTL=15s 是新鲜度口径变化**(指标页数据最多滞后 15s)。备选:不做缓存,仅把 flowTimes/cfd 合并端点(契约变更,更大)。默认取 TTL=15s,PM 不认可可退。
+1. ~~§1.5 TTL=15s 新鲜度口径~~ **已解决(As-built 改版)**:首版 TTL 被集成用例证伪(「写后立读」是既有契约,改动落入 MetricsApiTest 红)→ 改版本元组键,零口径变化,无开放决策。
 2. §1.4 recomputeWorkspace 只批量化 requirements 一次预载;跨项目 item/status 全量批量化涉及锁内一致性,本轮不做(收益小、风险大)。
+
+## 8. As-built(2026-12-20 交付时回填)
+
+- §1.1 批量取回:`types.findByProjectObjectIdOrderByCreatedAt` 一次 + `groupStatuses.findByGroupTypeIdIn` 一次(替代逐类两查×N);单测两条(改前用例适配 + 多类型隔离新用例)。
+- §1.2 buildCtx 复用:列成员查询保留,项目级装配一次;既有单测 20/20 绿(含跨列场景)。
+- §1.3 五类行批量 IN + `batch` 显式标志(弃 withDefault:语义不透明,单路径回退走逐查);单测补「批量路径逐查 0 次」断言 + stubCommon 双桩两路径等价。
+- §1.4 **部分交付**:`itemToDomain` 主键一行 ✓;`recomputeWorkspace` 的 requirements 跨项目批量预载**放弃**——需求查询在 project 行锁内,预取即「锁外读」,并发变更下会用陈旧 items 落账 signal(YPJ-242/YPJ-10 的锁序纪律优先),收益小风险实,不破例。
+- §1.5 快照(改版):键 = `objectId:responseVersionTuple`(0362 版本元组,任何写换键)→ 共享与写后立读两全;lazy 字段按需装配;单测「同 key 二连打只查一次 + 未用查询 0 次」。初版 TTL=15s 被 MetricsApiTest 的「写后立读」用例打回,当场改版。

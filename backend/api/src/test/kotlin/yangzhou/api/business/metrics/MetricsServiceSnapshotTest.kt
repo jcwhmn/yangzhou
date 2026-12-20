@@ -59,6 +59,8 @@ class MetricsServiceSnapshotTest {
     fun setUp() {
         every { projects.findByKey("YPJ") } returns
             Project(objectId = projectObjectId, workspaceObjectId = UUID(0, 1), key = "YPJ", name = "yangzhou")
+        // spec 0367:快照键含版本元组,默认恒定
+        every { projects.responseVersionTuple(projectObjectId) } returns ""
         every { repo.statuses("YPJ") } returns
             listOf(
                 MetricsStatusRow(startId, "To Do", "START", 1),

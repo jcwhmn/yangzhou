@@ -270,9 +270,10 @@ class MetricsService(
     private val itemTypes: ItemTypeRepository,
     private val clock: Clock,
 ) {
-    /** YPJ-607(spec 0367):项目级行快照(items/history/statuses/assignees)短 TTL 共享——
-     *  报表页一次挂载连打多端点,同批行不再反复全量拉;口径 = 指标最多滞后 15s。
-     *  lazy:未用到的查询不多付(如 cfd/aging 不拉 assignees)。 */
+    /** YPJ-607(spec 0367):项目级行快照(items/history/statuses/assignees)按版本元组共享——
+     *  报表页一次挂载连打多端点,同批行不再反复全量拉。
+     *  键 = objectId + responseVersionTuple(0362):任何写入换元组 → 旧快照失效,
+     *  保持既有「写后立读」契约(不用 TTL,无新鲜度窗口)。lazy:未用到的查询不多付。 */
     private class MetricsSnapshot(
         private val key: String,
         private val repo: MetricsRepository,
@@ -286,11 +287,15 @@ class MetricsService(
     private val snapshots =
         com.github.benmanes.caffeine.cache.Caffeine
             .newBuilder()
-            .expireAfterWrite(java.time.Duration.ofSeconds(15))
             .maximumSize(200)
             .build<String, MetricsSnapshot>()
 
-    private fun snapshot(key: String): MetricsSnapshot = snapshots.get(key) { k -> MetricsSnapshot(k, repo) }
+    private fun snapshot(key: String): MetricsSnapshot {
+        val project = projects.findByKey(key) ?: throw NotFoundException("无权访问该项目")
+        val oid = project.objectId ?: throw NotFoundException("无权访问该项目")
+        val version = projects.responseVersionTuple(oid) ?: ""
+        return snapshots.get("$oid:$version") { MetricsSnapshot(key, repo) }
+    }
     fun workload(key: String): WorkloadResponse {
         requireProject(key)
         val statuses = snapshot(key).statuses

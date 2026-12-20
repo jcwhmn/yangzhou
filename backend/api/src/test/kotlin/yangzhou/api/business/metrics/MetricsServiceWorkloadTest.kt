@@ -38,6 +38,8 @@ class MetricsServiceWorkloadTest {
     fun setUp() {
         every { projects.findByKey("YPJ") } returns
             Project(objectId = projectObjectId, workspaceObjectId = UUID(0, 1), key = "YPJ", name = "yangzhou")
+        // spec 0367:快照键含版本元组;各用例内元组恒定,默认 ""
+        every { projects.responseVersionTuple(projectObjectId) } returns ""
     }
 
     private fun status(
@@ -68,6 +70,8 @@ class MetricsServiceWorkloadTest {
         every { repo.items("YPJ") } returns listOf(item(1, 10))
         every { repo.assignees("YPJ") } returns emptyList()
         every { itemTypes.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns emptyList()
+        // spec 0367:快照键 = objectId + 版本元组(0362);测试内元组恒定 → 二连打命中同一快照
+        every { projects.responseVersionTuple(projectObjectId) } returns "v"
 
         service.workload("YPJ")
         service.workload("YPJ")
