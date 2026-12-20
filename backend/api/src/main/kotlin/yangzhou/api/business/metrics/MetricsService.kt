@@ -9,7 +9,10 @@ import yangzhou.persistence.repository.ItemGroupMemberHistoryRepository
 import yangzhou.persistence.repository.ItemTypeRepository
 import yangzhou.persistence.repository.MetricsGroupRow
 import yangzhou.persistence.repository.MetricsHistoryRow
+import yangzhou.persistence.repository.MetricsItemRow
+import yangzhou.persistence.repository.MetricsMemberRow
 import yangzhou.persistence.repository.MetricsRepository
+import yangzhou.persistence.repository.MetricsStatusRow
 import yangzhou.persistence.repository.ProjectRepository
 import java.time.Clock
 import java.time.Duration
@@ -267,12 +270,33 @@ class MetricsService(
     private val itemTypes: ItemTypeRepository,
     private val clock: Clock,
 ) {
+    /** YPJ-607(spec 0367):项目级行快照(items/history/statuses/assignees)短 TTL 共享——
+     *  报表页一次挂载连打多端点,同批行不再反复全量拉;口径 = 指标最多滞后 15s。
+     *  lazy:未用到的查询不多付(如 cfd/aging 不拉 assignees)。 */
+    private class MetricsSnapshot(
+        private val key: String,
+        private val repo: MetricsRepository,
+    ) {
+        val statuses: List<MetricsStatusRow> by lazy { repo.statuses(key) }
+        val items: List<MetricsItemRow> by lazy { repo.items(key) }
+        val history: List<MetricsHistoryRow> by lazy { repo.history(key) }
+        val assignees: List<MetricsMemberRow> by lazy { repo.assignees(key) }
+    }
+
+    private val snapshots =
+        com.github.benmanes.caffeine.cache.Caffeine
+            .newBuilder()
+            .expireAfterWrite(java.time.Duration.ofSeconds(15))
+            .maximumSize(200)
+            .build<String, MetricsSnapshot>()
+
+    private fun snapshot(key: String): MetricsSnapshot = snapshots.get(key) { k -> MetricsSnapshot(k, repo) }
     fun workload(key: String): WorkloadResponse {
         requireProject(key)
-        val statuses = repo.statuses(key)
-        val items = repo.items(key)
+        val statuses = snapshot(key).statuses
+        val items = snapshot(key).items
         val statusByObjectId = statuses.associateBy { it.statusObjectId }
-        val members = repo.assignees(key).associateBy { it.memberObjectId }
+        val members = snapshot(key).assignees.associateBy { it.memberObjectId }
         val countByStatusId = items.groupingBy { statusByObjectId.getValue(it.statusObjectId).statusObjectId }.eachCount()
         val byStatus =
             statuses.map { s ->
@@ -356,10 +380,10 @@ class MetricsService(
     ): FlowTimesResponse {
         requireProject(key)
         val (from, to) = window(fromS, toS)
-        val statuses = repo.statuses(key)
+        val statuses = snapshot(key).statuses
         val finalIds = statuses.filter { it.statusType == "FINAL" }.map { it.statusObjectId }.toSet()
         val startIds = statuses.filter { it.statusType == "START" }.map { it.statusObjectId }.toSet()
-        val byItem = repo.history(key).groupBy { it.itemObjectId }
+        val byItem = snapshot(key).history.groupBy { it.itemObjectId }
         val flows =
             repo
                 .items(key)
@@ -395,10 +419,10 @@ class MetricsService(
     ): CfdResponse {
         requireProject(key)
         val (from, to) = window(fromS, toS)
-        val statuses = repo.statuses(key)
+        val statuses = snapshot(key).statuses
         val statusById = statuses.associateBy { it.statusObjectId }
-        val items = repo.items(key)
-        val byItem = repo.history(key).groupBy { it.itemObjectId }
+        val items = snapshot(key).items
+        val byItem = snapshot(key).history.groupBy { it.itemObjectId }
         val firstRow = byItem.values.minOfOrNull { rows -> rows.minOf { it.createdAt } } ?: from
         var d = maxOf(utcDate(from), utcDate(firstRow))
         val last = minOf(utcDate(to), utcDate(clock.instant()))
@@ -424,10 +448,10 @@ class MetricsService(
     fun aging(key: String): AgingResponse {
         requireProject(key)
         val now = clock.instant()
-        val statuses = repo.statuses(key)
+        val statuses = snapshot(key).statuses
         val statusByObjectId = statuses.associateBy { it.statusObjectId }
-        val items = repo.items(key)
-        val byItem = repo.history(key).groupBy { it.itemObjectId }
+        val items = snapshot(key).items
+        val byItem = snapshot(key).history.groupBy { it.itemObjectId }
         val aging =
             items
                 .mapNotNull { item ->
@@ -545,12 +569,12 @@ class MetricsService(
     ): ReopenRateResponse {
         requireProject(key)
         val (from, to) = window(fromS, toS)
-        val statuses = repo.statuses(key)
+        val statuses = snapshot(key).statuses
         val finalIds = statuses.filter { it.statusType == "FINAL" }.map { it.statusObjectId }.toSet()
-        val byItem = repo.history(key).groupBy { it.itemObjectId }
+        val byItem = snapshot(key).history.groupBy { it.itemObjectId }
         var completed = 0
         var reopened = 0
-        repo.items(key).forEach { item ->
+        snapshot(key).items.forEach { item ->
             val rows = byItem[item.itemObjectId] ?: return@forEach
             val firstFinal = completionTs(rows, finalIds) ?: return@forEach
             if (firstFinal !in from..to) return@forEach
@@ -646,8 +670,8 @@ class MetricsService(
                 .filter { it.statusType == "FINAL" }
                 .map { it.statusObjectId }
                 .toSet()
-        val items = repo.items(key).filter { itemObjectIdFilter == null || it.itemObjectId in itemObjectIdFilter }
-        val byItem = repo.history(key).groupBy { it.itemObjectId }
+        val items = snapshot(key).items.filter { itemObjectIdFilter == null || it.itemObjectId in itemObjectIdFilter }
+        val byItem = snapshot(key).history.groupBy { it.itemObjectId }
         return items.mapNotNull { item ->
             completionTs(byItem[item.itemObjectId] ?: emptyList(), finalIds)?.let { item.itemObjectId to it }
         }

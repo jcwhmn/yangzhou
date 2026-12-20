@@ -61,6 +61,21 @@ class MetricsServiceWorkloadTest {
         createdAt = Instant.parse("2026-01-01T00:00:00Z"),
     )
 
+    /** spec 0367(YPJ-607):快照 TTL 内同 key 二连打只查库一次。 */
+    @Test
+    fun `快照命中_同key二连打只查库一次`() {
+        every { repo.statuses("YPJ") } returns listOf(status(10, "To Do", "START"))
+        every { repo.items("YPJ") } returns listOf(item(1, 10))
+        every { repo.assignees("YPJ") } returns emptyList()
+        every { itemTypes.findByProjectObjectIdOrderByCreatedAt(projectObjectId) } returns emptyList()
+
+        service.workload("YPJ")
+        service.workload("YPJ")
+
+        io.mockk.verify(exactly = 1) { repo.items("YPJ") }
+        io.mockk.verify(exactly = 0) { repo.history("YPJ") } // workload 不用 history,快照 lazy 不多付
+    }
+
     @Test
     fun `按状态_负责人_类型分组并算 backlog-wip-done`() {
         every { repo.statuses("YPJ") } returns
