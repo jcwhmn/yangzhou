@@ -446,9 +446,15 @@ class ItemService(
         val appliedIds = mutableSetOf<UUID>()
         val orderedOut = mutableListOf<OrderedBoardOrder>()
         var firstStatus: String? = null
-        for ((_, members) in valid.groupBy { it.statusObjectId!! }) {
-            val column = itemRepo.findByProjectObjectIdAndStatusObjectId(project.objectId!!, members[0].statusObjectId!!)
-            val ctx = buildCtx(project, column)
+        val byStatus = valid.groupBy { it.statusObjectId!! }
+        // YPJ-607(spec 0367):各列先取回(查询数不变),项目级装配 buildCtx 一次跨列复用
+        val columns =
+            byStatus.entries.associate { (statusId, _) ->
+                statusId to itemRepo.findByProjectObjectIdAndStatusObjectId(project.objectId!!, statusId)
+            }
+        val ctx = buildCtx(project, columns.values.flatten())
+        for ((_, members) in byStatus) {
+            val column = columns.getValue(members[0].statusObjectId!!)
             // YPJ-285:与 move 同口径——仅 active sprint 成员 ∨ onBoard(planned 组成员不上板,不参与排序)
             val visible = column.filter { it.onBoard || ctx.currentSprint[it.objectId]?.status == "active" }
             val visibleIds = visible.mapNotNull { it.objectId }.toSet()
