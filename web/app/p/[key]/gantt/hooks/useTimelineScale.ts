@@ -29,8 +29,6 @@ export function useTimelineScale(opts: {
   groupStartOf: (r: GanttRow) => string | null;
   summaryOf: (itemId: string) => [string, string] | null;
   saveView: () => void;
-  /** YPJ-221 CP2b:ms/rel marker 日期(轴纳入,避免出界钳边假位移) */
-  markerDates: string[];
 }) {
   const {
     rows,
@@ -44,9 +42,9 @@ export function useTimelineScale(opts: {
     groupStartOf,
     summaryOf,
     saveView,
-    markerDates,
   } = opts;
   // 轴(YPJ-219 spec 0140 v2):范围 = 数据锚定日界;pxPerDay 连续 ∈ [fit 全区间压一屏, MAX_PPD]
+  // YPJ-378(spec 0370):轴**不**并入 milestone/release 日期——标线只标注,不参与坐标
   const axis = useMemo(() => {
     const today = new Date();
     const rowsNow = rows ?? [];
@@ -85,10 +83,7 @@ export function useTimelineScale(opts: {
       const s = summaryOf(r.itemId);
       return s ? [s[0], s[1]] : [];
     });
-    const allT = [
-      ...dates.map((d) => +parseLocal(d)),
-      ...markerDates.map((d) => +parseLocal(d)),
-    ];
+    const allT = dates.map((d) => +parseLocal(d));
     const minT = allT.length ? Math.min(...allT) : +today;
     const maxT = allT.length ? Math.max(...allT) : +today;
     const start = new Date(minT);
@@ -312,7 +307,7 @@ export function useTimelineScale(opts: {
       todayX: tToX(+today),
       tToX,
     };
-  }, [rows, zoom, containerW, wd, groupStartOf, markerDates]);
+  }, [rows, zoom, containerW, wd, groupStartOf]);
 
   // spec 0165 SRS §3.5:ppd 跨会话记忆——当前密度落 localStorage(fit 也属显式视窗选择),读取失败静默
   useEffect(() => {

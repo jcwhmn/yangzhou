@@ -1284,11 +1284,16 @@ function dayOffset(offset: number): string {
 }
 
 /** 已排期底座 item:双面板仅 rows 非空渲染,行区撑起后竖线/旗标才可见 */
-async function makeScheduledItem(key: string, title: string): Promise<void> {
+async function makeScheduledItem(
+  key: string,
+  title: string,
+  startOffset = 0,
+  dueOffset = 2,
+): Promise<void> {
   const id = await apiCreateItem(key, title);
   await apiCall("PATCH", `/api/items/${id}`, {
-    startDate: dayOffset(0),
-    dueDate: dayOffset(2),
+    startDate: dayOffset(startOffset),
+    dueDate: dayOffset(dueOffset),
   });
 }
 
@@ -1296,7 +1301,8 @@ test("里程碑竖线+旗标:两态 x 位有序 + gate 章 + tooltip + 点击跳
   page,
   projectKey,
 }) => {
-  await makeScheduledItem(projectKey, "E2E 竖线底座");
+  // YPJ-378:轴只由 item 日期决定——底座撑到 +12,让 +3/+6/+10 的 marker 落在轴内可断言
+  await makeScheduledItem(projectKey, "E2E 竖线底座", 0, 12);
   const m1 = (
     await apiCall<{ milestoneId: string }>(
       "POST",
@@ -1342,7 +1348,17 @@ test("里程碑竖线+旗标:两态 x 位有序 + gate 章 + tooltip + 点击跳
   await expect(page.getByTestId(`gantt-ms-flag-${m1}`)).toBeVisible();
   await expect(page.getByTestId(`gantt-ms-flag-${m2}`)).toBeVisible();
   await expect(page.getByTestId(`gantt-ms-flag-${m3}`)).toHaveText(/1\/1/);
-  // x 位有序:d(3) 在 d(10) 左侧(轴已纳入 marker 日期,无钳边假位移)
+  // YPJ-378(spec 0370):轴外 marker 整条不渲染(不钳边)——+30 超出底座 0..12 的轴
+  const mOut = (
+    await apiCall<{ milestoneId: string }>(
+      "POST",
+      `/api/projects/${projectKey}/milestones`,
+      { name: "E2M-OUT", targetDate: dayOffset(30) },
+    )
+  ).milestoneId;
+  await expect(page.getByTestId(`gantt-ms-flag-${mOut}`)).toHaveCount(0);
+  await expect(page.getByTestId(`gantt-ms-line-${mOut}`)).toHaveCount(0);
+  // x 位有序:d(3) 在 d(10) 左侧(轴由 item 日期决定,marker 不再拉轴)
   const l1 = await page
     .getByTestId(`gantt-ms-flag-${m1}`)
     .evaluate((el) => el.getBoundingClientRect().left);
@@ -1361,7 +1377,7 @@ test("发布竖线:planned 虚线@targetDate / released 实线@releasedDate(YPJ-
   page,
   projectKey,
 }) => {
-  await makeScheduledItem(projectKey, "E2E 发布底座");
+  await makeScheduledItem(projectKey, "E2E 发布底座", -6, 6);
   const r1 = (
     await apiCall<{ releaseId: string }>(
       "POST",
@@ -1394,7 +1410,7 @@ test("发布竖线:planned 虚线@targetDate / released 实线@releasedDate(YPJ-
   // 线型:planned 虚线 / released 实线;r2 只画 releasedDate(拍板:targetDate 不画)
   expect(await styleOf(`gantt-rel-line-${r1}`)).toBe("dashed");
   expect(await styleOf(`gantt-rel-line-${r2}`)).toBe("solid");
-  // r2 线在 r1 左侧(d(-2) < d(5));轴纳入 releasedDate,不在钳边(负向最早日期 → 轴起点)
+  // r2 线在 r1 左侧(d(-2) < d(5));两者均在轴内(底座 -6..6),无钳边假位移
   const l1 = await page
     .getByTestId(`gantt-rel-line-${r1}`)
     .evaluate((el) => el.getBoundingClientRect().left);

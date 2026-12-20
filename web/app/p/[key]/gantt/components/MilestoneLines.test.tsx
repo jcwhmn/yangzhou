@@ -1,13 +1,25 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MilestoneLines, markerDatesOf } from "./MilestoneLines";
+import { MilestoneLines } from "./MilestoneLines";
 import { ms, rel, xOf } from "./testUtils";
 import type { MilestoneMarker, ReleaseMarker } from "../types";
 
-/** spec 0223 ML1–ML8:marker 构造规则、分层上限、轴日期集。 */
-function setup(markers: MilestoneMarker[], releases: ReleaseMarker[] = []) {
+/** spec 0223 ML1–ML7:marker 构造规则、分层上限;spec 0370(YPJ-378):范围外不渲染。 */
+const DEC: [number, number] = [+new Date(2026, 11, 1), +new Date(2027, 0, 1)];
+
+function setup(
+  markers: MilestoneMarker[],
+  releases: ReleaseMarker[] = [],
+  range: [number, number] = DEC,
+) {
   return render(
-    <MilestoneLines ms={markers} rel={releases} xOf={xOf} projectKey="YPJ" />,
+    <MilestoneLines
+      ms={markers}
+      rel={releases}
+      xOf={xOf}
+      projectKey="YPJ"
+      range={range}
+    />,
   );
 }
 
@@ -110,23 +122,55 @@ describe("MilestoneLines", () => {
     ).toHaveLength(4);
   });
 
-  it("ML8:markerDatesOf —— cancelled/空日期不入,released 用 releasedDate", () => {
+  it("ML8 轴内 marker 照常出线+旗", () => {
+    const { container } = setup([
+      ms({ milestoneId: "m1", targetDate: "2026-12-03" }),
+    ]);
     expect(
-      markerDatesOf(
-        [
-          ms({ targetDate: "2026-12-03" }),
-          ms({ status: "cancelled", targetDate: "2026-12-03" }),
-          ms({ targetDate: null }),
-        ],
-        [
-          rel({
-            status: "released",
-            releasedDate: "2026-12-06",
-            targetDate: "2026-12-01",
-          }),
-          rel({ status: "planned", targetDate: null }),
-        ],
-      ),
-    ).toEqual(["2026-12-03", "2026-12-06"]);
+      container.querySelector('[data-testid="gantt-ms-line-m1"]'),
+    ).toBeTruthy();
+    expect(
+      container.querySelector('[data-testid="gantt-ms-flag-m1"]'),
+    ).toBeTruthy();
+  });
+
+  it("ML9 轴外 marker 整条不渲染(早于轴 / 晚于轴)", () => {
+    const { container } = setup(
+      [
+        ms({ milestoneId: "early", targetDate: "2026-10-18" }),
+        ms({ milestoneId: "late", targetDate: "2027-02-01" }),
+        ms({ milestoneId: "in", targetDate: "2026-12-03" }),
+      ],
+      [],
+    );
+    expect(
+      container.querySelectorAll('[data-testid^="gantt-ms-flag-"]'),
+    ).toHaveLength(1);
+    expect(
+      container.querySelectorAll('[data-testid^="gantt-ms-line-"]'),
+    ).toHaveLength(1);
+    expect(
+      container.querySelector('[data-testid="gantt-ms-line-early"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="gantt-ms-line-late"]'),
+    ).toBeNull();
+  });
+
+  it("ML10 released release 用 releasedDate 判轴内", () => {
+    const { container } = setup(
+      [],
+      [
+        rel({
+          releaseId: "r1",
+          status: "released",
+          targetDate: "2026-10-01",
+          releasedDate: "2026-12-06",
+        }),
+      ],
+    );
+    expect(
+      container.querySelector('[data-testid="gantt-rel-line-r1"]'),
+    ).toBeTruthy();
   });
 });
