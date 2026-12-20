@@ -60,6 +60,15 @@ export default function useBoardData(key: string) {
   const seqRef = useRef(0);
   // YPJ-593(spec 0362):上次看板 ETag——轮询带 If-None-Match,304 时整板沿用(零 setState)
   const etagRef = useRef<string | null>(null);
+  // YPJ-605(spec 0366):轮询 tick 计数——每 10 tick 一次 deep(全量拉 project/sprints),其余只打 /board
+  const tickRef = useRef(0);
+  // YPJ-605(spec 0366):上次 project/sprints 载荷——deep tick 且 304 时同内容沿用旧引用,免无谓渲染
+  const projectRef = useRef<{
+    statuses: Status[];
+    estimateScales: EstimateScale[];
+    estimateRequired: boolean;
+  } | null>(null);
+  const sprintsRef = useRef<SprintLite[] | null>(null);
 
   // V11-S1:记录最后访问的项目(spec 0183 §2.4:改走 api(),401 与页面其它请求一致踢出)
   useEffect(() => {
@@ -77,7 +86,25 @@ export default function useBoardData(key: string) {
       const seq = ++seqRef.current;
       const opts = polling ? { retries: 0 } : undefined;
       try {
-        // YPJ-571(spec 0336):project/board/sprints 由串行改并行(原 project → board → listSprints 三连 await)
+        // YPJ-605(spec 0366):deep tick(每 10 个轮询 tick ≈5 分钟)才全量拉 project/sprints,
+        // 其余 tick 只打 /board(ETag 304 时真零 setState、零渲染);手动刷新/挂载恒 deep
+        const deep = !polling || (tickRef.current += 1) % 10 === 0;
+        // V9-S1:item 列表自带 feasSignal 冗余,不再单 feasibility 调用
+        // YPJ-29:看板数据范围由后端决定(active sprint 的 items;无 active → 全量)
+        // YPJ-593(spec 0362):轮询带上次 ETag,后端命中 304 时不装配不传体
+        const boardFetch = apiEtag<{
+          activeGroups: {
+            groupId: string;
+            name: string;
+            status: string;
+            parentGroupId: string | null;
+          }[];
+          items: Item[];
+        }>(
+          `/api/projects/${key}/board`,
+          polling ? etagRef.current : null,
+          opts,
+        );
         const [project, boardRes, sprintList] = await Promise.all([
           api<{
             statuses: Status[];
@@ -101,14 +128,46 @@ export default function useBoardData(key: string) {
             opts,
           ),
           listSprints(key, opts),
+          deep
+            ? api<{
+                statuses: Status[];
+                estimateScales: EstimateScale[];
+                estimateRequired: boolean;
+              }>(`/api/projects/${key}`, {}, opts)
+            : null,
+          boardFetch,
+          deep ? listSprints(key, opts) : null,
         ]);
         if (seq !== seqRef.current) return; // 已被更新的 load 取代
-        setStatuses(project.statuses);
-        setEstScales(project.estimateScales ?? []);
-        setEstRequired(project.estimateRequired ?? false);
-        setSprints(sprintList);
-        if (boardRes.notModified) return; // 304:看板数据与上轮全等,引用不变、零 setState
+        if (boardRes.notModified) {
+          // YPJ-605(spec 0366):304 且非 deep = 全程零 setState,真零渲染
+          if (!deep || !project || !sprintList) return;
+          // deep tick 命中 304:project/sprints 同内容沿用旧引用,变了才更新
+          if (JSON.stringify(projectRef.current) !== JSON.stringify(project)) {
+            projectRef.current = project;
+            setStatuses(project.statuses);
+            setEstScales(project.estimateScales ?? []);
+            setEstRequired(project.estimateRequired ?? false);
+          }
+          if (
+            JSON.stringify(sprintsRef.current) !== JSON.stringify(sprintList)
+          ) {
+            sprintsRef.current = sprintList;
+            setSprints(sprintList);
+          }
+          return;
+        }
         etagRef.current = boardRes.etag ?? etagRef.current;
+        if (project) {
+          projectRef.current = project;
+          setStatuses(project.statuses);
+          setEstScales(project.estimateScales ?? []);
+          setEstRequired(project.estimateRequired ?? false);
+        }
+        if (sprintList) {
+          sprintsRef.current = sprintList;
+          setSprints(sprintList);
+        }
         const board = boardRes.data;
         setActiveSprints(
           (board.activeGroups ?? []).map((g) => ({
