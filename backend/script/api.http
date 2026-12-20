@@ -566,16 +566,27 @@ Authorization: Bearer {{token}}
     if (JSON.stringify(keys) !== JSON.stringify(want)) throw new Error("view=nav 投影应恰好 6 字段 " + JSON.stringify(want) + ",实际 " + JSON.stringify(keys));
  %}
 
-### item 列表——条件 GET(YPJ-593 spec 0362):首打 200 带弱 ETag + private,no-store
+### item 列表——条件 GET(YPJ-606 spec 0368):无头 200 无 ETag + private,no-store
 GET {{host}}/api/projects/{{pkey}}/items
 Authorization: Bearer {{token}}
 
 > {%
     const tag = response.headers.valueOf("ETag");
     const cache = response.headers.valueOf("Cache-Control");
-    if (response.status !== 200) throw new Error("首打应 200,实际 " + response.status);
-    if (!tag || tag.indexOf('W/"') !== 0) throw new Error("应带弱 ETag,实际 " + tag);
+    if (response.status !== 200) throw new Error("无头应 200,实际 " + response.status);
+    if (tag) throw new Error("无头 200 不应带 ETag(spec 0368 契约变更),实际 " + tag);
     if (!cache || cache.indexOf("no-store") < 0) throw new Error("Cache-Control 应含 no-store,实际 " + cache);
+%}
+
+### 带头(占位引导):200 带弱 ETag(YPJ-593 spec 0362 + 0368)
+GET {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+If-None-Match: W/"init"
+
+> {%
+    const tag = response.headers.valueOf("ETag");
+    if (response.status !== 200) throw new Error("占位头应 200 不命中,实际 " + response.status);
+    if (!tag || tag.indexOf('W/"') !== 0) throw new Error("应带弱 ETag,实际 " + tag);
     client.global.set("etagItems", tag);
 %}
 
@@ -1844,7 +1855,18 @@ Authorization: Bearer {{token}}
       if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error("board 卡片投影应恰好 23 字段,实际 " + JSON.stringify(got));
     }
     const tag = response.headers.valueOf("ETag");
-    if (response.status !== 200 || !tag) throw new Error("看板首打应 200 带 ETag,实际 " + response.status + " / " + tag);
+    if (response.status !== 200 || tag) throw new Error("看板无头应 200 且不带 ETag(spec 0368),实际 " + response.status + " / " + tag);
+%}
+
+### 看板带头(占位引导):200 带弱 ETag(YPJ-606 spec 0368)
+GET {{host}}/api/projects/{{pkey}}/board
+Authorization: Bearer {{token}}
+If-None-Match: W/"init"
+
+> {%
+    const tag = response.headers.valueOf("ETag");
+    if (response.status !== 200) throw new Error("看板占位头应 200,实际 " + response.status);
+    if (!tag || tag.indexOf('W/"') !== 0) throw new Error("应带弱 ETag,实际 " + tag);
     client.global.set("etagBoard", tag);
 %}
 

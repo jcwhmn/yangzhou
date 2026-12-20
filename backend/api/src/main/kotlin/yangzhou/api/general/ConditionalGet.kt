@@ -12,7 +12,7 @@ import java.security.MessageDigest
 /**
  * YPJ-593(spec 0362 §2):/items、/board 的条件 GET——弱 ETag + If-None-Match 命中回 304 无体。
  * 版本元组走 ProjectRepository 一条聚合 SQL(§3);命中时不执行 body 装配,只付版本查询这一笔。
- * 契约纯加法:不带 If-None-Match 的请求体逐字同现状,只多一个 ETag / Cache-Control 头。
+ * YPJ-606(spec 0368):无头请求早退,200 无 ETag、零版本 SQL——先 GET 拿 ETag 改为前端轮询首 tick 占位头引导(§2)。
  */
 @Component
 class ConditionalGet(
@@ -27,8 +27,12 @@ class ConditionalGet(
     ): ResponseEntity<T> {
         // 读门(projectGuard.requireMember)已先行;这里只取 key/objectId,不存在则 404 同现状
         val project = lookupCache.projectByKey(projectKey) ?: throw NotFoundException("无权访问该项目")
-        val etag = etagOf(project.key, projection, projects.responseVersionTuple(project.objectId!!) ?: "")
         val cache = CacheControl.noStore().cachePrivate()
+        // YPJ-606(spec 0368 §2):无头不算版本元组——最重一条 SQL 只付给带头请求;无头 200 无 ETag(契约变更)
+        if (ifNoneMatch == null) {
+            return ResponseEntity.ok().cacheControl(cache).body(body())
+        }
+        val etag = etagOf(project.key, projection, projects.responseVersionTuple(project.objectId!!) ?: "")
         if (matches(ifNoneMatch, etag)) {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).header(ETAG, etag).cacheControl(cache).build()
         }

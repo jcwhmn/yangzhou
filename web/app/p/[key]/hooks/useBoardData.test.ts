@@ -533,23 +533,36 @@ describe("useBoardData", () => {
     expect(result.current.items[1]).toBe(before[0]);
   });
 
-  // spec 0362(YPJ-593):轮询带上次 ETag;命中 304 时整板沿用(引用不变、零 setState)
-  it("轮询命中 304:items 引用不变,下一次仍带上次 ETag", async () => {
+  // spec 0362 + 0368(YPJ-606):无头 200 不回 ETag;轮询首 tick 用占位头引导,之后带上次 ETag,命中 304 整板沿用
+  it("轮询:首 tick 占位头引导,之后带 ETag,命中 304 引用不变", async () => {
     let notModified = false;
-    apiEtagMock.mockImplementation(async () =>
-      notModified ? { notModified: true } : etagOk(boardPayload),
+    apiEtagMock.mockImplementation(async (_path, etag) =>
+      notModified
+        ? { notModified: true }
+        : {
+            notModified: false,
+            data: boardPayload,
+            etag: etag === null ? null : 'W/"t"',
+          },
     );
     const { result } = renderHook(() => useBoardData("P"));
     await waitFor(() => expect(result.current.items).toHaveLength(2));
     const before = result.current.items;
 
+    // 挂载无头(mock 无头不回 ETag,同新契约)
+    expect(apiEtagMock.mock.calls[0][1]).toBeNull();
+    // 首 tick etagRef 空 → 占位头引导
+    await act(async () => {
+      await result.current.load(true);
+    });
+    expect(apiEtagMock.mock.calls.at(-1)![1]).toBe('W/"init"');
+
+    // 第二 tick 带引导拿到的 ETag,命中 304:引用不变、零 setState
     notModified = true;
     await act(async () => {
       await result.current.load(true);
     });
     expect(result.current.items).toBe(before);
-    // 挂载那次不带 If-None-Match,轮询那次带 200 回的 ETag
-    expect(apiEtagMock.mock.calls[0][1]).toBeNull();
     expect(apiEtagMock.mock.calls.at(-1)![1]).toBe('W/"t"');
   });
 });
