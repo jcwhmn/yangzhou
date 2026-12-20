@@ -2,6 +2,7 @@
 
 import { Box, Tooltip } from "@mui/material";
 import Link from "next/link";
+import { parseLocal } from "@/lib/dates";
 import { type MilestoneMarker, type ReleaseMarker } from "../types";
 import { tokens } from "@/lib/tokens";
 
@@ -52,11 +53,14 @@ export function MilestoneLines({
   rel,
   xOf,
   projectKey,
+  range,
 }: {
   ms: MilestoneMarker[];
   rel: ReleaseMarker[];
   xOf: (date: string | null) => number | null;
   projectKey: string;
+  /** YPJ-378(spec 0370):轴范围 [start,endT)(ms)。落在窗外的 marker 整条不渲染(不钳边) */
+  range: [number, number];
 }) {
   const markers: Marker[] = [];
   for (const m of ms) {
@@ -133,10 +137,17 @@ export function MilestoneLines({
     }
   }
   if (markers.length === 0) return null;
+  // YPJ-378:轴外 marker 不画线不画旗(轴只由 item 日期决定,不再为 marker 让路)
+  const [rangeLo, rangeHi] = range;
+  const shown = markers.filter((m) => {
+    const t = +parseLocal(m.date);
+    return t >= rangeLo && t < rangeHi;
+  });
+  if (shown.length === 0) return null;
 
   // 分层:x 升序贪心;旗宽估算 = 名字 + gate 章 + version + 内边距
   type Placed = Marker & { x: number; layer: number | null };
-  const placed: Placed[] = markers
+  const placed: Placed[] = shown
     .map((m) => ({ ...m, x: xOf(m.date) ?? 0, layer: null as number | null }))
     .sort((a, b) => a.x - b.x); // 同 x 稳定序(ms 先于 rel,建序先后)
   const layerRight: number[] = [];
@@ -238,21 +249,4 @@ export function MilestoneLines({
       ))}
     </>
   );
-}
-
-/** 上图 marker 的日期集(轴纳入用,与组件渲染同一规则)。
- * YPJ-221 CP2b:轴 = item 日期锚定,marker 在窗外会被 xOf 钳边(假位移)——轴必须纳入 marker 日期。 */
-export function markerDatesOf(
-  ms: MilestoneMarker[],
-  rel: ReleaseMarker[],
-): string[] {
-  const out: string[] = [];
-  for (const m of ms) {
-    if (m.status !== "cancelled" && m.targetDate) out.push(m.targetDate);
-  }
-  for (const r of rel) {
-    const d = r.status === "released" ? r.releasedDate : r.targetDate;
-    if (d) out.push(d);
-  }
-  return out;
 }

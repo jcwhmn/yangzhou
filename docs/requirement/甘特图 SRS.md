@@ -241,7 +241,7 @@ FINAL 行默认折叠进「已完成(N)」组,可展开。
 
 ### 10.8 里程碑/发布时点上图(v4.1 新增,YPJ-221/spec 0158;2026-11-22 拍板形态 A′ 竖线+旗标带,泳道否决)
 
-Milestone/Release 时点画成贯穿行区竖线(今日线同族):**虚线=计划时点**(milestone/release targetDate),**实线=已发生**(release releasedDate)。颜色:planned 灰、overdue 红、in_progress 蓝(旗标粗体高亮)、completed/released 绿。线顶**旗标带**(20px/层;碰撞按 x 贪心分层,上限 3 层,超限仅线):旗标 = 名称 + gate N/M + version,Tooltip 全信息,点击跳管理页;线 `pointerEvents:none` 不拦条 hover,画在条下层(DOM 序先于行)。released 只画 releasedDate 实线(targetDate 属历史不画,tooltip 可见);targetDate null 不上图;cancelled 不渲染;无 marker → 带不渲染、行位不受影响。**轴纳入 marker 日期**(markerDatesOf 与渲染同规则,防出界钳边假位移)。数据源 = milestones/releases 列表 API 全字段,零后端改动。
+Milestone/Release 时点画成贯穿行区竖线(今日线同族):**虚线=计划时点**(milestone/release targetDate),**实线=已发生**(release releasedDate)。颜色:planned 灰、overdue 红、in_progress 蓝(旗标粗体高亮)、completed/released 绿。线顶**旗标带**(20px/层;碰撞按 x 贪心分层,上限 3 层,超限仅线):旗标 = 名称 + gate N/M + version,Tooltip 全信息,点击跳管理页;线 `pointerEvents:none` 不拦条 hover,画在条下层(DOM 序先于行)。released 只画 releasedDate 实线(targetDate 属历史不画,tooltip 可见);targetDate null 不上图;cancelled 不渲染;无 marker → 带不渲染、行位不受影响。**标线不参与轴坐标**(YPJ-378/spec 0370,反向修订 0147 CP2b):轴范围只由 item 日期集合决定;marker 落在轴内才画线+旗,落在轴外整条不渲染(不钳边、不做假位移)。数据源 = milestones/releases 列表 API 全字段,零后端改动。
 
 ## 11. 偏移徽标与视觉系统
 

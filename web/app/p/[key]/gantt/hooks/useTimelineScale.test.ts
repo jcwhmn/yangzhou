@@ -23,7 +23,6 @@ const dateStr = (y: number, m: number, day: number) =>
 type Props = {
   rows: GanttRow[] | null;
   wd?: [number, number, boolean] | null;
-  markerDates?: string[];
   zoom?: number | null;
   center?: string;
   containerW?: number;
@@ -62,7 +61,6 @@ function harness(p: Props, el: HTMLDivElement, saveView: () => void) {
     groupStartOf: p.groupStartOf ?? (() => null),
     summaryOf: p.summaryOf ?? (() => null),
     saveView,
-    markerDates: p.markerDates ?? [],
   });
   return { ...scale, zoom, center };
 }
@@ -190,13 +188,11 @@ describe("useTimelineScale:轴范围与密度", () => {
     expect(result.current.axis.spanDays).toBe(18);
   });
 
-  it("A8 markerDates 入轴", () => {
-    const { result } = render(
-      { rows: WEEK, containerW: 800, markerDates: ["2026-02-01"] },
-      scroller(800),
-    );
-    expect(+result.current.axis.endT).toBe(at(2026, 2, 2));
-    expect(result.current.axis.spanDays).toBe(28);
+  it("A8 marker 日期不入轴(YPJ-378):轴只由 item 日期决定", () => {
+    const { result } = render({ rows: WEEK, containerW: 800 }, scroller(800));
+    expect(+result.current.axis.start).toBe(at(2026, 1, 5));
+    expect(+result.current.axis.endT).toBe(at(2026, 1, 10));
+    expect(result.current.axis.spanDays).toBe(5);
   });
 
   it("A9 仅一个日期 → spanDays 至少 1", () => {

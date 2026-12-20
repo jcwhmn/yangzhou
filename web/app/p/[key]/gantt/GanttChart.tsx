@@ -49,7 +49,13 @@ export function GanttChart({
   ms,
   rel,
 }: {
-  axis: { timelineW: number; headerRows: HeaderRow[]; todayX: number };
+  axis: {
+    timelineW: number;
+    headerRows: HeaderRow[];
+    todayX: number;
+    start: Date;
+    endT: number;
+  };
   mainRows: GanttRow[];
   completedRows: GanttRow[];
   scheduled: GanttRow[];
@@ -327,6 +333,7 @@ export function GanttChart({
               rel={rel}
               xOf={xOf}
               projectKey={projectKey}
+              range={[+axis.start, axis.endT]}
             />
 
             {scheduled.length === 0 && (
