@@ -1072,7 +1072,7 @@ class ItemGroupService(
 
     data class BoardDto(
         val activeGroups: List<GroupDto>,
-        val items: List<ItemService.ItemDto>,
+        val items: List<ItemService.ItemCardDto>, // YPJ-600(spec 0359 §6-A):看板卡片投影(前端 types.ts Item 消费字段)
     )
 
     /** 看板(YPJ-29):active sprint 组的 items 并集;无 active → backlog 补集(spec 0098:board ∩ backlog = ∅,即终态 ∪ planned sprint 成员)。 */
@@ -1084,7 +1084,7 @@ class ItemGroupService(
         val activeDto = active.map { it.toDto() }
         if (active.isEmpty()) {
             // YPJ-571(spec 0336):原 backlogOnly=true + 全量 list 两遍 → 单次 NON_BACKLOG(谓词为 backlog 补集)
-            return BoardDto(emptyList(), itemService.list(key, scope = ItemService.ListScope.NON_BACKLOG))
+            return BoardDto(emptyList(), itemService.list(key, scope = ItemService.ListScope.NON_BACKLOG).map(ItemService.ItemCardDto::of))
         }
         val rows = active.flatMap { memberships.findByGroupObjectId(it.objectId!!) }
         if (rows.isEmpty()) return BoardDto(activeDto, emptyList())
@@ -1092,7 +1092,7 @@ class ItemGroupService(
         val objectIds = itemRepo.findActiveObjectIdsIn(rows.map { it.itemObjectId }.toSet()).toSet()
         if (objectIds.isEmpty()) return BoardDto(activeDto, emptyList())
         // spec 0117:onBoard 收窄至 S0——有组看板=纯 active sprint 成员,标记不参与(active 分支只可达于有组项目)
-        return BoardDto(activeDto, itemService.list(key, onlyIds = objectIds))
+        return BoardDto(activeDto, itemService.listBoardItems(key, objectIds)) // YPJ-600(spec 0359):只装配看板集
     }
 
     /** spec 0141(YPJ-220):甘特范围用——看板集合的 item objectId(与 board() 同口径,含无 active 退化为非 backlog 全量)。

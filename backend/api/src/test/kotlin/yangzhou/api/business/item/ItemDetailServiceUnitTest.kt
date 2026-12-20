@@ -58,7 +58,7 @@ class ItemDetailServiceUnitTest {
         every { items.projectKeyOf(me.itemId) } returns key
         every { items.list(key) } returns listOf(me, other)
         every { groups.board(key) } returns
-            ItemGroupService.BoardDto(activeGroups = emptyList(), items = listOf(me))
+            ItemGroupService.BoardDto(activeGroups = emptyList(), items = listOf(ItemService.ItemCardDto.of(me)))
     }
 
     @Test
@@ -106,14 +106,14 @@ class ItemDetailServiceUnitTest {
         stubCommon()
         val nav = service.detail(me.itemId, "nav").nav
         assertEquals("board", nav?.source)
-        assertEquals(listOf(me), nav?.items)
+        assertEquals(listOf(me.itemId), nav?.items?.map { it.itemId })
         assertNull(nav?.groupId)
     }
 
     @Test
     fun `nav 依次回退 backlog 桶与未完成组内命中,都没有则 none`() {
         stubCommon()
-        every { groups.board(key) } returns ItemGroupService.BoardDto(activeGroups = emptyList(), items = listOf(other))
+        every { groups.board(key) } returns ItemGroupService.BoardDto(activeGroups = emptyList(), items = listOf(ItemService.ItemCardDto.of(other)))
         every { groups.backlog(key) } returns listOf(me)
         assertEquals("backlog", service.detail(me.itemId, "nav").nav?.source)
 

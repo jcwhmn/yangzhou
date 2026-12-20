@@ -95,8 +95,11 @@ class ItemDetailApiTest : AbstractApiTest() {
         val nav = getJson(authed, "/api/items/$itemId/detail?include=nav")["nav"]
 
         assertEquals("backlog", nav["source"].asText())
-        assertEquals(getJson(authed, "/api/projects/DET/backlog"), nav["items"])
+        // YPJ-600(spec 0359):nav 桶与看板同为卡片投影(23 字段),与 backlog 全量同 id 同序
+        val backlog = getJson(authed, "/api/projects/DET/backlog")
+        assertEquals(backlog.map { it["itemId"].asText() }, nav["items"].map { it["itemId"].asText() })
         assertTrue(nav["items"].any { it["itemId"].asText() == itemId })
+        assertTrue(!nav["items"][0].has("description"), "nav 桶应为卡片投影")
     }
 
     @Test

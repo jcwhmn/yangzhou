@@ -324,6 +324,40 @@ class DependencyServiceUnitTest {
     }
 
     @Nested
+    inner class BlockerTargets {
+        // YPJ-600(spec 0359):看板集的前置票定向补查(可能不在看板)
+
+        @Test
+        fun `空 id 集不查库`() {
+            assertTrue(service.blockerTargets(emptyList()).isEmpty())
+            verify(exactly = 0) { dependencies.findByItemObjectIdIn(any()) }
+        }
+
+        @Test
+        fun `无依赖行返回空,不查 item`() {
+            every { dependencies.findByItemObjectIdIn(any()) } returns emptyList()
+
+            assertTrue(service.blockerTargets(listOf(UUID(0, 1))).isEmpty())
+            verify(exactly = 0) { items.findAllByObjectIdIn(any()) }
+        }
+
+        @Test
+        fun `前置票按依赖行取回,软删前置剔除`() {
+            val open = status("Open")
+            val alive = item(3, 3, status = open)
+            val deleted = item(4, 4, status = open).copy(deletedAt = java.time.Instant.parse("2026-01-01T00:00:00Z"))
+            every { dependencies.findByItemObjectIdIn(listOf(UUID(0, 1))) } returns
+                listOf(
+                    ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = alive.objectId!!),
+                    ItemDependency(itemObjectId = UUID(0, 1), dependsOnItemObjectId = deleted.objectId!!),
+                )
+            every { items.findAllByObjectIdIn(setOf(alive.objectId!!, deleted.objectId!!)) } returns listOf(alive, deleted)
+
+            assertEquals(listOf(alive.objectId), service.blockerTargets(listOf(UUID(0, 1))).map { it.objectId })
+        }
+    }
+
+    @Nested
     inner class Snapshot {
         // YPJ-591(spec 0354):甘特一次装配——同一份依赖行产出 blocked + 锚点,且不再自己查库
 

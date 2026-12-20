@@ -70,7 +70,8 @@ class ItemDetailService(
      */
     data class NavDto(
         val source: String,
-        val items: List<ItemService.ItemDto> = emptyList(),
+        // YPJ-600(spec 0359 §6-A):桶内列表同看板卡片投影(前端 types.ts Item 同型);board 桶本就窄型,其余桶降型保持一致
+        val items: List<ItemService.ItemCardDto> = emptyList(),
         val groupId: UUID? = null,
     )
 
@@ -116,10 +117,10 @@ class ItemDetailService(
     ): NavDto {
         val board = groups.board(key).items
         if (board.any { it.itemId == item.itemId }) return NavDto("board", board)
-        val backlog = groups.backlog(key)
+        val backlog = groups.backlog(key).map(ItemService.ItemCardDto::of)
         if (backlog.any { it.itemId == item.itemId }) return NavDto("backlog", backlog)
         for (g in groups.listGroups(key, typeKey = null, level = 1).filter { it.status != "completed" }) {
-            val members = groups.items(key, g.groupId)
+            val members = groups.items(key, g.groupId).map(ItemService.ItemCardDto::of)
             if (members.any { it.itemId == item.itemId }) return NavDto("group", members, g.groupId)
         }
         return NavDto("none")

@@ -132,6 +132,14 @@ class DependencyService(
         dependencies.findByItemObjectIdIn(projectItems.mapNotNull { it.objectId }),
     )
 
+    /** YPJ-600(spec 0359):看板单集——前置票(可能不在看板集)按依赖行定向补查。 */
+    fun blockerTargets(itemObjectIds: List<UUID>): List<yangzhou.persistence.Item> {
+        if (itemObjectIds.isEmpty()) return emptyList()
+        val targetIds = dependencies.findByItemObjectIdIn(itemObjectIds).map { it.dependsOnItemObjectId }.toSet()
+        if (targetIds.isEmpty()) return emptyList()
+        return items.findAllByObjectIdIn(targetIds).filter { it.deletedAt == null }
+    }
+
     /** YPJ-591(spec 0354):调用方已有依赖行时直接传入,省一次全项目依赖查询。 */
     fun blockedSnapshot(
         projectKey: String,
