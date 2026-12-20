@@ -18,21 +18,24 @@ import yangzhou.persistence.Member
 import yangzhou.persistence.repository.AttachmentRepository
 import yangzhou.persistence.repository.CommentRepository
 import yangzhou.persistence.repository.ItemRepository
+import yangzhou.persistence.repository.MemberRepository
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 
 /** YPJ-500(spec 0301):CommentService 评论带附件(预挂校验/回填/list 增改)。 */
 class CommentServiceUnitTest {
     private val comments = mockk<CommentRepository>(relaxed = true)
     private val itemRepo = mockk<ItemRepository>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
+    private val members = mockk<MemberRepository>(relaxed = true)
     private val projectGuard = mockk<ProjectGuard>(relaxed = true)
     private val notificationService = mockk<NotificationService>(relaxed = true)
     private val attachments = mockk<AttachmentRepository>(relaxed = true)
 
     private val service =
-        CommentService(comments, itemRepo, memberService, projectGuard, notificationService, attachments)
+        CommentService(comments, itemRepo, memberService, members, projectGuard, notificationService, attachments)
 
     private val item =
         Item(
@@ -62,7 +65,7 @@ class CommentServiceUnitTest {
 
     @BeforeEach
     fun setup() {
-        clearMocks(comments, itemRepo, memberService, projectGuard, notificationService, attachments)
+        clearMocks(comments, itemRepo, memberService, members, projectGuard, notificationService, attachments)
         every { itemRepo.findByObjectId(item.objectId) } returns item
         every { memberService.current() } returns member
         every { comments.save(any()) } answers { firstArg<Comment>() }
@@ -144,6 +147,29 @@ class CommentServiceUnitTest {
             assertEquals(1, rows[0].attachments.size)
             assertEquals(a.objectId, rows[0].attachments[0].attachmentId)
             assertEquals("shot.png", rows[0].attachments[0].filename)
+        }
+
+        /** YPJ-487(spec 0375):author = 发表者,不随读取者变。 */
+        @Test
+        fun `should report poster as author not current reader`() {
+            val poster = Member(workspaceObjectId = UUID(0, 3), username = "qa", passwordHash = null, displayName = "QA 老二")
+            val c =
+                Comment(itemObjectId = item.objectId!!, authorMemberObjectId = poster.objectId!!, body = "QA 实跑记录")
+            every { comments.findByItemObjectIdOrderByCreatedAtDesc(item.objectId!!) } returns listOf(c)
+            every { members.findAllByObjectIdIn(setOf(poster.objectId!!)) } returns listOf(poster)
+            // 读取者(me)是另一个人:修复前 author 会变成 "me"
+            assertNotEquals("me", service.list(item.objectId)[0].author)
+            assertEquals("QA 老二", service.list(item.objectId)[0].author)
+            verify(exactly = 0) { memberService.current() }
+        }
+
+        @Test
+        fun `should fall back to unknown author when member row is gone`() {
+            val c =
+                Comment(itemObjectId = item.objectId!!, authorMemberObjectId = UUID(0, 7), body = "脏数据")
+            every { comments.findByItemObjectIdOrderByCreatedAtDesc(item.objectId!!) } returns listOf(c)
+            every { members.findAllByObjectIdIn(setOf(UUID(0, 7))) } returns emptyList()
+            assertEquals("未知作者", service.list(item.objectId)[0].author)
         }
     }
 }

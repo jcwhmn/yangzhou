@@ -5546,6 +5546,27 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 201, "member 评论应 201,实际 " + response.status); %}
 
+### [YPJ-487/spec 0375] 发表者视角回读:author = 发表者显示名(且不是 "me")
+GET {{host}}/api/items/{{s4xViewerItemId}}/comments
+Authorization: Bearer {{s4xViewerToken}}
+
+> {%
+    const c = response.body.find(x => x.body === "member 评论");
+    client.assert(c && c.author && c.author !== "me", "发表者视角 author 应为发表者,实际 " + (c && c.author));
+    client.global.set("comment487AuthorAsPoster", c.author);
+ %}
+
+### [YPJ-487] 他人(admin/me)视角回读同一条:author 不得变成读取者(修复前必红)
+GET {{host}}/api/items/{{s4xViewerItemId}}/comments
+Authorization: Bearer {{token}}
+
+> {%
+    const poster = client.global.get("comment487AuthorAsPoster");
+    const c = response.body.find(x => x.body === "member 评论");
+    client.assert(c && c.author === poster, "author 应恒为发表者(" + poster + "),实际 " + (c && c.author));
+    client.assert(c.author !== "me", "author 不得回填读取者");
+ %}
+
 ### member 记工时 → 201(行 12)
 POST {{host}}/api/items/{{s4xViewerItemId}}/time-entries
 Authorization: Bearer {{s4xViewerToken}}
