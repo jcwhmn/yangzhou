@@ -76,6 +76,72 @@
 | C2 | 用户读往返矩阵 | F1–F13 全绿,或有差异但已被 M1-2/M2-1 的验收兜住 |
 | C3 | 用户确认版本锁定 | 版本号与 npm 实测一致,许可证明确 |
 
-## 5. As-built
+## 5. As-built(2026-12-21)
 
-(执行后填写)
+> 侥幸脚本在 `.scratch/spike-611/`(gitignored,本机保留:roundtrip.mjs / render-policy.mjs / editor.mjs / inputrule.mjs / slash2.mjs);关键代码已内嵌下方,可复制重跑。环境:node v26.4.0 / npm 12.0.2 / jsdom / esbuild。
+
+### 5.1 七问结论
+
+| # | 问题 | 结论 | 实证 |
+|---|---|---|---|
+| 1 | 编辑器 | **选 Tiptap 3.35.3**(MIT)+ `@tiptap/markdown` 3.35.3 | `setContent(md,{contentType:'markdown'})` + `getMarkdown()` 在 headless(jsdom)下可用;标题/列表/任务列表/表格/引用/代码块全保留 |
+| 2 | 渲染器 | **选 react-markdown 10.1.0 + remark-gfm 4.0.1 + rehype-sanitize 6.0.0**(均 MIT) | 13 夹具 SSR 真实渲染;`javascript:`/`data:` 链接的 `href` 被移除;`<script>` 不执行 |
+| 3 | 往返一致性 | **成立**,但需两个补丁(§5.2 P1/P2) | 13 夹具:12 完全等价;F11 暴露原始 HTML 被**丢弃**(非转义)→ 补丁后变 `&lt;branch&gt;`。二次往返**幂等**(md1===md2) |
+| 4 | 粘贴 | **成立,无需额外清洗器** | 粘 `<script>/<img onerror>/<iframe>` → Tiptap 只保留 schema 内节点,文档 JSON 只剩 `保留` + `粗(bold)`;结构语义(h1-h6/列表/表格/粗斜体/代码)保留 |
+| 5 | 体积与兼容 | **可用,但编辑器必须动态导入** | esbuild min+gzip:编辑器包 **166.5 KB gzip**(raw 522 KB);渲染器包 **51.3 KB gzip**(raw 168 KB)。peer 已含 `react ^19`(`@tiptap/react`),本轮用 core 验过 React 19 SSR |
+| 6 | a11y 与 Slash | **可行**;`@tiptap/suggestion` 3.35.3 直接可用 | 它是**函数**(插件工厂)不是 Extension,需自建 Extension 包一层(§5.2 P4)。触发边界 **6/6 符合 SRS D11**:行首/空白后触发;字母后、`https:/`、`2026/`、`src/` 均不触发 |
+| 7 | 许可与版本 | 均 MIT;版本锁定见 §5.3 | `npm view` 实取:tiptap 全套 3.35.3;react-markdown 10.1.0 / remark-gfm 4.0.1 / rehype-sanitize 6.0.0 |
+
+### 5.2 必须带进下游票的 5 个坑
+
+**P1 原始 HTML 默认被「丢弃」而不是「转义」**——直接冲击 D5/SRS §4(`<branch>` 会凭空消失)。补丁(3 行,不引新包):
+
+```js
+<ReactMarkdown remarkRehypeOptions={{ handlers: { html: (s, node) => ({ type: "text", value: node.value }) } }} />
+```
+
+验证:补丁后 `<branch>` → `&lt;branch&gt;`,`<script>alert(1)</script>` → 纯文本,`<img onerror>` → 纯文本。
+
+**P2 自定义 components 时 `node` prop 会泄漏到 DOM**——实测输出 `<h3 node="[object Object]">`。所有覆盖组件必须 `({ node, ...rest }) => ...`。
+
+**P3 表格序列化会补对齐空格**——`| a | b |` 往返后变 `| a   | b   |`,丢节点风险低但**产生 diff 噪音**。E4(634)历史 diff 必须按语义(行/单元格)比,不能按字符比。
+
+**P4 `Suggestion` 是插件工厂函数**——`Suggestion.configure(...)` 不存在;M2-4 必须建自己的 Extension 并在 `addProseMirrorPlugins` 里返回 `Suggestion({ editor, char: '/', allowedPrefixes: ['', ' '], ... })`。
+
+**P5 Markdown 快捷输入规则只能在真实输入路径上验证**——`insertContent('## ')` **不会**触发输入规则(仍是 paragraph);需走 `view.someProp('handleTextInput')` 模拟逐字输入,才得到 heading/bulletList。M2-1 的输入规则测试必须按此写(或走 Playwright 真键盘)。
+
+### 5.3 推荐与版本锁定
+
+```json
+{
+  "@tiptap/core": "3.35.3", "@tiptap/pm": "3.35.3", "@tiptap/markdown": "3.35.3",
+  "@tiptap/starter-kit": "3.35.3", "@tiptap/extension-table": "3.35.3",
+  "@tiptap/extension-list": "3.35.3", "@tiptap/suggestion": "3.35.3",
+  "@tiptap/react": "3.35.3", "@floating-ui/dom": "^1.0.0",
+  "react-markdown": "10.1.0", "remark-gfm": "4.0.1", "rehype-sanitize": "6.0.0"
+}
+```
+
+**弃选理由**:
+
+| 候选 | 弃选理由 |
+|---|---|
+| Milkdown | 同样基于 ProseMirror+remark,但它自己包了一层封装与插件体系;官方 Markdown 双向能力与 Tiptap 相当的前提下,社区/文档量小于 Tiptap,且与 Next 16 的已知集成问题需额外调研 |
+| ProseMirror 自装 | 能做到,但 Markdown 双向序列化要自己写(工作量最大);`@tiptap/markdown` 已把 marked 词法化 + 节点级 `parseMarkdown`/`renderMarkdown` 现成给了 |
+| 纯 remark(无编辑器) | 只能做 M1 只读渲染,**满足不了 SRS §6**(混合编辑器、快捷输入、Slash);但它是本方案的**渲染侧子集**,M1-2 先上无冲突 |
+
+**`@tiptap/markdown` 的底层是 marked 而不是 CommonMark 参考实现**——这是本轮最重要的选型知情项:GFM 表格/任务列表/删除线靠各扩展的 `markdownName` 注册,而**规范边缘语法可能与 commonmark-java 有差异**(后端校验在 612)。缓解:M1-3(614)的往返黄金夹具同时跑前后端同一批样例,差异即暴露。
+
+### 5.4 未验证 / 残留风险
+
+| 项 | 状态 | 归属 |
+|---|---|---|
+| Next 16 App Router 下的真实动态导入与 SSR 隔离 | **未验**(需真实 Next app) | M2-1(615);风险低(标准 `next/dynamic` 用法) |
+| `@tiptap/react` 的 React 19 实际挂载 | **未验**(本轮只用 core + jsdom) | M2-1(615) |
+| a11y 细节(aria-activedescendant、焦点环、屏幕阅读器) | 机制存在,未系统验证 | M2-4(623)+ M2-3(617) |
+| 后端校验(AST/长度/嵌套,commonmark-java) | 不在本票范围 | M1-1(612) |
+| 大文档渲染性能(100k 字) | 未测(SRS 上限 50k;实测 20k 单行 14ms) | M2-1 压测项 |
+
+### 5.5 结论一句话
+
+**Tiptap 3.35.3 做编辑器、react-markdown 10 链做渲染器,往返一致性成立(12/13 + 1 个三行补丁),粘贴清洗由 schema 天然完成;代价是编辑器包 166KB gzip(动态导入)与 marked 后端的规范边缘差异(靠 614 夹具兜)。**
