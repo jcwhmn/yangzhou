@@ -36,6 +36,12 @@ class ConditionalGetApiTest : AbstractApiTest() {
         return header
     }
 
+    /** YPJ-606(spec 0368 §1):无头不再回 ETag——占位头(必不命中)引导取新鲜 ETag。 */
+    private fun freshEtag(
+        authed: RestTestClient,
+        uri: String,
+    ): String = etag(fetch(authed, uri, "W/\"init\""))
+
     private fun projectStatuses(
         authed: RestTestClient,
         key: String,
@@ -59,12 +65,11 @@ class ConditionalGetApiTest : AbstractApiTest() {
             createProject(authed, "EG1", seedSprint = false)
             createItem(authed, "EG1", "票一")
 
-            val first = fetch(authed, "/api/projects/EG1/items")
+            val first = fetch(authed, "/api/projects/EG1/items", "W/\"init\"")
             assertEquals(200, first.status.value())
             assertTrue(first.responseBody!!.contains("票一"))
             assertTrue(first.responseHeaders.getFirst("Cache-Control")!!.contains("no-store"))
             val tag = etag(first)
-
             val second = fetch(authed, "/api/projects/EG1/items", tag)
             assertEquals(304, second.status.value())
             assertTrue(second.responseBody.isNullOrEmpty(), "304 必须无体")
@@ -72,11 +77,27 @@ class ConditionalGetApiTest : AbstractApiTest() {
         }
 
         @Test
+        fun `should 200 without etag when headless`() {
+            val authed = bootstrapAndAuth()
+            createProject(authed, "EG6", seedSprint = false)
+            createItem(authed, "EG6", "票一")
+            val result = fetch(authed, "/api/projects/EG6/items")
+            assertEquals(200, result.status.value())
+            assertNull(result.responseHeaders.getFirst("ETag"), "无头 200 不带 ETag(spec 0368 契约变更)")
+            assertTrue(result.responseBody!!.contains("票一"))
+            assertTrue(result.responseHeaders.getFirst("Cache-Control")!!.contains("no-store"))
+
+            val guided = fetch(authed, "/api/projects/EG6/items", "W/\"init\"")
+            assertEquals(200, guided.status.value(), "占位头必不命中")
+            assertTrue(guided.responseHeaders.getFirst("ETag")!!.startsWith("W/\""))
+        }
+
+        @Test
         fun `should change etag after item update`() {
             val authed = bootstrapAndAuth()
             createProject(authed, "EG2", seedSprint = false)
             createItem(authed, "EG2", "票一")
-            val tag = etag(fetch(authed, "/api/projects/EG2/items"))
+            val tag = freshEtag(authed, "/api/projects/EG2/items")
             val itemId =
                 json.readTree(
                     authed
@@ -116,7 +137,7 @@ class ConditionalGetApiTest : AbstractApiTest() {
             val created = createItem(authed, "EG3", "票一")
             val itemId = created["itemId"].asText()
 
-            var tag = etag(fetch(authed, "/api/projects/EG3/items"))
+            var tag = freshEtag(authed, "/api/projects/EG3/items")
 
             authed
                 .post()
@@ -170,10 +191,10 @@ class ConditionalGetApiTest : AbstractApiTest() {
             val authed = bootstrapAndAuth()
             createProject(authed, "EG4", seedSprint = false)
             createItem(authed, "EG4", "票一")
-            val navTag = etag(fetch(authed, "/api/projects/EG4/items?view=nav"))
+            val navTag = freshEtag(authed, "/api/projects/EG4/items?view=nav")
 
             // 全量 ETag 打 nav → 不命中(投影标记不同)
-            val fullTag = etag(fetch(authed, "/api/projects/EG4/items"))
+            val fullTag = freshEtag(authed, "/api/projects/EG4/items")
             assertTrue(fullTag != navTag)
             assertEquals(200, fetch(authed, "/api/projects/EG4/items?view=nav", fullTag).status.value())
             assertEquals(304, fetch(authed, "/api/projects/EG4/items?view=nav", navTag).status.value())
@@ -184,7 +205,7 @@ class ConditionalGetApiTest : AbstractApiTest() {
             val authed = bootstrapAndAuth()
             createProject(authed, "EG5", seedSprint = false)
             createItem(authed, "EG5", "票一")
-            val tag = etag(fetch(authed, "/api/projects/EG5/items"))
+            val tag = freshEtag(authed, "/api/projects/EG5/items")
             val strong = tag.removePrefix("W/")
 
             assertEquals(304, fetch(authed, "/api/projects/EG5/items", strong).status.value(), "强格式也按弱比较命中")
@@ -237,7 +258,8 @@ class ConditionalGetApiTest : AbstractApiTest() {
 
             val first = fetch(authed, "/api/projects/EGB/board")
             assertEquals(200, first.status.value())
-            val tag = etag(first)
+            assertNull(first.responseHeaders.getFirst("ETag"), "board 无头 200 同样无 ETag(spec 0368)")
+            val tag = freshEtag(authed, "/api/projects/EGB/board")
             assertEquals(304, fetch(authed, "/api/projects/EGB/board", tag).status.value())
 
             authed

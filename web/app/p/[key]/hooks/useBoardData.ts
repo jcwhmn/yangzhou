@@ -102,7 +102,8 @@ export default function useBoardData(key: string) {
           items: Item[];
         }>(
           `/api/projects/${key}/board`,
-          polling ? etagRef.current : null,
+          // YPJ-606(spec 0368 §2):后端无头不再回 ETag,轮询首 tick 占位头引导一次(必不命中→200+ETag);挂载/手刷保持无头
+          polling ? (etagRef.current ?? 'W/"init"') : null,
           opts,
         );
         const [project, boardRes, sprintList] = await Promise.all([
