@@ -186,6 +186,22 @@ class NotificationServiceUnitTest {
         }
 
         @Test
+        fun `评论通知——摘要先剥离 Markdown 再截 200(YPJ-612)`() {
+            val long = "**粗体** 开头\n\n```kt\nval a = 1\n```\n" + "尾".repeat(300)
+            service.notifyComment(item, actorMemberObjectId = creatorObjectId, body = long)
+
+            val slots = mutableListOf<Notification>()
+            verify { notifications.save(capture(slots)) }
+
+            assertTrue(slots.isNotEmpty())
+            val excerpt = slots.first().newValue!!
+            assertTrue(!excerpt.contains("**"), "摘要不应含 Markdown 标记:$excerpt")
+            assertTrue(!excerpt.contains("```"), "摘要不应含代码围栏:$excerpt")
+            assertTrue(excerpt.length <= 200, "摘要应截断到 200 字符,实际 \${excerpt.length}")
+            assertTrue(excerpt.startsWith("粗体 开头"), excerpt)
+        }
+
+        @Test
         fun assignedGoesToAssigneeOnly() {
             service.notifyAssigned(
                 item,

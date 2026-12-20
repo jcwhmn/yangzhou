@@ -156,12 +156,10 @@ class MarkdownContentValidator(policy: ContentPolicy) {
 
 ## 4. 手工测试用例
 
-`docs/testing/manual-cases/2026-12-21-YPJ-612.md`,要点:
+`docs/testing/manual-cases/2026-12-21-YPJ-612.md`。**唯一需要人做的是 CLI 观感**:
 
-1. **负例(api.http 覆盖)**:50001 字描述 / 6 层嵌套列表 / h4 标题 / `javascript:` 链接 / 21 个 `@提及` / 201 行表格 → 400 `fields.description` 可读。
-2. **正例**:存量风格描述(含 `<branch>` 字面量、`snake_case`、表格、任务列表)保存成功,内容**不被改写**。
-3. CLI:`yz items show YPJ-612` 描述段无 `##`/`**` 等控制符;`yz items comments` 同样。
-4. 通知:发一条含 Markdown 标记的评论 → 收件人通知摘要为纯文本(前 200 字符)。
+- **人工(1 项)**:重建 CLI(`cd backend && gradle :cli:jar`)→ `yz items show YPJ-612` 描述段无 `##`/`**` 等控制符;`--json` 仍为原文。
+- 自动化覆盖(不需人做):负例(超长/深嵌套/h4/`javascript:`/21 提及/表格行超限/外链图)→ `ContentValidationApiTest` + `api.http`;存量正例不重写 → 集成测试;通知摘要纯文本 → `NotificationServiceUnitTest`。
 
 ## 5. 决策记录(2026-12-21 用户拍板)
 
