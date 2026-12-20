@@ -14,14 +14,18 @@ import yangzhou.persistence.Comment
 import yangzhou.persistence.repository.AttachmentRepository
 import yangzhou.persistence.repository.CommentRepository
 import yangzhou.persistence.repository.ItemRepository
+import yangzhou.persistence.repository.MemberRepository
 import java.util.UUID
 
 /** item 评论(人工讨论,区别于自动留痕)。 */
+private const val UNKNOWN_AUTHOR = "未知作者" // 列 NOT NULL + FK to member,正常不可达;只为脏数据不 500
+
 @Service
 class CommentService(
     private val comments: CommentRepository,
     private val itemRepo: ItemRepository,
     private val memberService: MemberService,
+    private val members: MemberRepository,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
     private val notificationService: yangzhou.api.business.notification.NotificationService,
     private val attachments: AttachmentRepository,
@@ -47,18 +51,21 @@ class CommentService(
     fun list(itemObjectId: UUID): List<CommentDto> {
         val item = itemRepo.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireMember(item.projectObjectId) // 行 12:项目内成员可读
-        val author = memberService.current()
-        return comments
-            .findByItemObjectIdOrderByCreatedAtDesc(item.objectId!!)
-            .map { c ->
-                CommentDto(
-                    c.objectId,
-                    c.body,
-                    author.displayName,
-                    c.createdAt.toString(),
-                    attachments.findByCommentObjectId(c.objectId).map(::toRef),
-                )
-            }
+        val rows = comments.findByItemObjectIdOrderByCreatedAtDesc(item.objectId!!)
+        // YPJ-487(spec 0375):作者是发表者,不是读取者——按 authorMemberObjectId 批量取名,不逐条查
+        val names =
+            members
+                .findAllByObjectIdIn(rows.map { it.authorMemberObjectId }.toSet())
+                .associate { it.objectId!! to it.displayName }
+        return rows.map { c ->
+            CommentDto(
+                c.objectId,
+                c.body,
+                names[c.authorMemberObjectId] ?: UNKNOWN_AUTHOR,
+                c.createdAt.toString(),
+                attachments.findByCommentObjectId(c.objectId).map(::toRef),
+            )
+        }
     }
 
     @Transactional

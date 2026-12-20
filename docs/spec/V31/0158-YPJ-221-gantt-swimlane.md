@@ -182,3 +182,9 @@ web/app/p/[key]/gantt/              家族 2321 行(纯功能票,新增 +217)
 - e2e 全量 **124/124** 双跑(agent + 用户,test 容器 8082);gantt 26/26 含新三例
 - 手测:用户验收确认(2026-11-22,integrationTest + api.http + 手测里程碑线可见);勾选清单 M1-M4/R1-R2/E1-E2/I1-I2 随本回合落档
 - 关联回写:US-M11(本回合)+ SRS v4.1 增量节 §10.8(本回合)
+
+### CP2b 反向修订(2026-12-21,YPJ-378 / spec 0370)
+
+- CP2b 的「轴纳入 marker 日期」已**撤销**:marker 在窗外的钳边假位移不再靠拉轴规避,改为**轴外 marker 整条不渲染**(线+旗都不画)。轴范围只由 item 日期集合决定。
+- 起因:历史 completed 里程碑「first」(10-18)把 YPJ 甘特轴拉出 73 天,而 item 只占 9 天(用户截图 2026-12-21);0237 期拍板 YPJ-378(2026-12-05)但未落地,本次补做。
+- 代码:`useTimelineScale` 去 markerDates;`MilestoneLines` 新增 range 过滤并删 `markerDatesOf`;`甘特图 SRS.md:244` 同句已改口径。

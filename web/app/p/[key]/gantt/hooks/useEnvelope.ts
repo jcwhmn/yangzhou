@@ -115,6 +115,8 @@ export function useEnvelope(opts: {
       !r.actualEnd &&
       !groupStartOf(r),
   );
+  // YPJ-355(台账 A78):scheduled 与 unscheduled 必须互补——unscheduled 已排除 actualEnd,
+  // 这里得补上,否则仅完成点(直建 FINAL)的行两分组皆落空、主管面不渲染
   const scheduled = visible.filter(
     (r) =>
       r.startDate ||
@@ -122,6 +124,7 @@ export function useEnvelope(opts: {
       hasKid(r) ||
       r.anchorDate ||
       r.actualStart ||
+      r.actualEnd ||
       groupStartOf(r),
   );
 
