@@ -33,6 +33,8 @@ import { api, ApiError } from "@/lib/api";
 import { resolveBack } from "@/lib/back";
 import { numberPrefix } from "@/lib/subitemNumber";
 import { useConnection } from "@/lib/connection-store";
+import { clearDraft, readDraft, throttledDraftWriter } from "@/lib/draftStore";
+import { useMe } from "@/lib/me-store";
 import { t } from "@/lib/texts";
 import { sprintAction, assignSprint } from "@/lib/sprints";
 import { getProjectMeta, type ProjectMeta } from "@/lib/projectMeta";
@@ -205,6 +207,17 @@ export default function ItemDetailPage() {
 
   // spec 0386(YPJ-633 S3):离线(后端不可达)禁保存,恢复后自动可用
   const offline = useConnection();
+
+  // spec 0386(YPJ-633 S2):描述草稿(item+user),编辑中节流落盘,保存成功/取消即清
+  const me = useMe();
+
+  const draftUser = me?.memberId ?? "";
+
+  const [pendingDescDraft, setPendingDescDraft] = useState<string | null>(null);
+
+  const descDraftWriter = useRef<ReturnType<
+    typeof throttledDraftWriter
+  > | null>(null);
 
   const [startDate, setStartDate] = useState("");
 
@@ -613,7 +626,14 @@ export default function ItemDetailPage() {
   async function saveBasics(): Promise<boolean> {
     if (estInvalid) return false;
     scheduleTimelineSave.cancel(); // YPJ-244 e2e 实锤:取消挂起防抖,显式 Save 全量走 dirty 序(否则同值补发跳过后写者反推)
-    return patchBasicsAndTimeline();
+    const ok = await patchBasicsAndTimeline();
+    // spec 0386:保存成功即清描述草稿(票面验收:保存成功后不再提示)
+    if (ok && draftUser) clearDraft("description", draftUser, itemId);
+    if (ok) {
+      descDraftWriter.current?.cancel();
+      setPendingDescDraft(null);
+    }
+    return ok;
   }
 
   // spec 0385 T5:编辑态保存——成功才退出编辑,失败停留原地(内容不丢)
@@ -627,7 +647,44 @@ export default function ItemDetailPage() {
     if (description !== orig && !confirm(t.markdown.discardConfirm)) return;
     setDescription(orig);
     setEditingDesc(false);
+    // spec 0386:取消 = 主动放弃本次编辑,草稿随之清掉
+    if (draftUser) clearDraft("description", draftUser, itemId);
+    descDraftWriter.current?.cancel();
+    setPendingDescDraft(null);
   }
+
+  /** 编辑器/回退文本框的改动入口:同步状态 + 节流落草稿(仅用户改动才写) */
+  function onDescUpdate(md: string) {
+    setDescription(md);
+    descDraftWriter.current?.write(md);
+  }
+
+  function recoverDescDraft() {
+    if (pendingDescDraft === null) return;
+    setDescription(pendingDescDraft);
+    setEditingDesc(true);
+    setPendingDescDraft(null);
+  }
+
+  function discardDescDraft() {
+    if (draftUser) clearDraft("description", draftUser, itemId);
+    descDraftWriter.current?.cancel();
+    setPendingDescDraft(null);
+  }
+
+  // spec 0386:进入详情/切票时读描述草稿;与已存内容相同则不提示
+  useEffect(() => {
+    if (!draftUser || !itemId || !item) return;
+    const d = readDraft("description", draftUser, itemId);
+    setPendingDescDraft(d && d !== (item.description ?? "") ? d : null);
+  }, [draftUser, itemId, item]);
+
+  useEffect(() => {
+    if (!draftUser || !itemId) return;
+    const w = throttledDraftWriter("description", draftUser, itemId);
+    descDraftWriter.current = w;
+    return () => w.flush();
+  }, [draftUser, itemId]);
 
   // ---- spec 0279(YPJ-424):flush-then-reload——动作入口调 load() 前先交主列草稿,修 YPJ-161「改描述未保存→迁状态→草稿被静默清掉」 ----
   const mainDirty =
@@ -1016,6 +1073,30 @@ export default function ItemDetailPage() {
                   </Box>
                 )}
               </Box>
+              {/* spec 0386(YPJ-633 S2):有未保存描述草稿只提示,恢复由用户点(不覆盖已存内容) */}
+              {pendingDescDraft !== null && !editingDesc && (
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  alignItems="center"
+                  sx={{ mb: 1 }}
+                >
+                  <Typography variant="body2" color="text.secondary">
+                    {t.item.draftPending}
+                  </Typography>
+                  <Button size="small" onClick={recoverDescDraft}>
+                    {t.item.draftRecover}
+                  </Button>
+                  <Button
+                    size="small"
+                    color="inherit"
+                    onClick={discardDescDraft}
+                  >
+                    {t.item.draftDiscard}
+                  </Button>
+                </Stack>
+              )}
+
               {!editingDesc ? (
                 /* YPJ-613(spec 0378):描述展示区统一 Markdown 只读渲染 */
                 <MarkdownBody
@@ -1031,7 +1112,7 @@ export default function ItemDetailPage() {
                   <TextField
                     aria-label={t.markdown.editorLabel}
                     value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    onChange={(e) => onDescUpdate(e.target.value)}
                     multiline
                     minRows={8}
                     fullWidth
@@ -1049,7 +1130,7 @@ export default function ItemDetailPage() {
                 <DescEditorBoundary onError={() => setDescBroken(true)}>
                   <DescriptionEditor
                     value={description}
-                    onUpdate={setDescription}
+                    onUpdate={onDescUpdate}
                     onCancel={cancelDescEdit}
                     onSave={() => void saveDescAndExit()}
                     onPasteFiles={(files) => void handleDescFiles(files)}
