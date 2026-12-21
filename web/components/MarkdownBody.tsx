@@ -206,6 +206,21 @@ const components = {
       {inline(children)}
     </Box>
   ),
+  // 引用块:与编辑器描述区视觉一致(YPJ-615 返工 2);此前无覆盖 → 浏览器默认缩进、无 affordance
+  blockquote: ({ children }: { children?: ReactNode }) => (
+    <Box
+      component="blockquote"
+      sx={{
+        borderLeft: 3,
+        borderColor: "divider",
+        pl: 1.5,
+        my: 0.5,
+        color: "text.secondary",
+      }}
+    >
+      {children}
+    </Box>
+  ),
   a: ({ children, href }: { children?: ReactNode; href?: string }) => {
     if (href) {
       // markdown autolink 先吞附件 URL(叶子切段够不到):href 命中规范形态 → 直接渲染文件名按钮

@@ -9,6 +9,7 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  Skeleton,
   Snackbar,
   Stack,
   Tab,
@@ -17,9 +18,17 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import dynamic from "next/dynamic";
 import { PageShell } from "@/components/PageShell";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { api, ApiError } from "@/lib/api";
 import { resolveBack } from "@/lib/back";
 import { numberPrefix } from "@/lib/subitemNumber";
@@ -27,6 +36,29 @@ import { t } from "@/lib/texts";
 import { sprintAction, assignSprint } from "@/lib/sprints";
 import { getProjectMeta, type ProjectMeta } from "@/lib/projectMeta";
 import { ItemSidebar } from "./components/ItemSidebar";
+
+/** YPJ-615(spec 0385):编辑器动态导入——Tiptap 包(§2.4)不进详情页首屏 */
+const DescriptionEditor = dynamic(
+  () => import("./components/description/DescriptionEditor"),
+  { ssr: false, loading: () => <Skeleton variant="rounded" height={240} /> },
+);
+
+/** chunk 加载失败/渲染崩溃 → 父组件切 TextField 回退(SRS §6.8/§6.9;T9) */
+class DescEditorBoundary extends Component<
+  { onError: () => void; children: ReactNode },
+  { err: boolean }
+> {
+  state = { err: false };
+  static getDerivedStateFromError() {
+    return { err: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.err ? null : this.props.children;
+  }
+}
 import { sortVocabByUsage } from "./components/LabelsSection"; // YPJ-322(spec 0269 b)
 import CloseReasonDialog from "@/components/CloseReasonDialog";
 import ParentDispositionDialog from "@/components/ParentDispositionDialog";
@@ -164,6 +196,11 @@ export default function ItemDetailPage() {
   const [title, setTitle] = useState("");
 
   const [description, setDescription] = useState("");
+
+  // YPJ-615(spec 0385):描述编辑/预览分离;descBroken = 编辑器加载失败或崩溃 → 回退 TextField(T9)
+  const [editingDesc, setEditingDesc] = useState(false);
+
+  const [descBroken, setDescBroken] = useState(false);
 
   const [startDate, setStartDate] = useState("");
 
@@ -566,10 +603,23 @@ export default function ItemDetailPage() {
     setTimeout(() => setSaved(false), 1500);
   };
 
-  async function saveBasics() {
-    if (estInvalid) return;
+  async function saveBasics(): Promise<boolean> {
+    if (estInvalid) return false;
     scheduleTimelineSave.cancel(); // YPJ-244 e2e 实锤:取消挂起防抖,显式 Save 全量走 dirty 序(否则同值补发跳过后写者反推)
-    await patchBasicsAndTimeline();
+    return patchBasicsAndTimeline();
+  }
+
+  // spec 0385 T5:编辑态保存——成功才退出编辑,失败停留原地(内容不丢)
+  async function saveDescAndExit() {
+    if (await saveBasics()) setEditingDesc(false);
+  }
+
+  // spec 0385 T6/T8:取消只回滚描述(其它字段改动既有语义保留);有改动先确认
+  function cancelDescEdit() {
+    const orig = item?.description ?? "";
+    if (description !== orig && !confirm(t.markdown.discardConfirm)) return;
+    setDescription(orig);
+    setEditingDesc(false);
   }
 
   // ---- spec 0279(YPJ-424):flush-then-reload——动作入口调 load() 前先交主列草稿,修 YPJ-161「改描述未保存→迁状态→草稿被静默清掉」 ----
@@ -592,7 +642,9 @@ export default function ItemDetailPage() {
   // YPJ-282(spec 0268)右栏即时保存公共路径——按 0151 dirty/后写者序发 PATCH,成功回刷,失败原地报错
   // (本地值不回滚:用户改后重交,Linear 式)。title/description 走主列 saveBasics 按钮(spec 0279)。
   // spec 0279:omitEstimate = flush 时预估非法(打字半截)→ 省掉预估段保住正文草稿。
-  async function patchBasicsAndTimeline(omitEstimate = false) {
+  async function patchBasicsAndTimeline(
+    omitEstimate = false,
+  ): Promise<boolean> {
     setSaving(true); // 直到 load() 回填落地才解锁(见 finally)
     // YPJ-507 走查实锤:startIncomplete = 本地 startDate 有日期但时刻空,而 item 原本带时刻 → 时刻编辑未完成。
     // 同 spec 0279 omitEstimate 先例:省略 startDate 字段(后端 null=保持存量),防任意字段保存时 date-only 静默改时刻。
@@ -673,10 +725,12 @@ export default function ItemDetailPage() {
       await load();
 
       flashSaved();
+      return true;
     } catch (e) {
       // V13-S4:409 等业务错误浮出(如「开工前请先指派负责人」)
 
       setError(e instanceof Error ? e.message : "保存失败");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -684,7 +738,7 @@ export default function ItemDetailPage() {
 
   // ---- YPJ-282(spec 0268):起止/预估/优先级/类型即时保存(防抖合并连续键入;与主列保存共用 patchBasicsAndTimeline 的 0151 序) ----
   const scheduleTimelineSave = useDebouncedAutoSave(
-    patchBasicsAndTimeline,
+    () => void patchBasicsAndTimeline(),
     !estInvalid, // 打字半截不提交;补回合法值后下次变更自动补交
   );
 
@@ -922,37 +976,86 @@ export default function ItemDetailPage() {
               disabled={saving}
             />
 
-            <TextField
-              label={t.item.description}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              multiline
-              minRows={2}
-              fullWidth
-              disabled={saving}
-            />
-
-            {/* YPJ-613(spec 0378):描述展示区统一 Markdown 只读渲染(原附件引用预览,门控取消——纯 Markdown 也要渲染;⚠ 待用户复核观感) */}
+            {/* YPJ-615(spec 0385):描述编辑/预览分离——默认只读渲染,点「编辑」进混合编辑器 */}
             <Box sx={{ mt: 1 }} ref={descRef}>
-              {/* spec 0383(YPJ-640):纯文本/ Markdown 双模式,纯展示偏好不持久化 */}
-              <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-                <Button size="small" onClick={() => setPlainDesc((v) => !v)}>
-                  {plainDesc ? t.markdown.viewMarkdown : t.markdown.viewPlain}
-                </Button>
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <Typography variant="body2" color="text.secondary">
+                  {t.item.description}
+                </Typography>
+                {!editingDesc && (
+                  <Box sx={{ display: "flex", gap: 1 }}>
+                    <Button
+                      size="small"
+                      data-testid="desc-edit"
+                      onClick={() => setEditingDesc(true)}
+                    >
+                      {t.markdown.edit}
+                    </Button>
+                    {/* spec 0383(YPJ-640):纯文本/ Markdown 双模式,纯展示偏好不持久化 */}
+                    <Button
+                      size="small"
+                      onClick={() => setPlainDesc((v) => !v)}
+                    >
+                      {plainDesc
+                        ? t.markdown.viewMarkdown
+                        : t.markdown.viewPlain}
+                    </Button>
+                  </Box>
+                )}
               </Box>
-              <MarkdownBody
-                text={description}
-                onGetUrl={openAttachment}
-                attachments={attachments}
-                plainText={plainDesc}
-              />
+              {!editingDesc ? (
+                /* YPJ-613(spec 0378):描述展示区统一 Markdown 只读渲染 */
+                <MarkdownBody
+                  text={description}
+                  onGetUrl={openAttachment}
+                  attachments={attachments}
+                  plainText={plainDesc}
+                />
+              ) : descBroken ? (
+                /* T9:编辑器不可用 → 纯文本回退(内容保留,保存/取消同编辑态) */
+                <>
+                  <Alert severity="warning">{t.markdown.editorFallback}</Alert>
+                  <TextField
+                    aria-label={t.markdown.editorLabel}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    multiline
+                    minRows={8}
+                    fullWidth
+                    disabled={saving}
+                  />
+                  <Box
+                    sx={{ display: "flex", justifyContent: "flex-end", mt: 1 }}
+                  >
+                    <Button size="small" onClick={cancelDescEdit}>
+                      {t.markdown.cancel}
+                    </Button>
+                  </Box>
+                </>
+              ) : (
+                <DescEditorBoundary onError={() => setDescBroken(true)}>
+                  <DescriptionEditor
+                    value={description}
+                    onUpdate={setDescription}
+                    onCancel={cancelDescEdit}
+                    onSave={() => void saveDescAndExit()}
+                    onPasteFiles={(files) => void handleDescFiles(files)}
+                  />
+                </DescEditorBoundary>
+              )}
             </Box>
 
             {/* spec 0279(YPJ-424):主列显式保存——右栏即时区一个按钮都没有,分区靠位置自明 */}
             <Stack direction="row" spacing={1} alignItems="center">
               <Button
                 variant="contained"
-                onClick={saveBasics}
+                onClick={editingDesc ? saveDescAndExit : saveBasics}
                 disabled={estInvalid || saving}
               >
                 {t.item.save}

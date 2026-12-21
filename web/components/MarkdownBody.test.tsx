@@ -67,6 +67,18 @@ describe("MarkdownBody", () => {
     expect(boxes.every((b) => b.disabled && b.readOnly)).toBe(true);
   });
 
+  it("M1b:引用块带左侧竖线/次要色,与编辑器描述区一致(YPJ-615 返工 2)", () => {
+    render(<MarkdownBody {...props({ text: "> one\n>\n> two" })} />);
+    const bq = screen.getByRole("blockquote");
+    const style = getComputedStyle(bq);
+    expect(style.borderLeftWidth).toBe("3px");
+    expect(style.borderLeftStyle).toBe("solid");
+    expect(style.paddingLeft).toBe("12px");
+    expect(style.color).not.toBe(getComputedStyle(document.body).color);
+    expect(screen.getByText("one")).toBeTruthy();
+    expect(screen.getByText("two")).toBeTruthy();
+  });
+
   it("M2:原始 HTML 全部按字面量文本出现,无 script/img 元素(P1 补丁)", () => {
     render(
       <MarkdownBody
