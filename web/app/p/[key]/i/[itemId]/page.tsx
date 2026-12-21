@@ -290,6 +290,9 @@ export default function ItemDetailPage() {
     new Map(),
   );
 
+  // spec 0383(YPJ-640):描述渲染模式;刷新回默认 Markdown
+  const [plainDesc, setPlainDesc] = useState(false);
+
   const [reqOpen, setReqOpen] = useState(false);
 
   const [tab, setTab] = useState(0);
@@ -931,10 +934,17 @@ export default function ItemDetailPage() {
 
             {/* YPJ-613(spec 0378):描述展示区统一 Markdown 只读渲染(原附件引用预览,门控取消——纯 Markdown 也要渲染;⚠ 待用户复核观感) */}
             <Box sx={{ mt: 1 }} ref={descRef}>
+              {/* spec 0383(YPJ-640):纯文本/ Markdown 双模式,纯展示偏好不持久化 */}
+              <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+                <Button size="small" onClick={() => setPlainDesc((v) => !v)}>
+                  {plainDesc ? t.markdown.viewMarkdown : t.markdown.viewPlain}
+                </Button>
+              </Box>
               <MarkdownBody
                 text={description}
                 onGetUrl={openAttachment}
                 attachments={attachments}
+                plainText={plainDesc}
               />
             </Box>
 

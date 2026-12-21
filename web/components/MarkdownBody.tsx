@@ -25,6 +25,8 @@ export type MarkdownBodyProps = {
   /** spec 0380:milestone/close_note 无附件上下文,可缺省——缺省时附件 URL 点击显「附件不存在」 */
   onGetUrl?: (attachmentId: string) => Promise<string>;
   attachments?: { attachmentId: string; filename: string }[];
+  /** spec 0383(YPJ-640):纯文本模式——全文直出不折叠、零语义标签,还原旧观感 */
+  plainText?: boolean;
 };
 
 /** 叶子层切段渲染所需的上下文(spec 0378 §3.1:附件引用不回退,复用 parseAttachmentRefs 三型逻辑) */
@@ -274,6 +276,7 @@ export function MarkdownBody({
   text,
   onGetUrl,
   attachments,
+  plainText,
 }: MarkdownBodyProps) {
   const { chars, lines } = policy.collapseThreshold;
   const over = text.length > chars || text.split("\n").length > lines;
@@ -281,6 +284,18 @@ export function MarkdownBody({
   const [expanded, setExpanded] = useState(() => !!window.location.hash);
   const shown = over && !expanded ? text.slice(0, chars) : text;
   const slugs = useMemo(() => new Map<string, number>(), [shown]);
+
+  if (plainText)
+    return (
+      <Typography
+        variant="body2"
+        component="div"
+        sx={{ whiteSpace: "pre-wrap" }}
+        data-testid="markdown-body-plain"
+      >
+        {text}
+      </Typography>
+    );
 
   const body = (
     <LeafCtx.Provider
