@@ -640,6 +640,8 @@ export function MilestonePage() {
         <TextField
           label={t.milestone.description}
           size="small"
+          multiline
+          minRows={2}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           sx={{ flex: 1, minWidth: 220 }}

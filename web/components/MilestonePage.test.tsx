@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
@@ -68,5 +68,15 @@ describe("MilestonePage 行下 Markdown 描述(YPJ-630)", () => {
     mountMilestones([makeMs()]);
     await screen.findByText(t.milestone.status.planned);
     expect(screen.queryByTestId("milestone-description")).toBeNull();
+  });
+});
+
+describe("MilestonePage 描述输入(YPJ-639)", () => {
+  it("描述框是多行 textarea,可自然输入换行与表格 Markdown", () => {
+    mountWithSearch("");
+    const desc = screen.getByLabelText(t.milestone.description);
+    expect(desc.tagName).toBe("TEXTAREA");
+    fireEvent.change(desc, { target: { value: "目标:\n| a | b |" } });
+    expect((desc as HTMLTextAreaElement).value).toBe("目标:\n| a | b |");
   });
 });
