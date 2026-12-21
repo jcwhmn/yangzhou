@@ -6,10 +6,15 @@ import { spawn } from "node:child_process";
  */
 export function run(cmd, args, { cwd, timeoutMs, env, shell = false, onLine } = {}) {
   return new Promise((resolve) => {
+    // compose 插值里进程 env 优先于 infra/compose/.env:壳进程若带空的 YANGZHOU_ATTACHMENT_*(空串),
+    // 重建的 test 容器会拿到空凭据 → S3 bean 启动即崩(YPJ-630 QA 打回实锤)。空串一律剔除,交给 .env 兜底。
+    const merged = { ...process.env, ...env };
+    for (const k of Object.keys(merged))
+      if (k.startsWith("YANGZHOU_ATTACHMENT_") && merged[k] === "") delete merged[k];
     const child = spawn(cmd, args, {
       cwd,
       shell,
-      env: { ...process.env, ...env },
+      env: merged,
       windowsHide: true,
     });
     let stdout = "";
