@@ -20,3 +20,13 @@ export const XSS = {
   X7: '<div onclick="alert(1)">z</div>',
   X8: "<b><i>未闭合",
 } as const;
+
+/** YPJ-644(spec 0390):CJK flanking 已知限制样本。
+ *  `**` 紧贴中文(前接非标点)时非 left-flanking → CommonMark 不解析(Obsidian/micromark 同结论)。
+ *  **不进 GOLDEN** —— 那里断言载入→序列化→再载入幂等,而本形态第一步就非幂等。 */
+export const CJK_FLANKING = {
+  /** 编辑器产出的、第一条即非 flanking 的序列化形态 */
+  F1: '改为**"简谱 + 孔位标注"横排流动谱**（类似）',
+  /** F1 再载入后的转义不动点 */
+  F2: '改为\\*\\*"简谱 + 孔位标注"横排流动谱\\*\\*（类似）',
+} as const;

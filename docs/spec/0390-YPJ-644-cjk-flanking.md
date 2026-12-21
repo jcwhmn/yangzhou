@@ -89,3 +89,11 @@ export const CJK_FLANKING = {
 |---|---|
 | ① 序列化边界补空格(`改为 **"简谱"**（类似）`) | 正文出现用户没打的空格;与「保存 = 所见」冲突;影响所有 CJK 加粗场景而不止本例 |
 | ② 渲染侧把中文视作标点(CJK 友好化) | 偏离 CommonMark,需同时改 marked/micromark 侧与服务端口径;动 0378 只读链路与 613/632 已合行为,爆炸半径大 |
+## 6. As-built(2026-12-23)
+
+- `web/lib/content/roundtripFixtures.ts`:`CJK_FLANKING`(F1 = 编辑器出口形态,F2 = 转义不动点),注释写明「不进 GOLDEN」的理由。
+- `web/lib/content/descriptionEditor.test.ts`:新增 describe「CJK flanking 已知限制」4 例 —— F1 载入无粗体且 `**` 为字面 / F1 序列化 == F2 / F2 序列化 == F2(不动点) / 编辑器加粗该段 → 序列化即 F1。
+- `docs/spec/0385-YPJ-615-description-editor.md`:§5 加「已知限制」条目,§7 追加后续票记录(指向本 spec)。
+- `docs/testing/manual-cases/2026-12-23-YPJ-644.md`:C1 复现 + 期望字面 `**`;C2 正常 flanking 场景不受影响(对照防误判)。
+- 验证:全量 `npx vitest run --coverage` **1353 例绿**(本票新增 4)、`tsc --noEmit` 0 错、`pnpm format:check` 绿。**无 e2e**:本票零行为变更,票面清单仅 1 条 manual。
+- 代码零改动(用户拍板选项 ③);backend `markdown` 模块未触碰(该形态属 CommonMark 语义,后端只做校验)。
