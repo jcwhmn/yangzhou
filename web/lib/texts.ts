@@ -191,6 +191,10 @@ export const t = {
     attachmentsPick: "点选文件",
     attachmentsEmpty: "暂无附件",
     attachmentsDownload: "下载",
+    offlineSaveBlocked: "当前离线,保存已禁用(恢复连接后自动可用)",
+    draftPending: "有未发送的草稿",
+    draftRecover: "恢复草稿",
+    draftDiscard: "丢弃",
     // YPJ-515(spec 0324):正文内附件引用(方案 B:稳定 URL 直贴)
     attachmentsCopyLink: "复制链接",
     attachmentRefMissing: "附件不存在或已删除",
