@@ -1163,7 +1163,7 @@ test("YPJ-245 徽标三档:On time / ±Nh / 提前绿(仅 FINAL)", async ({
   );
 });
 
-test("YPJ-245 返工渲染:当前状态优先,完成史进 hover(SRS §6.6)", async ({
+test("YPJ-245 返工渲染:当前状态优先,hover 无「上次完成」(0377/YPJ-635 返工形态消亡)", async ({
   page,
   projectKey,
 }) => {
@@ -1209,10 +1209,11 @@ test("YPJ-245 返工渲染:当前状态优先,完成史进 hover(SRS §6.6)", as
   await expect(row(1).getByTestId(`gantt-offset-${projectKey}-1`)).toHaveCount(
     0,
   );
-  // 完成史进 hover
+  // 完成史进 hover:0377/YPJ-635 起返工形态消亡——非 FINAL 行不出「上次完成」(与 HoverCardLegend HL3 同口径)
   // hover 目标 = Tooltip 命中区(设计上覆盖条面,fill 被其覆盖不可直 hover,A45)
   await row(1).getByTestId(`gantt-hover-plan-${projectKey}-1`).hover();
-  await expect(page.getByText(/上次完成:/)).toBeVisible();
+  await expect(page.getByText(/^计划:/)).toBeVisible(); // 卡片确实弹出(HoverCard 恒有「计划:」行)
+  await expect(page.getByText(/上次完成:/)).toHaveCount(0);
 });
 
 test("YPJ-245 已完成折叠组:FINAL 默认收起可展开(SRS §10.6)", async ({
