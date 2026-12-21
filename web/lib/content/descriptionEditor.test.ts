@@ -260,6 +260,86 @@ describe("Markdown 快捷输入(§2.7,P5:必须走 handleTextInput)", () => {
   });
 });
 
+describe("粘贴解析(YPJ-643,spec 0389 P1–P7)", () => {
+  /** 真路径:走 view.someProp("handlePaste"),与 P5 的 handleTextInput 同口径。
+   *  jsdom 无 DataTransfer,故只提供 handler 实际用到的两个成员。 */
+  function paste(
+    e: Editor,
+    data: { html?: string; markdown?: string; text?: string },
+  ) {
+    const clipboardData = {
+      files: [],
+      getData: (type: string) =>
+        ({ "text/html": data.html, "text/markdown": data.markdown })[type] ??
+        (type === "text/plain" ? (data.text ?? "") : ""),
+    };
+    const event = {
+      clipboardData,
+      preventDefault: () => undefined,
+    } as unknown as ClipboardEvent;
+    return !!e.view.someProp("handlePaste", (f: any) => f(e.view, event));
+  }
+
+  it("P3:text/markdown → 按 Markdown 解析成块", () => {
+    const e = open("");
+    e.commands.focus("start");
+    expect(paste(e, { markdown: "## 标题\n\n- 甲\n" })).toBe(true);
+    expect(nodes(e, "heading")[0]?.attrs).toEqual({ level: 2 });
+    expect(nodes(e, "bulletList")).toHaveLength(1);
+    expect(textOf(e)).not.toContain("##");
+  });
+
+  it("P4:text/plain 多行且含块级标记 → 结构化(代码围栏保留语言)", () => {
+    const e = open("");
+    e.commands.focus("start");
+    expect(paste(e, { text: "## 标题\n\n```js\nconst a = 1\n```\n" })).toBe(
+      true,
+    );
+    expect(nodes(e, "heading")).toHaveLength(1);
+    expect(nodes(e, "codeBlock")[0]?.attrs).toEqual({ language: "js" });
+  });
+
+  it("P5:text/plain 普通句子(含 #/1. 字符)→ 不解析,交默认纯文本", () => {
+    const e = open("");
+    e.commands.focus("start");
+    // 真实普通句子:`#`/`1.` 不带空格(u+ `1. 第一句` 是真 Markdown 有序列表,不属于此例)
+    const plain = "价格 #1 元\n长度 1.5 米\n#号在词中间";
+    expect(paste(e, { text: plain })).toBe(false);
+    expect(e.state.doc.textContent).toBe(""); // handler 未动文档,插入由默认行为负责
+  });
+
+  it("P5b:单行 Markdown(即使是标题)也不解析", () => {
+    const e = open("");
+    e.commands.focus("start");
+    expect(paste(e, { text: "# 一句话" })).toBe(false);
+  });
+
+  it("P1:有 text/html 时一律不接(维持 615 的 HTML 路径)", () => {
+    const e = open("");
+    e.commands.focus("start");
+    expect(
+      paste(e, { html: "<p>x</p>", markdown: "## 标题", text: "## 标题" }),
+    ).toBe(false);
+  });
+
+  it("P4b:裸标签按字面量保留(escapeRawHtml 口径),不进 script 节点", () => {
+    const e = open("");
+    e.commands.focus("start");
+    paste(e, { text: "## 标题\n\n<script>alert(1)</script>" });
+    expect(e.view.dom.querySelector("script")).toBeNull();
+    expect(textOf(e)).toContain("<script>alert(1)</script>");
+  });
+
+  it("P7:粘贴是普通事务,一次 undo 回退", () => {
+    const e = open("");
+    e.commands.focus("start");
+    paste(e, { text: "## 标题\n\n- 甲" });
+    expect(nodes(e, "heading")).toHaveLength(1);
+    e.commands.undo();
+    expect(nodes(e, "heading")).toHaveLength(0);
+  });
+});
+
 describe("工具栏命令(§2.6 命令面)", () => {
   it("表格插入默认 3×3 带表头", () => {
     const e = open("");

@@ -148,3 +148,45 @@ test("表格浮动控件:插入行/右移列后可保存,列序写进描述", as
   const preview = page.getByTestId("markdown-body").first();
   await expect(preview.locator("th").first()).toHaveText("列B");
 });
+
+// YPJ-643(spec 0389):只有纯文本的剪贴板(Obsidian「复制为纯文本」/终端/代码编辑器)。
+test("Markdown 纯文本粘贴→结构化;普通句子不被解析", async ({
+  page,
+  projectKey,
+}) => {
+  const itemId = await apiCreateItem(projectKey, "643 Markdown 粘贴", {
+    description: "",
+  });
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+  await page.getByTestId("desc-edit").click();
+  await expect(editor(page)).toBeVisible();
+  await editor(page).click();
+
+  const pastePlain = (text: string) =>
+    page.evaluate((payload) => {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", payload);
+      document.querySelector(".ProseMirror")!.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: dt,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }, text);
+
+  await pastePlain("## 粘贴标题\n\n- 甲\n- 乙");
+  await expect(editor(page).locator("h2")).toHaveText("粘贴标题");
+  await expect(editor(page).locator("li")).toHaveCount(2);
+
+  await pastePlain("价格 #1 元\n长度 1.5 米");
+  await expect(editor(page)).toContainText("价格 #1 元");
+  await expect(editor(page).locator("li")).toHaveCount(2); // 未被解析成列表
+
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
+  const preview = page.getByTestId("markdown-body").first();
+  await expect(
+    preview.getByRole("heading", { name: "粘贴标题" }),
+  ).toBeVisible();
+  await expect(preview.locator("li")).toHaveCount(2);
+});

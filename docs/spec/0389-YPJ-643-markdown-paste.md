@@ -72,7 +72,7 @@ looksLikeMarkdown(text):
 | # | 前置 | 动作 | 期望 |
 |---|---|---|---|
 | C1 | dev 8081 + 本分支 web,描述编辑态 | 把 `## 标题` + `- 项` + ```` ```js ```` 以**纯文本**粘进编辑器 | 变成标题/列表/代码块,无字面 `##`/`-` |
-| C2 | 同上 | 粘贴普通中文句子(含 `#1`、`1.5 米`、`1. 第一句` 等字符) | 保持纯文本,不被解析成结构 |
+| C2 | 同上 | 粘贴普通中文句子(含 `#1`、`1.5 米`、`#号` 等字符;注意 `1. 第一句` 本就是 Markdown 有序列表,不属此例) | 保持纯文本,不被解析成结构 |
 | C3 | 同上 | 从 Obsidian 复制(剪贴板同时有 `text/html`) | 与 615 一致(HTML 路径),h4 仍降 h3 |
 
 ## 3. 验收
@@ -88,3 +88,30 @@ looksLikeMarkdown(text):
 | 无条件把所有 `text/plain` 当 Markdown 解析 | 粘一句话(含 `#`/`1.`)就被改结构,用户可感知的破坏性行为 |
 | 只认 `text/markdown`,不看 `text/plain` | Obsidian「复制为纯文本」、终端、代码编辑器都只给 `text/plain`,落差照旧 |
 | 用 `marked` 直接产出 HTML 再让浏览器解析 | 绕过 `escapeRawHtml` 与 schema 封顶口径,两条清洗链路分叉(615 已踩过 marked 吞裸标签) |
+## 5. As-built(2026-12-23)
+
+**代码**
+
+- `web/lib/content/descriptionEditor.ts`:`looksLikeMarkdown()`(纯函数,§2.2 判定)+ `handleDescPaste(editor, event)`(§2.1 优先级 + `escapeRawHtml` + `storage.markdown.manager.parse`) + `MarkdownPaste` 扩展(`addProseMirrorPlugins` → `props.handlePaste`),注册进 `descriptionExtensions`。
+- 组件 `DescriptionEditor.tsx` **零改动**:文件粘贴仍由 `editorProps.handlePaste` 先吃(直接 props 优先于插件 props),本插件只在返回 false 后接手。
+
+**实现要点**
+
+1. 判定必须「多行 + 带空格的块级标记」:单行 `# 一句话` 不解析(粘一句话不改结构);`1. 第一句` 单独一行本来就是 Markdown 有序列表,**属正确解析**,不列入「普通句子」用例(spec/manual 样例已改成 `#1`、`1.5 米`、`#号在词中间`)。
+2. `view.someProp("handlePaste")` 在无 handler 命中时返回 **undefined** 而不是 false —— 单测里要 `!!` 归一,否则「未接管」断言会假红。
+3. 解析产物为空(极端片段)时 `return false`,把内容交回默认纯文本插入,避免「粘贴后什么都没发生」。
+4. 插入走 `chain().focus().insertContent(nodes)`:空段落场景 Tiptap 自动用块替换空文本块,不需要自写替换逻辑。
+
+**验证**
+
+| 项 | 结果 |
+|---|---|
+| 单测 `lib/content/descriptionEditor.test.ts` | 52 例绿(本票新增 7:P1/P3/P4/P4b/P5/P5b/P7,走 `handlePaste` 真路径) |
+| 全量 `npx vitest run --coverage` | 1336 例绿,覆盖率无阈值报警 |
+| `tsc --noEmit` / `pnpm format:check` | 绿 |
+| e2e `e2e/description-editor.spec.ts`(本地实跑 8082 test 容器) | **19 passed**,含本票新增 1 例(真 `ClipboardEvent` + `DataTransfer`:纯文本 Markdown → h2/列表;普通句子不解析;保存后只读区一致) |
+
+**已知限制**
+
+- `text/plain` 里若只有表格而无 `| --- |` 分隔行,不解析(判据要求两行同场)。
+- 评论编辑器(616)复用同一扩展后自动获得该行为,届时需在自己的票里补手测。

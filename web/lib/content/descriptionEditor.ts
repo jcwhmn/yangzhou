@@ -1,12 +1,66 @@
 /** YPJ-615(spec 0385 §2.3/§2.5):描述编辑器的扩展清单与载入清洗真相源。
  *  纯逻辑(无 React):页面动态组件与 vitest 共用同一套扩展,测试与生产不许各写一份。 */
-import { Editor, type Extensions } from "@tiptap/core";
+import { Editor, Extension, type Extensions } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { TextSelection } from "@tiptap/pm/state";
+import { Plugin, TextSelection } from "@tiptap/pm/state";
 import { Markdown } from "@tiptap/markdown";
 import { StarterKit } from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
+
+/** YPJ-643(spec 0389 §2.2):「形如 Markdown」保守判定——单行一律不解析;
+ *  标记必须带空格(`价格 #1 元` / `1.5 米` 天然不命中);表格需行 + 分隔行同时在场。 */
+const MD_MARKERS = [
+  /^ {0,3}#{1,6} \S/m,
+  /^ {0,3}[-*+] \S/m,
+  /^ {0,3}\d+\. \S/m,
+  /^ {0,3}```/m,
+  /^ {0,3}> \S/m,
+];
+export function looksLikeMarkdown(text: string): boolean {
+  const t = text.trim();
+  if (!t.includes("\n")) return false;
+  if (/^ *\|.*\| *$/m.test(t) && /^ *\|[-:\s|]+\| *$/m.test(t)) return true;
+  return MD_MARKERS.some((re) => re.test(t));
+}
+
+/** 粘贴 Markdown(§2.1 优先级):有 text/html 就不接(维持 615 的 HTML 路径 + h4→h3);
+ *  否则 text/markdown 直接解析,text/plain 先过 looksLikeMarkdown。清洗与载入同一套(escapeRawHtml)。 */
+export function handleDescPaste(
+  editor: Editor,
+  event: ClipboardEvent,
+): boolean {
+  const data = event.clipboardData;
+  if (!data || (data.files && data.files.length > 0)) return false;
+  if (data.getData("text/html")) return false;
+  const markdown = data.getData("text/markdown");
+  const plain = markdown ? "" : data.getData("text/plain");
+  const source = markdown || (looksLikeMarkdown(plain) ? plain : "");
+  if (!source) return false;
+  const nodes = editor.storage.markdown.manager.parse(
+    escapeRawHtml(source),
+  ).content;
+  if (!nodes || nodes.length === 0) return false; // 解析不出东西 → 交默认纯文本,不吞内容
+  event.preventDefault();
+  editor.chain().focus().insertContent(nodes).run();
+  return true;
+}
+
+/** 挂在扩展里:组件 useEditor 未赋值时拿不到 editor,this.editor 才是惯用入口,
+ *  且 createHeadlessEditor 与生产共用这套扩展(0385 §4.1)。 */
+export const MarkdownPaste = Extension.create({
+  name: "markdownPaste",
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    return [
+      new Plugin({
+        props: {
+          handlePaste: (_view, event) => handleDescPaste(editor, event),
+        },
+      }),
+    ];
+  },
+});
 
 /** 标题 ≤ h3(SRS D2):levels 之外(###+)在 Markdown 解析时落为段落。 */
 export const descriptionExtensions: Extensions = [
@@ -15,6 +69,7 @@ export const descriptionExtensions: Extensions = [
   TableKit,
   TaskList,
   TaskItem,
+  MarkdownPaste,
 ];
 
 /** marked 会吞掉原始 HTML(SRS D5 要求字面量转义):<script>/<style> 连内容整段丢、其它标签丢标签文本。
