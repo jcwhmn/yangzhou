@@ -251,3 +251,10 @@ const DescriptionEditor = dynamic(() => import("./components/description/Descrip
 8. **可视化细节**:MUI 图标库无 `FormatH1/H2/H3`,标题按钮改用文字 `H1/H2/H3`;禁用态 Tooltip 需 `span` 包装(否则 MUI 告警)。
 
 **S1 验证绿**:`npx tsc --noEmit` 0 错;`npm test` **1317 例全绿**(新增 50:lib 41 + 组件 9),覆盖率门禁通过;`node --test scripts/visual-lint.test.mjs` 6/6;`npm run build` 成功;`prettier` 已格式化。e2e 3 例已建未跑(QA 主场)。
+
+### S2 As-built(粘贴与附件)
+
+- 实现:`transformPastedHTML` 做 `h4–h6→h3` 封顶(字符串替换,不引包);`handlePaste` 拦文件/图片 → `onPasteFiles(files)` → 页面 `handleDescFiles` 直传 item 级附件(不动 514 上传链路)。
+- 实锤:粘贴 `<h4>/<script>/<iframe>/<img onerror>/<meta>/style/class/on*` → 文档只留 schema 内节点,h4 落 h3,script/img/meta 全无;`<table>` 的 `style="min-width:25px"` 是 ProseMirror 自己补的,不属污染。
+- 快捷输入(§2.7)的 P5 真路径单测**已在 S1 随扩展一起交付**(`handleTextInput` 逐字注入),S2 未重复造。
+- 验证绿:`tsc` 0 错;`npm test` 1319 例;visual-lint 6/6。

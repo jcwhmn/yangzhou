@@ -52,7 +52,9 @@ test("工具栏插入表格→保存:只读区出现表格", async ({ page, proj
   await expect(editor(page).locator("table")).toHaveCount(1);
   await page.getByRole("button", { name: "保存", exact: true }).first().click();
 
-  await expect(page.getByTestId("markdown-body").first().getByRole("table")).toBeVisible();
+  await expect(
+    page.getByTestId("markdown-body").first().getByRole("table"),
+  ).toBeVisible();
 });
 
 test("取消:改后取消→确认丢弃→恢复原文", async ({ page, projectKey }) => {
@@ -72,4 +74,49 @@ test("取消:改后取消→确认丢弃→恢复原文", async ({ page, project
   await expect(preview).not.toContainText("被丢弃");
   await page.reload();
   await expect(page.getByTestId("markdown-body").first()).toContainText("原文");
+});
+test("粘贴 HTML:h4 封顶 h3、粗体/列表保留、脚本与图片被剥离", async ({
+  page,
+  projectKey,
+}) => {
+  const itemId = await apiCreateItem(projectKey, "615 描述粘贴", {
+    description: "",
+  });
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await expect(editor(page)).toBeVisible();
+  await editor(page).click();
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData(
+      "text/html",
+      '<h4>四级</h4><p style="color:red"><b>粗</b>正文</p><ul><li>项</li></ul><script>alert(1)</script><img src="x" onerror="alert(1)">',
+    );
+    document.querySelector(".ProseMirror")!.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: dt,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+
+  await expect(editor(page).getByRole("heading", { name: "四级" })).toHaveCount(
+    1,
+  );
+  expect(
+    await editor(page)
+      .getByRole("heading", { name: "四级" })
+      .evaluate((el) => el.tagName),
+  ).toBe("H3");
+  await expect(editor(page).locator("strong")).toHaveText("粗");
+  await expect(editor(page).locator("li")).toHaveCount(1);
+  await expect(editor(page).locator("script, img")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
+  await expect(
+    page.getByTestId("markdown-body").first().getByRole("heading", {
+      name: "四级",
+    }),
+  ).toBeVisible();
 });

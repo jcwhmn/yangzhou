@@ -1041,6 +1041,7 @@ export default function ItemDetailPage() {
                     onUpdate={setDescription}
                     onCancel={cancelDescEdit}
                     onSave={() => void saveDescAndExit()}
+                    onPasteFiles={(files) => void handleDescFiles(files)}
                   />
                 </DescEditorBoundary>
               )}

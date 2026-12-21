@@ -23,6 +23,23 @@ function setup(value = "# 标题\n\n正文段落") {
 const editorDom = (c: HTMLElement) =>
   c.querySelector<HTMLElement>(".ProseMirror")!;
 
+/** 真粘贴事件(ProseMirror 读 clipboardData 的 getData/files,SRS §6.5) */
+function paste(
+  dom: HTMLElement,
+  { html = "", files = [] as File[] }: { html?: string; files?: File[] } = {},
+) {
+  const ev = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(ev, "clipboardData", {
+    value: {
+      types: files.length > 0 ? ["Files"] : ["text/html", "text/plain"],
+      files,
+      getData: (type: string) => (type === "text/html" ? html : ""),
+    },
+  });
+  dom.dispatchEvent(ev);
+  return ev;
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -124,5 +141,47 @@ describe("DescriptionEditor", () => {
     expect(container.querySelector("a")?.getAttribute("href")).toBe(
       "https://example.com/a",
     );
+  });
+
+  it("粘贴 HTML:结构保留、标题封顶 h3、危险标记被 schema 剥离(SRS §6.5)", async () => {
+    const { container, onUpdate } = setup("");
+    await waitFor(() => expect(editorDom(container)).toBeTruthy());
+    paste(editorDom(container), {
+      html: '<h4>四级</h4><h2>二级</h2><p style="color:red" class="x"><b onclick="alert(1)">粗</b>正文</p><ul><li>项</li></ul><table><tbody><tr><td>甲</td></tr></tbody></table><script>alert(1)</script><iframe src="//e"></iframe><img src="x" onerror="alert(1)"><meta name="a" content="b">',
+    });
+    await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+    // 标题:h4 → h3 封顶,h2 保留
+    expect(container.querySelector("h3")?.textContent).toBe("四级");
+    expect(container.querySelector("h4")).toBeNull();
+    expect(container.querySelector("h2")?.textContent).toBe("二级");
+    // 结构:粗体/列表/表格保留
+    expect(container.querySelector("strong")?.textContent).toBe("粗");
+    expect(container.querySelectorAll("li")).toHaveLength(1);
+    expect(container.querySelector("table")).toBeTruthy();
+    // 危险面:script/iframe/img/meta/on* 没进文档;粘贴带的 style/class 被剥离(表格的 min-width 是 PM 自己补的)
+    for (const sel of ["script", "iframe", "img", "meta", "[onclick]", ".x"])
+      expect(container.querySelector(sel)).toBeNull();
+    expect(container.querySelector("p")?.hasAttribute("style")).toBe(false);
+  });
+
+  it("粘贴文件走附件链路而不进正文(SRS §6.5)", async () => {
+    const onPasteFiles = vi.fn();
+    const onUpdate = vi.fn();
+    const { container } = render(
+      <DescriptionEditor
+        value=""
+        onUpdate={onUpdate}
+        onCancel={vi.fn()}
+        onSave={vi.fn()}
+        onPasteFiles={onPasteFiles}
+      />,
+    );
+    await waitFor(() => expect(editorDom(container)).toBeTruthy());
+    const file = new File(["x"], "抄摘.md", { type: "text/markdown" });
+    const ev = paste(editorDom(container), { files: [file] });
+    expect(onPasteFiles).toHaveBeenCalledTimes(1);
+    expect(onPasteFiles.mock.calls[0][0][0].name).toBe("抄摘.md");
+    expect(ev.defaultPrevented).toBe(true);
+    expect(onUpdate).not.toHaveBeenCalled();
   });
 });

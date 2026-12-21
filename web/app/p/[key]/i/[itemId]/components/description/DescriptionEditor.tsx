@@ -31,6 +31,8 @@ type Props = {
   onUpdate: (md: string) => void;
   onCancel: () => void;
   onSave: () => void;
+  /** 粘贴文件/图片 → 既有附件上传链路(SRS §6.5,S2) */
+  onPasteFiles?: (files: FileList) => void;
 };
 
 const SAFE_HREF = /^https?:\/\//i;
@@ -74,6 +76,7 @@ export default function DescriptionEditor({
   onUpdate,
   onCancel,
   onSave,
+  onPasteFiles,
 }: Props) {
   const editor = useEditor({
     extensions: descriptionExtensions,
@@ -84,6 +87,17 @@ export default function DescriptionEditor({
       attributes: {
         class: "yz-desc-editor",
         "aria-label": t.markdown.editorLabel,
+      },
+      // SRS §6.5:标题封顶 h3(其余 style/class/id/on*/iframe/meta 由 schema 天然剥离)
+      transformPastedHTML: (html) => html.replace(/<(\/?)h[4-6]\b/gi, "<$1h3"),
+      handlePaste: (_view, event) => {
+        const files = event.clipboardData?.files;
+        if (files && files.length > 0 && onPasteFiles) {
+          event.preventDefault();
+          onPasteFiles(files);
+          return true;
+        }
+        return false;
       },
       handleKeyDown: (_view, event) => {
         // SRS §6.3:Ctrl/Cmd+Enter 保存描述
