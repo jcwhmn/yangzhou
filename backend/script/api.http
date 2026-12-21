@@ -94,6 +94,7 @@ Content-Type: application/json
 
 > {% client.global.set("pk636", response.body.key); %}
 
+### 建专用 sprint 组
 POST {{host}}/api/projects/{{pk636}}/groups
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -105,6 +106,8 @@ Content-Type: application/json
 
 > {% client.global.set("g636", response.body.groupId); %}
 
+### 建父 item
+### 建子 item(无组籍 = 离板)
 POST {{host}}/api/projects/{{pk636}}/items
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -115,6 +118,7 @@ Content-Type: application/json
 
 > {% client.global.set("p636", response.body.itemId); %}
 
+### 建子 item(无组籍 = 离板)
 POST {{host}}/api/projects/{{pk636}}/items
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -126,6 +130,7 @@ Content-Type: application/json
 
 > {% client.global.set("c636", response.body.itemId); %}
 
+### 父入组
 PUT {{host}}/api/items/{{p636}}/group-membership
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -137,11 +142,13 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 200, "父入组应 200,实际 " + response.status); %}
 
+### 激活组
 POST {{host}}/api/projects/{{pk636}}/groups/{{g636}}/actions/start
 Authorization: Bearer {{token}}
 
 > {% client.assert(response.status === 200, "激活组应 200,实际 " + response.status); %}
 
+### 断言:父在、子不跟随
 GET {{host}}/api/projects/{{pk636}}/gantt
 Authorization: Bearer {{token}}
 
