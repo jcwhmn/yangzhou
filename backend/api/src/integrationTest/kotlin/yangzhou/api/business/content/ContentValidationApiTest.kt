@@ -100,6 +100,32 @@ class ContentValidationApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `should roundtrip html XSS payloads as-is and reject dangerous protocols`() {
+        // YPJ-614(spec 0379 §2.2):存储侧边界——原始 HTML 载荷(X1/X2/X6/X7)字节级原样往返;危险协议(X3/X4)400
+        // 载荷与 markdown 模块 RoundtripFixtures / web roundtripFixtures.ts 的 X 编号逐字一致(源集分离,不共享常量)
+        val authed = bootstrapAndAuth()
+        val key = "CVXSS"
+        createProject(authed, key, seedSprint = false)
+
+        val htmlPayloads = mapOf(
+            "X1" to "<script>alert(1)</script>",
+            "X2" to "<img src=x onerror=alert(1)>",
+            "X6" to "<iframe src=//evil></iframe>",
+            "X7" to "<div onclick=\"alert(1)\">z</div>",
+        )
+        for ((id, payload) in htmlPayloads) {
+            val r = postItem(authed, key, mapOf("title" to "xss-$id", "description" to payload)).expectStatus().isCreated()
+            assertEquals(payload, json.readTree(r.expectBody(String::class.java).returnResult().responseBody!!)["description"].asText(), "$id 应原样落库")
+        }
+
+        for (id in listOf("X3", "X4")) {
+            val payload = if (id == "X3") "[x](javascript:alert(1))" else "[x](data:text/html,<script>)"
+            val r = postItem(authed, key, mapOf("title" to "xss-$id", "description" to payload)).expectStatus().isBadRequest()
+            assertTrue(errorFields(r.expectBody(String::class.java).returnResult().responseBody)["description"]!!.contains("协议"), "$id 应被协议负则拒")
+        }
+    }
+
+    @Test
     fun `should validate close note when closing`() {
         val authed = bootstrapAndAuth()
         val key = "CVCLOSE"

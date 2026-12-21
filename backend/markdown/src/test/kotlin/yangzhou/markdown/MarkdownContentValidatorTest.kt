@@ -111,4 +111,39 @@ class MarkdownContentValidatorTest {
         val legacy = "# 背景\n- 甲\n  - 乙\n\n| 项 | 值 |\n|---|---|\n| a | 1 |\n\n```kt\nval a = 1\n```\n\n- [ ] 待办"
         assertEquals(emptyList(), check(ContentSurface.DESCRIPTION, legacy))
     }
+
+    // ---- YPJ-614(spec 0379 §2.2):XSS 载荷矩阵与黄金夹具(与 web/lib/content/roundtripFixtures.ts 编号逐字对齐) ----
+
+    @Test
+    fun `should pass html payloads and reject dangerous protocols in the XSS matrix`() {
+        // 边界分工:原始 HTML(script/img/iframe/事件属性)放行——转义归渲染层;危险协议(javascript:/data:)归校验器 400
+        val pass = listOf("X1", "X2", "X5", "X6", "X7", "X8")
+        val reject = listOf("X3", "X4")
+        for (id in pass) {
+            val payload = RoundtripFixtures.XSS.getValue(id)
+            assertEquals(emptyList(), check(ContentSurface.DESCRIPTION, payload), "$id 应放行")
+            assertEquals(emptyList(), check(ContentSurface.COMMENT, payload), "$id 应放行")
+        }
+        for (id in reject) {
+            val messages = check(ContentSurface.DESCRIPTION, RoundtripFixtures.XSS.getValue(id))
+            assertTrue(messages[0].contains("不允许的链接协议"), "$id 应被协议负则拒:$messages")
+        }
+    }
+
+    @Test
+    fun `should keep golden fixtures stable through plainText and validation`() {
+        for ((id, sample) in RoundtripFixtures.GOLDEN) {
+            val plain = MarkdownPlainText.render(sample)
+            assertTrue(plain.isNotEmpty(), "$id plainText 不应为空")
+            // D5:原始 HTML 按字面量保留(可读文本,非可执行标签);G6 夹 X1 → 字面量必须在场
+            if (id == "G6") assertTrue(plain.contains("<script>alert(1)</script>"), "$id plainText 应保留 HTML 字面量")
+            // G6 夹 javascript: 载荷,按设计被协议负则拒(其余 G 组合规)
+            if (id == "G6") {
+                assertTrue(check(ContentSurface.DESCRIPTION, sample)[0].contains("不允许的链接协议"), "$id 应被协议负则拒")
+            } else {
+                assertEquals(emptyList(), check(ContentSurface.DESCRIPTION, sample), "$id 应合规")
+            }
+        }
+        // X 载荷经 plainText 同样按字面量保留(D5;与 G6 断言同口径,不再重复)
+    }
 }

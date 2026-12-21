@@ -7889,3 +7889,41 @@ Content-Type: application/json
         client.assert(response.body.body === "正常评论 **粗体**", "实际 " + response.body.body);
     });
 %}
+
+### YPJ-614(spec 0379):XSS 原始 HTML 载荷 → 201 字节级原样往返(清洗归渲染层;载荷 = X1+X2+X6,编号见 web/lib/content/roundtripFixtures.ts)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "614 XSS 往返正例",
+  "description": "<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n<iframe src=//evil></iframe>"
+}
+
+> {%
+    client.global.set("item614", response.body.itemId);
+    client.test("XSS HTML 载荷应 201 且原样", function () {
+        client.assert(response.status === 201, "实际 " + response.status);
+        // 闭合标签用拼接写:字面量「闭合 script 标签」会被 ijhttp 当 handler 脚本结束标记截断(QA 打回实锤)
+        client.assert(response.body.description.indexOf("<script>alert(1)<" + "/script>") >= 0, "X1 被改写:" + response.body.description);
+        client.assert(response.body.description.indexOf("<img src=x onerror=alert(1)>") >= 0, "X2 被改写:" + response.body.description);
+        client.assert(response.body.description.indexOf("<iframe src=//evil><" + "/iframe>") >= 0, "X6 被改写:" + response.body.description);
+    });
+%}
+
+### YPJ-614:data: 协议载荷 → 400(X4;超长负例已有 Kotlin 集成用例,不在此重复 50K 内联)
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "614 data 协议负例",
+  "description": "[x](data:text/html,<script>)"
+}
+
+> {%
+    client.test("data: 应 400", function () {
+        client.assert(response.status === 400, "实际 " + response.status);
+        client.assert(response.body.fields && response.body.fields.description.indexOf("协议") >= 0, "实际 " + (response.body.fields && response.body.fields.description));
+    });
+%}

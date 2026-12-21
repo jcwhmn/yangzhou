@@ -271,7 +271,11 @@ export function MarkdownBody({
             </Typography>
           }
         >
-          <Typography variant="body2" component="div">
+          <Typography
+            variant="body2"
+            component="div"
+            data-testid="markdown-body"
+          >
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               remarkRehypeOptions={{
