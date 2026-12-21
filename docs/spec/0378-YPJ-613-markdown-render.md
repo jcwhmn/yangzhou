@@ -67,9 +67,15 @@ web/lib/markdownSanitize.ts            # rehype-sanitize schema(从 SRS §4.1 �
 
 `text.length > 800 || lines > 24` → 默认收起(渲染前 800 字 + 展开按钮);展开状态组件内 `useState`,不持久化。阈值从 `content-policy.json.collapseThreshold` 读,不硬编码。
 
-### 3.4 first-load 基线(前置动作)
+### 3.4 first-load 基线(已量,2026-12-21)
 
-`pnpm build` 后读 `.next/app-build-manifest` 或 build 输出,记录 `/p/[key]/i/[itemId]` 现值,写进本节 As-built;渲染链(react-markdown 全家)51.3KB gzip 只进详情页,不进全局 bundle。
+`pnpm build`(Turbopack,Next 16)后从详情页 `page_client-reference-manifest.js` 提取 `/_next/static/chunks/` 引用:
+
+| 指标 | 基线(未接渲染链) |
+|---|---|
+| 详情页 client JS | **17 个 chunk,raw 595KB / gzip 193KB** |
+
+测量脚本已验证可复跑;渲染链(react-markdown 全家,spike 实测 51.3KB gzip)只进详情页引用的 chunk,不进全局。As-built 时同口径再量一次给出增量。
 
 ### 3.5 否决的备选
 
@@ -111,7 +117,7 @@ web/lib/markdownSanitize.ts            # rehype-sanitize schema(从 SRS §4.1 �
 - [ ] vitest 用例矩阵 M1–M9 + S1 全绿;`npm test`(含阈值)与 `npm run ratio` 绿
 - [ ] `AttachmentRefBody` 既有测试回归绿(切段逻辑不回退)
 - [ ] 详情页/评论 e2e 既有用例绿(渲染替换后 UI 主路径不破)
-- [ ] first-load 基线与增量数字记入 §6 As-built
+- [ ] first-load 基线(§3.4:17 chunk / gzip 193KB)与接入后增量记入 §6 As-built
 - [ ] 文案入 `texts.ts`;`visual-lint` 通过
 
 ## 6. As-built
