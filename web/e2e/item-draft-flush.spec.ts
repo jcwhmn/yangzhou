@@ -6,6 +6,23 @@ import { apiAssignMe, apiCreateItem, selectOption } from "./support/helpers";
 const blur = (page: import("@playwright/test").Page) =>
   page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
+/** YPJ-615(spec 0385)后描述改为「只读渲染 + 编辑态 Tiptap」:接线走「编辑」按钮 + contenteditable
+ *  (原来直接 getByLabel("描述").fill 的写法已随 615 失配;本文件只在 QA e2e:all 跑,CI 仅 @smoke 故未早暴露) */
+const editorBox = (page: import("@playwright/test").Page) =>
+  page.locator(".ProseMirror");
+
+const fillDesc = async (
+  page: import("@playwright/test").Page,
+  text: string,
+) => {
+  await page.getByTestId("desc-edit").click();
+  const box = editorBox(page);
+  await expect(box).toBeVisible();
+  await box.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type(text);
+};
+
 test("按钮位置:主列「保存」不在右栏,点击后持久", async ({
   page,
   projectKey,
@@ -35,7 +52,7 @@ test("迁状态前 flush 草稿:标题/描述不被回填吞掉", async ({
   await page.goto(`/p/${projectKey}/i/${itemId}`);
 
   await page.getByLabel("标题").fill("424 草稿标题");
-  await page.getByLabel("描述").fill("424 草稿描述");
+  await fillDesc(page, "424 草稿描述");
   await selectOption(page, "item 状态", "In Progress");
   await expect(page.getByRole("combobox", { name: "item 状态" })).toHaveValue(
     "In Progress",
@@ -43,7 +60,9 @@ test("迁状态前 flush 草稿:标题/描述不被回填吞掉", async ({
 
   await page.reload();
   await expect(page.getByLabel("标题")).toHaveValue("424 草稿标题");
-  await expect(page.getByLabel("描述")).toHaveValue("424 草稿描述");
+  await expect(page.getByTestId("markdown-body").first()).toContainText(
+    "424 草稿描述",
+  );
 });
 
 test("Ctrl+→ 切票前 flush 草稿", async ({ page, projectKey }) => {
@@ -52,11 +71,13 @@ test("Ctrl+→ 切票前 flush 草稿", async ({ page, projectKey }) => {
   await page.goto(`/p/${projectKey}/i/${first}`);
   await expect(page.getByText(/1 \/ 2/)).toBeVisible({ timeout: 10000 });
 
-  await page.getByLabel("描述").fill("424 切票草稿");
+  await fillDesc(page, "424 切票草稿");
   await blur(page);
   await page.keyboard.press("Control+ArrowRight");
   await expect(page.getByText(/2 \/ 2/)).toBeVisible({ timeout: 10000 });
 
   await page.goto(`/p/${projectKey}/i/${first}`);
-  await expect(page.getByLabel("描述")).toHaveValue("424 切票草稿");
+  await expect(page.getByTestId("markdown-body").first()).toContainText(
+    "424 切票草稿",
+  );
 });
