@@ -145,6 +145,22 @@ describe("MarkdownBody", () => {
     );
   });
 
+  it("M8b:代码块自带底色/边框/圆角,内层 code 不叠行内底色(spec 0384)", () => {
+    const { container } = render(
+      <MarkdownBody {...props({ text: "```\nconst y = 2;\n```" })} />,
+    );
+    const pre = container.querySelector("pre") as HTMLElement;
+    const style = getComputedStyle(pre);
+    // 主题令牌 action.hover(light = rgba(0,0,0,0.04))→ 非全透明;divider 边框 >0
+    expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(style.borderTopWidth).toBe("1px");
+    expect(style.borderTopStyle).toBe("solid");
+    expect(style.borderTopLeftRadius).not.toBe("0px");
+    // 行内 code 的底色不能落在块内(否则双底色)
+    const code = pre.querySelector("code") as HTMLElement;
+    expect(getComputedStyle(code).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  });
+
   it("M9:h4 出现(防御)按段落文本渲染,不崩", () => {
     render(<MarkdownBody {...props({ text: "#### 四级标题" })} />);
     expect(screen.getByText("四级标题")).toBeTruthy();
