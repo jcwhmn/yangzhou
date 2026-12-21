@@ -18,7 +18,7 @@ test("描述编辑→保存:只读区渲染语义标签,刷新后仍在", async 
     "旧正文",
   );
 
-  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await page.getByTestId("desc-edit").click();
   await expect(editor(page)).toBeVisible();
   await editor(page).click();
   await page.keyboard.press("ControlOrMeta+a");
@@ -46,7 +46,7 @@ test("工具栏插入表格→保存:只读区出现表格", async ({ page, proj
     description: "正文",
   });
   await page.goto(`/p/${projectKey}/i/${itemId}`);
-  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await page.getByTestId("desc-edit").click();
   await expect(editor(page)).toBeVisible();
   await page.getByRole("button", { name: "表格" }).click();
   await expect(editor(page).locator("table")).toHaveCount(1);
@@ -62,7 +62,7 @@ test("取消:改后取消→确认丢弃→恢复原文", async ({ page, project
     description: "原文",
   });
   await page.goto(`/p/${projectKey}/i/${itemId}`);
-  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await page.getByTestId("desc-edit").click();
   await editor(page).click();
   await page.keyboard.type("被丢弃");
 
@@ -83,7 +83,7 @@ test("粘贴 HTML:h4 封顶 h3、粗体/列表保留、脚本与图片被剥离"
     description: "",
   });
   await page.goto(`/p/${projectKey}/i/${itemId}`);
-  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await page.getByTestId("desc-edit").click();
   await expect(editor(page)).toBeVisible();
   await editor(page).click();
   await page.evaluate(() => {
@@ -129,7 +129,7 @@ test("表格浮动控件:插入行/右移列后可保存,列序写进描述", as
     description: "| 列A | 列B |\n| --- | --- |\n| 1 | 2 |",
   });
   await page.goto(`/p/${projectKey}/i/${itemId}`);
-  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await page.getByTestId("desc-edit").click();
   await expect(editor(page).locator("table")).toHaveCount(1);
 
   const rows = editor(page).locator("table tr");

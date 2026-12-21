@@ -990,7 +990,11 @@ export default function ItemDetailPage() {
                 </Typography>
                 {!editingDesc && (
                   <Box sx={{ display: "flex", gap: 1 }}>
-                    <Button size="small" onClick={() => setEditingDesc(true)}>
+                    <Button
+                      size="small"
+                      data-testid="desc-edit"
+                      onClick={() => setEditingDesc(true)}
+                    >
                       {t.markdown.edit}
                     </Button>
                     {/* spec 0383(YPJ-640):纯文本/ Markdown 双模式,纯展示偏好不持久化 */}

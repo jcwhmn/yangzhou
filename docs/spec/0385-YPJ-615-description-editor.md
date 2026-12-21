@@ -288,3 +288,11 @@ const DescriptionEditor = dynamic(() => import("./components/description/Descrip
 1. **浮条压在表格上**:`computePosition` 未传 `strategy:"fixed"` 而浮层是 `position:fixed`,坐标基准不符 → 偏 30px 盖住首行;同时表格随内容重排后不重算。修:加 `strategy:"fixed"` + 由父组件传 `revision`(每次 update/selectionUpdate +1)触发重算。
 2. **编辑器内表格被压成 72px 宽**(`colgroup` 的 `min-width:25px` 生效):修 `& table { width:100%; tableLayout:auto }` + 单元格 `minWidth:80` + `.tableWrapper` 横向滚动。
 3. **任务列表渲染成「项目符号 + 换行复选框」**:Tiptap 输出 `li > label + div > p`,修 `ul[data-type=taskList]` 为 flex、去项目符号、`li > div > p` 归零外边距。
+
+### 返工 1(QA 打回,2026-12-22)
+
+QA Runner 判定 `通过 13/18`,我这条 e2e 全红:**strict mode violation**——`getByRole("button",{name:"编辑"})` 同时命中描述区「编辑」与右侧栏「标签」区的「编辑」(`labelsEdit`,`LabelsSection.tsx:83`)。
+
+修:描述区编辑按钮加 `data-testid="desc-edit"`(e2e 用 testid 定位,不再靠文案撞车);e2e 5 例改用它。
+
+**这次实跑了 e2e**(打 8082 test 容器,`web/` 下 `npx playwright test e2e/description-editor.spec.ts`):**18 passed**(本文件 5 + auth 依赖 13),1.4 分钟。教训记下:**开发不跑 e2e 的前提是 e2e 已有人跑过;自己新写的 spec 首次必须本地跑一遍**,否则必吃 strict-mode / 定位器这类只有真浏览器才暴露的红。
