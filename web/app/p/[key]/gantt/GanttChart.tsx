@@ -109,9 +109,8 @@ export function GanttChart({
           : !estH
             ? 3
             : 4;
-    // SRS §6.6(YPJ-245):FINAL 后返工=当前状态优先——按 §6.2 进行中渲染(黄条延伸今天,零徽标)
-    const rework = r.actualEnd !== null && r.statusType !== "FINAL";
-    const doing = r.actualStart !== null && (r.actualEnd === null || rework);
+    // 0377(YPJ-635):actualEnd 非空 ⟺ 当前轮已完成(statusType 必 FINAL),返工行形态消亡(SRS §6.6 反向修订)
+    const doing = r.actualStart !== null && r.actualEnd === null;
     const dueOnly = startAnchor === null && r.dueDate !== null; // 里程碑菱形(既有,不进矩阵)
     // 上条锚:case3/4=start/依赖锚;case2=actualStart(借实际锚)或 groupStart(未开始借 group 锚);case1=仅未开始在 group 开始画点
     const planT =
@@ -148,14 +147,14 @@ export function GanttChart({
     const actLeft = act ? (xOf(r.actualStart) ?? 0) : 0;
     const actRight = act
       ? Math.max(
-          isFinal && r.actualEnd
+          r.actualEnd
             ? (xEndOf(r.actualEnd) ?? actLeft)
             : Math.max(axis.todayX, actLeft),
           actLeft,
         )
       : 0;
     const actWidth = act ? Math.max(actRight - actLeft, 3) : 0;
-    const actColor = isFinal ? "success.main" : "warning.main"; // 五:颜色3 绿=完成实际 / 颜色2 黄=进行中实际(返工行黄,SRS §6.6)
+    const actColor = isFinal ? "success.main" : "warning.main"; // 五:颜色3 绿=完成实际 / 颜色2 黄=进行中实际(0377 返工行消亡)
     const actPct =
       r.checklistTotal && r.checklistDone !== null
         ? Math.min(Math.round((r.checklistDone / r.checklistTotal) * 100), 100)
@@ -251,8 +250,7 @@ export function GanttChart({
             {/* hover 详情卡命中区 = 条/点矩形(YPJ-222;其余区域仍整块直进详情) */}
             {drawOwn &&
               (planT !== null ||
-                (r.actualStart !== null &&
-                  (r.actualEnd === null || rework))) && (
+                (r.actualStart !== null && r.actualEnd === null)) && (
                 <Tooltip title={<HoverCard r={r} wd={wd} />}>
                   <Box
                     data-testid={`gantt-hover-plan-${r.number}`}

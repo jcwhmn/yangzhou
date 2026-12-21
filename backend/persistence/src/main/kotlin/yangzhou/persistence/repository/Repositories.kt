@@ -122,12 +122,13 @@ interface ItemStatusHistoryRepository : CrudRepository<ItemStatusHistory, Long> 
     /** YPJ-132(spec 0171):批量取生命周期派生用迁移行;created_at+id 排序与 forProject 同序(序即破并列序)。 */
     fun findByItemObjectIdInOrderByCreatedAtAscIdAsc(item_object_ids: Collection<UUID>): List<ItemStatusHistory>
 
-    /** YPJ-575(spec 0339):completedAt 下推——DISTINCT ON 末条迁入 FINAL(语义逐字等价 LifecycleTimes.completedAt)。 */
+    /** YPJ-575(spec 0339):completedAt 下推;0377(YPJ-635)当前轮口径——仅当**末条迁移**(任意目标)就是迁入 FINAL 才返回,与 LifecycleTimes.completedAt 逐字等价。 */
     @Query(
-        """SELECT DISTINCT ON (h.item_object_id) h.item_object_id AS item_object_id, h.created_at AS completed_at
+        """SELECT h.item_object_id AS item_object_id, h.created_at AS completed_at
             FROM item_status_history h
-            WHERE h.item_object_id IN (:itemObjectIds) AND h.to_status_object_id IN (:finalIds)
-            ORDER BY h.item_object_id, h.created_at DESC, h.id DESC""",
+            WHERE h.item_object_id IN (:itemObjectIds)
+              AND h.id = (SELECT MAX(h2.id) FROM item_status_history h2 WHERE h2.item_object_id = h.item_object_id)
+              AND h.to_status_object_id IN (:finalIds)""",
     )
     fun completedAtByItemIn(itemObjectIds: Collection<UUID>, finalIds: Collection<UUID>): List<ItemCompletedAtByItem>
 

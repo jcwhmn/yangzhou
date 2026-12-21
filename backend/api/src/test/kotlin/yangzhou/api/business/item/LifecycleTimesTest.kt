@@ -75,10 +75,14 @@ class LifecycleTimesTest {
         )
     }
 
+    /** 0377(YPJ-635):当前轮口径——重开未再完成 → null;再完成取新轮时刻。 */
     @Test
-    fun `completedAt_口径不变_最近迁入FINAL`() {
+    fun `completedAt_当前轮口径_重开未再完成null_再完成取新轮`() {
         assertNull(LifecycleTimes.completedAt(rows(s1, s2), finalIds))
         assertEquals(at(30), LifecycleTimes.completedAt(rows(s1, s2, s3), finalIds))
+        // 重开(Done→ACTIVE):上一轮完成时刻不再保留
+        assertNull(LifecycleTimes.completedAt(rows(s1, s2, s3, s2), finalIds))
+        // 重开后再完成:新一轮时刻
         assertEquals(at(50), LifecycleTimes.completedAt(rows(s1, s2, s3, s2, s3), finalIds))
     }
 }

@@ -70,6 +70,16 @@ Authorization: Bearer {{token}}
     client.global.set("statusTo", response.body.statuses[1].name);
  %}
 
+### 项目状态 id 存变量(YPJ-635/spec 0377 用:Done/todo)
+GET {{host}}/api/projects/{{pkey}}
+Authorization: Bearer {{token}}
+
+> {%
+    const ss = response.body.statuses;
+    client.global.set("doneStatusId", ss.find(x => x.name === "Done").statusId);
+    client.global.set("todoStatusId", ss.find(x => x.name === "To Do").statusId);
+ %}
+
 ### 项目级聚合(YPJ-580 S2/spec 0344:详情页首屏 7 项一次取回——project/attributes/sprints/milestones/itemTypes/members/labels)
 GET {{host}}/api/projects/{{pkey}}/meta
 Authorization: Bearer {{token}}
@@ -686,6 +696,55 @@ If-None-Match: {{etagItems}}
 ### item 详情
 GET {{host}}/api/items/{{itemId}}
 Authorization: Bearer {{token}}
+
+### [YPJ-635/spec 0377] 重开未再完成 → completedAt null(先完成再回待办,倒挂对消除;旧口径这里会残留旧轮完成时刻)
+### 用节内自建专用 item,不碰全局 {{itemId}}(改共享票状态会污染后续段,QA 打回实锤);断言完自删
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "635 completedAt 专用 item {{pkey}}"
+}
+
+> {% client.global.set("item635", response.body.itemId); %}
+
+### 迁 Done(专用 item)
+### 重开回待办
+PATCH {{host}}/api/items/{{item635}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{doneStatusId}}"
+}
+
+> {% client.assert(response.status === 200, "迁 Done 应 200,实际 " + response.status); %}
+
+### 重开回待办
+PATCH {{host}}/api/items/{{item635}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{todoStatusId}}"
+}
+
+> {% client.assert(response.status === 200, "重开回待办应 200,实际 " + response.status); %}
+
+### 回读 completedAt
+GET {{host}}/api/items/{{item635}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.body.completedAt === null, "重开未再完成 completedAt 应 null(0377),实际 " + response.body.completedAt);
+ %}
+
+### 自清专用 item
+DELETE {{host}}/api/items/{{item635}}
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 200 || response.status === 204, "635 专用 item 自清应成功,实际 " + response.status); %}
 
 ### 详情页首屏聚合(YPJ-580 S3/spec 0344:item + include 指定段;comment/attachments/checklist/dependencies/time/release/nav 与同名端点同形,subitems 是项目全量轻量投影)
 GET {{host}}/api/items/{{itemId}}/detail?include=comments,attachments,checklist,dependencies,time,release,subitems,nav

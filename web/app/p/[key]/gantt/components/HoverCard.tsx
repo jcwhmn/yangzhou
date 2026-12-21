@@ -5,7 +5,7 @@ import { fmtDateTime, parseLocal } from "@/lib/dates";
 import { type GanttRow } from "../types";
 import { estimateHoursOf } from "../utils/timeCalculations";
 
-/** 条上 hover 详情卡(YPJ-249 自 page.tsx 原样搬出,零语义变化;YPJ-245 返工行「上次完成」在此) */
+/** 条上 hover 详情卡(YPJ-249 自 page.tsx 原样搬出,零语义变化;0377/YPJ-635 起「上次完成」返工行消亡) */
 export function HoverCard({
   r,
   wd,
@@ -46,15 +46,8 @@ export function HoverCard({
       {r.actualStart && (
         <Typography variant="caption">
           实际:{fmtDateTime(r.actualStart)} →{" "}
-          {r.actualEnd && r.statusType === "FINAL"
-            ? fmtDateTime(r.actualEnd)
-            : "进行中"}
+          {r.actualEnd ? fmtDateTime(r.actualEnd) : "进行中"}
           {actH !== null ? ` · 工时 ${fmtH(actH)}` : ""}
-        </Typography>
-      )}
-      {r.actualEnd && r.statusType !== "FINAL" && (
-        <Typography variant="caption">
-          上次完成:{fmtDateTime(r.actualEnd)}(返工中,SRS §6.6)
         </Typography>
       )}
       {/* 0262(YPJ-377):前导轮不进条几何,只在 Hover 列明;工时合计 = 历史轮 + 补时全量 */}
