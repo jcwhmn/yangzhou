@@ -148,3 +148,29 @@ test("表格浮动控件:插入行/右移列后可保存,列序写进描述", as
   const preview = page.getByTestId("markdown-body").first();
   await expect(preview.locator("th").first()).toHaveText("列B");
 });
+
+// YPJ-642(spec 0387):`- [ ] ` 是最自然写法,但 `- ` 先把段落变 listItem → 内置任务规则包不进去。
+test("任务列表快捷输入:- [ ] 键入成任务列表,a11y 文案中文,保存后只读区有勾选框", async ({
+  page,
+  projectKey,
+}) => {
+  const itemId = await apiCreateItem(projectKey, "642 任务列表", {
+    description: "",
+  });
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+  await page.getByTestId("desc-edit").click();
+  await expect(editor(page)).toBeVisible();
+  await editor(page).click();
+  await page.keyboard.type("- [ ] 甲");
+
+  await expect(editor(page).locator("ul[data-type='taskList']")).toHaveCount(1);
+  const box = editor(page).locator("input[type='checkbox']").first();
+  await expect(box).toHaveCount(1);
+  await expect(box).not.toHaveAttribute("aria-label", /Task item/);
+  await expect(box).toHaveAttribute("aria-label", /甲/);
+
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
+  const preview = page.getByTestId("markdown-body").first();
+  await expect(preview.locator("input[type='checkbox']")).toHaveCount(1);
+  await expect(preview).toContainText("甲");
+});

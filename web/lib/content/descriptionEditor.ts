@@ -1,12 +1,76 @@
 /** YPJ-615(spec 0385 §2.3/§2.5):描述编辑器的扩展清单与载入清洗真相源。
  *  纯逻辑(无 React):页面动态组件与 vitest 共用同一套扩展,测试与生产不许各写一份。 */
-import { Editor, type Extensions } from "@tiptap/core";
+import { Editor, Extension, InputRule, type Extensions } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { Markdown } from "@tiptap/markdown";
 import { StarterKit } from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { t } from "@/lib/texts";
+
+/** YPJ-642(spec 0387):`- [ ] ` 失效的根因是 `- ` 先把段落换成 listItem,
+ *  TaskItem 内置规则要把 listItem 包成 taskItem(内容模型不允许)→ 字面 `[ ] ` 残留。
+ *  这里在列表项内补一条:命中时把整张列表转成 taskList(单事务 → 一次 undo 可退)。 */
+export const TaskListShortcut = Extension.create({
+  name: "taskListShortcut",
+  addInputRules() {
+    return [
+      new InputRule({
+        find: /^\s*\[([ xX])\]\s$/,
+        handler: ({ state, match }) => {
+          const { $from } = state.selection;
+          let itemDepth = -1;
+          for (let d = $from.depth; d > 0; d -= 1) {
+            if ($from.node(d).type.name === "listItem") {
+              itemDepth = d;
+              break;
+            }
+          }
+          if (itemDepth < 1) return null;
+          const listDepth = itemDepth - 1;
+          const list = $from.node(listDepth);
+          if (
+            list.type.name !== "bulletList" &&
+            list.type.name !== "orderedList"
+          )
+            return null;
+          const { schema } = state;
+          const listPos = $from.before(listDepth);
+          const index = $from.index(listDepth);
+          const items: PMNode[] = [];
+          list.forEach((li, _offset, i) => {
+            const children: PMNode[] = [];
+            li.forEach((child, _childOffset, j) => {
+              children.push(
+                // 命中项的首段就是刚键入的 `[ ] `:换成空段落,文字随整表替换一起消失
+                i === index && j === 0 && child.type.name === "paragraph"
+                  ? schema.nodes.paragraph.create()
+                  : child,
+              );
+            });
+            items.push(
+              schema.nodes.taskItem.create(
+                { checked: i === index ? match[1] !== " " : false },
+                children,
+              ),
+            );
+          });
+          const tr = state.tr.replaceWith(
+            listPos,
+            listPos + list.nodeSize,
+            schema.nodes.taskList.create(null, items),
+          );
+          let caret = listPos + 1;
+          for (let i = 0; i < index; i += 1) caret += items[i].nodeSize;
+          tr.setSelection(TextSelection.create(tr.doc, caret + 2));
+          // handler 返回 void:state.tr 是 Tiptap 的 chainable state,改的就是将派发的那笔事务
+          return;
+        },
+      }),
+    ];
+  },
+});
 
 /** 标题 ≤ h3(SRS D2):levels 之外(###+)在 Markdown 解析时落为段落。 */
 export const descriptionExtensions: Extensions = [
@@ -14,7 +78,17 @@ export const descriptionExtensions: Extensions = [
   Markdown,
   TableKit,
   TaskList,
-  TaskItem,
+  TaskItem.configure({
+    // YPJ-642(spec 0387 §2.3):复选框 aria-label 走外置中文文案
+    a11y: {
+      checkboxLabel: (node, checked) =>
+        t.markdown.taskCheckbox(
+          node.textContent || t.markdown.taskCheckboxEmpty,
+          checked,
+        ),
+    },
+  }),
+  TaskListShortcut,
 ];
 
 /** marked 会吞掉原始 HTML(SRS D5 要求字面量转义):<script>/<style> 连内容整段丢、其它标签丢标签文本。
