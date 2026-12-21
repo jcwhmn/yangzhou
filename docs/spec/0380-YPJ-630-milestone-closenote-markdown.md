@@ -51,8 +51,12 @@ milestone/close_note 场景无 item 附件上下文 → `onGetUrl`、`attachment
 - [ ] MS1–CN2 全绿;MilestonePage/ItemSidebar 既有测试回归绿
 - [ ] `npm test` + `tsc` + `visual-lint` + `ratio` 绿
 - [ ] 后端零改动取证:`gradle test` 绿(无 diff 即可,跑 :markdown:test 与 ContentValidationApiTest 已在 612/614 覆盖)
-- [ ] e2e 不新增(展示面小;主路径由既有 milestones/detail 用例守);As-built 记 §6
+- [x] e2e 不新增(展示面小;主路径由既有 milestones/detail 用例守);As-built 记 §6
 
 ## 6. As-built
 
-(完工后补)
+- 实现 = 计划原样:`MarkdownBody.tsx` props 放宽可选(LeafCtx 值恒完整,可选性只在 props 层)+ 两处新增只读展示;6 文件 +123/−20,后端零 diff。
+- 用例矩阵 MS1–CN2 全落(6 新用例):MS1/MS2 入 MilestonePage.test,CN1/CN2 入 ItemSidebar.test,MS3 入 MarkdownBody.test;既有回归全绿。
+- 验证取证(本地,web/ 下):`npm test` 1244/1244(含覆盖率门禁)、`npx tsc --noEmit` 0 错、`node --test scripts/visual-lint.test.mjs` 6/6、`format:check` 绿、ratio 借主 checkout 后端 XML = 2915/178 = 16.38 ≥ 8(spec 0380 零后端 diff,handoff §4.8 口径)。
+- 偏差说明:MS2 断言锚改用状态文案(里程碑名 "M1" 同时出现在行与时间线,findByText 撞多元素); LeafCtx 类型从 Pick 改为内联完整形状(TS 严格模式下 Pick 会把可选性带进 context)。
+- worktree 首次验证前补 `pnpm install`(A151 同款:wt-630 无 node_modules)。
