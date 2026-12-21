@@ -127,6 +127,8 @@ class GanttApiTest : AbstractApiTest() {
         val a = createItem(authed, "SCO", "A", parentItemId = parent["itemId"].asText(), estimate = true) // YPJ-216 拉入需预估
         val b = createItem(authed, "SCO", "B", parentItemId = parent["itemId"].asText(), estimate = true)
         createItem(authed, "SCO", "圈外O", estimate = true)
+        // YPJ-636:A 的子 C(无组籍 = 回 Backlog 离板)——board 范围不得被父带进
+        val c = createItem(authed, "SCO", "C", parentItemId = a["itemId"].asText(), estimate = true)
 
         fun gantt(q: String) = json.readTree(
             authed
@@ -168,10 +170,10 @@ class GanttApiTest : AbstractApiTest() {
             .expectStatus()
             .isOk()
 
-        // 无 active:缺省 board = 非 backlog 全量(onBoard/组籍者,与看板根页一致;圈外O 无组籍=backlog 被排除)
+        // 无 active:缺省 board = 非 backlog 全量(onBoard/组籍者,与看板根页一致;圈外O/C 无组籍=backlog 被排除,YPJ-636:C 虽父命中也不跟随)
         assertEquals(listOf("父", "A", "B"), gantt(""))
 
-        // g1 激活:缺省 board = active 成员 A + 祖先父(祖先链不截断);B/圈外O 不在
+        // g1 激活:缺省 board = active 成员 A + 祖先父(祖先链不截断);B/圈外O 不在;C 父命中但不跟随(YPJ-636)
         authed
             .post()
             .uri("/api/projects/SCO/groups/$g1/actions/start")
@@ -180,8 +182,18 @@ class GanttApiTest : AbstractApiTest() {
             .isOk()
         assertEquals(listOf("父", "A"), gantt(""))
 
-        // group 多选 g1,g2 → 并集 A,B + 祖先父;圈外O 仍不在
-        assertEquals(listOf("父", "A", "B"), gantt("?scope=group&scopeIds=$g1,$g2"))
+        // 回归:父子同组(C 也入 g1)→ C 自身在命中集,照常显示(树不断,YPJ-636)
+        authed
+            .put()
+            .uri("/api/items/${c["itemId"].asText()}/group-membership")
+            .body(mapOf("groupId" to g1, "groupType" to "sprint"))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        assertEquals(listOf("父", "A", "C"), gantt(""))
+
+        // group 多选 g1,g2 → 并集 A,C,B + 祖先父;圈外O 仍不在(C 在 g1,YPJ-636 回归段已入组)
+        assertEquals(listOf("父", "B", "A", "C"), gantt("?scope=group&scopeIds=$g1,$g2"))
 
         // milestone 范围:挂 A → A + 祖先父
         val ms =
@@ -206,8 +218,8 @@ class GanttApiTest : AbstractApiTest() {
             .isOk()
         assertEquals(listOf("父", "A"), gantt("?scope=milestone&scopeIds=$ms"))
 
-        // all 兜底:4 行
-        assertEquals(listOf("父", "A", "B", "圈外O"), gantt("?scope=all"))
+        // all 兜底:5 行
+        assertEquals(listOf("父", "B", "A", "C", "圈外O"), gantt("?scope=all"))
 
         // 负例:坏 scope 400 / group 无 scopeIds 400 / 坏 scopeId 404 / group 好格式不存在 404
         authed.get().uri("/api/projects/SCO/gantt?scope=foo").exchange().expectStatus().isBadRequest()

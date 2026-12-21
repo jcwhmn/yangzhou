@@ -70,6 +70,16 @@ Authorization: Bearer {{token}}
     client.global.set("statusTo", response.body.statuses[1].name);
  %}
 
+### 项目状态 id 存变量(YPJ-635/spec 0377 用:Done/todo)
+GET {{host}}/api/projects/{{pkey}}
+Authorization: Bearer {{token}}
+
+> {%
+    const ss = response.body.statuses;
+    client.global.set("doneStatusId", ss.find(x => x.name === "Done").statusId);
+    client.global.set("todoStatusId", ss.find(x => x.name === "To Do").statusId);
+ %}
+
 ### 项目级聚合(YPJ-580 S2/spec 0344:详情页首屏 7 项一次取回——project/attributes/sprints/milestones/itemTypes/members/labels)
 GET {{host}}/api/projects/{{pkey}}/meta
 Authorization: Bearer {{token}}
@@ -81,6 +91,89 @@ Authorization: Bearer {{token}}
 ### 甘特范围(scope 五选;YPJ-220/spec 0141)
 GET {{host}}/api/projects/{{pkey}}/gantt?scope=all
 Authorization: Bearer {{token}}
+
+### [YPJ-636/spec 0141 修订] board 范围:命中行的离板子票不再跟随(父命中、子无组籍 → 只见父)——节内自建专用项目,不碰全局 fixture
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "G36{{run}}",
+  "name": "636 keep {{run}}"
+}
+
+> {% client.global.set("pk636", response.body.key); %}
+
+### 建专用 sprint 组类型(新项目不种子 timed level-1,不建则建组失败)
+POST {{host}}/api/projects/{{pk636}}/group-types
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "typeKey": "sprint", "name": "Sprint", "timed": true }
+
+### 建专用 sprint 组
+POST {{host}}/api/projects/{{pk636}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "S636-{{run}}"
+}
+
+> {% client.global.set("g636", response.body.groupId); %}
+
+### 建父 item
+### 建子 item(无组籍 = 离板)
+POST {{host}}/api/projects/{{pk636}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "636父 {{run}}"
+}
+
+> {% client.global.set("p636", response.body.itemId); %}
+
+### 建子 item(无组籍 = 离板)
+POST {{host}}/api/projects/{{pk636}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "636子 {{run}}",
+  "parentItemId": "{{p636}}"
+}
+
+> {% client.global.set("c636", response.body.itemId); %}
+
+### 父入组
+PUT {{host}}/api/items/{{p636}}/group-membership
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "groupId": "{{g636}}",
+  "groupType": "sprint"
+}
+
+> {% client.assert(response.status === 200, "父入组应 200,实际 " + response.status); %}
+
+### 激活组
+POST {{host}}/api/projects/{{pk636}}/groups/{{g636}}/actions/start
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 200, "激活组应 200,实际 " + response.status); %}
+
+### 断言:父在、子不跟随
+GET {{host}}/api/projects/{{pk636}}/gantt
+Authorization: Bearer {{token}}
+
+> {%
+    const titles = response.body.rows.map(r => r.title);
+    client.assert(titles.some(t => t.indexOf("636父") === 0), "父命中应显示,实际 " + JSON.stringify(titles));
+    client.assert(!titles.some(t => t.indexOf("636子") === 0), "离板子票不应被父跟随带进(YPJ-636),实际 " + JSON.stringify(titles));
+ %}
 
 ### item 排期时刻级(YPJ-208/spec 0138:date-only 由后端按工作日界默认 09:00/18:00;datetime 原样;handler 存 item208)
 POST {{host}}/api/projects/{{pkey}}/items
@@ -603,6 +696,55 @@ If-None-Match: {{etagItems}}
 ### item 详情
 GET {{host}}/api/items/{{itemId}}
 Authorization: Bearer {{token}}
+
+### [YPJ-635/spec 0377] 重开未再完成 → completedAt null(先完成再回待办,倒挂对消除;旧口径这里会残留旧轮完成时刻)
+### 用节内自建专用 item,不碰全局 {{itemId}}(改共享票状态会污染后续段,QA 打回实锤);断言完自删
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "635 completedAt 专用 item {{pkey}}"
+}
+
+> {% client.global.set("item635", response.body.itemId); %}
+
+### 迁 Done(专用 item)
+### 重开回待办
+PATCH {{host}}/api/items/{{item635}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{doneStatusId}}"
+}
+
+> {% client.assert(response.status === 200, "迁 Done 应 200,实际 " + response.status); %}
+
+### 重开回待办
+PATCH {{host}}/api/items/{{item635}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "statusItemId": "{{todoStatusId}}"
+}
+
+> {% client.assert(response.status === 200, "重开回待办应 200,实际 " + response.status); %}
+
+### 回读 completedAt
+GET {{host}}/api/items/{{item635}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.body.completedAt === null, "重开未再完成 completedAt 应 null(0377),实际 " + response.body.completedAt);
+ %}
+
+### 自清专用 item
+DELETE {{host}}/api/items/{{item635}}
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 200 || response.status === 204, "635 专用 item 自清应成功,实际 " + response.status); %}
 
 ### 详情页首屏聚合(YPJ-580 S3/spec 0344:item + include 指定段;comment/attachments/checklist/dependencies/time/release/nav 与同名端点同形,subitems 是项目全量轻量投影)
 GET {{host}}/api/items/{{itemId}}/detail?include=comments,attachments,checklist,dependencies,time,release,subitems,nav

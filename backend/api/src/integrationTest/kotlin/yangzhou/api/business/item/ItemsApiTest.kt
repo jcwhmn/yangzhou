@@ -973,6 +973,7 @@ class ItemsApiTest : AbstractApiTest() {
             }
             assertNull(byId[c["itemId"].asText()]!!["startedAt"].asTextOrNull()) // 停在起点 → null
             assertNull(byId[d2["itemId"].asText()]!!["startedAt"].asTextOrNull()) // 回退待办 → null(0262 轮次口径,不退回首轮)
+            assertNull(byId[d2["itemId"].asText()]!!["completedAt"].asTextOrNull()) // 0377/YPJ-635:重开未再完成 → null(不再保留旧轮完成时刻,消除倒挂)
             assertEquals("Done", byId[b["itemId"].asText()]!!["status"].asText())
             assertEquals(180L, byId[aid]!!["totalMinutes"].asLong())
         }

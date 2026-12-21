@@ -58,8 +58,9 @@ object LifecycleTimes {
         return out
     }
 
+    /** 0377(YPJ-635):当前轮口径——最后一条 history 的 to ∈ finalIds 才算完成(重开未再完成 → null,与 startedAt 对称)。 */
     fun completedAt(
         histories: List<ItemStatusHistory>,
         finalIds: Set<UUID>,
-    ): Instant? = histories.lastOrNull { it.toStatusObjectId in finalIds }?.createdAt
+    ): Instant? = histories.lastOrNull()?.takeIf { it.toStatusObjectId in finalIds }?.createdAt
 }

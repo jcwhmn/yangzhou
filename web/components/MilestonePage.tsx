@@ -24,6 +24,7 @@ import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { t } from "@/lib/texts";
 import { DateInput } from "@/components/DateInput";
+import { MarkdownBody } from "@/components/MarkdownBody";
 import { PageShell } from "@/components/PageShell";
 import { tokens } from "@/lib/tokens";
 
@@ -439,6 +440,11 @@ export function MilestonePage() {
               {t.milestone.status[m.status as keyof typeof t.milestone.status]}
               {m.targetDate ? ` · ${m.targetDate}` : ""}
             </Typography>
+            {m.description && (
+              <Box sx={{ mt: 0.5 }} data-testid="milestone-description">
+                <MarkdownBody text={m.description} />
+              </Box>
+            )}
           </Box>
           {m.overdue && (
             <Typography
@@ -634,6 +640,8 @@ export function MilestonePage() {
         <TextField
           label={t.milestone.description}
           size="small"
+          multiline
+          minRows={2}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           sx={{ flex: 1, minWidth: 220 }}

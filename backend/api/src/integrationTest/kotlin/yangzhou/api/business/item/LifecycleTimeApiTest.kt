@@ -87,8 +87,9 @@ class LifecycleTimeApiTest : AbstractApiTest() {
         assertEquals(d1["startedAt"].asText(), d2["startedAt"].asText()) // 同一轮:起点不变
     }
 
+    /** 0377(YPJ-635):重开未再完成 → completedAt null;再完成 → 新轮时刻。 */
     @Test
-    fun `B3B5_迁入FINAL记completedAt_重开保留_返工覆盖`() {
+    fun `B3B5_重开未再完成completedAt为null_再完成取新轮`() {
         val authed = bootstrapAndAuth()
         createProject(authed, "LC2", seedSprint = false)
         val (id, _, pair) = seeded(authed, "LC2")
@@ -96,17 +97,16 @@ class LifecycleTimeApiTest : AbstractApiTest() {
 
         patchStatus(authed, id, midId)
         patchStatus(authed, id, finalId)
-        val done1 = dto(authed, id)["completedAt"].asText()
 
-        // 重开:completedAt 保留末次完成(B3)
+        // 重开:上一轮完成时刻不再保留(0377,消除「实际完成早于实际开始」倒挂)
         patchStatus(authed, id, midId)
         val d = dto(authed, id)
-        assertEquals(done1, d["completedAt"].asText())
+        assertTrue(d["completedAt"].isNull, "重开未再完成 completedAt 应为 null")
 
-        // 返工再完成:覆盖为最近(B5)
+        // 返工再完成:新轮时刻
         patchStatus(authed, id, finalId)
         val done2 = dto(authed, id)["completedAt"].asText()
-        assertTrue(done2 >= done1)
+        assertTrue(done2.isNotBlank())
     }
 
     @Test

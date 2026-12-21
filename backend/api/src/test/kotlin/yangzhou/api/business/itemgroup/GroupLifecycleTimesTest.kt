@@ -47,13 +47,14 @@ class GroupLifecycleTimesTest {
         assertEquals(at(40), GroupLifecycleTimes.startedAt(rows(s1, s2, s3, s2), startIds, finalIds))
     }
 
+    /** 0377(YPJ-635):当前轮口径,与 item 侧同改。 */
     @Test
-    fun `completedAt_最近迁入FINAL_reopen未再完成保留上次`() {
+    fun `completedAt_当前轮口径_reopen未再完成null_再完成取新轮`() {
         assertNull(GroupLifecycleTimes.completedAt(rows(s1, s2), finalIds))
         assertEquals(at(30), GroupLifecycleTimes.completedAt(rows(s1, s2, s3), finalIds))
-        // completed→reopen→active:completedAt 保留上次完成时刻
-        assertEquals(at(30), GroupLifecycleTimes.completedAt(rows(s1, s2, s3, s2), finalIds))
-        // 再次完成:取最近
+        // completed→reopen→active:上一轮完成时刻不再保留
+        assertNull(GroupLifecycleTimes.completedAt(rows(s1, s2, s3, s2), finalIds))
+        // 再次完成:新一轮时刻
         assertEquals(at(50), GroupLifecycleTimes.completedAt(rows(s1, s2, s3, s2, s3), finalIds))
     }
 }
