@@ -151,6 +151,38 @@ describe("MarkdownBody", () => {
     expect(document.querySelector("h4")).toBeNull();
   });
 
+  // YPJ-632(spec 0381 §4 A1–A3 + 深链展开)
+  it("A1:中文标题 slug 保留中文,作 id", () => {
+    render(<MarkdownBody {...props({ text: "## 验收清单" })} />);
+    expect(screen.getByRole("heading", { level: 2, name: "验收清单" }).id).toBe(
+      "验收清单",
+    );
+  });
+
+  it("A2:同名标题不撞 id,后者加 -1", () => {
+    render(<MarkdownBody {...props({ text: "## 验收清单\n\n## 验收清单" })} />);
+    const ids = screen.getAllByRole("heading", { level: 2 }).map((h) => h.id);
+    expect(ids).toEqual(["验收清单", "验收清单-1"]);
+  });
+
+  it("A3:英文标题小写、空白转 -", () => {
+    render(<MarkdownBody {...props({ text: "## Acceptance List" })} />);
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Acceptance List" }).id,
+    ).toBe("acceptance-list");
+  });
+
+  it("A4:带 hash 进入时长描述初始即展开(深链目标不被折叠藏掉)", () => {
+    window.location.hash = "#验收清单";
+    const text = "字".repeat(900) + "\n\n## 验收清单";
+    render(<MarkdownBody {...props({ text })} />);
+    expect(screen.queryByRole("button", { name: "展开" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "验收清单" }).id).toBe(
+      "验收清单",
+    );
+    window.location.hash = "";
+  });
+
   it("MS3:不传 onGetUrl/attachments 不崩,附件 URL 降级短 id + missing 提示(YPJ-630)", async () => {
     const { t } = await import("@/lib/texts");
     render(
