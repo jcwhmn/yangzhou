@@ -123,10 +123,10 @@ web/lib/markdownSanitize.ts            # rehype-sanitize schema(从 SRS §4.1 �
 ## 6. As-built
 
 - **2026-12-23 实现**:与 spec 相符;差异两处——
-  1. **Turbopack 根放宽**:`next.config.mjs` 加 `turbopack: { root: ".." }`(web 根之外 import 仓库根 `content-policy.json` 必需,单源不复制);构建/单测/e2e distDir 互不踩,已验证 `next build` 绿。
+  1. **content-policy 阈值接入(修正稿)**:初版 import 仓库根 `content-policy.json` + `turbopack: { root: ".." }`,本地全绿但 **Docker 构建上下文只有 `web/`,镜像内 `next build` 必挂**(QA 复测打回实锤)。终稿:`web/lib/contentPolicy.snapshot.json` 同步快照 + `contentPolicySnapshot.test.ts` 漂移守卫(比对仓库根原件;Docker 只跑 next build 不跑 vitest,不受影响);turbopack hack 已撤。快照非手编第二源,由守卫测试锁同步。
   2. **autolink 与附件切段冲突**:markdown autolink 先把附件规范 URL 变成 `<a>`,叶子切段够不到 → `a` 组件拦截 href 命中规范形态时直接渲染文件名按钮(抽出共用 `AttachmentLink`)。另:链接文本不过切段(autolink 文本是 URL,切段会嵌套 `<a>`)。
 - **详情页接入点**(⚠ 待用户复核):原附件引用预览仅正文含规范 URL 时渲染;接 MarkdownBody 后**恒渲染**(门控取消——纯 Markdown 的标题/表格不渲染就等于没接)。TextField 编辑态零改动。
 - **first-load 增量**(同口径复量):17 chunk 不变,raw 595→752.7KB,gzip **193→241.8KB(+48.8KB)**,与 spike 估计 51.3KB 吻合。
-- **测试**:M1–M9 + S1 共 13 用例绿;`npm test` 1233 全绿(AttachmentRefBody 既有测试回归绿);`tsc --noEmit` 0 错;`visual-lint` 6 pass;`ratio` 16.31 ≥ 8 PASS(后端 XML 取主 checkout,本票不动后端)。
+- **测试**:M1–M9 + S1 共 13 用例绿;修正后 `npm test` 1234 全绿(AttachmentRefBody 既有测试回归绿);`tsc --noEmit` 0 错;`visual-lint` 6 pass;`ratio` 16.32 ≥ 8 PASS(后端 XML 取主 checkout,本票不动后端)。
 - 本地未跑 e2e/QA(playwright 归 QA);手测档见票面验证清单。
 (完工后补)
