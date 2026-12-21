@@ -94,6 +94,13 @@ Content-Type: application/json
 
 > {% client.global.set("pk636", response.body.key); %}
 
+### 建专用 sprint 组类型(新项目不种子 timed level-1,不建则建组失败)
+POST {{host}}/api/projects/{{pk636}}/group-types
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "typeKey": "sprint", "name": "Sprint", "timed": true }
+
 ### 建专用 sprint 组
 POST {{host}}/api/projects/{{pk636}}/groups
 Authorization: Bearer {{token}}
