@@ -7904,9 +7904,10 @@ Content-Type: application/json
     client.global.set("item614", response.body.itemId);
     client.test("XSS HTML 载荷应 201 且原样", function () {
         client.assert(response.status === 201, "实际 " + response.status);
-        client.assert(response.body.description.indexOf("<script>alert(1)</script>") >= 0, "X1 被改写:" + response.body.description);
+        // 闭合标签用拼接写:字面量「闭合 script 标签」会被 ijhttp 当 handler 脚本结束标记截断(QA 打回实锤)
+        client.assert(response.body.description.indexOf("<script>alert(1)<" + "/script>") >= 0, "X1 被改写:" + response.body.description);
         client.assert(response.body.description.indexOf("<img src=x onerror=alert(1)>") >= 0, "X2 被改写:" + response.body.description);
-        client.assert(response.body.description.indexOf("<iframe src=//evil></iframe>") >= 0, "X6 被改写:" + response.body.description);
+        client.assert(response.body.description.indexOf("<iframe src=//evil><" + "/iframe>") >= 0, "X6 被改写:" + response.body.description);
     });
 %>
 
