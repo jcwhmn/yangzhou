@@ -296,3 +296,11 @@ QA Runner 判定 `通过 13/18`,我这条 e2e 全红:**strict mode violation**�
 修:描述区编辑按钮加 `data-testid="desc-edit"`(e2e 用 testid 定位,不再靠文案撞车);e2e 5 例改用它。
 
 **这次实跑了 e2e**(打 8082 test 容器,`web/` 下 `npx playwright test e2e/description-editor.spec.ts`):**18 passed**(本文件 5 + auth 依赖 13),1.4 分钟。教训记下:**开发不跑 e2e 的前提是 e2e 已有人跑过;自己新写的 spec 首次必须本地跑一遍**,否则必吃 strict-mode / 定位器这类只有真浏览器才暴露的红。
+
+### 返工 2(手测打回,2026-12-22)
+
+手测(agent 代做,dev 8081/3001,构建 `f1ac0fc7`)判定不通过,唯一实锤缺陷:**引用块编辑器与只读外观不一致**。编辑区 `DescriptionEditor.tsx` 有 `borderLeft:3 + divider + pl:1.5 + text.secondary`,只读侧 `MarkdownBody.tsx` 的 `components` 映射**没有 blockquote 覆盖** → 走浏览器默认,无竖线、无次要色。侧栏/评论区的 Markdown 只读渲染同样受益于这次补齐。
+
+修:`MarkdownBody.tsx` components 加 `blockquote`(镜像编辑器那四条声明,不额外加 margin——编辑器侧同为浏览器默认,保持一致),补单测 M1b(竖线 3px / solid / 左内边距 12px / 颜色与正文不同)。
+
+未测的两条手测(① 中文 IME 选词回车 ② 阻断编辑器 chunk 回退)不属缺陷,仍是人工项。
