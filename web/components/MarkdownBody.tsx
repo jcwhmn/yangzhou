@@ -18,7 +18,7 @@ import { parseAttachmentRefs } from "@/lib/attachmentRefs";
 import { markdownSanitizeSchema } from "@/lib/markdownSanitize";
 import { t } from "@/lib/texts";
 
-import policy from "../../content-policy.json";
+import policy from "../lib/contentPolicy.snapshot.json";
 
 export type MarkdownBodyProps = {
   text: string;
