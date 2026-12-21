@@ -32,6 +32,7 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { resolveBack } from "@/lib/back";
 import { numberPrefix } from "@/lib/subitemNumber";
+import { useConnection } from "@/lib/connection-store";
 import { t } from "@/lib/texts";
 import { sprintAction, assignSprint } from "@/lib/sprints";
 import { getProjectMeta, type ProjectMeta } from "@/lib/projectMeta";
@@ -201,6 +202,9 @@ export default function ItemDetailPage() {
   const [editingDesc, setEditingDesc] = useState(false);
 
   const [descBroken, setDescBroken] = useState(false);
+
+  // spec 0386(YPJ-633 S3):离线(后端不可达)禁保存,恢复后自动可用
+  const offline = useConnection();
 
   const [startDate, setStartDate] = useState("");
 
@@ -1059,7 +1063,7 @@ export default function ItemDetailPage() {
               <Button
                 variant="contained"
                 onClick={editingDesc ? saveDescAndExit : saveBasics}
-                disabled={estInvalid || saving}
+                disabled={estInvalid || saving || offline}
               >
                 {t.item.save}
               </Button>
@@ -1071,6 +1075,11 @@ export default function ItemDetailPage() {
               >
                 {uploadingDesc ? "上传中…" : t.item.attachmentsUpload}
               </Button>
+              {offline && (
+                <Typography variant="body2" color="warning.main">
+                  {t.item.offlineSaveBlocked}
+                </Typography>
+              )}
               <input
                 ref={descPickInput}
                 type="file"

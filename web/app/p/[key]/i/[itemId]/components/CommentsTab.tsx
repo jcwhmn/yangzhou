@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
 
+import { useConnection } from "@/lib/connection-store";
 import { t } from "@/lib/texts";
 
 import { MarkdownBody } from "@/components/MarkdownBody";
@@ -140,6 +141,9 @@ export function CommentsTab({
   onDiscardDraft: () => void;
 }) {
   const blockSend = drafts.some((d) => d.status !== "done");
+
+  // spec 0386(YPJ-633 S3):离线(后端不可达)禁发,恢复后自动可用
+  const offline = useConnection();
   // YPJ-514(spec 0322):点选本地文件按钮——0301 设计了隐式 input 但未接线,本票补上(粘贴链不动)
   const pickInput = useRef<HTMLInputElement>(null);
 
@@ -148,6 +152,12 @@ export function CommentsTab({
       <Typography variant="h6" sx={{ mb: 1 }}>
         评论
       </Typography>
+
+      {offline && (
+        <Typography variant="body2" color="warning.main" sx={{ mb: 1 }}>
+          {t.item.offlineSaveBlocked}
+        </Typography>
+      )}
 
       {/* spec 0386:有草稿只提示不自动回填,避免覆盖用户当前输入 */}
       {pendingDraft !== null && (
@@ -222,7 +232,7 @@ export function CommentsTab({
         <Button
           variant="outlined"
           onClick={onAdd}
-          disabled={!newComment.trim() || blockSend}
+          disabled={!newComment.trim() || blockSend || offline}
         >
           发送
         </Button>

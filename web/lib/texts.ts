@@ -191,6 +191,7 @@ export const t = {
     attachmentsPick: "点选文件",
     attachmentsEmpty: "暂无附件",
     attachmentsDownload: "下载",
+    offlineSaveBlocked: "当前离线,保存已禁用(恢复连接后自动可用)",
     draftPending: "有未发送的草稿",
     draftRecover: "恢复草稿",
     draftDiscard: "丢弃",

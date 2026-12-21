@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { t } from "@/lib/texts";
 import { CommentsTab } from "./CommentsTab";
@@ -50,7 +56,9 @@ function setup(over: Partial<Props> = {}) {
   };
 }
 
-afterEach(() => {
+afterEach(async () => {
+  const { setUp } = await import("@/lib/connection-store");
+  setUp(); // 连接态是模块级单例,逐例复位
   vi.restoreAllMocks();
 });
 
@@ -275,5 +283,27 @@ describe("CommentsTab 草稿提示", () => {
     expect(onRecoverDraft).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: t.item.draftDiscard }));
     expect(onDiscardDraft).toHaveBeenCalled();
+  });
+});
+
+/** spec 0386(YPJ-633 S3):离线(后端不可达)禁发 + 提示;恢复后自动可用。 */
+describe("CommentsTab 离线守卫", () => {
+  it("C3:离线时发送禁用且显示提示;恢复在线后可发", async () => {
+    const { setDown, setUp } = await import("@/lib/connection-store");
+    setDown();
+    const { props, rerender } = setup({ newComment: "要发的评论" });
+    const send = screen.getByRole("button", { name: "发送" });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(t.item.offlineSaveBlocked)).toBeTruthy();
+
+    act(() => setUp());
+    rerender({ newComment: props.newComment as string });
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "发送" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    expect(screen.queryByText(t.item.offlineSaveBlocked)).toBeNull();
   });
 });
