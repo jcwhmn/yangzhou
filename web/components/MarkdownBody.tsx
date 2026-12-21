@@ -143,7 +143,7 @@ function heading(tag: "h1" | "h2" | "h3") {
   };
 }
 
-/** 代码块:等宽 + 横滚 + 复制按钮(clipboard 失败静默) */
+/** 代码块:等宽 + 横滚 + 复制按钮(clipboard 失败静默);底色/边框与正文区分(spec 0384,仅主题令牌) */
 function Pre({ children }: { children?: ReactNode }) {
   const ref = useRef<HTMLPreElement>(null);
   const [copied, setCopied] = useState(false);
@@ -162,9 +162,24 @@ function Pre({ children }: { children?: ReactNode }) {
       >
         {copied ? t.markdown.copied : t.markdown.copyCode}
       </Button>
-      <pre ref={ref} style={{ overflowX: "auto", margin: 0, paddingRight: 96 }}>
+      <Box
+        component="pre"
+        ref={ref}
+        sx={{
+          m: 0,
+          p: 1.5,
+          pr: 12, // 复制按钮占位(96px)
+          overflowX: "auto",
+          bgcolor: "action.hover",
+          border: 1,
+          borderColor: "divider",
+          borderRadius: 1,
+          // 块内 code 不再叠行内底色/内边距(底色由 pre 承担)
+          "& code": { bgcolor: "transparent", p: 0, borderRadius: 0 },
+        }}
+      >
         {children}
-      </pre>
+      </Box>
     </Box>
   );
 }
