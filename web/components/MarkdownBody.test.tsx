@@ -150,4 +150,14 @@ describe("MarkdownBody", () => {
     expect(screen.getByText("四级标题")).toBeTruthy();
     expect(document.querySelector("h4")).toBeNull();
   });
+
+  it("MS3:不传 onGetUrl/attachments 不崩,附件 URL 降级短 id + missing 提示(YPJ-630)", async () => {
+    const { t } = await import("@/lib/texts");
+    render(
+      <MarkdownBody text="见 https://x.example/api/items/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/attachments/11111111-1111-1111-1111-111111111111" />,
+    );
+    expect(screen.getByText("11111111")).toBeTruthy();
+    fireEvent.click(screen.getByText("11111111"));
+    expect(await screen.findByText(t.item.attachmentRefMissing)).toBeTruthy();
+  });
 });

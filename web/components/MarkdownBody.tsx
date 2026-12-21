@@ -22,15 +22,20 @@ import policy from "../lib/contentPolicy.snapshot.json";
 
 export type MarkdownBodyProps = {
   text: string;
-  onGetUrl: (attachmentId: string) => Promise<string>;
-  attachments: { attachmentId: string; filename: string }[];
+  /** spec 0380:milestone/close_note 无附件上下文,可缺省——缺省时附件 URL 点击显「附件不存在」 */
+  onGetUrl?: (attachmentId: string) => Promise<string>;
+  attachments?: { attachmentId: string; filename: string }[];
 };
 
 /** 叶子层切段渲染所需的上下文(spec 0378 §3.1:附件引用不回退,复用 parseAttachmentRefs 三型逻辑) */
-const LeafCtx = createContext<
-  Pick<MarkdownBodyProps, "onGetUrl" | "attachments">
->({
-  onGetUrl: async () => "",
+/** 叶子层切段渲染所需的上下文(spec 0378 §3.1:附件引用不回退,复用 parseAttachmentRefs 三型逻辑);值恒完整,可选性只在 props 层(spec 0380) */
+const LeafCtx = createContext<{
+  onGetUrl: (attachmentId: string) => Promise<string>;
+  attachments: { attachmentId: string; filename: string }[];
+}>({
+  onGetUrl: async () => {
+    throw new Error("no attachment context");
+  },
   attachments: [],
 });
 /** 标题 slug 去重计数(每次渲染一份) */
@@ -262,7 +267,16 @@ export function MarkdownBody({
   const slugs = useMemo(() => new Map<string, number>(), [shown]);
 
   const body = (
-    <LeafCtx.Provider value={{ onGetUrl, attachments }}>
+    <LeafCtx.Provider
+      value={{
+        onGetUrl:
+          onGetUrl ??
+          (async () => {
+            throw new Error("no attachment context");
+          }),
+        attachments: attachments ?? [],
+      }}
+    >
       <SlugCtx.Provider value={slugs}>
         <MarkdownErrorBoundary
           fallback={
