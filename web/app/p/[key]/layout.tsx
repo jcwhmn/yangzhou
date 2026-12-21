@@ -41,6 +41,7 @@ import {
   type TreeSprint,
 } from "@/lib/sprints";
 import { evictProjectMeta, getProjectMeta } from "@/lib/projectMeta";
+import { refreshOnReturn } from "@/lib/refreshOnReturn";
 import { ProjectSettingsDialog } from "@/components/ProjectSettingsDialog";
 
 /** 侧栏只用到这几个字段(YPJ-582 S1:改吃 `meta.milestones`,不再单拉 /milestones)。 */
@@ -313,6 +314,9 @@ export default function ProjectLayout({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  // YPJ-637(spec 0376):外部(API/多端)改组不派发 UI 事件,回页(focus/可见)补拉一次 chrome
+  useEffect(() => refreshOnReturn(() => loadChrome()), [key]);
 
   async function createSprint() {
     try {
