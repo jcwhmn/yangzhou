@@ -5,7 +5,9 @@ import type { Editor } from "@tiptap/core";
 import {
   createHeadlessEditor,
   escapeRawHtml,
+  findTableElement,
   loadMarkdown,
+  moveColumn,
 } from "./descriptionEditor";
 import { GOLDEN, XSS } from "./roundtripFixtures";
 
@@ -287,5 +289,72 @@ describe("工具栏命令(§2.6 命令面)", () => {
     const md = e.getMarkdown();
     const again = open(md);
     expect(again.getJSON()).toEqual(e.getJSON());
+  });
+});
+
+describe("表格控件(§2.9,S3)", () => {
+  /** 第 row 行第 col 列单元格内的文本位置(doc 首个节点为表格) */
+  function cellPos(e: Editor, row: number, col: number) {
+    const table = e.state.doc.firstChild!;
+    let pos = 1;
+    for (let r = 0; r < row; r += 1) pos += table.child(r).nodeSize;
+    pos += 1;
+    const rowNode = table.child(row);
+    for (let c = 0; c < col; c += 1) pos += rowNode.child(c).nodeSize;
+    return pos + 2;
+  }
+
+  function cellTexts(e: Editor) {
+    const table = e.state.doc.firstChild!;
+    const rows: string[][] = [];
+    for (let r = 0; r < table.childCount; r += 1) {
+      const row = table.child(r);
+      const cells: string[] = [];
+      for (let c = 0; c < row.childCount; c += 1)
+        cells.push(row.child(c).textContent);
+      rows.push(cells);
+    }
+    return rows;
+  }
+
+  it("findTableElement:光标在表格内返回表格 DOM,表格外返回 null", () => {
+    const e = open(GOLDEN.G2);
+    e.commands.setTextSelection(cellPos(e, 0, 0));
+    expect(findTableElement(e)?.tagName).toBe("TABLE");
+    const plain = open("正文");
+    plain.commands.setTextSelection(1);
+    expect(findTableElement(plain)).toBeNull();
+  });
+
+  it("右移列:逐行交换单元格(表头/正文单元格类型保持一致)", () => {
+    const e = open(GOLDEN.G2);
+    e.commands.setTextSelection(cellPos(e, 1, 0));
+    expect(moveColumn(e, 1)).toBe(true);
+    expect(cellTexts(e)).toEqual([
+      ["列B", "列A"],
+      ["2", "1"],
+      ["4", "3"],
+    ]);
+    expect(JSON.stringify(e.getJSON())).toContain("tableHeader");
+  });
+
+  it("左移列回到原位;边界不动作", () => {
+    const e = open(GOLDEN.G2);
+    e.commands.setTextSelection(cellPos(e, 1, 0));
+    moveColumn(e, 1);
+    moveColumn(e, -1);
+    expect(cellTexts(e)[1]).toEqual(["1", "2"]);
+    // 已到最左再左移 = 不动
+    const before = JSON.stringify(e.getJSON());
+    expect(moveColumn(e, -1)).toBe(false);
+    expect(JSON.stringify(e.getJSON())).toBe(before);
+  });
+
+  it("移列后序列化 Markdown 列序正确", () => {
+    const e = open(GOLDEN.G2);
+    e.commands.setTextSelection(cellPos(e, 1, 0));
+    moveColumn(e, 1);
+    const md = e.getMarkdown();
+    expect(md.indexOf("列B")).toBeLessThan(md.indexOf("列A"));
   });
 });

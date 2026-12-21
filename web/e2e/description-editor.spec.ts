@@ -120,3 +120,31 @@ test("粘贴 HTML:h4 封顶 h3、粗体/列表保留、脚本与图片被剥离"
     }),
   ).toBeVisible();
 });
+
+test("表格浮动控件:插入行/右移列后可保存,列序写进描述", async ({
+  page,
+  projectKey,
+}) => {
+  const itemId = await apiCreateItem(projectKey, "615 表格控件", {
+    description: "| 列A | 列B |\n| --- | --- |\n| 1 | 2 |",
+  });
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await expect(editor(page).locator("table")).toHaveCount(1);
+
+  const rows = editor(page).locator("table tr");
+  const before = await rows.count();
+  // 光标放进数据格 → 浮动控件出现
+  await editor(page).locator("td").first().click();
+  await expect(page.getByRole("toolbar", { name: "表格操作" })).toBeVisible();
+  await page.getByRole("button", { name: "下方插入行" }).click();
+  await expect(rows).toHaveCount(before + 1);
+
+  await editor(page).locator("td").first().click();
+  await page.getByRole("button", { name: "右移列" }).click();
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
+
+  // 只读渲染区:表头首列变 列B(列序已写入 Markdown)
+  const preview = page.getByTestId("markdown-body").first();
+  await expect(preview.locator("th").first()).toHaveText("列B");
+});

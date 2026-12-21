@@ -2,7 +2,7 @@
 
 /** YPJ-615(spec 0385 S1):描述 Markdown 混合编辑器(Tiptap 3.35.3)。
  *  只被 next/dynamic({ssr:false}) 载入 —— 编辑器包(gzip ~166KB)不得进详情页首屏。 */
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Box, Button, ToggleButton, Tooltip } from "@mui/material";
 import ChecklistIcon from "@mui/icons-material/Checklist";
 import CodeIcon from "@mui/icons-material/Code";
@@ -22,8 +22,10 @@ import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { t } from "@/lib/texts";
 import {
   descriptionExtensions,
+  findTableElement,
   loadMarkdown,
 } from "@/lib/content/descriptionEditor";
+import TableControls from "./TableControls";
 
 type Props = {
   /** 初始 Markdown(只在挂载时读一次;编辑中值由本组件 onUpdate 回传页面) */
@@ -130,6 +132,20 @@ export default function DescriptionEditor({
       canRedo: !!editor?.can().redo(),
     }),
   });
+
+  // §2.9:光标在表格内 → 定位浮动控件;光移出/表格删除即收起
+  const [tableEl, setTableEl] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!editor) return;
+    const sync = () => setTableEl(findTableElement(editor));
+    editor.on("selectionUpdate", sync);
+    editor.on("update", sync);
+    sync();
+    return () => {
+      editor.off("selectionUpdate", sync);
+      editor.off("update", sync);
+    };
+  }, [editor]);
 
   if (!editor) return <Box sx={{ height: 240 }} />;
 
@@ -335,6 +351,8 @@ export default function DescriptionEditor({
       >
         <EditorContent editor={editor} />
       </Box>
+
+      {tableEl && <TableControls editor={editor} tableEl={tableEl} />}
     </Box>
   );
 }

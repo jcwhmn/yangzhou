@@ -1,6 +1,8 @@
 /** YPJ-615(spec 0385 §2.3/§2.5):描述编辑器的扩展清单与载入清洗真相源。
  *  纯逻辑(无 React):页面动态组件与 vitest 共用同一套扩展,测试与生产不许各写一份。 */
 import { Editor, type Extensions } from "@tiptap/core";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import { TextSelection } from "@tiptap/pm/state";
 import { Markdown } from "@tiptap/markdown";
 import { StarterKit } from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
@@ -76,4 +78,75 @@ export function createHeadlessEditor(md = ""): Editor {
   });
   if (md) loadMarkdown(editor, md);
   return editor;
+}
+
+/** 当前光标所在的表格 DOM 元素(null = 不在表格内,spec 0385 §2.9)。
+ *  prosemirror-tables 把表格包在 `.tableWrapper` div 里,取里层的 `<table>` 定位。 */
+export function findTableElement(editor: Editor): HTMLElement | null {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    if ($from.node(depth).type.name !== "table") continue;
+    const dom = editor.view.nodeDOM($from.before(depth));
+    if (!(dom instanceof HTMLElement)) return null;
+    return dom.tagName === "TABLE"
+      ? dom
+      : dom.querySelector<HTMLElement>("table");
+  }
+  return null;
+}
+
+/** 列左/右移(Tiptap 无内置命令,spec 0385 §2.9):逐行整行重建交换两格。
+ *  单元格类型不一致(表头 ↔ 正文)时不换,避免破坏 schema;换完把光标放回同一格的新位置。 */
+export function moveColumn(editor: Editor, dir: -1 | 1): boolean {
+  const { $from } = editor.state.selection;
+  let depth = -1;
+  for (let d = $from.depth; d > 0; d -= 1) {
+    if ($from.node(d).type.name === "table") {
+      depth = d;
+      break;
+    }
+  }
+  if (depth < 0) return false;
+  const table = $from.node(depth);
+  const tablePos = $from.before(depth);
+  const rowIndex = $from.index(depth);
+  const index = $from.index(depth + 1); // table > row > cell:取行内列号
+  const caret = $from.parentOffset;
+  const target = index + dir;
+  const tr = editor.state.tr;
+  let rowPos = tablePos + 1;
+  for (let r = 0; r < table.childCount; r += 1) {
+    const row = table.child(r);
+    if (target < 0 || target >= row.childCount) return false;
+    const cells: PMNode[] = [];
+    for (let c = 0; c < row.childCount; c += 1) cells.push(row.child(c));
+    if (cells[index].type !== cells[target].type) return false;
+    [cells[index], cells[target]] = [cells[target], cells[index]];
+    tr.replaceWith(
+      rowPos,
+      rowPos + row.nodeSize,
+      row.type.create(row.attrs, cells),
+    );
+    rowPos += row.nodeSize; // 交换后行尺寸不变,后续行位置稳定
+  }
+  editor.view.dispatch(tr);
+
+  // 整行被 replace → 原光标位置失效:显式放回同一格、同列偏移处(仅选区事务,不算编辑)
+  const after = editor.state.doc.nodeAt(tablePos);
+  const row = after?.child(rowIndex);
+  const cell = row?.child(target);
+  if (!after || !row || !cell) return true;
+  let pos = tablePos + 1;
+  for (let r = 0; r < rowIndex; r += 1) pos += after.child(r).nodeSize;
+  pos += 1;
+  for (let c = 0; c < target; c += 1) pos += row.child(c).nodeSize;
+  const inner = cell.childCount > 0 ? cell.child(0).content.size : 0;
+  const next = TextSelection.create(
+    editor.state.doc,
+    pos + 1 + Math.min(caret, inner),
+  );
+  editor.view.dispatch(
+    editor.state.tr.setSelection(next).setMeta("addToHistory", false),
+  );
+  return true;
 }

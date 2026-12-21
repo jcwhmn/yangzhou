@@ -794,6 +794,20 @@ export const t = {
       undo: "撤销",
       redo: "重做",
     },
+    // YPJ-615 §2.9:表格浮动控件
+    tableToolbar: "表格操作",
+    tableTool: {
+      addRowBefore: "上方插入行",
+      addRowAfter: "下方插入行",
+      addColBefore: "左侧插入列",
+      addColAfter: "右侧插入列",
+      deleteRow: "删除行",
+      deleteCol: "删除列",
+      moveColLeft: "左移列",
+      moveColRight: "右移列",
+      toggleHeader: "表头行切换",
+      deleteTable: "删除表格",
+    },
   },
   itemTypes: {
     title: "Item 类型",

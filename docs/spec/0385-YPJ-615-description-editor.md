@@ -258,3 +258,12 @@ const DescriptionEditor = dynamic(() => import("./components/description/Descrip
 - 实锤:粘贴 `<h4>/<script>/<iframe>/<img onerror>/<meta>/style/class/on*` → 文档只留 schema 内节点,h4 落 h3,script/img/meta 全无;`<table>` 的 `style="min-width:25px"` 是 ProseMirror 自己补的,不属污染。
 - 快捷输入(§2.7)的 P5 真路径单测**已在 S1 随扩展一起交付**(`handleTextInput` 逐字注入),S2 未重复造。
 - 验证绿:`tsc` 0 错;`npm test` 1319 例;visual-lint 6/6。
+
+### S3 As-built(表格浮动控件)
+
+- `findTableElement(editor)`:按选区向上找 table 节点 → `view.nodeDOM()`;prosemirror-tables 外包 `.tableWrapper` div,取里层 `<table>` 定位(实锤:nodeDOM 返回 DIV)。
+- `moveColumn(editor, ±1)`:Tiptap 无内置命令,**逐行整行重建**交换两格(表头 ↔ 正文类型不一致时不换,避免破 schema);换完用 `TextSelection.create` 把光标放到同一格的新列(整行 replace 会让原选区失效,不重置则第二次连点移列无效——单测实锤)。序列化后列序正确。
+- 控件:10 个图标按钮(`role="toolbar"` + 中文 `aria-label` + Tooltip),`@floating-ui/dom` `computePosition(placement:"top-start")` + `offset/flip/shift`,滚动/resize 重算;`ResizeObserver` 缺失时(jsdom)退化为一次性定位;定位失败 `catch` 掉,浮条留屏外,不影响编辑。
+- jsdom 补桩两处(仅测试文件内,不污染全局):`Element/Range.prototype.getClientRects`(floating-ui + ProseMirror `scrollToSelection` 都要)。
+- 首屏包未变:36 chunks,final 485.9 KB gzip(§7 的 485.7 → 485.9 = 表格控件仍在编辑器异步 chunk 内,S3 未进首屏)。
+- 验证绿:`tsc` 0 错;`npm test` **1328 例**(新增 9:S1 41+9、S2 +2、S3 单测 4 + 组件 5);visual-lint 6/6;`format:check` 全绿;`next build` 过。e2e 现 4 例(编辑保存/工具栏表格/取消/粘贴/表格控件),未跑(QA 主场)。
