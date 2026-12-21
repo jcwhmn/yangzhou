@@ -87,8 +87,8 @@ class LifecycleTimeApiTest : AbstractApiTest() {
         assertEquals(d1["startedAt"].asText(), d2["startedAt"].asText()) // 同一轮:起点不变
     }
 
-    @Test
     /** 0377(YPJ-635):重开未再完成 → completedAt null;再完成 → 新轮时刻。 */
+    @Test
     fun `B3B5_重开未再完成completedAt为null_再完成取新轮`() {
         val authed = bootstrapAndAuth()
         createProject(authed, "LC2", seedSprint = false)
