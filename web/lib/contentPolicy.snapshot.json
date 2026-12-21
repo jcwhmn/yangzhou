@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "surfaces": {
+    "description": {
+      "maxChars": 50000,
+      "maxHeadingLevel": 3,
+      "maxListDepth": 5,
+      "maxTableRows": 200,
+      "maxTableCols": null,
+      "maxLinks": 200,
+      "maxImages": 50,
+      "maxMentions": 20
+    },
+    "comment": {
+      "maxChars": 20000,
+      "maxHeadingLevel": 3,
+      "maxListDepth": 5,
+      "maxTableRows": 100,
+      "maxTableCols": null,
+      "maxLinks": 50,
+      "maxImages": 20,
+      "maxMentions": 20
+    },
+    "milestone": {
+      "maxChars": 20000,
+      "maxHeadingLevel": 3,
+      "maxListDepth": 5,
+      "maxTableRows": 100,
+      "maxTableCols": null,
+      "maxLinks": 50,
+      "maxImages": 20,
+      "maxMentions": null
+    },
+    "closeNote": {
+      "maxChars": 20000,
+      "maxHeadingLevel": 3,
+      "maxListDepth": 5,
+      "maxTableRows": 100,
+      "maxTableCols": null,
+      "maxLinks": 50,
+      "maxImages": 20,
+      "maxMentions": null
+    }
+  },
+  "linkProtocols": ["http", "https"],
+  "attachmentImagePattern": "^/api/items/[0-9a-fA-F-]{36}/attachments/[0-9a-fA-F-]{36}$",
+  "collapseThreshold": { "chars": 800, "lines": 24 }
+}
