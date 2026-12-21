@@ -82,6 +82,75 @@ Authorization: Bearer {{token}}
 GET {{host}}/api/projects/{{pkey}}/gantt?scope=all
 Authorization: Bearer {{token}}
 
+### [YPJ-636/spec 0141 修订] board 范围:命中行的离板子票不再跟随(父命中、子无组籍 → 只见父)——节内自建专用项目,不碰全局 fixture
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "G36{{run}}",
+  "name": "636 keep {{run}}"
+}
+
+> {% client.global.set("pk636", response.body.key); %}
+
+POST {{host}}/api/projects/{{pk636}}/groups
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "typeKey": "sprint",
+  "name": "S636-{{run}}"
+}
+
+> {% client.global.set("g636", response.body.groupId); %}
+
+POST {{host}}/api/projects/{{pk636}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "636父 {{run}}"
+}
+
+> {% client.global.set("p636", response.body.itemId); %}
+
+POST {{host}}/api/projects/{{pk636}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "636子 {{run}}",
+  "parentItemId": "{{p636}}"
+}
+
+> {% client.global.set("c636", response.body.itemId); %}
+
+PUT {{host}}/api/items/{{p636}}/group-membership
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "groupId": "{{g636}}",
+  "groupType": "sprint"
+}
+
+> {% client.assert(response.status === 200, "父入组应 200,实际 " + response.status); %}
+
+POST {{host}}/api/projects/{{pk636}}/groups/{{g636}}/actions/start
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 200, "激活组应 200,实际 " + response.status); %}
+
+GET {{host}}/api/projects/{{pk636}}/gantt
+Authorization: Bearer {{token}}
+
+> {%
+    const titles = response.body.rows.map(r => r.title);
+    client.assert(titles.some(t => t.indexOf("636父") === 0), "父命中应显示,实际 " + JSON.stringify(titles));
+    client.assert(!titles.some(t => t.indexOf("636子") === 0), "离板子票不应被父跟随带进(YPJ-636),实际 " + JSON.stringify(titles));
+ %}
+
 ### item 排期时刻级(YPJ-208/spec 0138:date-only 由后端按工作日界默认 09:00/18:00;datetime 原样;handler 存 item208)
 POST {{host}}/api/projects/{{pkey}}/items
 Authorization: Bearer {{token}}

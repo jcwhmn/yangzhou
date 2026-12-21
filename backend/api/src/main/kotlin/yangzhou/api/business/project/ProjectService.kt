@@ -395,14 +395,9 @@ class ProjectService(
         }
         val byParent = all.groupBy { effectiveParent(it) }
 
-        // spec 0141:keep = 命中 ∪ 全部后代 ∪ 祖先链(祖先不被过滤截断)
+        // spec 0141(YPJ-636 修订):keep = 命中 ∪ 祖先链(祖先不被过滤截断);后代不再跟随——仍在板的后代自身就在命中集,离板的不带进甘特(与 /board 口径一致)
         val keep = mutableSetOf<UUID>()
-        val stack = ArrayDeque(all.filter { it.objectId in matched }.map { it.objectId })
-        while (stack.isNotEmpty()) {
-            val id = stack.removeLast()
-            if (!keep.add(id)) continue
-            byParent[id]?.forEach { stack.addLast(it.objectId) }
-        }
+        keep.addAll(matched)
         all.filter { it.objectId in keep }.forEach { item ->
             var cursor = effectiveParent(item)
             while (cursor != null && cursor !in keep) {
