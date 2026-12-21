@@ -57,4 +57,11 @@
 
 ## 6. As-built
 
-(实现后补)
+- **实现** = 计划 ±一处:
+  - `hooks/hashScroll.ts` 新增 `scrollToHash(container, hash)`(容器内匹配 id + `scrollIntoView`;畸形编码/不命中返回 false),page.tsx 加 `descRef` + 一次性 effect(`detail.forItem === itemId` 即描述已入 DOM 才滚)。
+  - **计划外加一处(读码后才暴露)**:折叠会截断 `text.slice(0, chars)`,阈值之后的标题根本不在 DOM → 深链必落空。修法:`MarkdownBody` 的 `expanded` 初始值改惰性 `!!window.location.hash`(带 hash 进入时长描述即展开)。便宜但副作用:任意 hash 都会让长描述初始展开(包括非标题 hash),记为 shortcut: 不做「hash 是否命中标题」的预判,若观感被反映再收窄。
+- **slug 零改动**:613 已交付(A1–A3 只补断言即成文)。
+- **单测**:8 新用例(A1–A3 + A4 深链展开入 MarkdownBody.test;DL1–DL4 入 hashScroll.test),全量 1256/1256 绿。
+- **真机验证(dev 8081 + next dev 3010,探针票事后删除)**:长描述(>800 字,`## 验收清单` 在阈值后)+ `#验收清单` → 标题 `top:0`、`scrollY:1546`、无「展开」按钮;刷新后落点不变;不存在 hash → `scrollY:0` 不报错。
+- **环境坑(本 checkout 特有)**:`web/node_modules` 残留两份 stale 副本(@testing-library/react・@mui/material 各 2个哈希目录,@types/react 19.3.0 旧档)→ 281 个 isolation 类假红(cleanup 不生效);`rm -rf node_modules && pnpm install --frozen-lockfile` 后转 1256 全绿。
+- **门禁**:`npm test` 1256/1256、`tsc` 0 错、`format:check` 绿、`visual-lint` 6/6、ratio 2927/180 = 16.26 ≥ 8(后端零 diff,XML 借主 checkout)。

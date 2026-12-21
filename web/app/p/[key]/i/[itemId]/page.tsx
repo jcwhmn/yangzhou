@@ -58,6 +58,7 @@ import {
 import { RequirementsDialog } from "./components/RequirementsDialog";
 import { AttachmentsTab } from "./components/AttachmentsTab";
 import { MarkdownBody } from "@/components/MarkdownBody";
+import { scrollToHash } from "./hooks/hashScroll";
 import { CommentsTab } from "./components/CommentsTab";
 import { ActivityTab } from "./components/ActivityTab";
 import { FeasibilityTab } from "./components/FeasibilityTab";
@@ -302,6 +303,17 @@ export default function ItemDetailPage() {
 
     setBack(resolveBack(from, key));
   }, [key]);
+
+  // YPJ-632(spec 0381):标题锚点深链——描述异步取回(标题 id 才入 DOM)后滚一次,不命中静默
+  const descRef = useRef<HTMLDivElement>(null);
+  const hashDone = useRef(false);
+  useEffect(() => {
+    if (hashDone.current || detail?.forItem !== itemId) return;
+
+    hashDone.current = true;
+
+    scrollToHash(descRef.current, window.location.hash);
+  }, [detail, itemId]);
 
   const load = useCallback(async () => {
     if (!itemId) return;
@@ -918,7 +930,7 @@ export default function ItemDetailPage() {
             />
 
             {/* YPJ-613(spec 0378):描述展示区统一 Markdown 只读渲染(原附件引用预览,门控取消——纯 Markdown 也要渲染;⚠ 待用户复核观感) */}
-            <Box sx={{ mt: 1 }}>
+            <Box sx={{ mt: 1 }} ref={descRef}>
               <MarkdownBody
                 text={description}
                 onGetUrl={openAttachment}
