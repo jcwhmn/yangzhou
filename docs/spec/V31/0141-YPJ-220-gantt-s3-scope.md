@@ -23,10 +23,11 @@
 | `release` | release_items 挂接的 items | release objectId |
 | `all` | 全部 item(现行为;大项目几乎不用,保留作兜底) | 无 |
 
-### 树形语义(2026-11-18 用户拍板)
+### 树形语义(2026-11-18 用户拍板;⚠ 2026-12-21 YPJ-636 拍板修订:后代不再跟随)
 
-- 命中集 S 解析后,显示集 = **S ∪ S 的全部后代(跟随显示) ∪ 上述各点的祖先链**(祖先链不被过滤截断,PRD R1)。
-- 树序、行字段、汇总条/置灰/blocked 等渲染一概不变——只改行集合。
+- 命中集 S 解析后,显示集 = **S ∪ S 各点的祖先链**(祖先链不被过滤截断,PRD R1)。
+- ~~S 的全部后代跟随显示~~(2026-12-21 YPJ-636 拍板删除):后代若自身仍在命中集(自己也是 active 组员)本就在 S,自然显示;不在 S 的后代 = 已离板(如退回 Backlog),不再被父带进看板甘特——与 `/board`、`listBoardItems` 口径一致(同一概念一个口径)。父在、子全离板 → 父行不画子。
+- 树序、行字段、汇总条/置灰/blocked 等渲染一概不变——只改行集合。包络/排序可见子孙(byParentKept)与历史下推同步吃收缩后的 keep。
 
 ### 前端
 
@@ -62,7 +63,7 @@
      - `group` → 逐个 scopeId 校验(404)→ 叶组直取 memberships;非叶组递归收集叶后代组成员并集;多选取并集;
      - `milestone`/`release` → 各自 404 校验 → `milestoneItems`/`releaseItems` 按 milestoneObjectId/releaseObjectId 取 itemObjectId 集;
      - `all` → 全集;未知 scope → 400。
-   - 过滤:`val matched = all.filter { it.objectId in S }`;显示集 = matched + 后代(matched 的 objectId 沿 parentObjectId 向下收集)+ 祖先(effectiveParent 链向上收集);集合求并后仍按现有 `walk` 树序输出(实现:先算 keep 集合,`walk` 内跳过不在 keep 的分支)。
+   - 过滤:`val matched = all.filter { it.objectId in S }`;显示集 = matched + 祖先(effectiveParent 链向上收集;~~后代跟随~~已删,YPJ-636);集合求并后仍按现有 `walk` 树序输出(实现:先算 keep 集合,`walk` 内跳过不在 keep 的分支)。
 3. DTO 不变(GanttRow 字段零改动)。
 4. `backend/script/api.http` gantt 区块补 5 个 scope 变体 + 负例(坏 scope、坏 scopeId)。
 
@@ -77,7 +78,7 @@
 
 ## 三、手工测试用例(用户 build/debug 阶段)
 
-1. 缺省打开甘特(项目有 active group):只显示 active 组成员 + 祖先 + 后代;URL 无参数。
+1. 缺省打开甘特(项目有 active group):只显示 active 组成员 + 祖先(不再带离板后代,YPJ-636);URL 无参数。
 2. 切 group 范围:多选两个叶层组 → 两组成员并集都在;选父层组:整棵子树成员都在。
 3. 切 milestone 范围:只见挂接 items 树;release 同理。
 4. 切「全部」:回到全量(219 现象复现,预期内)。
@@ -88,7 +89,8 @@
 
 ## 四、As-built(2026-11-18)
 
-- 后端:契约变更(缺省 board)按 §一落地;`ItemGroupService.boardItemObjectIds/groupMemberItemObjectIds`、`ProjectService.resolveScope`(keep=命中∪后代∪祖先链,树序不变)与设计一致;GanttApiTest 新用例组覆盖 board 祖先链/group 并集/milestone/all/负例,集成绿。
+- 后端:契约变更(缺省 board)按 §一落地;`ItemGroupService.boardItemObjectIds/groupMemberItemObjectIds`、`ProjectService.resolveScope`(~~keep=命中∪后代∪祖先链~~ keep=命中∪祖先链,树序不变;YPJ-636 修订)与设计一致;GanttApiTest 新用例组覆盖 board 祖先链/group 并集/milestone/all/负例,集成绿。
+- **YPJ-636 As-built(2026-12-21)**:keep 删后代跟随(见 §树形语义修订);`ProjectService.gantt` 删后代 BFS 循环;GanttApiTest 补「父命中、子退回 Backlog(无组籍)→ board 只见父」「父子同组 → 都见」用例。已发布语义变更(显要):board/group 范围下,命中行的离板后代不再出现在响应中。
 - 前端(gantt/page.tsx):scope 五选 + group 多选(disableCloseOnSelect)/milestone/release 单选,未选完不发请求;工况持久化改为 state 变化即落盘(scope/scopeIds/zoom/center/scroll),并加 load 序号守卫(过期响应丢弃);轴锚定父行取子孙并集(忽略父自有日期);无 due 条不外延到轴末端(起点小标记);行内/未排期桶标题包 Link 进详情。
 - 过程修复三案(A13 台账):MUI 多选 closeOnSelect、工况只在滚动落盘、慢响应覆盖新范围;外加 MUI Menu 淡入期吞点击(e2e pickScope 等 300ms)。
 - e2e:gantt.spec 11 例(新 5:范围过滤/工况跨页/标题链接/父不撑轴/无 due 小标记)、board.spec 14 例(2 例切 scope=all),全绿。
