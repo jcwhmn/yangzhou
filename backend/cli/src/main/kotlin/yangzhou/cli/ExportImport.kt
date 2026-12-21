@@ -1,6 +1,10 @@
 package yangzhou.cli
 
 import tools.jackson.databind.json.JsonMapper
+import yangzhou.markdown.ContentPolicy
+import yangzhou.markdown.ContentSurface
+import yangzhou.markdown.MarkdownContentValidator
+import yangzhou.markdown.MarkdownPlainText
 import java.io.File
 
 /**
@@ -12,6 +16,22 @@ import java.io.File
 object ExportImport {
 
     private val mapper = JsonMapper.builder().build()
+
+    // YPJ-612(spec 0373 §3.8):导入前用**同一份策略**本地预检,不合规的内容降级为纯文本,不整批失败
+    private val policy = ContentPolicy.load()
+    private val contentValidator = MarkdownContentValidator(policy)
+
+    /** 返回(落库用值, 是否降级)。降级路径:Markdown → 纯文本(仍超限则按 code points 截断)。 */
+    fun sanitizeDescription(raw: String?): Pair<String?, Boolean> {
+        val desc = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null to false
+        if (contentValidator.validate(ContentSurface.DESCRIPTION, desc).isEmpty()) return desc to false
+        val maxChars = policy.surface(ContentSurface.DESCRIPTION.policyKey).maxChars
+        var plain = MarkdownPlainText.render(desc)
+        if (plain.codePointCount(0, plain.length) > maxChars) {
+            plain = plain.substring(0, plain.offsetByCodePoints(0, maxChars)).trimEnd()
+        }
+        return plain to true
+    }
 
     // ---------- JSON ----------
 
@@ -167,12 +187,14 @@ object ExportImport {
                         mapOf<String, Any?>("attribute" to attr, "minLevel" to level.toInt())
                     }
                 }
+            val (description, downgraded) = sanitizeDescription(row[descCol])
+            if (downgraded) println("⚠ 第 ${rows.indexOf(row) + 1} 行「$title」描述超出内容规范,已降级为纯文本导入")
             val body = api.json(
                 "POST",
                 "/api/projects/$key/items",
                 mapOf(
                     "title" to title,
-                    "description" to row[descCol]?.trim()?.takeIf { d -> d.isNotEmpty() },
+                    "description" to description,
                     "type" to (row[typeCol]?.trim()?.takeIf { it.isNotEmpty() } ?: "task"),
                     "requirements" to requirements,
                 ),

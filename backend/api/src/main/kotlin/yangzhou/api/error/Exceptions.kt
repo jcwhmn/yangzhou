@@ -9,8 +9,10 @@ class ConflictException(
     message: String,
 ) : RuntimeException(message)
 
+/** YPJ-612(spec 0373 §3.5):带字段级错误(fields 键 = 请求字段名);形状与 Bean Validation 的 400 一致。 */
 class BadRequestException(
     message: String,
+    val fields: Map<String, String>? = null,
 ) : RuntimeException(message)
 
 class ForbiddenException(

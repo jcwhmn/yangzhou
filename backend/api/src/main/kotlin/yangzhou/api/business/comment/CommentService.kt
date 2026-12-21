@@ -6,6 +6,9 @@ import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.business.member.MemberService
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.general.requireValid
+import yangzhou.markdown.ContentSurface
+import yangzhou.markdown.MarkdownContentValidator
 import yangzhou.persistence.Attachment
 import yangzhou.persistence.Comment
 import yangzhou.persistence.repository.AttachmentRepository
@@ -26,6 +29,8 @@ class CommentService(
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
     private val notificationService: yangzhou.api.business.notification.NotificationService,
     private val attachments: AttachmentRepository,
+    // YPJ-612(spec 0373):评论走同一套内容校验
+    private val contentValidator: MarkdownContentValidator,
 ) {
     data class CommentDto(
         val commentId: UUID,
@@ -71,6 +76,7 @@ class CommentService(
     ): CommentDto {
         val item = itemRepo.findByObjectId(itemObjectId) ?: throw NotFoundException("item 不存在")
         projectGuard.requireMember(item.projectObjectId) // 行 12:评论项目内成员可作业
+        contentValidator.requireValid(ContentSurface.COMMENT, body, "body") // YPJ-612:落库前 fail-fast
         val member = memberService.current()
         // 预挂附件校验:同 item 且未被其它评论占用(fail-fast;链接在评论落库后回填)
         val linked = attachmentIds.map { id ->

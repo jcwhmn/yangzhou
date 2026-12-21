@@ -34,6 +34,10 @@ import kotlin.test.assertNull
 
 /** YPJ-89 单测补齐:MilestoneService(状态机:单 in_progress/终态不可变);YPJ-170 徽标/描述/负责人/终态删除守卫。 */
 class MilestoneServiceUnitTest {
+
+/** YPJ-612:校验器用仓库策略的真实实例(纯函数,无需 mock)。 */
+    private fun realContentValidator() = yangzhou.markdown.MarkdownContentValidator(yangzhou.markdown.ContentPolicy.load())
+
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val milestones = mockk<MilestoneRepository>(relaxed = true)
     private val members = mockk<MemberRepository>(relaxed = true)
@@ -46,7 +50,7 @@ class MilestoneServiceUnitTest {
     private val memberService = mockk<yangzhou.api.business.member.MemberService>(relaxed = true)
     private val service =
         MilestoneService(
-            projects, milestones, members, milestoneItems, items, statuses, clock, projectGuard, activityLogger, memberService,
+            projects, milestones, members, milestoneItems, items, statuses, clock, projectGuard, activityLogger, memberService, realContentValidator(),
         )
 
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")

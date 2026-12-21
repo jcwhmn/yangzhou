@@ -8,6 +8,7 @@ import yangzhou.api.business.item.isOverdue
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
+import yangzhou.api.general.requireValid
 import yangzhou.persistence.Item
 import yangzhou.persistence.Milestone
 import yangzhou.persistence.MilestoneItem
@@ -56,6 +57,8 @@ class MilestoneService(
     // spec 0274(YPJ-419):里程碑挂摘逐 item 留痕
     private val activityLogger: yangzhou.api.business.item.ItemActivityLogger,
     private val memberService: yangzhou.api.business.member.MemberService,
+    // YPJ-612(spec 0373):里程碑描述走同一套内容校验
+    private val contentValidator: yangzhou.markdown.MarkdownContentValidator,
 ) {
     data class MilestoneDto(
         val milestoneId: UUID,
@@ -163,6 +166,7 @@ class MilestoneService(
         projectGuard.requireEditor(key) // S3(YPJ-299)行 16:milestone 管理 editor+(原无门,补门)
         val p = project(key)
         val name = request.name?.trim().takeUnless { it.isNullOrEmpty() } ?: throw BadRequestException("name 必填")
+        contentValidator.requireValid(yangzhou.markdown.ContentSurface.MILESTONE, request.description, "description")
         val saved =
             milestones.save(
                 Milestone(
@@ -210,6 +214,9 @@ class MilestoneService(
             if (notReady.isNotEmpty()) {
                 throw ConflictException("关口未就绪:" + notReady.joinToString(", ") { "$key-${it.item.number} ${it.item.title}" })
             }
+        }
+        if (request.description != null && request.description != m.description) {
+            contentValidator.requireValid(yangzhou.markdown.ContentSurface.MILESTONE, request.description, "description")
         }
         val saved =
             milestones.save(

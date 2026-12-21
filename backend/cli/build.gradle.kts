@@ -13,6 +13,7 @@ kotlin {
 val jackson3 = "3.2.4"
 
 dependencies {
+    implementation(project(":markdown")) // YPJ-612(spec 0373):plainText/策略共用
     implementation("tools.jackson.core:jackson-databind:$jackson3")
     implementation("tools.jackson.module:jackson-module-kotlin:$jackson3")
     testImplementation(kotlin("test"))

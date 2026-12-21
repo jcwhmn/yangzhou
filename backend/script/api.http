@@ -7804,3 +7804,88 @@ GET {{host}}/api/members/me
 Authorization: Bearer {{token}}
 
 > {% client.assert(response.body.githubUsername === "cache-smoke-574", "缓存未逐出,实际 " + response.body.githubUsername); %}
+
+### YPJ-612(spec 0373):内容规范校验——h4 标题 → 400 且字段级错误在 description
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "612 h4 负例",
+  "description": "#### 四级标题不允许"
+}
+
+> {%
+    client.test("h4 应 400", function () {
+        client.assert(response.status === 400, "实际 " + response.status);
+        client.assert(response.body.code === "BAD_REQUEST", "实际 " + response.body.code);
+        client.assert(response.body.fields && response.body.fields.description, "缺 fields.description");
+    });
+%}
+
+### YPJ-612:危险协议链接 → 400
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "612 协议负例",
+  "description": "[点我](javascript:alert(1))"
+}
+
+> {%
+    client.test("javascript: 应 400", function () {
+        client.assert(response.status === 400, "实际 " + response.status);
+        client.assert(response.body.fields.description.indexOf("协议") >= 0, "实际 " + response.body.fields.description);
+    });
+%}
+
+### YPJ-612:存量形态(字面量 HTML / 表格 / 任务列表)→ 201,内容不被重写
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "612 存量形态正例",
+  "description": "# 背景\n分支 <branch> 已合并\n\n| 项 | 值 |\n|---|---|\n| a | 1 |\n\n- [ ] 待办"
+}
+
+> {%
+    client.global.set("item612", response.body.itemId);
+    client.test("存量形态应 201 且描述原样", function () {
+        client.assert(response.status === 201, "实际 " + response.status);
+        client.assert(response.body.description.indexOf("<branch>") >= 0, "描述被改写:" + response.body.description);
+    });
+%}
+
+### YPJ-612:评论危险协议 → 400 且 fields.body
+POST {{host}}/api/items/{{item612}}/comments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "body": "[点我](javascript:alert(1))"
+}
+
+> {%
+    client.test("评论 javascript: 应 400", function () {
+        client.assert(response.status === 400, "实际 " + response.status);
+        client.assert(response.body.fields && response.body.fields.body, "缺 fields.body");
+    });
+%}
+
+### YPJ-612:正常评论 → 201(语句里的 **粗体** 原样落库)
+POST {{host}}/api/items/{{item612}}/comments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "body": "正常评论 **粗体**"
+}
+
+> {%
+    client.test("正常评论应 201", function () {
+        client.assert(response.status === 201, "实际 " + response.status);
+        client.assert(response.body.body === "正常评论 **粗体**", "实际 " + response.body.body);
+    });
+%}

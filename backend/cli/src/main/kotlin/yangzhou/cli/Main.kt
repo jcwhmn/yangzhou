@@ -539,7 +539,8 @@ private fun run(args: List<String>) {
             val attrs = body["attributes"].joinToString(", ") { "${it["attribute"].asString()}=${it["value"].asString()}" }
             println("属性:${attrs.ifEmpty { "-" }}")
             val desc = v("description")
-            if (desc.isNotEmpty()) println("--- 描述 ---\n$desc")
+            // YPJ-612(spec 0373 §3.7):CLI 输出纯文本(剥离 Markdown 控制符);--json 保持原文
+            if (desc.isNotEmpty()) println("--- 描述 ---\n" + yangzhou.markdown.MarkdownPlainText.render(desc))
         }
 
         "items comments" -> {
@@ -548,7 +549,7 @@ private fun run(args: List<String>) {
             if (list.size() == 0) return println("(无评论)")
             list.forEach { c ->
                 val t = c["createdAt"].asString().replace("T", " ").take(16)
-                println("[$t] ${c["author"].asString()}: ${c["body"].asString()}")
+                println("[$t] ${c["author"].asString()}: " + yangzhou.markdown.MarkdownPlainText.render(c["body"].asString()))
             }
         }
 

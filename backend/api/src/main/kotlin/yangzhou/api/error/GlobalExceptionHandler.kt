@@ -70,7 +70,7 @@ class GlobalExceptionHandler {
     fun badRequest(
         e: BadRequestException,
         req: HttpServletRequest,
-    ) = error(HttpStatus.BAD_REQUEST, "BAD_REQUEST", e.message ?: "请求不合法", req)
+    ) = error(HttpStatus.BAD_REQUEST, "BAD_REQUEST", e.message ?: "请求不合法", req, fields = e.fields)
 
     /** YPJ-451(spec 0284 §3.6):IllegalArgumentException 不回显 e.message(可能带解析细节/用户输入反射),通用文案 + 详情只进日志。 */
     @ExceptionHandler(IllegalArgumentException::class)
@@ -132,6 +132,7 @@ class GlobalExceptionHandler {
         message: String,
         req: HttpServletRequest,
         e: Throwable? = null,
+        fields: Map<String, String>? = null,
     ): ResponseEntity<ApiError> {
         val line = "API {} {} path={} msg={}"
         if (status.is5xxServerError) {
@@ -140,7 +141,7 @@ class GlobalExceptionHandler {
             log.warn(line, status, code, req.requestURI, message)
         }
         return ResponseEntity.status(status).body(
-            ApiError(code, message, req.requestURI, traceId = if (status.is5xxServerError) TraceId.current() else null),
+            ApiError(code, message, req.requestURI, fields = fields, traceId = if (status.is5xxServerError) TraceId.current() else null),
         )
     }
 }
