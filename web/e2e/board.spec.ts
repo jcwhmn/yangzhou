@@ -22,7 +22,9 @@ test("建 item → 详情 → 评论 → 指派 → 状态 QA → 活动日志 @
   await page.getByText("E2E 冒烟 item").first().click();
 
   await expect(page.getByText("分配", { exact: true })).toBeVisible(); // 头部分配入口(YPJ-6)
-  await page.getByPlaceholder("写评论…").fill("E2E 冒烟评论");
+  // spec 0388(YPJ-616):评论输入区是 Tiptap 编辑器,不再有 placeholder 输入框
+  await page.getByTestId("comment-editor").click();
+  await page.keyboard.type("E2E 冒烟评论");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("E2E 冒烟评论")).toBeVisible();
 

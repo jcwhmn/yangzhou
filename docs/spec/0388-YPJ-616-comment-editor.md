@@ -8,11 +8,11 @@
 
 | 切片 | 内容 | 依赖 | 状态 |
 |---|---|---|---|
-| **S1**(本 spec) | 紧凑工具栏编辑器(复用 615 的扩展与序列化)+ Enter 发送 / Shift+Enter 换行 + **`isComposing` 守卫**(现存缺陷)+ 发送序列化 Markdown | 0385/0386 | 本分支 |
-| S2 | 粘贴文件/图片附件链在编辑器内保留(`onPasteFiles` + 草稿 chip + 上传中禁发) | S1 | 后续 |
+| **S1**(本 spec) | 紧凑工具栏编辑器(复用 615 的扩展与序列化)+ Enter 发送 / Shift+Enter 换行 + **`isComposing` 守卫**(现存缺陷)+ 发送序列化 Markdown | 0385/0386 | 本分支(已交付) |
+| S2 | 粘贴文件/图片附件链在编辑器内保留(`onPasteFiles` + 草稿 chip + 上传中禁发) | S1 | 本分支(已交付,§4) |
 | S3 | 与 0386 草稿/离线收口(草稿存序列化 Markdown、发送中禁编辑、长文本滚动)+ 测试补齐 | S1/S2 | 后续 |
 
-**分支方式**:叠放分支(`--base feat/YPJ-633-draft-store`),633 合并后 `git rebase --onto origin/main 83753231`。
+**分支方式**:叠放分支(`--base feat/YPJ-633-draft-store`),633 合并后 `git rebase --onto origin/main 83753231` ⇒ 已执行(633 squash `25b5902c` 进 main,616 重落 `e40458c6`/`6c14a91e`)。
 ⚠️ **实锤**:`yz items branch --base` **未生效**——建出的分支指向 `09e04b77`(main)而非 633 顶;本地 `git reset --hard 83753231` + 强推已修正。取活后必须 `git merge-base --is-ancestor <base> HEAD` 自检。
 
 ## 1. 需求与范围(S1)
@@ -46,8 +46,19 @@
 
 ## 3. 验收对照
 
-- [ ] 评论发送/换行链路:Enter 发送、Shift+Enter 换行、IME 选词回车不发送
-- [ ] 发送内容为 Markdown 源(加粗/列表/代码等序列化正确),展示走 MarkdownBody 不变
-- [ ] 附件粘贴链不回归(由 S2 承接,本节只保证 TextField → 编辑器的粘贴入口不被吞掉;若本次实现会吞掉则本切片内同步接线)
-- [ ] 组件测试:Enter/Shift+Enter/IME、序列化后发送、发送中禁编辑
-- [ ] 全量 vitest + tsc + format + visual-lint + next build 绿
+- [x] 评论发送/换行链路:Enter 发送、Shift+Enter 换行、IME 选词回车不发送(E2/E3/E4 + `board.spec` @smoke)
+- [x] 发送内容为 Markdown 源(加粗/列表/代码等序列化正确),展示走 MarkdownBody 不变(E2 + `markdown-content.spec` 三件套)
+- [x] 附件粘贴链不回归(S2 新增 `comment-attachments.spec`,见 §4)
+- [x] 组件测试:Enter/Shift+Enter/IME、序列化后发送、发送中禁编辑
+- [x] 全量 vitest + tsc + format + visual-lint + next build 绿(实测数见 §4 末行)
+
+## 4. S2 交付(as-built,2026-12-22)
+
+**业务零改动**:粘贴链沿用 0301 —— `CommentEditor.editorProps.handlePaste` 见文件即 `preventDefault()` + `onPasteFiles`(文件名不落正文);chip / 上传中禁发 / 失败红显仍由 `useItemComments.uploadDrafts` + `CommentsTab` 既有实现承接。本切片只补定位锚与测试。
+
+- **定位锚**:编辑器 `attributes` 加 `data-testid="comment-editor"`。S1 把输入面换成 contenteditable(`data-placeholder` + `aria-label`),老 e2e 的 `getByPlaceholder("写评论…")` 因此失效——同类 A157 失配,本切片一并修:
+  - `web/e2e/comment-attachments.spec.ts`(新):合成 `paste` 事件 → 草稿 chip 出现且正文不含文件名 → 上传完成解禁发送 → 发送后评论带缩略图(`img[alt=文件名]`)。
+  - `web/e2e/board.spec.ts`(@smoke)与 `markdown-content.spec.ts`:改为点编辑器 + `keyboard.type`;Shift+Enter 换行(Enter 即发送);链接语法在编辑器内无输入规则,改走工具栏「链接」弹框(产品 UI 路径)。
+- **实锤(存储直传一跳)**:rustfs 的 S3 CORS 白名单不含 e2e 前端口 3003 —— `OPTIONS` 预检 403,`access-control-allow-origin` 只回 `http://localhost:3001`、`http://127.0.0.1:3000` 等已知端口。故 e2e 用 `page.route` 把 `PUT` 一跳改 `fulfill(200)`,其余(register / 发送 / 缩略图 GET)全真;真实上传路径本切片未改,归 rustfs。
+
+**本地实跑(8082 test 容器)**:`comment-attachments` 1 例、`markdown-content` 2 例、`board.spec` 与 `auth` 13 例均绿;`pnpm test` 117 文件 / 1355 例绿;`tsc --noEmit` 0 错;`format:check` 绿;`visual-lint` 0 违规;`next build` 由 e2e webServer 同源码树构建通过;`unit-ratio --backend` 3026/187 = 16.18 ≥ 8 PASS。

@@ -88,6 +88,8 @@ export default function CommentEditor({
         "aria-multiline": "true",
         "aria-label": placeholder ?? t.markdown.commentEditorLabel,
         "data-placeholder": placeholder ?? t.markdown.commentEditorLabel,
+        // spec 0388 S2:e2e 定位锚(textarea → contenteditable 后 getByPlaceholder 不再命中)
+        "data-testid": "comment-editor",
       },
       handlePaste: (_view, event) => {
         const files = event.clipboardData?.files;
