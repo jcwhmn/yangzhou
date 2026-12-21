@@ -447,6 +447,9 @@ export default function ItemDetailPage() {
     comments,
     newComment,
     setNewComment,
+    pendingDraft,
+    recoverDraft,
+    discardDraft,
     addComment,
     removeComment,
     drafts,
@@ -1175,6 +1178,9 @@ export default function ItemDetailPage() {
               onPasteFiles={uploadDrafts}
               onRemoveDraft={removeDraft}
               onGetUrl={openAttachment}
+              pendingDraft={pendingDraft}
+              onRecoverDraft={recoverDraft}
+              onDiscardDraft={discardDraft}
             />
           )}
 

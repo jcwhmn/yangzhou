@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { t } from "@/lib/texts";
 import { CommentsTab } from "./CommentsTab";
 import type { AttachmentDto, CommentDto } from "../types";
 
@@ -35,6 +36,9 @@ function setup(over: Partial<Props> = {}) {
     onPasteFiles: vi.fn(),
     onRemoveDraft: vi.fn(),
     onGetUrl: vi.fn().mockResolvedValue("http://s3/get"),
+    pendingDraft: null,
+    onRecoverDraft: vi.fn(),
+    onDiscardDraft: vi.fn(),
     ...over,
   };
   const r = render(<CommentsTab {...props} />);
@@ -247,5 +251,29 @@ describe("CommentsTab", () => {
       input.closest(".MuiStack-root")!.compareDocumentPosition(firstCard!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+});
+
+/** spec 0386(YPJ-633 S1):有草稿只提示(不自动回填),恢复/丢弃各自回调。 */
+describe("CommentsTab 草稿提示", () => {
+  it("C1:无草稿不显示提示", () => {
+    setup();
+    expect(screen.queryByText(t.item.draftPending)).toBeNull();
+  });
+
+  it("C2:有草稿显示提示,恢复/丢弃各自触发回调,输入框不被自动填", () => {
+    const onRecoverDraft = vi.fn();
+    const onDiscardDraft = vi.fn();
+    const { props } = setup({
+      pendingDraft: "未发完的草稿",
+      onRecoverDraft,
+      onDiscardDraft,
+    });
+    expect(screen.getByText(t.item.draftPending)).toBeTruthy();
+    expect(props.newComment as string).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: t.item.draftRecover }));
+    expect(onRecoverDraft).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: t.item.draftDiscard }));
+    expect(onDiscardDraft).toHaveBeenCalled();
   });
 });

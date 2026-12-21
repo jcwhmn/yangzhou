@@ -105,6 +105,12 @@ export function CommentsTab({
   onRemoveDraft,
 
   onGetUrl,
+
+  pendingDraft,
+
+  onRecoverDraft,
+
+  onDiscardDraft,
 }: {
   comments: CommentDto[];
 
@@ -125,6 +131,13 @@ export function CommentsTab({
   onRemoveDraft: (key: string) => void;
 
   onGetUrl: (attachmentId: string) => Promise<string>;
+
+  /** spec 0386(YPJ-633 S1):存在的未发送草稿(仅提示,恢复由用户点) */
+  pendingDraft: string | null;
+
+  onRecoverDraft: () => void;
+
+  onDiscardDraft: () => void;
 }) {
   const blockSend = drafts.some((d) => d.status !== "done");
   // YPJ-514(spec 0322):点选本地文件按钮——0301 设计了隐式 input 但未接线,本票补上(粘贴链不动)
@@ -135,6 +148,21 @@ export function CommentsTab({
       <Typography variant="h6" sx={{ mb: 1 }}>
         评论
       </Typography>
+
+      {/* spec 0386:有草稿只提示不自动回填,避免覆盖用户当前输入 */}
+      {pendingDraft !== null && (
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+          <Typography variant="body2" color="text.secondary">
+            {t.item.draftPending}
+          </Typography>
+          <Button size="small" onClick={onRecoverDraft}>
+            {t.item.draftRecover}
+          </Button>
+          <Button size="small" color="inherit" onClick={onDiscardDraft}>
+            {t.item.draftDiscard}
+          </Button>
+        </Stack>
+      )}
 
       {/* YPJ-532:输入区置顶(评论多时输入框首屏可见);发送后新评论入列 */}
       <Stack direction="row" spacing={1} sx={{ mb: 1 }}>

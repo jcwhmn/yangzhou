@@ -1,7 +1,9 @@
 // YPJ-257 页面重构(纯结构):评论域状态与动作自 page 下沉;YPJ-500(spec 0301)加评论贴图草稿链
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/lib/api";
+import { clearDraft, readDraft, throttledDraftWriter } from "@/lib/draftStore";
+import { useMe } from "@/lib/me-store";
 
 import { t } from "@/lib/texts";
 
@@ -25,7 +27,55 @@ export function useItemComments(
 ) {
   const [comments, setComments] = useState<CommentDto[]>([]);
 
-  const [newComment, setNewComment] = useState("");
+  const [newComment, setRawComment] = useState("");
+
+  // spec 0386(YPJ-633 S1):评论草稿按 item+user 落 localStorage;未登录不落盘
+  const me = useMe();
+
+  const userId = me?.memberId ?? "";
+
+  const [pendingDraft, setPendingDraft] = useState<string | null>(null);
+
+  const touched = useRef(false);
+
+  const writer = useRef<ReturnType<typeof throttledDraftWriter> | null>(null);
+
+  // 挂载/切 item:读草稿(只展示提示,不自动回填)
+  useEffect(() => {
+    if (!userId || !itemId) return;
+    setPendingDraft(readDraft("comment", userId, itemId));
+  }, [userId, itemId]);
+
+  useEffect(() => {
+    if (!userId || !itemId) return;
+    const w = throttledDraftWriter("comment", userId, itemId);
+    writer.current = w;
+    return () => w.flush();
+  }, [userId, itemId]);
+
+  // 仅「用户改过」才落草稿:挂载时的空值不能把刚读出来的草稿抹掉
+  useEffect(() => {
+    if (!userId || !itemId || !touched.current) return;
+    writer.current?.write(newComment);
+  }, [newComment, userId, itemId]);
+
+  const setNewComment = useCallback((v: string) => {
+    touched.current = true;
+    setRawComment(v);
+  }, []);
+
+  const recoverDraft = useCallback(() => {
+    if (pendingDraft === null) return;
+    setRawComment(pendingDraft);
+    setPendingDraft(null);
+  }, [pendingDraft]);
+
+  const discardDraft = useCallback(() => {
+    if (!userId || !itemId) return;
+    clearDraft("comment", userId, itemId);
+    writer.current?.cancel();
+    setPendingDraft(null);
+  }, [userId, itemId]);
 
   const [drafts, setDrafts] = useState<DraftAttachment[]>([]);
 
@@ -55,12 +105,17 @@ export function useItemComments(
       }),
     });
 
-    setNewComment("");
+    // 发送成功即清草稿(票面验收:保存成功后不再提示)
+    if (userId) clearDraft("comment", userId, itemId);
+    writer.current?.cancel();
+    touched.current = false;
+    setRawComment("");
+    setPendingDraft(null);
 
     setDrafts([]);
 
     setComments(await api<CommentDto[]>(`/api/items/${itemId}/comments`));
-  }, [itemId, newComment, drafts]);
+  }, [itemId, newComment, drafts, userId]);
 
   const removeComment = useCallback(async (commentId: string) => {
     await api(`/api/comments/${commentId}`, { method: "DELETE" });
@@ -145,6 +200,9 @@ export function useItemComments(
     comments,
     newComment,
     setNewComment,
+    pendingDraft,
+    recoverDraft,
+    discardDraft,
     addComment,
     removeComment,
     drafts,
