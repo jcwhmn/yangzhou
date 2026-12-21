@@ -135,9 +135,13 @@ export default function DescriptionEditor({
 
   // §2.9:光标在表格内 → 定位浮动控件;光移出/表格删除即收起
   const [tableEl, setTableEl] = useState<HTMLElement | null>(null);
+  const [tableRev, setTableRev] = useState(0);
   useEffect(() => {
     if (!editor) return;
-    const sync = () => setTableEl(findTableElement(editor));
+    const sync = () => {
+      setTableEl(findTableElement(editor));
+      setTableRev((v) => v + 1);
+    };
     editor.on("selectionUpdate", sync);
     editor.on("update", sync);
     sync();
@@ -322,6 +326,14 @@ export default function DescriptionEditor({
             "& p": { my: 0.5 },
             "& h1, & h2, & h3": { mt: 1.5, mb: 0.5 },
             "& ul, & ol": { pl: 3, my: 0.5 },
+            // 任务列表:Tiptap 输出 li > label(勾选) + div > p,压掉项目符号并让复选框与文本同排
+            "& ul[data-type='taskList']": {
+              listStyle: "none",
+              pl: 0,
+              "& li": { display: "flex", alignItems: "flex-start", gap: 0.5 },
+              "& li > div": { flex: 1 },
+              "& li > div > p": { my: 0 },
+            },
             "& blockquote": {
               borderLeft: 3,
               borderColor: "divider",
@@ -337,12 +349,19 @@ export default function DescriptionEditor({
             },
             "& code": { bgcolor: "action.hover", px: 0.5, borderRadius: 0.5 },
             "& pre code": { bgcolor: "transparent", p: 0 },
-            "& table": { borderCollapse: "collapse", my: 1 },
+            "& .tableWrapper": { overflowX: "auto" },
+            "& table": {
+              borderCollapse: "collapse",
+              my: 1,
+              width: "100%",
+              tableLayout: "auto",
+            },
             "& th, & td": {
               border: 1,
               borderColor: "divider",
               p: 0.5,
               verticalAlign: "top",
+              minWidth: 80,
             },
             "& th": { bgcolor: "action.hover" },
             "& hr": { border: 0, borderTop: 1, borderColor: "divider", my: 1 },
@@ -352,7 +371,9 @@ export default function DescriptionEditor({
         <EditorContent editor={editor} />
       </Box>
 
-      {tableEl && <TableControls editor={editor} tableEl={tableEl} />}
+      {tableEl && (
+        <TableControls editor={editor} tableEl={tableEl} revision={tableRev} />
+      )}
     </Box>
   );
 }

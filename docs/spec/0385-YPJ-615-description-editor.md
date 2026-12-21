@@ -267,3 +267,24 @@ const DescriptionEditor = dynamic(() => import("./components/description/Descrip
 - jsdom 补桩两处(仅测试文件内,不污染全局):`Element/Range.prototype.getClientRects`(floating-ui + ProseMirror `scrollToSelection` 都要)。
 - 首屏包未变:36 chunks,final 485.9 KB gzip(§7 的 485.7 → 485.9 = 表格控件仍在编辑器异步 chunk 内,S3 未进首屏)。
 - 验证绿:`tsc` 0 错;`npm test` **1328 例**(新增 9:S1 41+9、S2 +2、S3 单测 4 + 组件 5);visual-lint 6/6;`format:check` 全绿;`next build` 过。e2e 现 4 例(编辑保存/工具栏表格/取消/粘贴/表格控件),未跑(QA 主场)。
+
+### 真机验证(dev 8081 + next dev 3010,2026-12-22)
+
+探针:临时项目 P615 + 一个 item(含 h2/表格/任务列表),验完已删(204)。
+
+| 路径 | 结果 |
+|---|---|
+| 载入存量 Markdown | 编辑器内 h2/表格/任务列表齐全,与只读渲染一致 |
+| 真键盘快捷输入 | `## ` 逐字键入 → 即时变 H2(Chrome 真机,P5 口径成立) |
+| 表格浮动控件 | 浮条位于表格上方 4px(见下方缺陷 1);「下方插入行」行数 2→3;「右移列」表头变 `列B 列A` |
+| 保存(主列按钮) | 编辑器退出、只读区出现两个 h2;库里 Markdown 列序/新增行/任务列表全对(逐字比对) |
+| Ctrl+Enter | 保存并退出编辑,粘贴内容落库 |
+| 取消(脏) | 弹 `confirm`,接受 → 退出且回滚到保存前原文("被丢弃的文字"不出现) |
+| 粘贴 HTML | `<h4>`→h3、粗体保留、`<script>`/`<img onerror>` 未进文档 |
+| 640 纯文本开关 | 切「按纯文本查看」无语义标签、切回恢复 h2(无回归) |
+
+**真机暴露并已修的三处观感/定位缺陷**(单测测不出,记下来防回退):
+
+1. **浮条压在表格上**:`computePosition` 未传 `strategy:"fixed"` 而浮层是 `position:fixed`,坐标基准不符 → 偏 30px 盖住首行;同时表格随内容重排后不重算。修:加 `strategy:"fixed"` + 由父组件传 `revision`(每次 update/selectionUpdate +1)触发重算。
+2. **编辑器内表格被压成 72px 宽**(`colgroup` 的 `min-width:25px` 生效):修 `& table { width:100%; tableLayout:auto }` + 单元格 `minWidth:80` + `.tableWrapper` 横向滚动。
+3. **任务列表渲染成「项目符号 + 换行复选框」**:Tiptap 输出 `li > label + div > p`,修 `ul[data-type=taskList]` 为 flex、去项目符号、`li > div > p` 归零外边距。

@@ -52,7 +52,9 @@ function setup(row = 1, col = 0) {
   editors.push(e);
   e.commands.setTextSelection(cellPos(e, row, col));
   const tableEl = findTableElement(e)!;
-  const utils = render(<TableControls editor={e} tableEl={tableEl} />);
+  const utils = render(
+    <TableControls editor={e} tableEl={tableEl} revision={0} />,
+  );
   return { ...utils, e };
 }
 

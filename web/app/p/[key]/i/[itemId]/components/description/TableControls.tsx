@@ -17,7 +17,12 @@ import type { Editor } from "@tiptap/react";
 import { t } from "@/lib/texts";
 import { moveColumn } from "@/lib/content/descriptionEditor";
 
-type Props = { editor: Editor; tableEl: HTMLElement };
+type Props = {
+  editor: Editor;
+  tableEl: HTMLElement;
+  /** 内容/选区每次变化 +1:内容重排后表格位置会变,浮条要重算 */
+  revision: number;
+};
 
 function Btn({
   label,
@@ -45,7 +50,7 @@ function Btn({
   );
 }
 
-export default function TableControls({ editor, tableEl }: Props) {
+export default function TableControls({ editor, tableEl, revision }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
@@ -54,6 +59,7 @@ export default function TableControls({ editor, tableEl }: Props) {
     const place = () => {
       if (!ref.current) return;
       void computePosition(tableEl, ref.current, {
+        strategy: "fixed", // 浮层是 position:fixed,坐标必须同策略算,否则页面滚动后偏位
         placement: "top-start",
         middleware: [offset(4), flip(), shift({ padding: 4 })],
       })
@@ -75,7 +81,7 @@ export default function TableControls({ editor, tableEl }: Props) {
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [tableEl]);
+  }, [tableEl, revision]);
 
   const run = (fn: () => void) => () => {
     fn();
