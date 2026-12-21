@@ -304,7 +304,7 @@ export default function ItemDetailPage() {
     setBack(resolveBack(from, key));
   }, [key]);
 
-  // YPJ-632(spec 0381):标题锚点深链——描述异步取回(标题 id 才入 DOM)后滚一次,不命中静默
+  // YPJ-632(spec 0382):标题锚点深链——描述异步取回(标题 id 才入 DOM)后滚一次,不命中静默
   const descRef = useRef<HTMLDivElement>(null);
   const hashDone = useRef(false);
   useEffect(() => {

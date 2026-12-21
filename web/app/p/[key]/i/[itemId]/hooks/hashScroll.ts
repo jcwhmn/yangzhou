@@ -1,5 +1,5 @@
 /**
- * YPJ-632(spec 0381):标题锚点深链——容器内按 URL hash 找标题 id 并滚到顶。
+ * YPJ-632(spec 0382):标题锚点深链——容器内按 URL hash 找标题 id 并滚到顶。
  * 尽力而为:不命中/编码非法一律静默返回 false,不打断页面。
  */
 export function scrollToHash(

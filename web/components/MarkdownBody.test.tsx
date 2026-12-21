@@ -151,7 +151,7 @@ describe("MarkdownBody", () => {
     expect(document.querySelector("h4")).toBeNull();
   });
 
-  // YPJ-632(spec 0381 §4 A1–A3 + 深链展开)
+  // YPJ-632(spec 0382 §4 A1–A3 + 深链展开)
   it("A1:中文标题 slug 保留中文,作 id", () => {
     render(<MarkdownBody {...props({ text: "## 验收清单" })} />);
     expect(screen.getByRole("heading", { level: 2, name: "验收清单" }).id).toBe(

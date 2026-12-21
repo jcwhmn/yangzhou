@@ -262,7 +262,7 @@ export function MarkdownBody({
 }: MarkdownBodyProps) {
   const { chars, lines } = policy.collapseThreshold;
   const over = text.length > chars || text.split("\n").length > lines;
-  // YPJ-632(spec 0381):带 hash 进入(深链)时初始即展开——否则阈值之后的标题不在 DOM,深链必落空
+  // YPJ-632(spec 0382):带 hash 进入(深链)时初始即展开——否则阈值之后的标题不在 DOM,深链必落空
   const [expanded, setExpanded] = useState(() => !!window.location.hash);
   const shown = over && !expanded ? text.slice(0, chars) : text;
   const slugs = useMemo(() => new Map<string, number>(), [shown]);

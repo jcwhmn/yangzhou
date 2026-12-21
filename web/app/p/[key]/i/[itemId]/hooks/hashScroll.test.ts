@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { scrollToHash } from "./hashScroll";
 
-/** YPJ-632(spec 0381 §4)用例矩阵 DL1–DL3。 */
+/** YPJ-632(spec 0382 §4)用例矩阵 DL1–DL3。 */
 describe("scrollToHash", () => {
   const scrollIntoView = vi.fn();
 
