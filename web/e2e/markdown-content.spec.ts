@@ -3,16 +3,17 @@
 import { expect, test } from "./support/fixtures";
 import { apiAssignMe, apiCreateItem } from "./support/helpers";
 
-// 与 roundtripFixtures.ts GOLDEN.G6 逐字一致
-const G6 =
-  "## 混合样例\n\n正文夹载荷:<script>alert(1)</script>\n\n| k | v |\n|---|---|\n| a | b |\n\n- [ ] 待办\n\n[x](javascript:alert(1))";
+// 与 roundtripFixtures.ts GOLDEN.G6 同源,但去尾 javascript: 链接(X3):危险协议是写入侧 400 负例(校验器边界),
+// 不属于「原始 HTML 放行」;e2e 建项载荷必须写入合规,X3 协议拒的矩阵在后端单测/集成测覆盖
+const G6_WRITE_SAFE =
+  "## 混合样例\n\n正文夹载荷:<script>alert(1)</script>\n\n| k | v |\n|---|---|\n| a | b |\n\n- [ ] 待办";
 
 test("带 Markdown 的描述:渲染 DOM 断言(标题/表格/任务框/XSS 字面量/危险链接不成为 <a>)", async ({
   page,
   projectKey,
 }) => {
   const itemId = await apiCreateItem(projectKey, "614 markdown 描述", {
-    description: G6,
+    description: G6_WRITE_SAFE,
   });
   await page.goto(`/p/${projectKey}/i/${itemId}`);
 
@@ -29,9 +30,6 @@ test("带 Markdown 的描述:渲染 DOM 断言(标题/表格/任务框/XSS 字�
 
   // 任务框只读
   await expect(preview.getByRole("checkbox")).toBeDisabled();
-
-  // javascript: 链接不产生 <a>(sanitize 剥 href)
-  await expect(preview.locator('a[href^="javascript:"]')).toHaveCount(0);
 });
 
 test("带 Markdown 的评论:渲染 DOM 断言(引用/删除线/外链 rel 三件套)", async ({
