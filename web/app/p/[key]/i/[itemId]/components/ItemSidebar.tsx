@@ -17,6 +17,7 @@ import { EstimateField } from "@/components/EstimateField";
 import { AssignPopover } from "@/components/AssignPopover";
 import { ReporterPopover } from "@/components/ReporterPopover";
 import { BlockedChip } from "@/components/BlockedChip";
+import { MarkdownBody } from "@/components/MarkdownBody";
 import { SignalChip } from "@/components/Verdict";
 import { LabelsSection } from "./LabelsSection";
 import { RelationsSection } from "./RelationsSection";
@@ -151,19 +152,29 @@ export function ItemSidebar({
           options={statuses.map((s) => ({ value: s.name, label: s.name }))}
         />
         {isFinal && (
-          <Tooltip title={t.closeReason.editTitle}>
-            <Chip
-              size="small"
-              onClick={onEditCloseReason}
-              sx={{ alignSelf: "flex-start" }}
-              color={item.closeReason === "done" ? "default" : "warning"}
-              label={
-                (item.closeReason &&
-                  t.closeReason[item.closeReason as CloseReason]) ??
-                item.closeReason
-              }
-            />
-          </Tooltip>
+          <>
+            <Tooltip title={t.closeReason.editTitle}>
+              <Chip
+                size="small"
+                onClick={onEditCloseReason}
+                sx={{ alignSelf: "flex-start" }}
+                color={item.closeReason === "done" ? "default" : "warning"}
+                label={
+                  (item.closeReason &&
+                    t.closeReason[item.closeReason as CloseReason]) ??
+                  item.closeReason
+                }
+              />
+            </Tooltip>
+            {item.closeNote && (
+              <Box
+                sx={{ alignSelf: "flex-start", mt: 0.5 }}
+                data-testid="close-note-body"
+              >
+                <MarkdownBody text={item.closeNote} />
+              </Box>
+            )}
+          </>
         )}
       </Stack>
 

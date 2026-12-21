@@ -139,6 +139,30 @@ describe("ItemSidebar", () => {
     expect(screen.queryByText(t.closeReason.done)).toBeNull();
   });
 
+  it("CN1:终态票 closeNote 含 Markdown——chip 下渲染出语义标题(YPJ-630)", () => {
+    setup({
+      item: makeItem({
+        status: "Done",
+        closeReason: "done",
+        closeNote: "# 关闭说明\n\n收尾完成",
+      }),
+    });
+    expect(
+      screen.getByRole("heading", { level: 1, name: "关闭说明" }),
+    ).toBeTruthy();
+    expect(screen.getByTestId("close-note-body")).toBeTruthy();
+  });
+
+  it("CN2:非终态票 / 终态无 note——不渲染 close-note(YPJ-630)", () => {
+    const { rerender } = setup({
+      item: makeItem({ status: "To Do", closeNote: "# 不该出现" }),
+    });
+    expect(screen.queryByTestId("close-note-body")).toBeNull();
+
+    rerender({ item: makeItem({ status: "Done", closeReason: "done" }) });
+    expect(screen.queryByTestId("close-note-body")).toBeNull();
+  });
+
   it("SB3:负责人分支——删除清空 / 停用标记 / 未指派", () => {
     const { props, rerender } = setup({
       item: makeItem({ assignee: "甲", assigneeDisabled: true }),
