@@ -71,4 +71,8 @@ globalSetup 建项目 → API 直建 item(描述 = G6 样例)→ 详情页断言
 
 ## 6. As-built
 
-(完工后补)
+- **2026-12-23 实现**:四块全交付(X1–X8 前端 9 用例含 G6 附注;markdown 模块 +2;ContentValidationApiTest +1 集成;api.http +2;e2e 2 test() + `data-testid="markdown-body"` 锚点)。
+- **口径修正两处(实现期实锤)**:①校验器**确实管协议**——X3/X4(javascript:/data:)被 400,放行边界是「原始 HTML 归渲染层转义、危险协议归校验器」;②plainText 对原始 HTML 按 D5 **保留字面量**(非「转文本」),断言随实况改。
+- **api.http 超长负例改形**:ijhttp body 为字面量,50K 内联不可行 → 改 `data:` 协议 400(X4);超长已有 Kotlin 集成用例覆盖。
+- **验证**:web 1248 全绿(112 文件)、`tsc` 0 错、visual-lint 6 pass、`gradle test` 绿(28 markdown 用例)、ContentValidationApiTest 单类集成绿;e2e/api.http 归 QA(8082)。
+- **夹具双份**:web/lib/content/roundtripFixtures.ts 与 backend RoundtripFixtures.kt 编号逐字对齐;G6 内含 javascript: 载荷,后端侧按设计被协议负则拒(断言已记)。
