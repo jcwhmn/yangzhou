@@ -78,3 +78,7 @@
 - **微调 1**:logActivity 未另立 `estimate_recalc`/`due_recalc` 动作,复用既有 `estimate_changed`/`dates_changed`(语义已覆盖,不增动作枚举)。
 - **微调 2**:锚点聚合 helper 落 `DependencyService`(依赖查询本归该文件),`ProjectService` 装配处调用——非设计预写的「ProjectService 内聚合」。
 - **验证**:集成真值表 8 例(estimate 后写×2 / due 后写×2 / 双显式×2 / 排期窗口收窄×1 / 清除回填 / 仅改标题不触发)+ 甘特锚点 2 例;单元 hoursBetween 5 例边界。单测+集成+build+ktlintFormat 全绿;用户验收通过(2026-11-20,「所有测试都已过了」;页面无变化属预期——本票纯后端,渲染消费在 YPJ-244)。
+
+## As-built 补记(0377/YPJ-635,2026-12-21)
+
+§6.6「FINAL 后返工按当前状态渲染」**已反向修订**:actualEnd 收敛为当前轮口径(重开未再完成 → null),「actualEnd 非空且状态非 FINAL」不可达,返工黄条形态消亡;前端 GanttChart `rework` 分支与 HoverCard「上次完成」块删除。SRS §6.6 同步改。

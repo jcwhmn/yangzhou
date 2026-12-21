@@ -59,3 +59,7 @@
 ## 八、流程
 
 - 已 assign me + In Progress;分支 `feature/YPJ-132-lifecycle-time`(编码阶段开);预估 4h。
+
+## As-built 补记(0377/YPJ-635,2026-12-21)
+
+B3「重开保留末次完成时刻」与 B5 表述**已反转**:completedAt 收敛为**当前轮口径**(末条 history 的 to ∈ finalIds 才算完成;重开未再完成 → null,与 startedAt 对称)。原因:重开后「实际完成早于实际开始」倒挂(用户截图实锤);甘特 §6.6 rework 渲染形态随之消亡(SRS 已反向修订)。历史轮完成时刻仍可从 `prevSegments` 段(Hover「上一轮」)查到。

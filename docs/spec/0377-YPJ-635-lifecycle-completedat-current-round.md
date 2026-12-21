@@ -58,6 +58,15 @@ completedAt(hist, finalIds) =
 3. 重开票详情页右栏不再出现「实际完成 < 实际开始」(manual,归 QA);甘特无回归(FINAL 行几何不变、返工黄条形态消亡)。
 4. SRS §6.6 与 spec 0150/0171 As-built 修订随本票落。
 
+## 4.1 As-built(2026-12-21,老二)
+
+- 生产改动面:`LifecycleTimes.completedAt`(1 行公式)+ `GroupLifecycleTimes.completedAt`(同型)+ `Repositories.completedAtByItemIn`(SQL 下推同步收敛:由「DISTINCT ON 末条迁入 FINAL」改为「末条迁移就是迁入 FINAL」,与内存公式逐字等价)+ 前端 GanttChart 删 `rework` 分支(3 处)/HoverCard 删「上次完成」块。
+- **YPJ-575 下推口径遗漏预判**:首跑 integrationTest 红了 `ItemsApiTest`(list vs detail 双算不一致)与 `LifecycleTimeApiTest`(B3B5 旧断言)——前者正是 SQL 下推没跟公式同步;补 SQL 后全量绿 13m02s。
+- 反向探针(未提交):`completedAt` 换回旧公式 `lastOrNull { to in finalIds }` → 单测红(重开用例期望 null 得旧值);还原后绿。
+- 验证:`gradle build` 1m43s;`:api:integrationTest` 全量 13m02s;`npm test` 1220/1220(107 files,净减 5 个 rework 用例行);`tsc --noEmit` 0;`format:check` 干净;`ratio` 16.43 PASS;`visual-lint` 0 fail。
+- SRS §6.6、§3 表、验收项、§13.2 已反向修订;spec 0171/0150 各补 As-built。
+- api.http 补「项目状态 id 存变量」+「完成→重开→completedAt=null」用例;ItemsApiTest 重开票补 null 断言;LifecycleTimeApiTest B3B5 反转。
+
 ## 5. 开放决策
 
 1. `HoverCard` 的「历史轮」列表已在(prevSegments),本票不再加「历史完成时刻」单列(段信息已含)。

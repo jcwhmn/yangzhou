@@ -35,13 +35,13 @@ describe("HoverCard", () => {
     expect(screen.queryByText(/上次完成/)).toBeNull();
   });
 
-  it("HL3:返工行「上次完成」、清单进度、锚点", () => {
+  it("HL3:返工行已消亡(0377/YPJ-635):非 FINAL 行不出「上次完成」,清单/锚点照常", () => {
     render(
       <HoverCard
         r={row({
           statusType: "ACTIVE",
           actualStart: "2026-12-01T09:00",
-          actualEnd: "2026-12-02T10:00",
+          actualEnd: null,
           checklistDone: 2,
           checklistTotal: 5,
           anchorDate: "2026-12-02T09:00",
@@ -49,9 +49,7 @@ describe("HoverCard", () => {
         wd={null}
       />,
     );
-    expect(
-      screen.getByText("上次完成:2026-12-02 10:00(返工中,SRS §6.6)"),
-    ).toBeTruthy();
+    expect(screen.queryByText(/上次完成/)).toBeNull();
     expect(screen.getByText(/实际:2026-12-01 09:00 → 进行中/)).toBeTruthy();
     expect(screen.getByText("清单:2/5")).toBeTruthy();
     expect(screen.getByText("锚点:2026-12-02 09:00(依赖落位)")).toBeTruthy();
