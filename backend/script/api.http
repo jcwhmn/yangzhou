@@ -626,6 +626,8 @@ Content-Type: application/json
 
 > {% client.global.set("item635", response.body.itemId); %}
 
+### 迁 Done(专用 item)
+### 重开回待办
 PATCH {{host}}/api/items/{{item635}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -636,6 +638,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 200, "迁 Done 应 200,实际 " + response.status); %}
 
+### 重开回待办
 PATCH {{host}}/api/items/{{item635}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -646,6 +649,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 200, "重开回待办应 200,实际 " + response.status); %}
 
+### 回读 completedAt
 GET {{host}}/api/items/{{item635}}
 Authorization: Bearer {{token}}
 
@@ -653,6 +657,7 @@ Authorization: Bearer {{token}}
     client.assert(response.body.completedAt === null, "重开未再完成 completedAt 应 null(0377),实际 " + response.body.completedAt);
  %}
 
+### 自清专用 item
 DELETE {{host}}/api/items/{{item635}}
 Authorization: Bearer {{token}}
 
