@@ -76,3 +76,4 @@ globalSetup 建项目 → API 直建 item(描述 = G6 样例)→ 详情页断言
 - **api.http 超长负例改形**:ijhttp body 为字面量,50K 内联不可行 → 改 `data:` 协议 400(X4);超长已有 Kotlin 集成用例覆盖。
 - **验证**:web 1248 全绿(112 文件)、`tsc` 0 错、visual-lint 6 pass、`gradle test` 绿(28 markdown 用例)、ContentValidationApiTest 单类集成绿;e2e/api.http 归 QA(8082)。
 - **夹具双份**:web/lib/content/roundtripFixtures.ts 与 backend RoundtripFixtures.kt 编号逐字对齐;G6 内含 javascript: 载荷,后端侧按设计被协议负则拒(断言已记)。
+- **2026-12-23 QA 追记(A154)**:G6 载荷不得逐字上 e2e 创建路径——写入侧危险协议 400 是设计边界,e2e 改用 `G6_WRITE_SAFE`(去尾 javascript: 链接)断言渲染降级;逐字协议矩阵归后端 X3/X4 测试,`a[href^=javascript:]` 断言已删。
