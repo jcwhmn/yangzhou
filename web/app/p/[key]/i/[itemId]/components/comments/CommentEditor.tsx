@@ -75,12 +75,21 @@ export default function CommentEditor({
   // 回调走 ref:编辑器实例只建一次,避免闭包捕获首帧的 onSubmit
   const submitRef = useRef(onSubmit);
   submitRef.current = onSubmit;
+  // spec 0388 S3:记下自己回传过的那一串,区分「外部改 value」与「自己 onUpdate」
+  const lastEmitted = useRef<string | null>(null);
 
   const editor = useEditor({
     extensions: descriptionExtensions,
     content: "",
-    onCreate: ({ editor }) => loadMarkdown(editor, value),
-    onUpdate: ({ editor }) => onUpdate(editor.getMarkdown()),
+    onCreate: ({ editor }) => {
+      lastEmitted.current = value;
+      loadMarkdown(editor, value);
+    },
+    onUpdate: ({ editor }) => {
+      const md = editor.getMarkdown();
+      lastEmitted.current = md;
+      onUpdate(md);
+    },
     editorProps: {
       attributes: {
         class: "yz-comment-editor",
@@ -115,6 +124,14 @@ export default function CommentEditor({
   useEffect(() => {
     if (editor) editor.setEditable(!disabled);
   }, [editor, disabled]);
+
+  // spec 0388 S3:外部 value 变更(发送成功清空、0386 恢复草稿)回灌编辑器;
+  // 自己 onUpdate 的那串不回灌,否则打字时会被旧 prop 重置光标
+  useEffect(() => {
+    if (!editor || value === lastEmitted.current) return;
+    lastEmitted.current = value;
+    loadMarkdown(editor, value);
+  }, [editor, value]);
 
   const s = useEditorState({
     editor,

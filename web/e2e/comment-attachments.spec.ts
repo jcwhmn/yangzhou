@@ -55,3 +55,28 @@ test("评论编辑器粘贴图片:草稿 chip → 上传完成可发 → 评论�
   await expect(page.getByText("贴图评论")).toBeVisible();
   await expect(page.getByRole("img", { name: "e2e-pixel.png" })).toBeVisible();
 });
+
+// spec 0388 S3:0386 草稿提示行 → 恢复进编辑器;发送成功 → 编辑器清空(外部 value 回灌)
+test("评论草稿:刷新后恢复进编辑器,发送成功编辑器清空", async ({
+  page,
+  projectKey,
+}) => {
+  const itemId = await apiCreateItem(projectKey, "616 评论草稿");
+  await apiAssignMe(itemId);
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+
+  const editor = page.getByTestId("comment-editor");
+  await editor.click();
+  await page.keyboard.type("DRAFT-CMT-E2E");
+  await page.waitForTimeout(800); // 节流 500ms 落盘
+
+  await page.reload();
+  await page.getByText("有未发送的草稿").first().waitFor();
+  await page.getByRole("button", { name: "恢复草稿" }).first().click();
+  await expect(page.getByText("有未发送的草稿")).toHaveCount(0);
+  await expect(editor).toHaveText(/DRAFT-CMT-E2E/);
+
+  await page.getByRole("button", { name: "发送" }).click();
+  await expect(page.getByText("DRAFT-CMT-E2E")).toBeVisible();
+  await expect(editor).toHaveText("");
+});

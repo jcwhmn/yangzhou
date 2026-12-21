@@ -158,6 +158,8 @@ export function CommentsTab({
     setSending(true);
     try {
       await onAdd();
+    } catch {
+      // spec 0388 S3:发送失败(离线/服务端错)内容留在编辑器,不吞掉用户输入;错误不另设 UI
     } finally {
       setSending(false);
     }

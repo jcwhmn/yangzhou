@@ -3,8 +3,9 @@
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CommentEditor from "./CommentEditor";
+import { GOLDEN } from "@/lib/content/roundtripFixtures";
 
-function setup(value = "") {
+function setup(value = "", extra?: { disabled?: boolean }) {
   const onUpdate = vi.fn();
   const onSubmit = vi.fn();
   const onPasteFiles = vi.fn();
@@ -14,6 +15,7 @@ function setup(value = "") {
       onUpdate={onUpdate}
       onSubmit={onSubmit}
       onPasteFiles={onPasteFiles}
+      disabled={extra?.disabled}
     />,
   );
   return { ...utils, onUpdate, onSubmit, onPasteFiles };
@@ -99,5 +101,54 @@ describe("CommentEditor(spec 0388 S1)", () => {
     dom.dispatchEvent(ev);
     await waitFor(() => expect(onPasteFiles).toHaveBeenCalled());
     expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it("E7:外部 value 变更回灌编辑器(0386 恢复草稿)", async () => {
+    const { container, rerender } = setup("原来");
+    const dom = editorDom(container);
+    await waitFor(() => expect(dom.textContent).toContain("原来"));
+    rerender(
+      <CommentEditor
+        value="**草稿正文**"
+        onUpdate={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(dom.textContent).toContain("草稿正文"));
+    expect(dom.querySelector("strong")).toBeTruthy();
+  });
+
+  it("E8:发送成功后 value 置空 → 编辑器清空", async () => {
+    const { container, rerender } = setup("要发的内容");
+    const dom = editorDom(container);
+    await waitFor(() => expect(dom.textContent).toContain("要发的内容"));
+    rerender(<CommentEditor value="" onUpdate={vi.fn()} onSubmit={vi.fn()} />);
+    await waitFor(() => expect(dom.textContent).toBe(""));
+  });
+
+  it("E9:disabled 锁编辑器(发送中禁编辑)", async () => {
+    const { container, rerender } = setup("正文");
+    const dom = editorDom(container);
+    await waitFor(() => expect(dom.textContent).toContain("正文"));
+    expect(dom.getAttribute("contenteditable")).toBe("true");
+    rerender(
+      <CommentEditor
+        value="正文"
+        onUpdate={vi.fn()}
+        onSubmit={vi.fn()}
+        disabled
+      />,
+    );
+    await waitFor(() =>
+      expect(dom.getAttribute("contenteditable")).toBe("false"),
+    );
+  });
+  it("E10:黄金夹具 G5 载入 → 紧凑编辑器渲染三件套(往返夹具同扩展集)", async () => {
+    const { container } = setup(GOLDEN.G5);
+    const dom = editorDom(container);
+    await waitFor(() => expect(dom.textContent).toContain("删除线"));
+    expect(dom.querySelector("blockquote")).toBeTruthy();
+    expect(dom.querySelector("s, del, strike")).toBeTruthy();
+    expect(dom.querySelector('a[href="https://example.com/a"]')).toBeTruthy();
   });
 });

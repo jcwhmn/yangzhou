@@ -10,7 +10,7 @@
 |---|---|---|---|
 | **S1**(本 spec) | 紧凑工具栏编辑器(复用 615 的扩展与序列化)+ Enter 发送 / Shift+Enter 换行 + **`isComposing` 守卫**(现存缺陷)+ 发送序列化 Markdown | 0385/0386 | 本分支(已交付) |
 | S2 | 粘贴文件/图片附件链在编辑器内保留(`onPasteFiles` + 草稿 chip + 上传中禁发) | S1 | 本分支(已交付,§4) |
-| S3 | 与 0386 草稿/离线收口(草稿存序列化 Markdown、发送中禁编辑、长文本滚动)+ 测试补齐 | S1/S2 | 后续 |
+| S3 | 与 0386 草稿/离线收口(草稿存序列化 Markdown、发送中禁编辑、长文本滚动)+ 测试补齐 | S1/S2 | 本分支(已交付,§5) |
 
 **分支方式**:叠放分支(`--base feat/YPJ-633-draft-store`),633 合并后 `git rebase --onto origin/main 83753231` ⇒ 已执行(633 squash `25b5902c` 进 main,616 重落 `e40458c6`/`6c14a91e`)。
 ⚠️ **实锤**:`yz items branch --base` **未生效**——建出的分支指向 `09e04b77`(main)而非 633 顶;本地 `git reset --hard 83753231` + 强推已修正。取活后必须 `git merge-base --is-ancestor <base> HEAD` 自检。
@@ -62,3 +62,15 @@
 - **实锤(存储直传一跳)**:rustfs 的 S3 CORS 白名单不含 e2e 前端口 3003 —— `OPTIONS` 预检 403,`access-control-allow-origin` 只回 `http://localhost:3001`、`http://127.0.0.1:3000` 等已知端口。故 e2e 用 `page.route` 把 `PUT` 一跳改 `fulfill(200)`,其余(register / 发送 / 缩略图 GET)全真;真实上传路径本切片未改,归 rustfs。
 
 **本地实跑(8082 test 容器)**:`comment-attachments` 1 例、`markdown-content` 2 例、`board.spec` 与 `auth` 13 例均绿;`pnpm test` 117 文件 / 1355 例绿;`tsc --noEmit` 0 错;`format:check` 绿;`visual-lint` 0 违规;`next build` 由 e2e webServer 同源码树构建通过;`unit-ratio --backend` 3026/187 = 16.18 ≥ 8 PASS。
+
+## 5. S3 交付(as-built,2026-12-22)
+
+- **外部 value 回灌编辑器**(本切片主修):新增 `lastEmitted` ref —— `onUpdate` 记下自己序列化的那串,effect `[editor, value]` 只在 `value !== lastEmitted` 时 `loadMarkdown`(自己回传的不回灌,否则打字/IME 会被旧 prop 重置光标)。修掉两个真缺口:
+  - 发送成功后 `useItemComments` 把 `newComment` 置空,编辑器原来不清空(旧文本残留会被二次误发);
+  - 0386「恢复草稿」回填 `newComment`,编辑器原来不显示(草稿功能在新输入形态下形同失效)。
+- **发送失败不再抛未处理 rejection**:`CommentsTab.send` 补 `catch` —— 内容留在编辑器、按钮恢复可点;发送失败 UI 不做(与 TextField 时代一致,后续票再议)。
+- **发送中禁编辑**:S1 已接 `disabled → editor.setEditable(false)`,本切片补断言(E9)。
+- **草稿存序列化 Markdown**:S1 起 `newComment` 即编辑器 `getMarkdown()` 结果,0386 的 `draftStore` 写的正是它,无需改存储;恢复路径由新 e2e 实锤。
+- **长文本滚动**:编辑器 `maxHeight 220 + overflowY: auto`(S1 CSS 已在),不外扩页面。
+- **测试**:E7(外部 value 回灌=恢复草稿)、E8(发送后置空→编辑器清空)、E9(disabled 锁编辑)、E10(黄金夹具 G5「引用/删除线/外链」三件套在同扩展集的紧凑编辑器中往返渲染);e2e 新增「刷新恢复进编辑器 + 发送成功编辑器清空」,连跑 2 次绿。
+- **门禁**:vitest 118 文件 / 1359 例绿;`tsc --noEmit` 0 错;`format:check` 绿;`visual-lint` 0 违规;`unit-ratio --backend` 3029/188 = 16.11 ≥ 8 PASS;e2e(8082 test)`comment-attachments` 2 例 + `markdown-content` 2 例 + `board.spec` @smoke + `auth` 13 例绿。
