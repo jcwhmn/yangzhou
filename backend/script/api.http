@@ -615,7 +615,18 @@ GET {{host}}/api/items/{{itemId}}
 Authorization: Bearer {{token}}
 
 ### [YPJ-635/spec 0377] 重开未再完成 → completedAt null(先完成再回待办,倒挂对消除;旧口径这里会残留旧轮完成时刻)
-PATCH {{host}}/api/items/{{itemId}}
+### 用节内自建专用 item,不碰全局 {{itemId}}(改共享票状态会污染后续段,QA 打回实锤);断言完自删
+POST {{host}}/api/projects/{{pkey}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "635 completedAt 专用 item {{pkey}}"
+}
+
+> {% client.global.set("item635", response.body.itemId); %}
+
+PATCH {{host}}/api/items/{{item635}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
@@ -625,7 +636,7 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 200, "迁 Done 应 200,实际 " + response.status); %}
 
-PATCH {{host}}/api/items/{{itemId}}
+PATCH {{host}}/api/items/{{item635}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
@@ -635,12 +646,17 @@ Content-Type: application/json
 
 > {% client.assert(response.status === 200, "重开回待办应 200,实际 " + response.status); %}
 
-GET {{host}}/api/items/{{itemId}}
+GET {{host}}/api/items/{{item635}}
 Authorization: Bearer {{token}}
 
 > {%
     client.assert(response.body.completedAt === null, "重开未再完成 completedAt 应 null(0377),实际 " + response.body.completedAt);
  %}
+
+DELETE {{host}}/api/items/{{item635}}
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 200 || response.status === 204, "635 专用 item 自清应成功,实际 " + response.status); %}
 
 ### 详情页首屏聚合(YPJ-580 S3/spec 0344:item + include 指定段;comment/attachments/checklist/dependencies/time/release/nav 与同名端点同形,subitems 是项目全量轻量投影)
 GET {{host}}/api/items/{{itemId}}/detail?include=comments,attachments,checklist,dependencies,time,release,subitems,nav
