@@ -92,3 +92,31 @@
 | 改 spec 0385 §2.7 为「仅 `[ ] ` 在段落内生效」 | 用户可感知落差(`- [ ] ` 是最自然写法);票面明确要求优先修规则,如实口径仅作兜底 |
 | 覆盖 BulletList 的 `- ` 规则做延迟判定 | 逐字输入没有前瞻,只能靠猜;且会让 `- ` 的既有行为偏离 StarterKit 口径 |
 | 让 `listItem` 直接换类型为 `taskItem`(不换外层列表) | 内容模型不允许(`taskItem` 只能在 `taskList` 里),ProseMirror 会拒绝事务 |
+## 5. As-built(2026-12-23)
+
+**代码**
+
+- `web/lib/content/descriptionEditor.ts`:`TaskListShortcut` 扩展(index 锚定的段落级 `InputRule`,`/^\s*\[([ xX])\]\s$/`),命中时单事务把整张 `bulletList`/`orderedList` 换成 `taskList`,命中项 `checked` 取 `match[1]`,`[ ] ` 文字随整表替换消失,光标落回命中项段落;`TaskItem.configure({ a11y: { checkboxLabel } })` 接外置文案。
+- `web/lib/texts.ts`:`markdown.taskCheckbox(text, checked)` + `taskCheckboxEmpty`(「任务(已完成): X」/「任务: X」/「任务: 空任务项」)。
+
+**实现要点(踩坑记录)**
+
+1. Tiptap `InputRule.handler` 的类型签名是 `void | null`,**返回 Transaction 会被类型判红且运行时不派发**;要改的就是 Tiptap 传进来的 chainable `state.tr`(applyRule 里它就是将被 dispatch 的那笔事务),改完 `return` 即可。返回 `null` = 不接管,后续规则(TaskItem 内置)继续试 —— 这正是空段落 `[ ] ` 仍走内置规则的原因。
+2. 转换必须**一次事务替换整张列表**:`taskItem` 只能在 `taskList` 里,单独换 `listItem` 类型会被 schema 拒绝;整表替换顺带让 `undo` 一步回退(单测锚定)。
+3. 未命中项保留原段落、`checked=false`(它们来自 `- ` 键入,不是任务语义);`[x] ` 只对命中项生效。
+4. 测试助手的 `type(e, "\n")` 是**字面换行**(走 `insertText`),不拆列表项;「既有列表项内」用例要 `$el.commands.splitListItem("listItem")` 才能造出新项 —— 这条坑已写进注释,避免下一个人重复踩。
+
+**验证**
+
+| 项 | 结果 |
+|---|---|
+| 单测 `lib/content/descriptionEditor.test.ts` | 52 例绿(其中 7 例本票新增:4 条快捷输入矩阵 / 既有列表项内 / undo 单事务 / a11y 文案) |
+| 全量 `npx vitest run --coverage` | 1336 例绿;覆盖率摘要无阈值报警 |
+| `tsc --noEmit` / `pnpm format:check` / `pnpm run ratio`(3007/186=16.17 ≥ 8.0) | 全绿 |
+| e2e `npx playwright test e2e/description-editor.spec.ts`(本地实跑,8082 test 容器) | **19 passed**(本票新增 1 例:真键盘 `- [ ] 甲` → `ul[data-type=taskList]` + 中文 aria-label → 保存后只读区有勾选框) |
+
+**偏差与已知限制**
+
+- 规则只在「光标所在段落以 `[ ] ` 开头」时触发;`- 甲 [ ] ` 这类段中文字不解析(有意,避免误伤)。
+- 有序列表 `1. [ ] ` 同样转任务列表(整表);列表内**同时**存在任务项与普通项的场景不存在(转换后全是 `taskItem`)。
+- 唤起顺序依赖扩展注册顺序(Shortcut 在 TaskItem 之后):若把 TaskItem 挪到最后,内置规则会先吃掉匹配并失败,本规则仍会被试到(applyRule 逐条 trying),行为不变。

@@ -232,6 +232,60 @@ describe("Markdown 快捷输入(§2.7,P5:必须走 handleTextInput)", () => {
     expect(e.state.doc.firstChild?.attrs).toEqual({ language: "js" });
   });
 
+  // YPJ-642(spec 0387):`- ` 先被 BulletList 规则转成 listItem,TaskItem 内置规则包不进去
+  // → 字面 `[ ] ` 残留;补的 TaskListShortcut 在列表项内把整张列表转任务列表。
+  it.each([
+    ["- [ ] ", false],
+    ["- [x] ", true],
+    ["* [ ] ", false],
+    ["1. [ ] ", false],
+  ] as const)("YPJ-642:%s → 任务列表(checked=%s)", (trigger, checked) => {
+    const e = open("");
+    e.commands.focus("start");
+    type(e, trigger);
+    expect(e.state.doc.firstChild?.type.name).toBe("taskList");
+    expect(nodes(e, "taskItem")[0]?.attrs).toEqual({ checked });
+    // 键入的 `[ ] ` 被消费,不留字面
+    expect(textOf(e)).not.toContain("[ ]");
+  });
+
+  it("YPJ-642:既有列表项内键入 `[ ] ` 同样转任务列表(保留前项文本)", () => {
+    const e = open("");
+    e.commands.focus("start");
+    type(e, "- 甲");
+    e.commands.splitListItem("listItem"); // 回车开新项(测试助手里的 \n 是字面换行,不拆项)
+    type(e, "[ ] ");
+    expect(e.state.doc.firstChild?.type.name).toBe("taskList");
+    expect(nodes(e, "taskItem").map((i) => i.attrs)).toEqual([
+      { checked: false },
+      { checked: false },
+    ]);
+    expect(textOf(e)).toContain("甲");
+    expect(textOf(e)).not.toContain("[ ]");
+  });
+
+  it("YPJ-642:转换是单事务,一次 undo 回退到字面", () => {
+    const e = open("");
+    e.commands.focus("start");
+    type(e, "- [ ] ");
+    e.commands.undo();
+    expect(e.state.doc.firstChild?.type.name).toBe("bulletList");
+    expect(textOf(e)).toContain("[ ]");
+  });
+
+  it("YPJ-642:复选框 aria-label 走外置中文文案", () => {
+    const e = open("- [ ] 甲\n- [x] 乙");
+    const labels = Array.from(
+      e.view.dom.querySelectorAll("input[type='checkbox']"),
+    ).map((el) => el.getAttribute("aria-label") ?? "");
+    expect(labels).toHaveLength(2);
+    expect(labels.join(" ")).not.toContain("Task item");
+    expect(labels[0]).toContain("甲");
+    expect(labels[1]).toContain("乙");
+    expect(labels[0]).not.toContain("已完成");
+    expect(labels[1]).toContain("已完成");
+  });
+
   it("快捷输入可被一次 undo 撤销", () => {
     const e = open("");
     e.commands.focus("start");

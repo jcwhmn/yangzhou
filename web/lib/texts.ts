@@ -773,6 +773,10 @@ export const t = {
     editorFallback: "编辑器加载失败,已回退纯文本",
     editorLabel: "描述",
     toolbar: "描述格式",
+    // YPJ-642(spec 0387 §2.3):任务项复选框的 aria-label(勾选态区分)
+    taskCheckbox: (text: string, checked: boolean) =>
+      `${checked ? "任务(已完成)" : "任务"}: ${text}`,
+    taskCheckboxEmpty: "空任务项",
     linkPrompt: "链接地址(仅 http/https)",
     linkInvalid: "仅支持 http/https 链接",
     tool: {
