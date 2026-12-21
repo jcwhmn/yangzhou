@@ -28,4 +28,10 @@ if (git ls-remote --exit-code --heads origin $branch) {
 }
 
 Write-Host "checkout: $itemId -> $branch ($(git rev-parse --short HEAD))" -ForegroundColor Green
+
+# 分支可能带新依赖(YPJ-613 实锤:lock 加了 react-markdown,不装包 rebuild 必挂)——切完先同步依赖
+Push-Location (Join-Path $repoRoot "web")
+pnpm install
+Pop-Location
+
 powershell -File (Join-Path $PSScriptRoot "app-infra.ps1") rebuild dev
