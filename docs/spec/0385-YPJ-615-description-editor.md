@@ -228,3 +228,26 @@ const DescriptionEditor = dynamic(() => import("./components/description/Descrip
 - 前端命令只在 `web/` 下跑;真机验证用 8081 dev(3001 web)+ 注入 `localStorage['yz-token']`,**收工 `yz use http://localhost:8080`**。
 - 自动化只打 8082;Playwright 版本/浏览器缓存不动(1.65.0 ↔ chromium 1254)。
 - `pnpm install` 后核对 lockfile 只有 §2.4 的包;worktree 首次验证前必装。
+## 7. As-built(S1,2026-12-22)
+
+**依赖实装**:`@tiptap/{core,pm,markdown,starter-kit,react,extension-table,extension-list}@3.35.3` + `@floating-ui/dom@1.8.1`(§2.4 全中;`pnpm add` 一次装齐 53 个包,未装 `suggestion`)。StarterKit 3.35.3 实含 link/underline/undoRedo,无需单独装。
+
+**与 §2 设计的差异实锤**(均以探针先行,不靠文档假设):
+
+1. **原始 HTML 清洗范围比 §2.8 宽**:原计划只在粘贴链上做 `h4–h6→h3`;实锤 Marked 在 `setContent(markdown)` 阶段就会**吞掉**原始 HTML——`<script>`/`<style>` 连内容整段丢(内容真的没了),块级裸标签丢标签文本。若不拦,用户进编辑再保存 = 静默删正文。故新增 `escapeRawHtml()`:围栏代码块**之外**把裸标签尖括号转义(`<https://…>`/`<mailto:…>` 自动链接豁免),与 0378 渲染侧 `remarkRehypeOptions` 补丁**同口径**。`h4+` 不需要额外降级:Schema `levels:[1,2,3]` 下 `#### 四级` 直接落为段落且不丢字(实测)。
+2. **非 http(s) 链接在载入时降级为纯文本**(`stripUnsafeLinks`):Markdown 解析绕过了 Link 扩展的 URI 校验,`[x](javascript:alert(1))` 会原样变成 link mark 并被回写落库;渲染侧本就不给 href,故编辑器侧同样降级(只删 mark 不删文字)。清洗事务带 `preventUpdate`,**不算一次编辑**、不把页面状态改脏(单测断言 onUpdate 未触发)。
+3. **`setContent` 的 `emitUpdate` 默认 true**(v3 类型注释),载入必须显式传 `false`,否则挂载即把页面 `description` 标记为脏。
+4. **首屏包实测**(`next build` + 路由 client-reference-manifest 逐 chunk 求和):
+
+   | 版本 | 路由首屏 client chunks | raw | gzip |
+   |---|---|---|---|
+   | main(基线) | 36 | 1508.7 KB | **483.6 KB** |
+   | 本分支 | 36 | 1518.5 KB | **485.7 KB**(+2.1 KB = 页面接线与文案) |
+   | 编辑器 chunk `1ucd9hkym5vis.js` | — | 513.2 KB | **161.4 KB(不在首屏集合内)** |
+
+5. **Ctrl/Cmd+Enter 保存(SRS §6.3)** 已在编辑器 `handleKeyDown` 实现(组件测试覆盖)。
+6. **e2e 回退用例改手工**:§4.2 第 4 条原想用 `page.route` 中止编辑器 chunk,但 chunk 名是哈希、无法稳定定位;回退路径由手测 C3(F12 阻断)覆盖,不打特化的 e2e。
+7. **组件测试用 `@tiptap/react` + jsdom 直接挂载成功**(无需任何 Range/elementFromPoint stub);快捷输入按 P5 走 `view.someProp("handleTextInput")`,与真机路径同源。
+8. **可视化细节**:MUI 图标库无 `FormatH1/H2/H3`,标题按钮改用文字 `H1/H2/H3`;禁用态 Tooltip 需 `span` 包装(否则 MUI 告警)。
+
+**S1 验证绿**:`npx tsc --noEmit` 0 错;`npm test` **1317 例全绿**(新增 50:lib 41 + 组件 9),覆盖率门禁通过;`node --test scripts/visual-lint.test.mjs` 6/6;`npm run build` 成功;`prettier` 已格式化。e2e 3 例已建未跑(QA 主场)。

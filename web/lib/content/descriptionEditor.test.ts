@@ -1,0 +1,291 @@
+/** YPJ-615(spec 0385 §4.1):编辑器扩展的载入/序列化/输入规则单测。
+ *  夹具一律从 roundtripFixtures 取(0379),文本不在本文件复制 —— 漂移即红。 */
+import { afterEach, describe, expect, it } from "vitest";
+import type { Editor } from "@tiptap/core";
+import {
+  createHeadlessEditor,
+  escapeRawHtml,
+  loadMarkdown,
+} from "./descriptionEditor";
+import { GOLDEN, XSS } from "./roundtripFixtures";
+
+const live: Editor[] = [];
+function open(md = "") {
+  const e = createHeadlessEditor(md);
+  live.push(e);
+  return e;
+}
+afterEach(() => {
+  while (live.length) live.pop()?.destroy();
+});
+
+/** 文档纯文本(含空格),用于断言「不丢字」 */
+function textOf(e: Editor): string {
+  return e.state.doc.textContent;
+}
+
+/** 从选中节点路径找首个指定类型节点 JSON */
+function nodes(e: Editor, type: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  e.state.doc.descendants((n) => {
+    if (n.type.name === type) out.push(n.toJSON() as Record<string, unknown>);
+  });
+  return out;
+}
+
+/** 取带指定 mark 的文本节点(粗体/斜体/删除线/链接等 mark 不是 node) */
+function marked(e: Editor, markType: string) {
+  const out: {
+    text: string;
+    marks: { type: string; attrs: Record<string, unknown> }[];
+  }[] = [];
+  e.state.doc.descendants((n) => {
+    if (n.isText && n.marks.some((m) => m.type.name === markType))
+      out.push({
+        text: n.text ?? "",
+        marks: n.marks.map((m) => ({ type: m.type.name, attrs: m.attrs })),
+      });
+  });
+  return out;
+}
+
+/** 语义往返:载入 → 序列化 → 再载入,doc JSON 必须一致(P3 对齐空格在此被抹平) */
+function roundtrip(md: string) {
+  const a = open(md);
+  const md1 = a.getMarkdown();
+  const b = open(md1);
+  const md2 = b.getMarkdown();
+  return { doc: a.getJSON(), md1, md2, json2: b.getJSON() };
+}
+
+describe("G1–G6 黄金夹具往返(§2.5)", () => {
+  it.each(Object.entries(GOLDEN))(
+    "%s 载入→序列化→再载入 语义不变且幂等",
+    (_k, md) => {
+      const r = roundtrip(md);
+      expect(r.json2).toEqual(r.doc);
+      expect(r.md2).toBe(r.md1); // 二次往返幂等
+    },
+  );
+
+  it("G1 标题/粗斜体", () => {
+    const e = open(GOLDEN.G1);
+    expect(nodes(e, "heading")[0].attrs).toEqual({ level: 1 });
+    expect(marked(e, "bold")).toHaveLength(1);
+    expect(marked(e, "italic")).toHaveLength(1);
+  });
+
+  it("G2 表格保留 2 列 3 行与单元格文本", () => {
+    const e = open(GOLDEN.G2);
+    const t = nodes(e, "table")[0] as { content: { content: unknown[] }[] };
+    expect(t.content).toHaveLength(3); // 表头 + 2 数据行
+    expect(t.content[0].content).toHaveLength(2);
+    expect(textOf(e)).toContain("列A");
+    expect(textOf(e)).toContain("3");
+  });
+
+  it("G3 行内 code / 代码块语言", () => {
+    const e = open(GOLDEN.G3);
+    expect(nodes(e, "codeBlock")[0].attrs).toEqual({ language: "js" });
+    expect(textOf(e)).toContain("const answer = 42;");
+  });
+
+  it("G4 任务列表勾选态不丢", () => {
+    const e = open(GOLDEN.G4);
+    const items = nodes(e, "taskItem");
+    expect(items.map((i) => i.attrs)).toEqual([
+      { checked: true },
+      { checked: false },
+    ]);
+  });
+
+  it("G5 引用 / 删除线 / 外链", () => {
+    const e = open(GOLDEN.G5);
+    expect(nodes(e, "blockquote")).toHaveLength(1);
+    expect(marked(e, "strike")).toHaveLength(1);
+    expect(marked(e, "link")[0].marks[0].attrs.href).toBe(
+      "https://example.com/a",
+    );
+  });
+
+  it("G6 混合样例节点齐全,载荷按字面量保留(D5)", () => {
+    const e = open(GOLDEN.G6);
+    for (const type of ["heading", "table", "taskItem"])
+      expect(nodes(e, type).length).toBeGreaterThan(0);
+    expect(textOf(e)).toContain("<script>alert(1)</script>");
+  });
+});
+
+describe("X1–X8 载荷:载入不执行、不丢正文(§4.1)", () => {
+  it.each(Object.entries(XSS))(
+    "%s 文档内不含 script/iframe/img 节点",
+    (_k, md) => {
+      const e = open(md);
+      const html = JSON.stringify(e.getJSON());
+      expect(html).not.toMatch(/"type":"(script|iframe|img)"/);
+      expect(e.view.dom.querySelector("script, iframe, img")).toBeNull();
+    },
+  );
+
+  it("X1/X6 标签文本按字面量保留而不是吞掉", () => {
+    expect(textOf(open(XSS.X1))).toBe("<script>alert(1)</script>");
+    expect(textOf(open(XSS.X6))).toBe("<iframe src=//evil></iframe>");
+  });
+
+  it("X3/X4/X5 javascript:/data: 链接降级为纯文本(SRS §4)", () => {
+    for (const md of [XSS.X3, XSS.X4, XSS.X5]) {
+      const e = open(md);
+      // 标签文本可字面量保留,但不得带 link mark,更不得渲染 <a>
+      expect(marked(e, "link")).toHaveLength(0);
+      expect(e.view.dom.querySelector("a")).toBeNull();
+    }
+  });
+
+  it("http(s) 链接不受清洗影响", () => {
+    const e = open("[y](https://example.com/y)");
+    expect(e.view.dom.querySelector("a")?.getAttribute("href")).toBe(
+      "https://example.com/y",
+    );
+  });
+
+  it("载入不触发 onUpdate(§2.3 单一状态,不静默改脏)", () => {
+    let updates = 0;
+    const e = open(XSS.X3);
+    e.on("update", () => (updates += 1));
+    loadMarkdown(e, XSS.X3);
+    expect(updates).toBe(0);
+  });
+});
+
+describe("escapeRawHtml(§2.5 D5)", () => {
+  it("围栏内的标签不动(代码示例)", () => {
+    const md = "```html\n<b>粗</b>\n```";
+    expect(escapeRawHtml(md)).toBe(md);
+  });
+
+  it("围栏外裸标签转义", () => {
+    expect(escapeRawHtml("<branch> 占位")).toBe("&lt;branch&gt; 占位");
+    expect(escapeRawHtml('a <div onclick="x">z</div>')).toBe(
+      'a &lt;div onclick="x"&gt;z&lt;/div&gt;',
+    );
+  });
+
+  it("自动链接不转义", () => {
+    expect(escapeRawHtml("<https://a.b/c>")).toBe("<https://a.b/c>");
+    expect(escapeRawHtml("<mailto:a@b>")).toBe("<mailto:a@b>");
+  });
+
+  it("比较号与已转义文本不动", () => {
+    expect(escapeRawHtml("a < b")).toBe("a < b");
+    expect(escapeRawHtml("&lt;b&gt;")).toBe("&lt;b&gt;");
+  });
+});
+
+describe("标题层级(SRS D2:≤h3)", () => {
+  it("#### 降级为段落且不丢字", () => {
+    const e = open("#### 四级\n\n正文");
+    expect(nodes(e, "heading")).toHaveLength(0);
+    expect(textOf(e)).toContain("四级");
+    expect(textOf(e)).toContain("正文");
+  });
+});
+
+describe("Markdown 快捷输入(§2.7,P5:必须走 handleTextInput)", () => {
+  function type(e: Editor, text: string) {
+    for (const ch of text) {
+      const { from, to } = e.state.selection;
+      const handled = e.view.someProp("handleTextInput", (f: any) =>
+        f(e.view, from, to, ch),
+      );
+      if (!handled) e.view.dispatch(e.state.tr.insertText(ch, from, to));
+    }
+  }
+
+  function freshBlock(e: Editor) {
+    e.commands.setTextSelection(e.state.doc.content.size);
+    type(e, "\n");
+  }
+
+  it.each([
+    ["## ", "heading", { level: 2 }],
+    ["- ", "bulletList", undefined],
+    ["1. ", "orderedList", undefined],
+    ["> ", "blockquote", undefined],
+    ["[ ] ", "taskList", undefined],
+  ] as const)("%s → %s", (trigger, nodeType, attrs) => {
+    const e = open("");
+    e.commands.focus("start");
+    type(e, trigger);
+    // 输入规则转换后原段落降为尾随空段落:判首位非空节点(§2.7)
+    const first = e.state.doc.firstChild;
+    expect(first?.type.name).toBe(nodeType);
+    if (attrs) expect(first?.attrs).toEqual(attrs);
+  });
+
+  it("```js → codeBlock(语言保留)", () => {
+    const e = open("");
+    e.commands.focus("start");
+    type(e, "```js ");
+    expect(e.state.doc.firstChild?.type.name).toBe("codeBlock");
+    expect(e.state.doc.firstChild?.attrs).toEqual({ language: "js" });
+  });
+
+  it("快捷输入可被一次 undo 撤销", () => {
+    const e = open("");
+    e.commands.focus("start");
+    type(e, "## ");
+    type(e, "标题");
+    expect(e.state.doc.firstChild?.type.name).toBe("heading");
+    e.commands.undo();
+    expect(e.state.doc.textContent).not.toContain("标题");
+  });
+
+  it("普通文本不误触发", () => {
+    const e = open("");
+    e.commands.focus("start");
+    type(e, "2026/12/20");
+    expect(e.state.doc.firstChild?.type.name).toBe("paragraph");
+  });
+
+  it("Shift+Enter 硬换行仍是一个段落", () => {
+    const e = open("");
+    e.commands.focus("start");
+    type(e, "甲");
+    e.commands.setHardBreak();
+    type(e, "乙");
+    expect(e.state.doc.childCount).toBe(1);
+    expect(textOf(e)).toBe("甲乙");
+  });
+});
+
+describe("工具栏命令(§2.6 命令面)", () => {
+  it("表格插入默认 3×3 带表头", () => {
+    const e = open("");
+    e.commands.insertTable({ rows: 3, cols: 3, withHeaderRow: true });
+    const t = nodes(e, "table")[0] as { content: { content: unknown[] }[] };
+    expect(t.content).toHaveLength(3);
+    expect(t.content[0].content).toHaveLength(3);
+    expect(nodes(e, "tableHeader").length).toBeGreaterThan(0);
+  });
+
+  it("分割线 / 引用 / 代码块 / 有序列表命令落到文档", () => {
+    const e = open("");
+    e.commands.setHorizontalRule();
+    expect(nodes(e, "horizontalRule")).toHaveLength(1);
+    e.commands.toggleBlockquote();
+    expect(nodes(e, "blockquote")).toHaveLength(1);
+    e.commands.toggleBlockquote();
+    e.commands.toggleCodeBlock();
+    expect(nodes(e, "codeBlock")).toHaveLength(1);
+    e.commands.toggleCodeBlock();
+    e.commands.toggleOrderedList();
+    expect(nodes(e, "orderedList")).toHaveLength(1);
+  });
+
+  it("序列化产物能被重新载入(保存链路自洽)", () => {
+    const e = open(GOLDEN.G3);
+    const md = e.getMarkdown();
+    const again = open(md);
+    expect(again.getJSON()).toEqual(e.getJSON());
+  });
+});

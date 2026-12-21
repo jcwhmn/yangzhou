@@ -1,0 +1,75 @@
+// YPJ-615(spec 0385 §4.2):描述混合编辑器 e2e——编辑/保存 DOM 断言、工具栏、取消回滚。
+// 单测覆盖命令与序列化语义(lib/content/descriptionEditor.test.ts);此处只走用户主路径。
+import { expect, test } from "./support/fixtures";
+import { apiCreateItem } from "./support/helpers";
+
+const editor = (page: import("@playwright/test").Page) =>
+  page.locator(".ProseMirror");
+
+test("描述编辑→保存:只读区渲染语义标签,刷新后仍在", async ({
+  page,
+  projectKey,
+}) => {
+  const itemId = await apiCreateItem(projectKey, "615 描述编辑保存", {
+    description: "旧正文",
+  });
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+  await expect(page.getByTestId("markdown-body").first()).toContainText(
+    "旧正文",
+  );
+
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await expect(editor(page)).toBeVisible();
+  await editor(page).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  // 真键盘路径:快捷输入 `## ` 走输入规则(P5:insertContent 不触发)
+  await page.keyboard.type("## 新标题");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("改后正文");
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
+
+  const preview = page.getByTestId("markdown-body").first();
+  await expect(preview.getByRole("heading", { name: "新标题" })).toBeVisible();
+  await expect(preview).toContainText("改后正文");
+  await expect(editor(page)).toHaveCount(0); // 保存成功即退出编辑
+
+  await page.reload();
+  await expect(
+    page.getByTestId("markdown-body").first().getByRole("heading", {
+      name: "新标题",
+    }),
+  ).toBeVisible();
+});
+
+test("工具栏插入表格→保存:只读区出现表格", async ({ page, projectKey }) => {
+  const itemId = await apiCreateItem(projectKey, "615 描述表格", {
+    description: "正文",
+  });
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await expect(editor(page)).toBeVisible();
+  await page.getByRole("button", { name: "表格" }).click();
+  await expect(editor(page).locator("table")).toHaveCount(1);
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
+
+  await expect(page.getByTestId("markdown-body").first().getByRole("table")).toBeVisible();
+});
+
+test("取消:改后取消→确认丢弃→恢复原文", async ({ page, projectKey }) => {
+  const itemId = await apiCreateItem(projectKey, "615 描述取消", {
+    description: "原文",
+  });
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await editor(page).click();
+  await page.keyboard.type("被丢弃");
+
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+
+  const preview = page.getByTestId("markdown-body").first();
+  await expect(preview).toContainText("原文");
+  await expect(preview).not.toContainText("被丢弃");
+  await page.reload();
+  await expect(page.getByTestId("markdown-body").first()).toContainText("原文");
+});
