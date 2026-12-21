@@ -7909,7 +7909,7 @@ Content-Type: application/json
         client.assert(response.body.description.indexOf("<img src=x onerror=alert(1)>") >= 0, "X2 被改写:" + response.body.description);
         client.assert(response.body.description.indexOf("<iframe src=//evil><" + "/iframe>") >= 0, "X6 被改写:" + response.body.description);
     });
-%>
+%}
 
 ### YPJ-614:data: 协议载荷 → 400(X4;超长负例已有 Kotlin 集成用例,不在此重复 50K 内联)
 POST {{host}}/api/projects/{{pkey}}/items
