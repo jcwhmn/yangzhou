@@ -192,4 +192,55 @@ describe("MarkdownBody", () => {
     fireEvent.click(screen.getByText("11111111"));
     expect(await screen.findByText(t.item.attachmentRefMissing)).toBeTruthy();
   });
+
+  // YPJ-640(spec 0383 §4 P1–P4):纯文本模式切换
+  const rich = [
+    "## 标题",
+    "",
+    "| a |",
+    "|---|",
+    "| 1 |",
+    "",
+    "- 列表",
+    "",
+    "```js",
+    "const x = 1;",
+    "```",
+  ].join("\n");
+
+  it("P1:plainText 渲染纯文本,零语义标签、全文可见", () => {
+    render(<MarkdownBody {...props({ text: rich, plainText: true })} />);
+    expect(screen.getByTestId("markdown-body-plain")).toBeTruthy();
+    expect(screen.queryByTestId("markdown-body")).toBeNull();
+    expect(document.querySelector("h2")).toBeNull();
+    expect(document.querySelector("table")).toBeNull();
+    expect(document.querySelector("pre")).toBeNull();
+    expect(document.querySelector("ul")).toBeNull();
+    expect(screen.getByTestId("markdown-body-plain").textContent).toBe(rich);
+  });
+
+  it("P2:plainText 超长不折叠,全文长度 = 原文", () => {
+    const long = "字".repeat(900);
+    render(<MarkdownBody {...props({ text: long, plainText: true })} />);
+    expect(screen.queryByRole("button", { name: "展开" })).toBeNull();
+    expect(screen.getByTestId("markdown-body-plain").textContent).toBe(long);
+  });
+
+  it("P3:缺省 / false 仍是 Markdown 形态(语义标签 + 折叠)", () => {
+    render(<MarkdownBody {...props({ text: rich })} />);
+    expect(screen.getByTestId("markdown-body")).toBeTruthy();
+    expect(screen.queryByTestId("markdown-body-plain")).toBeNull();
+    expect(document.querySelector("h2")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "展开" })).toBeNull(); // 短文本不折叠
+  });
+
+  it("P4:纯文本 → Markdown 切回,语义标签恢复", () => {
+    const { rerender } = render(
+      <MarkdownBody {...props({ text: rich, plainText: true })} />,
+    );
+    expect(document.querySelector("h2")).toBeNull();
+    rerender(<MarkdownBody {...props({ text: rich, plainText: false })} />);
+    expect(document.querySelector("h2")).toBeTruthy();
+    expect(screen.getByTestId("markdown-body")).toBeTruthy();
+  });
 });

@@ -62,4 +62,8 @@
 
 ## 6. As-built
 
-(实现后补)
+- 实现 = 计划原样:`MarkdownBody` 加 `plainText?: boolean`(true 早退 `markdown-body-plain` 的 pre-wrap Typography,零语义标签、不折叠);`page.tsx` 描述区上方右对齐 `Button` 切 `plainDesc` 态(不持久化);文案入 `texts.markdown.viewPlain/viewMarkdown`。4 文件 +47/−3。
+- 用例 P1–P4 全落(MarkdownBody.test):零语义标签、超长不折叠、缺省不变、切回恢复;全量 1266/1266 绿。
+- 验证:`npm test` 1266/1266(含覆盖率门禁)、`tsc` 0 错、`format:check` 绿、`visual-lint` 6/6、ratio 2937/180 = 16.32 ≥ 8(后端零 diff)。
+- 真机(dev 8081 + next dev 3010,探针票已删):Markdown 模式 h2×1 + table×1;点「按纯文本查看」→ `markdown-body-plain` 812 字、语义标签 0、`white-space: pre-wrap`、不折叠;点「按 Markdown 查看」→ h2 恢复。
+- 偏差:无。

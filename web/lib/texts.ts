@@ -764,6 +764,8 @@ export const t = {
     expand: "展开",
     collapse: "收起",
     imageBlocked: "外链图片不加载,点此打开",
+    viewPlain: "按纯文本查看",
+    viewMarkdown: "按 Markdown 查看",
   },
   itemTypes: {
     title: "Item 类型",
