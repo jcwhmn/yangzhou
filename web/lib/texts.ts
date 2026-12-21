@@ -776,6 +776,7 @@ export const t = {
     discardConfirm: "放弃未保存的修改?",
     editorFallback: "编辑器加载失败,已回退纯文本",
     editorLabel: "描述",
+    commentEditorLabel: "写评论…",
     toolbar: "描述格式",
     // YPJ-642(spec 0387 §2.3):任务项复选框的 aria-label(勾选态区分)
     taskCheckbox: (text: string, checked: boolean) =>
