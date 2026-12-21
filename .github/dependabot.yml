@@ -33,6 +33,10 @@ updates:
         update-types:
           - minor
           - patch
+    # YPJ-637 复盘:@playwright/test 与 chromium 缓存/CI 镜像是同批配对(e2e.yml 镜像锁定同版本),
+    # 升版 = 独立决策票(AGENTS.md 环境红线),禁入周更 bump
+    ignore:
+      - dependency-name: "@playwright/test"
 
   - package-ecosystem: github-actions
     directory: /
