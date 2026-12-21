@@ -757,6 +757,14 @@ export const t = {
     viewName: "视图名",
     retry: "重试",
   },
+  // YPJ-613(spec 0378):Markdown 只读渲染
+  markdown: {
+    copyCode: "复制代码",
+    copied: "已复制",
+    expand: "展开",
+    collapse: "收起",
+    imageBlocked: "外链图片不加载,点此打开",
+  },
   itemTypes: {
     title: "Item 类型",
     key: "key(slug)",

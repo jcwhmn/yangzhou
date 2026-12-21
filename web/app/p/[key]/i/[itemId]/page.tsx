@@ -57,8 +57,7 @@ import {
 } from "./types";
 import { RequirementsDialog } from "./components/RequirementsDialog";
 import { AttachmentsTab } from "./components/AttachmentsTab";
-import { AttachmentRefBody } from "./components/AttachmentRefBody";
-import { parseAttachmentRefs } from "@/lib/attachmentRefs";
+import { MarkdownBody } from "@/components/MarkdownBody";
 import { CommentsTab } from "./components/CommentsTab";
 import { ActivityTab } from "./components/ActivityTab";
 import { FeasibilityTab } from "./components/FeasibilityTab";
@@ -918,16 +917,14 @@ export default function ItemDetailPage() {
               disabled={saving}
             />
 
-            {/* YPJ-515(spec 0324):description 引用预览——仅正文含规范附件 URL 时渲染(方案 B) */}
-            {parseAttachmentRefs(description).some((s) => s.kind === "ref") && (
-              <Box sx={{ mt: 1 }}>
-                <AttachmentRefBody
-                  text={description}
-                  onGetUrl={openAttachment}
-                  attachments={attachments}
-                />
-              </Box>
-            )}
+            {/* YPJ-613(spec 0378):描述展示区统一 Markdown 只读渲染(原附件引用预览,门控取消——纯 Markdown 也要渲染;⚠ 待用户复核观感) */}
+            <Box sx={{ mt: 1 }}>
+              <MarkdownBody
+                text={description}
+                onGetUrl={openAttachment}
+                attachments={attachments}
+              />
+            </Box>
 
             {/* spec 0279(YPJ-424):主列显式保存——右栏即时区一个按钮都没有,分区靠位置自明 */}
             <Stack direction="row" spacing={1} alignItems="center">

@@ -5,7 +5,7 @@ import { Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
 
 import { t } from "@/lib/texts";
 
-import { AttachmentRefBody } from "./AttachmentRefBody";
+import { MarkdownBody } from "@/components/MarkdownBody";
 import type { AttachmentDto, CommentDto } from "../types";
 import type { DraftAttachment } from "../hooks/useItemComments";
 
@@ -250,8 +250,8 @@ export function CommentsTab({
               </Button>
             </Stack>
 
-            {/* YPJ-515/564(spec 0324/0333):切段三型渲染,文件名查 item 级附件列表 */}
-            <AttachmentRefBody
+            {/* YPJ-613(spec 0378):评论展示统一 Markdown 只读渲染,切段三型不回退 */}
+            <MarkdownBody
               text={c.body}
               onGetUrl={onGetUrl}
               attachments={attachments}

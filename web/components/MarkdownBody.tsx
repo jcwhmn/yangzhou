@@ -1,0 +1,303 @@
+"use client";
+
+import {
+  Component,
+  createContext,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import rehypeSanitize from "rehype-sanitize";
+import { Box, Button, Typography } from "@mui/material";
+
+import { parseAttachmentRefs } from "@/lib/attachmentRefs";
+import { markdownSanitizeSchema } from "@/lib/markdownSanitize";
+import { t } from "@/lib/texts";
+
+import policy from "../../content-policy.json";
+
+export type MarkdownBodyProps = {
+  text: string;
+  onGetUrl: (attachmentId: string) => Promise<string>;
+  attachments: { attachmentId: string; filename: string }[];
+};
+
+/** 叶子层切段渲染所需的上下文(spec 0378 §3.1:附件引用不回退,复用 parseAttachmentRefs 三型逻辑) */
+const LeafCtx = createContext<
+  Pick<MarkdownBodyProps, "onGetUrl" | "attachments">
+>({
+  onGetUrl: async () => "",
+  attachments: [],
+});
+/** 标题 slug 去重计数(每次渲染一份) */
+const SlugCtx = createContext<Map<string, number>>(new Map());
+
+/** 规范附件 URL 形态(href 匹配用;origin 可缺省,与 parseAttachmentRefs 同规) */
+const REF_HREF_RE =
+  /(?:https?:\/\/[^\s]+)?\/api\/items\/[0-9a-fA-F-]{36}\/attachments\/([0-9a-fA-F-]{36})(?![0-9a-fA-F-])/;
+
+/** 文件名按钮:点击取预签名 URL 新窗口打开(与 AttachmentRefBody 同构;失败显 missing) */
+function AttachmentLink({ attachmentId }: { attachmentId: string }) {
+  const { onGetUrl, attachments } = useContext(LeafCtx);
+  const [missing, setMissing] = useState(false);
+  const open = async () => {
+    try {
+      window.open(await onGetUrl(attachmentId), "_blank");
+    } catch {
+      setMissing(true);
+    }
+  };
+  const filename = attachments.find(
+    (a) => a.attachmentId === attachmentId,
+  )?.filename;
+  return (
+    <>
+      {missing && (
+        <Box component="span" sx={{ display: "block" }} color="text.secondary">
+          {t.item.attachmentRefMissing}
+        </Box>
+      )}
+      <Box
+        component="a"
+        role="button"
+        tabIndex={0}
+        onClick={() => void open()}
+        sx={{
+          mx: 0.5,
+          color: filename ? "primary.main" : "text.secondary",
+          textDecoration: "underline",
+          cursor: "pointer",
+          verticalAlign: "middle",
+        }}
+      >
+        {filename ?? attachmentId.slice(0, 8)}
+      </Box>
+    </>
+  );
+}
+
+/** 纯文本叶子:文本原样 / 通用 URL 可点 / 规范附件 URL 显文件名点击打开(与 AttachmentRefBody 同构) */
+function RefText({ value }: { value: string }) {
+  return (
+    <>
+      {parseAttachmentRefs(value).map((s, i) => {
+        if (s.kind === "text") return <span key={i}>{s.value}</span>;
+        if (s.kind === "url")
+          return (
+            <Box
+              key={i}
+              component="a"
+              href={s.value}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              sx={{ wordBreak: "break-all" }}
+            >
+              {s.value}
+            </Box>
+          );
+        return <AttachmentLink key={i} attachmentId={s.attachmentId} />;
+      })}
+    </>
+  );
+}
+
+/** 容器 children 里的字符串叶子过附件切段,元素原样(spec 0378 §3.3 叶子映射) */
+function inline(children: ReactNode): ReactNode {
+  return Array.isArray(children) || typeof children === "string"
+    ? (Array.isArray(children) ? children : [children]).map((c, i) =>
+        typeof c === "string" ? <RefText key={i} value={c} /> : c,
+      )
+    : children;
+}
+
+/** 递归取纯文本(标题 slug 用) */
+function toText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(toText).join("");
+  if (node && typeof node === "object" && "props" in node)
+    return toText((node.props as { children?: ReactNode }).children);
+  return "";
+}
+
+/** h1–h3 稳定小写 slug(中文保留、重复加 -1,SRS §5.6) */
+function heading(tag: "h1" | "h2" | "h3") {
+  return function Heading({ children }: { children?: ReactNode }) {
+    const seen = useContext(SlugCtx);
+    const slug = useMemo(() => {
+      const base = toText(children).toLowerCase().trim().replace(/\s+/g, "-");
+      const n = (seen.get(base) ?? 0) + 1;
+      seen.set(base, n);
+      return n > 1 ? `${base}-${n - 1}` : base;
+    }, [children, seen]);
+    const Tag = tag;
+    return <Tag id={slug}>{inline(children)}</Tag>;
+  };
+}
+
+/** 代码块:等宽 + 横滚 + 复制按钮(clipboard 失败静默) */
+function Pre({ children }: { children?: ReactNode }) {
+  const ref = useRef<HTMLPreElement>(null);
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    navigator.clipboard
+      .writeText(ref.current?.textContent ?? "")
+      .then(() => setCopied(true))
+      .catch(() => undefined); // 失败静默(spec 0378 §3.2)
+  };
+  return (
+    <Box sx={{ position: "relative" }}>
+      <Button
+        size="small"
+        sx={{ position: "absolute", right: 0, top: 0 }}
+        onClick={copy}
+      >
+        {copied ? t.markdown.copied : t.markdown.copyCode}
+      </Button>
+      <pre ref={ref} style={{ overflowX: "auto", margin: 0, paddingRight: 96 }}>
+        {children}
+      </pre>
+    </Box>
+  );
+}
+
+/** 渲染异常 → 回退纯文本,不白屏(SRS §5.9) */
+class MarkdownErrorBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { err: boolean }
+> {
+  state = { err: false };
+  static getDerivedStateFromError() {
+    return { err: true };
+  }
+  render() {
+    return this.state.err ? this.props.fallback : this.props.children;
+  }
+}
+
+const components = {
+  p: ({ children }: { children?: ReactNode }) => (
+    <Box component="p" sx={{ my: 0.5 }}>
+      {inline(children)}
+    </Box>
+  ),
+  a: ({ children, href }: { children?: ReactNode; href?: string }) => {
+    if (href) {
+      // markdown autolink 先吞附件 URL(叶子切段够不到):href 命中规范形态 → 直接渲染文件名按钮
+      const ref = REF_HREF_RE.exec(href);
+      if (ref && toText(children).trim() === href)
+        return <AttachmentLink attachmentId={ref[1]} />;
+      // 外链三件套(SRS §5.5;协议由 sanitize 保证 http/https)
+      return (
+        <Box
+          component="a"
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          sx={{ wordBreak: "break-all" }}
+        >
+          {/* 链接文本不过附件切段:autolink 的文本是 URL,切段会嵌套 <a>(M4/M6 实锤) */}
+          {children}
+        </Box>
+      );
+    }
+    // javascript: 等非法协议被 sanitize 移除 href → 按文本降级(M3)
+    return <Box component="span">{children}</Box>;
+  },
+  img: ({ alt, src }: { alt?: string | Blob; src?: string | Blob }) =>
+    // 一律不渲染图片(D4;平台附件图是阶段 4):降级为链接文本
+    typeof src === "string" ? (
+      <Box
+        component="a"
+        href={src}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        sx={{ wordBreak: "break-all" }}
+      >
+        {typeof alt === "string"
+          ? alt || t.markdown.imageBlocked
+          : t.markdown.imageBlocked}
+      </Box>
+    ) : (
+      <Box component="span">{typeof alt === "string" ? alt : ""}</Box>
+    ),
+  table: ({ children }: { children?: ReactNode }) => (
+    // 表格外层横滚(SRS §5.3)
+    <Box sx={{ overflowX: "auto", my: 1 }}>
+      <table>{children}</table>
+    </Box>
+  ),
+  pre: Pre,
+  code: ({ children }: { children?: ReactNode }) => (
+    // 行内代码等宽底色;代码块内样式由 pre 承担
+    <Box
+      component="code"
+      sx={{ bgcolor: "action.hover", px: 0.5, borderRadius: 0.5 }}
+    >
+      {children}
+    </Box>
+  ),
+  input: ({ checked }: { checked?: boolean }) => (
+    // 任务列表静态只读勾选框(SRS §5.10)
+    <input type="checkbox" checked={checked ?? false} disabled readOnly />
+  ),
+  h1: heading("h1"),
+  h2: heading("h2"),
+  h3: heading("h3"),
+};
+
+/** YPJ-613(spec 0378):统一 Markdown 只读渲染——react-markdown 链 + 附件引用叶子 + 折叠;编辑态零改动。 */
+export function MarkdownBody({
+  text,
+  onGetUrl,
+  attachments,
+}: MarkdownBodyProps) {
+  const { chars, lines } = policy.collapseThreshold;
+  const over = text.length > chars || text.split("\n").length > lines;
+  const [expanded, setExpanded] = useState(false);
+  const shown = over && !expanded ? text.slice(0, chars) : text;
+  const slugs = useMemo(() => new Map<string, number>(), [shown]);
+
+  const body = (
+    <LeafCtx.Provider value={{ onGetUrl, attachments }}>
+      <SlugCtx.Provider value={slugs}>
+        <MarkdownErrorBoundary
+          fallback={
+            <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
+              {text}
+            </Typography>
+          }
+        >
+          <Typography variant="body2" component="div">
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              remarkRehypeOptions={{
+                // P1 补丁(spec 0372 §5.2):原始 HTML 转文本不丢弃,`<branch>` 必须可见
+                handlers: {
+                  html: (_state, node) => ({ type: "text", value: node.value }),
+                },
+              }}
+              rehypePlugins={[[rehypeSanitize, markdownSanitizeSchema]]}
+              components={components}
+            >
+              {shown}
+            </ReactMarkdown>
+          </Typography>
+        </MarkdownErrorBoundary>
+      </SlugCtx.Provider>
+    </LeafCtx.Provider>
+  );
+
+  if (!over) return body;
+  return (
+    <Box>
+      {body}
+      <Button size="small" onClick={() => setExpanded((v) => !v)}>
+        {expanded ? t.markdown.collapse : t.markdown.expand}
+      </Button>
+    </Box>
+  );
+}

@@ -1,0 +1,153 @@
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { MarkdownBody } from "./MarkdownBody";
+
+/** YPJ-613(spec 0378 §4.1):渲染用例矩阵 M1–M9。 */
+const props = (over: Partial<Parameters<typeof MarkdownBody>[0]> = {}) => ({
+  text: "",
+  onGetUrl: vi.fn().mockResolvedValue("http://x/presigned"),
+  attachments: [
+    {
+      attachmentId: "11111111-1111-1111-1111-111111111111",
+      filename: "方案.pdf",
+    },
+  ],
+  ...over,
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("MarkdownBody", () => {
+  it("M1:GFM 黄金样例——各渲染出对应语义标签,任务列表勾选框 disabled", () => {
+    render(
+      <MarkdownBody
+        {...props({
+          text: [
+            "# 标题",
+            "",
+            "- 列表项",
+            "- [x] 已办",
+            "- [ ] 待办",
+            "",
+            "| a | b |",
+            "|---|---|",
+            "| 1 | 2 |",
+            "",
+            "```js",
+            "const x = 1;",
+            "```",
+            "",
+            "> 引用",
+            "",
+            "~~删除线~~ **粗体** *斜体* [链接](https://a.b) https://auto.link",
+          ].join("\n"),
+        })}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", { level: 1, name: "标题" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("table")).toBeTruthy();
+    expect(screen.getByRole("blockquote")).toBeTruthy();
+    expect(screen.getByText("删除线").tagName).toBe("DEL");
+    expect(screen.getByText("粗体").tagName).toBe("STRONG");
+    expect(screen.getByText("斜体").tagName).toBe("EM");
+    expect(
+      screen.getByRole("link", { name: "链接" }).getAttribute("href"),
+    ).toBe("https://a.b");
+    expect(
+      screen.getByRole("link", { name: "https://auto.link" }),
+    ).toBeTruthy();
+    const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    expect(boxes.length).toBe(2);
+    expect(boxes.every((b) => b.disabled && b.readOnly)).toBe(true);
+  });
+
+  it("M2:原始 HTML 全部按字面量文本出现,无 script/img 元素(P1 补丁)", () => {
+    render(
+      <MarkdownBody
+        {...props({
+          text: "<branch>分支</branch>\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>",
+        })}
+      />,
+    );
+    expect(screen.getByText(/<branch>/)).toBeTruthy();
+    expect(screen.getByText(/<script>alert\(1\)<\/script>/)).toBeTruthy();
+    expect(document.querySelector("script")).toBeNull();
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("M3:javascript: 链接不生成 <a>(sanitize 移除 href)", () => {
+    render(<MarkdownBody {...props({ text: "[x](javascript:alert(1))" })} />);
+    expect(document.querySelector("a")).toBeNull();
+    expect(screen.getByText("x")).toBeTruthy();
+  });
+
+  it("M4:外链带 target=_blank + rel 三件套", () => {
+    render(<MarkdownBody {...props({ text: "看 https://a.b/ya" })} />);
+    const a = screen.getByRole("link", { name: "https://a.b/ya" });
+    expect(a.getAttribute("target")).toBe("_blank");
+    expect(a.getAttribute("rel")).toBe("noopener noreferrer nofollow");
+  });
+
+  it("M5:规范附件 URL 渲染文件名,点击调 onGetUrl 并 window.open", async () => {
+    const url =
+      "http://localhost/api/items/22222222-2222-2222-2222-222222222222/attachments/11111111-1111-1111-1111-111111111111";
+    const onGetUrl = vi.fn().mockResolvedValue("http://x/presigned");
+    vi.spyOn(window, "open").mockImplementation(() => null);
+    render(<MarkdownBody {...props({ text: `见 ${url}`, onGetUrl })} />);
+    const link = screen.getByRole("button", { name: "方案.pdf" });
+    fireEvent.click(link);
+    await vi.waitFor(() => {
+      expect(onGetUrl).toHaveBeenCalledWith(
+        "11111111-1111-1111-1111-111111111111",
+      );
+      expect(window.open).toHaveBeenCalledWith("http://x/presigned", "_blank");
+    });
+  });
+
+  it("M6:普通 URL 可点 <a>", () => {
+    render(
+      <MarkdownBody {...props({ text: "docs: https://example.com/a" })} />,
+    );
+    expect(
+      screen
+        .getByRole("link", { name: "https://example.com/a" })
+        .getAttribute("href"),
+    ).toBe("https://example.com/a");
+  });
+
+  it("M7:801 字默认折叠,展开后全文可见;800 字不折叠", () => {
+    const t801 = "字".repeat(801);
+    const { rerender } = render(<MarkdownBody {...props({ text: t801 })} />);
+    expect(screen.getByRole("button", { name: "展开" })).toBeTruthy();
+    expect(screen.queryByText(t801)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "展开" }));
+    expect(screen.getByText(t801)).toBeTruthy();
+
+    const t800 = "字".repeat(800);
+    rerender(<MarkdownBody {...props({ text: t800 })} />);
+    expect(screen.queryByRole("button", { name: "展开" })).toBeNull();
+    expect(screen.getByText(t800)).toBeTruthy();
+  });
+
+  it("M8:代码块有复制按钮,点击写剪贴板", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<MarkdownBody {...props({ text: "```\nconst y = 2;\n```" })} />);
+    fireEvent.click(screen.getByRole("button", { name: "复制代码" }));
+    await vi.waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("const y = 2;\n"),
+    );
+  });
+
+  it("M9:h4 出现(防御)按段落文本渲染,不崩", () => {
+    render(<MarkdownBody {...props({ text: "#### 四级标题" })} />);
+    expect(screen.getByText("四级标题")).toBeTruthy();
+    expect(document.querySelector("h4")).toBeNull();
+  });
+});
