@@ -10,7 +10,7 @@
 **做**:`PATCH /api/comments/{commentId}`;`CommentDto` 增 `edited`/`updatedAt`;web 评论内联编辑入口 + 「已编辑」标记;`api.http` 同步;集成/组件/e2e 测试。
 
 **不做**:
-- **不做版本历史表**(票面「建议默认不建」):评论旧版本不保留,活动流也不新增 kind。
+- **不做版本历史表**(但加一列 `edited_at`,见 §2.1 As-built)(票面「建议默认不建」):评论旧版本不保留,活动流也不新增 kind。
 - **编辑不发任何通知**(见 §4 决策 2:票面「不重复发」取「编辑期零通知」)。
 - 不做评论附件在编辑期增删(附件挂载仍只在创建时定;要改附件 = 删评论重发)。
 
@@ -20,10 +20,12 @@
 
 | 字段 | 语义 |
 |---|---|
-| `edited: Boolean = false` | `updatedAt > createdAt + 1s`(容差:创建时的 `@LastModifiedDate` 与 `@CreatedDate` 同瞬写,亚秒级抖动不算编辑) |
+| `edited: Boolean = false` | **`edited_at IS NOT NULL`**(显式列,见下) |
 | `updatedAt: String` | ISO-8601,与 `createdAt` 同格式(前端展示与 e2e 断言用) |
 
 `CommentDto` 既有字段不动(纯加法,不破坏现有 5 处消费方)。
+
+**As-built 修正(实现时定稿)**:原设想用 `updatedAt > createdAt` 判定编辑,实测不成立——`@CreatedDate` 与 `@LastModifiedDate` 在**同一 insert 内**由两次 `Instant.now()` 写入(Windows 时钟粒度下常相等、也可能差微秒),拿时间戳比较必然误报或漏报。改为 **Flyway `V113__comment_edited_at.sql` 加 `comment.edited_at TIMESTAMPTZ`(NULL = 从未编辑)**,`update()` 显式写 `Instant.now()`。`updated_at` 仍由 `@LastModifiedDate` 自动维护,只作展示用。
 
 ### 2.2 `PATCH /api/comments/{commentId}`
 
@@ -57,7 +59,7 @@
 
 1. **权限取「项目成员」而非「仅作者」**:与既有 `DELETE /api/comments/{id}` 的「行 12 松读、不设作者-only」一致(spec 0182 开放决策 3 的同族口径)。若 SRS 要求「仅作者可编辑他人不可」,需把 gate 换成作者判定 + 前端按钮条件同步 → 一行改动但语义不同,请定。
 2. **编辑期不发通知**:取「不重复发」的最强读法(编辑既不发 COMMENTED 也不发 MENTIONED)。若希望「编辑里新增的 @ 要通知」,需做 mention diff + 去重,属额外语义,另立票。
-3. 「已编辑」判定用 `updatedAt > createdAt + 1s` 容差;若担心库时钟/审计抖动,可改 `updatedAt != createdAt`(更严格、可能误报 1 次)。
+3. ~~「已编辑」用 `updatedAt > createdAt + 1s` 容差~~ → **已改为显式 `edited_at` 列**(理由见 §2.1 As-built 修正)。副作用:本条是**唯一一次 schema 变更**(新可空列,无回填、无索引),`entities.puml` 已同步。
 
 ## 5. 切片(各自可验证绿)
 
@@ -79,6 +81,9 @@
 ```
 backend/api/.../comment/CommentService.kt        + update()、CommentDto 两字段、edited 计算
 backend/api/.../comment/CommentController.kt     + PATCH /comments/{id}
+backend/persistence/.../V113__comment_edited_at.sql   (新)comment.edited_at 可空列
+backend/persistence/.../Entities.kt              + Comment.editedAt
+docs/architecture/entities.puml                  + Comment.editedAt
 backend/api/src/test/.../Comment*.kt             + 集成断言(权限/edited/通知 0 条)
 backend/script/api.http                          + 三条(正例/通知去重/403)
 web/app/p/[key]/i/[itemId]/components/CommentsTab.tsx       + 编辑态与「已编辑」

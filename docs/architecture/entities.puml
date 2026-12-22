@@ -210,6 +210,7 @@ class ItemLabel {
 class Comment {
   authorMemberId: UUID
   body: String
+  editedAt: Instant?
 }
 class ItemActivity {
   kind: String
