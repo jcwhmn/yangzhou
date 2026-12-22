@@ -97,6 +97,51 @@ describe("SlashMenu 挂载", () => {
     editor.destroy();
   });
 
+  it("P1 命令进面板(0398 §2):空 query 出 codeBlock/table/bold/inlineCode 等八条", async () => {
+    const editor = createHeadlessEditor("");
+    listContentTemplatesMock.mockResolvedValue([]);
+    render(<SlashMenu editor={editor} />);
+    editor.commands.insertContent("/");
+    editor.view.dispatch(editor.state.tr.setMeta("slashOpen", 1));
+    for (const id of [
+      "codeBlock",
+      "quote",
+      "divider",
+      "table",
+      "bold",
+      "italic",
+      "strike",
+      "inlineCode",
+    ]) {
+      expect(await screen.findByTestId(`slash-item-${id}`)).toBeTruthy();
+    }
+    editor.destroy();
+  });
+
+  it("点按表格命令(0398 §3.1):prompt 取值 → 插表;取消 → 不插", async () => {
+    const prompt = vi.spyOn(window, "prompt").mockReturnValue("2x2");
+    const editor = createHeadlessEditor("");
+    listContentTemplatesMock.mockResolvedValue([]);
+    render(<SlashMenu editor={editor} />);
+    editor.commands.insertContent("/表格");
+    editor.view.dispatch(editor.state.tr.setMeta("slashOpen", 1));
+    fireEvent.click(await screen.findByTestId("slash-item-table"));
+    expect(editor.state.doc.child(0).type.name).toBe("table");
+    expect(editor.state.doc.child(0).childCount).toBe(2);
+
+    prompt.mockReturnValue(null);
+    const e2 = createHeadlessEditor("");
+    cleanup();
+    render(<SlashMenu editor={e2} />);
+    e2.commands.insertContent("/表格");
+    e2.view.dispatch(e2.state.tr.setMeta("slashOpen", 1));
+    fireEvent.click(await screen.findByTestId("slash-item-table"));
+    expect(e2.state.doc.child(0).type.name).toBe("paragraph");
+    expect(e2.state.doc.textContent).toBe("");
+    editor.destroy();
+    e2.destroy();
+  });
+
   it("拉取失败 → 静默降级,commands 仍为内置", async () => {
     const editor = createHeadlessEditor("");
     listContentTemplatesMock.mockRejectedValue(new Error("boom"));

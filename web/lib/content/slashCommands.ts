@@ -12,12 +12,68 @@ export interface SlashCommand {
   label: string;
   /** 过滤别名(可含拼音/英文,大小写不敏感前缀匹配) */
   aliases?: string[];
-  /** 向 chain 追加命令产物;引擎先在 chain 上删除触发串 → build 与删除合为一笔事务(一次 undo 全退) */
-  build: (chain: ChainedCommands) => ChainedCommands;
+  /** 向 chain 追加命令产物;引擎先在 chain 上删除触发串 → build 与删除合为一笔事务(一次 undo 全退)。
+   *  0398:第二参给 editor(行内命令需区分选区/无选区,而 chain 不暴露 selection)。 */
+  build: (chain: ChainedCommands, editor: Editor) => ChainedCommands;
 }
 
 /** 非 http(s) URL 一律拒绝(615 §7.3 同口径;descriptionEditor 清洗共用此规,0393 §3.3)。 */
 export const SAFE_HREF = /^https?:\/\//i;
+
+/** 表格参数解析(spec 0398 §3.1):`行x列`,默认 3x3;任一侧非 1–20 整数 → null。 */
+export function parseTableSize(
+  input: string,
+): { rows: number; cols: number } | null {
+  const m = /^\s*(\d{1,2})\s*[x×X]\s*(\d{1,2})\s*$/.exec(input);
+  if (!m) return null;
+  const rows = Number(m[1]);
+  const cols = Number(m[2]);
+  if (rows < 1 || rows > 20 || cols < 1 || cols > 20) return null;
+  return { rows, cols };
+}
+
+/** 行内命令(spec 0398 §3.2):有选区包裹;无选区插占位并选中 → 直接键入即替换。 */
+function inlineBuild(mark: "bold" | "italic" | "strike" | "code") {
+  const toggle = {
+    bold: "toggleBold",
+    italic: "toggleItalic",
+    strike: "toggleStrike",
+    code: "toggleCode",
+  } as const;
+  return (chain: ChainedCommands, editor: Editor): ChainedCommands => {
+    if (!editor.state.selection.empty) return chain[toggle[mark]]();
+    const placeholder = t.markdown.tool[mark];
+    return chain
+      .insertContent({
+        type: "text",
+        text: placeholder,
+        marks: [{ type: mark }],
+      })
+      .command(({ tr }) => {
+        const to = tr.selection.from;
+        tr.setSelection(
+          TextSelection.create(tr.doc, to - placeholder.length, to),
+        );
+        return true;
+      });
+  };
+}
+
+/** 表格命令(spec 0398 §3.1):阻塞式输入(与链接命令同款),取消/非法 → 仅删触发串。 */
+function tableBuild(chain: ChainedCommands): ChainedCommands {
+  const raw = window.prompt(t.markdown.tablePrompt, "3x3");
+  if (raw === null) return chain;
+  const size = parseTableSize(raw);
+  if (!size) {
+    window.alert(t.markdown.tableInvalid);
+    return chain;
+  }
+  return chain.insertTable({
+    rows: size.rows,
+    cols: size.cols,
+    withHeaderRow: true,
+  });
+}
 
 /** P0 命令集(YPJ-646,spec 0393 §3.1):标题 h1-h3 + 三种列表 + 链接。 */
 export const builtinCommands: SlashCommand[] = [
@@ -76,6 +132,56 @@ export const builtinCommands: SlashCommand[] = [
         marks: [{ type: "link", attrs: { href } }],
       });
     },
+  },
+  // ---- P1(0398 §2):结构化块 + 行内命令 ----
+  {
+    id: "codeBlock",
+    label: t.markdown.tool.codeBlock,
+    aliases: ["codeblock", "daimakuai"],
+    build: (chain) => chain.toggleCodeBlock(),
+  },
+  {
+    id: "quote",
+    label: t.markdown.tool.quote,
+    aliases: ["quote", "yinyong"],
+    build: (chain) => chain.toggleBlockquote(),
+  },
+  {
+    id: "divider",
+    label: t.markdown.tool.divider,
+    aliases: ["hr", "fengexian"],
+    build: (chain) => chain.setHorizontalRule(),
+  },
+  {
+    id: "table",
+    label: t.markdown.tool.table,
+    aliases: ["table", "biaoge"],
+    build: (chain) => tableBuild(chain),
+  },
+  {
+    id: "bold",
+    label: t.markdown.tool.bold,
+    aliases: ["b", "bold", "cuti"],
+    build: inlineBuild("bold"),
+  },
+  {
+    id: "italic",
+    label: t.markdown.tool.italic,
+    aliases: ["i", "italic", "xieti"],
+    build: inlineBuild("italic"),
+  },
+  {
+    id: "strike",
+    label: t.markdown.tool.strike,
+    aliases: ["s", "strike", "shanchuxian"],
+    build: inlineBuild("strike"),
+  },
+  // `code` 归行内(行内更常用);代码块用 codeblock,避免双命中(0398 §2)
+  {
+    id: "inlineCode",
+    label: t.markdown.tool.code,
+    aliases: ["code", "inlinecode", "hangneidaima"],
+    build: inlineBuild("code"),
   },
 ];
 
@@ -184,7 +290,9 @@ export function executeSlash(
 ): boolean {
   const to = editor.state.selection.from;
   if (to < from) return false;
-  const ok = command.build(editor.chain().deleteRange({ from, to })).run();
+  const ok = command
+    .build(editor.chain().deleteRange({ from, to }), editor)
+    .run();
   if (ok) editor.view.focus();
   return ok;
 }

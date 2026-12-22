@@ -169,3 +169,45 @@ test("与 Markdown 快捷输入共存:「# 」出 h1,再「/任务」出任务�
   await expect(editor(page).locator('ul[data-type="taskList"]')).toHaveCount(1);
   await expect(editor(page).locator("h1")).toHaveCount(1);
 });
+
+// ---- YPJ-624(spec 0398):P1 结构化/行内命令 + 表格行列参数 ----
+
+test("「/表格」→ 参数 2x2 → 表头行 + 2 行 2 列落文档", async ({
+  page,
+  projectKey,
+}) => {
+  await gotoEditor(page, projectKey, "624 slash table");
+  page.on("dialog", (d) => d.accept("2x2"));
+  await page.keyboard.type("/表格");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("slash-menu")).toHaveCount(0);
+  const table = editor(page).locator("table");
+  await expect(table).toHaveCount(1);
+  await expect(table.locator("tr")).toHaveCount(2);
+  await expect(table.locator("th")).toHaveCount(2);
+});
+
+test("「/粗体」无选区 → 插占位并选中,直接键入即替换", async ({
+  page,
+  projectKey,
+}) => {
+  await gotoEditor(page, projectKey, "624 slash bold");
+  await page.keyboard.type("/粗体");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("slash-menu")).toHaveCount(0);
+  await expect(editor(page).locator("strong")).toHaveCount(1);
+  // 占位已被选中:键入即替换,不留占位字
+  await page.keyboard.type("要点");
+  await expect(editor(page).locator("strong")).toHaveText("要点");
+  await expect(editor(page)).not.toContainText("粗体");
+});
+
+test("「/codeblock」→ 代码块落文档", async ({ page, projectKey }) => {
+  await gotoEditor(page, projectKey, "624 slash codeblock");
+  await page.keyboard.type("/codeblock");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("slash-menu")).toHaveCount(0);
+  await expect(editor(page).locator("pre")).toHaveCount(1);
+  await page.keyboard.type("const a = 1;");
+  await expect(editor(page).locator("pre")).toContainText("const a = 1;");
+});

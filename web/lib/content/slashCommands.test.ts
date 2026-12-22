@@ -26,6 +26,7 @@ import {
   executeSlash,
   filterCommands,
   getSlashPanelState,
+  parseTableSize,
   slashStorage,
   triggerOk,
   type SlashCommand,
@@ -159,6 +160,14 @@ describe("SlashSuggest(headless 真路径)", () => {
       "orderedList",
       "taskList",
       "link",
+      "codeBlock",
+      "quote",
+      "divider",
+      "table",
+      "bold",
+      "italic",
+      "strike",
+      "inlineCode",
     ]);
     expect(p!.query).toBe("");
 
@@ -246,7 +255,7 @@ describe("SlashSuggest(headless 真路径)", () => {
 function run0(e: ReturnType<typeof createHeadlessEditor>, id: string): void {
   const cmd = builtinCommands.find((c) => c.id === id);
   if (!cmd) throw new Error(`missing command: ${id}`);
-  cmd.build(e.chain()).run();
+  cmd.build(e.chain(), e).run();
 }
 
 describe("P0 命令集(spec 0393 §3)", () => {
@@ -254,7 +263,7 @@ describe("P0 命令集(spec 0393 §3)", () => {
     vi.restoreAllMocks();
   });
 
-  it("注册表 8 条,id 与顺序固定(§3.1)", () => {
+  it("注册表 15 条(P0 7 + P1 8),id 与顺序固定(§3.1 / 0398 §2)", () => {
     expect(builtinCommands.map((c) => c.id)).toEqual([
       "heading1",
       "heading",
@@ -263,6 +272,14 @@ describe("P0 命令集(spec 0393 §3)", () => {
       "orderedList",
       "taskList",
       "link",
+      "codeBlock",
+      "quote",
+      "divider",
+      "table",
+      "bold",
+      "italic",
+      "strike",
+      "inlineCode",
     ]);
   });
 
@@ -342,5 +359,127 @@ describe("P0 命令集(spec 0393 §3)", () => {
     run0(e, "link");
     expect(alert).toHaveBeenCalled();
     expect(e.state.doc.textContent).toBe("");
+  });
+});
+
+/** P1 命令集(spec 0398 §2/§3)。 */
+describe("P1 命令集(spec 0398)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("表格参数真值表(§3.1):行x列,1–20,异形分隔符与空格", () => {
+    expect(parseTableSize("3x3")).toEqual({ rows: 3, cols: 3 });
+    expect(parseTableSize("2×4")).toEqual({ rows: 2, cols: 4 });
+    expect(parseTableSize(" 5 X 6 ")).toEqual({ rows: 5, cols: 6 });
+    for (const bad of ["", "3", "3x", "x3", "0x3", "21x1", "3.5x2", "abc"]) {
+      expect(parseTableSize(bad)).toBeNull();
+    }
+  });
+
+  it("别名在全注册表内无重复(双命中会让 Enter 目标不可预期,§2)", () => {
+    const seen = new Map<string, string>();
+    for (const c of builtinCommands) {
+      for (const a of [c.label, ...(c.aliases ?? [])]) {
+        const key = a.toLowerCase();
+        const prev = seen.get(key);
+        expect(
+          prev === undefined || prev === c.id,
+          `别名冲突:${a} 同时属于 ${prev} 与 ${c.id}`,
+        ).toBe(true);
+        seen.set(key, c.id);
+      }
+    }
+  });
+
+  it("code_block / quote / divider 空段落上落对应节点(§2)", () => {
+    const cases = [
+      ["codeBlock", "codeBlock"],
+      ["quote", "blockquote"],
+      ["divider", "horizontalRule"],
+    ] as const;
+    for (const [id, node] of cases) {
+      const e = createHeadlessEditor("");
+      run0(e, id);
+      expect(e.state.doc.child(0).type.name).toBe(node);
+    }
+  });
+
+  it("table:prompt 取 2x4 → 表头行 + 2 行 4 列(§3.1)", () => {
+    vi.spyOn(window, "prompt").mockReturnValue("2x4");
+    const e = createHeadlessEditor("");
+    run0(e, "table");
+    const table = e.state.doc.child(0);
+    expect(table.type.name).toBe("table");
+    expect(table.childCount).toBe(2);
+    expect(table.child(0).childCount).toBe(4);
+    expect(table.child(0).child(0).type.name).toBe("tableHeader");
+  });
+
+  it("table:prompt 取消/非法 → 不插表、不产内容(§3.1)", () => {
+    const alert = vi.spyOn(window, "alert").mockReturnValue(undefined);
+    for (const [prompt, expectAlert] of [
+      [null, false],
+      ["abc", true],
+    ] as const) {
+      vi.spyOn(window, "prompt").mockReturnValue(prompt);
+      const e = createHeadlessEditor("");
+      run0(e, "table");
+      expect(e.state.doc.child(0).type.name).toBe("paragraph");
+      expect(alert.mock.calls.length > 0).toBe(expectAlert);
+      alert.mockClear();
+    }
+  });
+
+  it("行内命令:有选区 → 包裹,文本不动(§3.2)", () => {
+    for (const [id, mark] of [
+      ["bold", "bold"],
+      ["italic", "italic"],
+      ["strike", "strike"],
+      ["inlineCode", "code"],
+    ] as const) {
+      const e = createHeadlessEditor("abc");
+      e.commands.selectAll();
+      run0(e, id);
+      expect(e.state.doc.textContent).toBe("abc");
+      expect(
+        e.state.doc
+          .child(0)
+          .child(0)
+          .marks.some((m) => m.type.name === mark),
+      ).toBe(true);
+    }
+  });
+
+  it("行内命令:无选区 → 插占位并选中,占位带 mark(§3.2)", () => {
+    const cases = [
+      ["bold", "bold", "粗体"],
+      ["italic", "italic", "斜体"],
+      ["strike", "strike", "删除线"],
+      ["inlineCode", "code", "行内代码"],
+    ] as const;
+    for (const [id, mark, placeholder] of cases) {
+      const e = createHeadlessEditor("");
+      run0(e, id);
+      expect(e.state.doc.textContent).toBe(placeholder);
+      const { from, to, empty } = e.state.selection;
+      expect(empty).toBe(false);
+      expect(to - from).toBe(placeholder.length);
+      expect(
+        e.state.doc
+          .child(0)
+          .child(0)
+          .marks.some((m) => m.type.name === mark),
+      ).toBe(true);
+    }
+  });
+
+  it("行内命令走 executeSlash 时触发串消失、结果替换到位(端到端 §3.2)", () => {
+    const e = createHeadlessEditor("");
+    e.commands.insertContent("/粗体");
+    const cmd = builtinCommands.find((c) => c.id === "bold")!;
+    expect(executeSlash(e, cmd, 0)).toBe(true);
+    expect(e.state.doc.textContent).toBe("粗体");
+    expect(e.state.selection.empty).toBe(false);
   });
 });
