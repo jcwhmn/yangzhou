@@ -541,7 +541,7 @@ describe("templateToCommand", () => {
   it("插入 markdown 源文本并解析为文档节点(heading+list),getMarkdown 往返一致", () => {
     const e = open("");
     const cmd = templateToCommand(tpl);
-    cmd.build(e.chain()).run();
+    cmd.build(e.chain(), e).run();
     const md = e.getMarkdown();
     expect(md).toContain("## 站会");
     expect(md).toContain("- 昨天");
@@ -554,14 +554,14 @@ describe("templateToCommand", () => {
       name: "X",
       content: "<script>alert(1)</script>\n\n正文",
     });
-    cmd.build(e.chain()).run();
+    cmd.build(e.chain(), e).run();
     expect(e.getMarkdown()).not.toContain("<script>");
     expect(e.getMarkdown()).toContain("正文");
   });
 
   it("undo 一次全退(插入是单事务)", () => {
     const e = open("");
-    templateToCommand(tpl).build(e.chain()).run();
+    templateToCommand(tpl).build(e.chain(), e).run();
     const after = e.getMarkdown();
     e.commands.undo();
     expect(e.getMarkdown()).not.toBe(after);
