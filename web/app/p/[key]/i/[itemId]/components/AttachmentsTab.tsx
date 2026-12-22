@@ -89,6 +89,7 @@ export function AttachmentsTab({
         {attachments.map((a) => (
           <Stack
             key={a.attachmentId}
+            data-testid="attachment-row"
             direction="row"
             alignItems="center"
             spacing={1}
