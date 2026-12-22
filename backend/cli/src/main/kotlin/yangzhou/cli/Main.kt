@@ -54,6 +54,10 @@ private fun usage() {
           items show <KEY-N|itemId> [--json]            单票详情
           items comments <KEY-N|itemId>                 列 item 评论
           items open <KEY-N> [--web URL]               浏览器打开 web 详情页(8080→3000/8081→3001 自动推导)
+          attachments list <KEY-N|itemId> [--json]      列 item 附件(YPJ-466)
+          attachments upload <KEY-N|itemId> <文件>...   上传附件(presign 直传,字节不经后端)
+          attachments download <KEY-N|itemId> <ID|文件名> [--out 路径]   下载附件
+          attachments rm <KEY-N|itemId> <ID|文件名>...  删附件(行 + 存储对象)
           items assign <KEY-N|itemId> <sprint名|UUID|backlog>   挂入/移出 sprint(backlog=移出)
           items branch <KEY-N> <分支名> [--base <基线>] [--items YPJ-B,YPJ-C]   # 从票走补挂(主票建分支)
           sprints create <KEY> <名称> [--theme 主题] [--capacity 120h|5d]   建 sprint(planned 起步;主题/容量可留空到开跑)
@@ -308,6 +312,7 @@ private fun run(args: List<String>) {
             yangzhou.cli.ExportImport.importJson(api, key, file)
         }
     }
+    if (noun == "attachments") return attachments(api, verb, rest, flags)
     when ("$noun $verb") {
         "login null", "login " -> {
             val server = (flags["server"] ?: "http://localhost:8080").trimEnd('/')
@@ -937,7 +942,8 @@ private fun qaGuardProblems(api: ApiClient, item: tools.jackson.databind.JsonNod
     return problems
 }
 
-private fun resolveItemId(api: ApiClient, ref: String): String {
+/** 票号/UUID → itemId(attachments 等命令共用,故 internal)。 */
+internal fun resolveItemId(api: ApiClient, ref: String): String {
     // YPJ-543(spec 0328):纯 UUID(8-4-4-4-12)直接透传,别当 KEY-N 解析
     if (Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").matches(ref)) return ref
     if (ref.contains('-') && !ref.contains(' ')) {
