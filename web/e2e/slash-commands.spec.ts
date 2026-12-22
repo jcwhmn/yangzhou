@@ -23,8 +23,8 @@ test("键入 `/` → 面板选「标题」→ Enter → h2 落编辑器(真键�
   await expect(menu).toBeVisible();
   await expect(menu.getByTestId("slash-item-heading")).toContainText("标题");
 
-  // 中文过滤词命中(spec §3.4 aliases)
-  await page.keyboard.type("biao");
+  // 中文过滤词命中(spec §3.4 aliases);「biao」自 646 起同时命中 标题1/标题2,改用唯一别名 h2
+  await page.keyboard.type("h2");
   await expect(menu.getByTestId("slash-item-heading")).toBeVisible();
 
   await page.keyboard.press("Enter");
@@ -38,7 +38,7 @@ test("键入 `/` → 面板选「标题」→ Enter → h2 落编辑器(真键�
   await expect(
     preview.getByRole("heading", { name: "Slash 标题" }),
   ).toBeVisible();
-  await expect(preview).not.toContainText("/biao");
+  await expect(preview).not.toContainText("/h2");
 });
 
 test("无命中显示「无匹配命令」;Esc 关闭,`/` 留作纯文本", async ({
@@ -59,4 +59,113 @@ test("无命中显示「无匹配命令」;Esc 关闭,`/` 留作纯文本", asyn
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("slash-menu")).toHaveCount(0);
   await expect(editor(page)).toContainText("/xyz");
+});
+
+// ---- YPJ-646(spec 0393):P0 命令集。每条命令 1 条 + 中文过滤 + 与 Markdown 快捷输入共存。 ----
+
+async function gotoEditor(
+  page: import("@playwright/test").Page,
+  projectKey: string,
+  title: string,
+) {
+  const itemId = await apiCreateItem(projectKey, title, { description: "" });
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+  await page.getByTestId("desc-edit").click();
+  await expect(editor(page)).toBeVisible();
+  await editor(page).click();
+}
+
+test("「/h1」→ Enter → h1 落文档", async ({ page, projectKey }) => {
+  await gotoEditor(page, projectKey, "646 slash h1");
+  await page.keyboard.type("/h1");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("slash-menu")).toHaveCount(0);
+  await expect(editor(page).locator("h1")).toHaveCount(1);
+});
+
+test("「/h3」→ Enter → h3 落文档", async ({ page, projectKey }) => {
+  await gotoEditor(page, projectKey, "646 slash h3");
+  await page.keyboard.type("/h3");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("slash-menu")).toHaveCount(0);
+  await expect(editor(page).locator("h3")).toHaveCount(1);
+});
+
+test("「/ul」→ Enter → 无序列表落文档", async ({ page, projectKey }) => {
+  await gotoEditor(page, projectKey, "646 slash ul");
+  await page.keyboard.type("/ul");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("slash-menu")).toHaveCount(0);
+  await expect(editor(page).locator("ul")).toHaveCount(1);
+  await page.keyboard.type("甲项");
+  await expect(editor(page).locator("li")).toContainText("甲项");
+});
+
+test("「/ol」→ Enter → 有序列表落文档", async ({ page, projectKey }) => {
+  await gotoEditor(page, projectKey, "646 slash ol");
+  await page.keyboard.type("/ol");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("slash-menu")).toHaveCount(0);
+  await expect(editor(page).locator("ol")).toHaveCount(1);
+});
+
+test("「/todo」→ Enter → 任务列表落文档", async ({ page, projectKey }) => {
+  await gotoEditor(page, projectKey, "646 slash todo");
+  await page.keyboard.type("/todo");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("slash-menu")).toHaveCount(0);
+  await expect(editor(page).locator('ul[data-type="taskList"]')).toHaveCount(1);
+});
+
+test("「/url」→ prompt 给 URL → 链接落文档,保存后预览可点", async ({
+  page,
+  projectKey,
+}) => {
+  await gotoEditor(page, projectKey, "646 slash link");
+  page.on("dialog", (d) => d.accept("https://example.com/x"));
+  await page.keyboard.type("/url");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("slash-menu")).toHaveCount(0);
+  const a = editor(page).locator('a[href="https://example.com/x"]');
+  await expect(a).toHaveCount(1);
+  await expect(a).toHaveText("https://example.com/x");
+
+  await page.getByRole("button", { name: "保存", exact: true }).first().click();
+  await expect(
+    page
+      .getByTestId("markdown-body")
+      .first()
+      .locator('a[href="https://example.com/x"]'),
+  ).toHaveCount(1);
+});
+
+test("中文过滤:「/标题」面板出三条标题,点选标题3 → h3", async ({
+  page,
+  projectKey,
+}) => {
+  await gotoEditor(page, projectKey, "646 slash 中文过滤");
+  await page.keyboard.type("/标题");
+  const menu = page.getByTestId("slash-menu");
+  await expect(menu.getByTestId("slash-item-heading1")).toBeVisible();
+  await expect(menu.getByTestId("slash-item-heading")).toBeVisible();
+  await expect(menu.getByTestId("slash-item-heading3")).toBeVisible();
+  await menu.getByTestId("slash-item-heading3").click();
+  await expect(menu).toHaveCount(0);
+  await expect(editor(page).locator("h3")).toHaveCount(1);
+});
+
+test("与 Markdown 快捷输入共存:「# 」出 h1,再「/任务」出任务列表", async ({
+  page,
+  projectKey,
+}) => {
+  await gotoEditor(page, projectKey, "646 slash 与 markdown 共存");
+  await page.keyboard.type("# ");
+  await expect(editor(page).locator("h1")).toHaveCount(1);
+  // h1 内 Enter 换新块再 slash:toggle 列表会替换所在块,不换行则 h1 消失(tiptap 语义)
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/任务");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("slash-menu")).toHaveCount(0);
+  await expect(editor(page).locator('ul[data-type="taskList"]')).toHaveCount(1);
+  await expect(editor(page).locator("h1")).toHaveCount(1);
 });

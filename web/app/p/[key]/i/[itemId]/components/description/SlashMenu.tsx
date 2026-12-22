@@ -77,7 +77,7 @@ export default function SlashMenu({ editor }: { editor: Editor }) {
                 key={cmd.id}
                 data-testid={`slash-item-${cmd.id}`}
                 selected={i === st.activeIndex}
-                // 阻止 mousedown 抢焦点:编辑器 blur 会关面板(spec 0391 §3.1)→ 条目在 mouseup 前被移除,点按永远点不中
+                // mousedown 不夺焦:编辑器失焦会先关面板,click 就丢了(646 QA 实锤;0391 §3.1)
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => executeSlash(editor, cmd, st.from)}
                 sx={{ py: 0.25 }}
