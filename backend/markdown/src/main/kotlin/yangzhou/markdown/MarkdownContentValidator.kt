@@ -77,7 +77,9 @@ class MarkdownContentValidator(
         private val allowedProtocols: Set<String>,
         private val attachmentImage: Regex,
     ) : AbstractVisitor() {
-        private val mentionPattern = Regex("(?<![\\p{L}\\p{N}_])@[\\p{L}\\p{N}_.-]{1,40}")
+        // spec 0400(YPJ-619):稳定形态 @{uuid} 与 legacy @显示名 同计入上限
+        private val mentionPattern =
+            Regex("(?<![\\p{L}\\p{N}_])@(\\{[0-9a-fA-F-]{36}\\}|[\\p{L}\\p{N}_.-]{1,40})")
         private val forbiddenProtocols = setOf("javascript", "data", "vbscript", "file", "ftp")
         private var listDepth = 0
         private var deepestList = 0

@@ -5720,6 +5720,62 @@ Authorization: Bearer {{token}}
     client.assert(c.author !== "me", "author 不得回填读取者");
  %}
 
+### [YPJ-619/spec 0400] 提及批量解析:@{uuid} → 当前显示名,未知 id 静默不返回
+POST {{host}}/api/mentions/resolve
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "ids": ["{{meId}}", "00000000-0000-0000-0000-000000000000", "not-a-uuid"]
+}
+
+> {%
+    // Map 响应在 handler 里是 Java Map 包装(Object.keys 恒空)→ 统一 JSON 往返成真 JS 对象
+    const body = JSON.parse(typeof response.body === "string" ? response.body : JSON.stringify(response.body));
+    const keys = Object.keys(body);
+    client.assert(response.status === 200, "解析应 200,实际 " + response.status);
+    client.assert(keys.length === 1, "未知/非法 id 应静默丢弃,实际 " + JSON.stringify(body));
+    client.assert(body[keys[0]] === "me", "稳定 id 应解析成当前显示名,实际 " + JSON.stringify(body));
+    client.global.set("mentionToken", "@{" + keys[0] + "}"); // A176:token 靠 global 拼,别指望 {{}} 进 handler
+ %}
+
+### [YPJ-619] 稳定 token 评论:@{meId} → 201
+POST {{host}}/api/items/{{s4xViewerItemId}}/comments
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "body": "稳定提及 {{mentionToken}}"
+}
+
+> {% client.assert(response.status === 201, "稳定 token 评论应 201,实际 " + response.status); %}
+
+### [YPJ-619] 稳定 token 触发通知且不重复:@ 自己 → 未读数不变(作者本人不收)
+GET {{host}}/api/notifications/unread-count
+Authorization: Bearer {{token}}
+
+> {% client.global.set("unread619", response.body.count); %}
+
+### [YPJ-619] 代码块内的稳定 token 不算提及(渲染/通知都不认)
+POST {{host}}/api/items/{{s4xViewerItemId}}/comments
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "body": "```\n{{mentionToken}}\n```"
+}
+
+> {% client.assert(response.status === 201, "代码块评论应 201,实际 " + response.status); %}
+
+### [YPJ-619] 两次都不产生「提到我」通知
+GET {{host}}/api/notifications/unread-count
+Authorization: Bearer {{token}}
+
+> {%
+    const before = Number(client.global.get("unread619"));
+    client.assert(Number(response.body.count) === before, "自 @ / 代码块 @ 都不应产生通知,前 " + before + " 后 " + response.body.count);
+ %}
+
 ### member 记工时 → 201(行 12)
 POST {{host}}/api/items/{{s4xViewerItemId}}/time-entries
 Authorization: Bearer {{s4xViewerToken}}
