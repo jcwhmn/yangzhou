@@ -26,6 +26,7 @@ import {
   loadMarkdown,
 } from "@/lib/content/descriptionEditor";
 import TableControls from "./TableControls";
+import SlashMenu from "./SlashMenu";
 
 type Props = {
   /** 初始 Markdown(只在挂载时读一次;编辑中值由本组件 onUpdate 回传页面) */
@@ -369,6 +370,7 @@ export default function DescriptionEditor({
         }}
       >
         <EditorContent editor={editor} />
+        <SlashMenu editor={editor} />
       </Box>
 
       {tableEl && (

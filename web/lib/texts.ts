@@ -783,6 +783,9 @@ export const t = {
     taskCheckbox: (text: string, checked: boolean) =>
       `${checked ? "任务(已完成)" : "任务"}: ${text}`,
     taskCheckboxEmpty: "空任务项",
+    // YPJ-645(spec 0391):Slash 面板
+    slashEmpty: "无匹配命令",
+    slashPanelLabel: "Slash 命令",
     linkPrompt: "链接地址(仅 http/https)",
     linkInvalid: "仅支持 http/https 链接",
     tool: {
