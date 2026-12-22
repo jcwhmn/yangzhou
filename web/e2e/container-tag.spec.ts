@@ -3,6 +3,9 @@
 import { expect, test } from "./support/fixtures";
 import { apiCall, apiCreateItem } from "./support/helpers";
 
+// 真 S0 项目(无 level-1 类型):拉入看板 = 置 onBoard 标记,不需要 active/planned sprint(0099 方案 A)
+test.use({ s0: true });
+
 test("649 伞票标记:父票有子票才标", async ({ page, projectKey }) => {
   const parent = await apiCreateItem(projectKey, "649 父票(有子票)");
   await apiCall("POST", `/api/projects/${projectKey}/items`, {
@@ -10,6 +13,11 @@ test("649 伞票标记:父票有子票才标", async ({ page, projectKey }) => {
     parentItemId: parent,
   });
   const plain = await apiCreateItem(projectKey, "649 普通票(无子票)");
+  // API 建的票默认在 Backlog;根页看板只显示「不在 Backlog」的票(spec 0099 方案 A)→ 先拉入看板
+  for (const id of [parent, plain])
+    await apiCall("PUT", `/api/items/${id}/board-membership`, {
+      onBoard: true,
+    });
 
   await page.goto(`/p/${projectKey}`);
   // 父票卡片带标记;普通票卡片不带(总数 1 → 关掉父票带来的歧义)

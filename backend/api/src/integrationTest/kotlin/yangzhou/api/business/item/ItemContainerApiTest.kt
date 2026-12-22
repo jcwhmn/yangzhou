@@ -88,6 +88,28 @@ class ItemContainerApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `U4 看板卡片载荷带 container(spec 0359 白名单裁剪后才显商标记)`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CT4", seedSprint = false) // S0:board = 非 backlog 全量,无需 sprint
+        val parent = post(authed, "CT4", mapOf("title" to "父")).expectStatus().isCreated()
+            .expectBody(String::class.java).returnResult().responseBody!!.let { json.readTree(it) }["itemId"].asText()
+        post(authed, "CT4", mapOf("title" to "子", "parentItemId" to parent)).expectStatus().isCreated()
+        val plain = post(authed, "CT4", mapOf("title" to "普通")).expectStatus().isCreated()
+            .expectBody(String::class.java).returnResult().responseBody!!.let { json.readTree(it) }["itemId"].asText()
+        listOf(parent, plain).forEach {
+            authed.put().uri("/api/items/$it/board-membership").body(mapOf("onBoard" to true)).exchange().expectStatus().isOk()
+        }
+        val cards =
+            json.readTree(
+                authed.get().uri("/api/projects/CT4/board").exchange()
+                    .expectStatus().isOk()
+                    .expectBody(String::class.java).returnResult().responseBody!!,
+            )["items"].associateBy { it["itemId"].asText() }
+        assertTrue(cards[parent]!!["container"].asBoolean(), "父票卡片 container=true(否则看板「伞票」标记永不出现)")
+        assertTrue(!cards[plain]!!["container"].asBoolean(), "无子票卡片 container=false")
+    }
+
+    @Test
     fun `U3 软删子票后父票失去 container 身份`() {
         val authed = bootstrapAndAuth()
         requiredProject(authed, "CT3")

@@ -54,3 +54,17 @@
 1. 看板：找一张有子票的父票(如 YPJ-628/629 打钩前的状态)→ 卡片首行编号后出现「伞票」，悬停 tooltip 显示说明；无子票的票不显示。
 2. 表格视图:同一批票，title 列出现/不出现同上。
 3. 删掉某父票的最后一个子票 → 刷新后该票的「伞票」标记消失(派生随动)。
+
+## ⑤ As-built(QA 第 1 轮打回后修,2026-12-24)
+
+QA 记录 `2026-12-22T17-02-34-YPJ-649`:e2e 13 过 / 1 挂,失败项 `container-tag.spec.ts`「父票卡片标记 toHaveCount(1) 实得 0」。取证:失败快照里看板五列全 0——**票根本不在看板上**,不是标记没渲染。
+
+- 根因(测试侧,产品无缺陷):API 建的票默认落 **Backlog**;spec 0099 方案 A 下根页看板只显示「不在 Backlog」的票(`项目未配置组——以下显示不在 Backlog 中的 item`)。用例漏了「拉入看板」。
+- 修法:两票建好后各 `PUT /api/items/{id}/board-membership {onBoard:true}` 再进根页断言。
+- 修法 2(用例环境):有组项目「拉入看板」需 active/planned sprint(否则 409);改用 `test.use({ s0: true })` —— 真 S0 项目拉入 = 置 `onBoard` 标记(0099 方案 A),两条断言不变。
+
+**⚠️ 契约变更(实现阶段漏项,本次补上)**:`ItemCardDto`(spec 0359 §6-A 的 23 字段卡片白名单)此前**不含 `container`**,而看板卡片走的正是 `/api/projects/{key}/board` → 该字段到了前端恒为 undefined,「伞票」标记在**看板上永远不出现**(表格走 `/items` 全量 DTO,一直正常)。
+
+- 补:`ItemCardDto` 增 `container`,白名单 23 → **24** 字段;`BoardReadPathApiTest`「字段集」用例的期望集同步 +1(该用例即是这笔契约变更的锁)。
+- 影响面:`/api/projects/{key}/board` 响应每张卡片多一个布尔字段,前端 `types.ts` 早已声明可选;无破坏性,属响应增量。
+- 顺带:设计里写的 e2e 文件名 `board-container-tag.spec.ts` 与实物 `container-tag.spec.ts` 不一致,以实物为准。
