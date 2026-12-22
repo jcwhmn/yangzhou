@@ -2,6 +2,9 @@ import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { Profiler } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import * as apiModule from "@/lib/api";
+import { clearItemRefCache } from "@/lib/itemRefs";
+
 import { MarkdownBody } from "./MarkdownBody";
 
 /** YPJ-613(spec 0378 §4.1):渲染用例矩阵 M1–M9。 */
@@ -314,5 +317,60 @@ describe("MarkdownBody", () => {
     rerender(<MarkdownBody {...props({ text: rich, plainText: false })} />);
     expect(document.querySelector("h2")).toBeTruthy();
     expect(screen.getByTestId("markdown-body")).toBeTruthy();
+  });
+});
+
+/** spec 0395(YPJ-620):Item 引用渲染——命中出链接、未命中/代码块/链接内纯文本。 */
+describe("MarkdownBody · Item 引用(YPJ-620)", () => {
+  const row = (key: string) => ({
+    key,
+    itemId: "aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb",
+    projectKey: key.split("-")[0],
+    title: "被引用标题",
+    status: "To Do",
+  });
+
+  afterEach(() => {
+    clearItemRefCache();
+  });
+
+  it("命中引用:渲染 key+标题+状态链接,href 指向详情页;一次请求", async () => {
+    const spy = vi
+      .spyOn(apiModule, "api")
+      .mockResolvedValue([row("YPJ-1")] as never);
+    render(<MarkdownBody {...props({ text: "见 YPJ-1 说明" })} />);
+
+    const link = await screen.findByRole("link", {
+      name: /YPJ-1.*被引用标题.*To Do/,
+    });
+    expect(link.getAttribute("href")).toBe(
+      "/p/YPJ/i/aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb",
+    );
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith("/api/item-refs/resolve", {
+      method: "POST",
+      body: JSON.stringify({ keys: ["YPJ-1"] }),
+    });
+  });
+
+  it("未命中:保持纯文本,不出链接", async () => {
+    vi.spyOn(apiModule, "api").mockResolvedValue([] as never);
+    render(<MarkdownBody {...props({ text: "见 YPJ-404" })} />);
+
+    await Promise.resolve();
+    expect(document.querySelector('a[href^="/p/"]')).toBeNull();
+    expect(screen.getByText(/YPJ-404/)).toBeTruthy();
+  });
+
+  it("代码块与链接内的键不出链接(不经叶子切段;键收集不区分上下文,只多一次无副作用批量请求)", () => {
+    vi.spyOn(apiModule, "api").mockResolvedValue([row("YPJ-1")] as never);
+    render(
+      <MarkdownBody
+        {...props({
+          text: "```\nYPJ-1\n```\n\n[YPJ-1](https://x.example.com)",
+        })}
+      />,
+    );
+    expect(document.querySelector('a[href^="/p/"]')).toBeNull();
   });
 });

@@ -1047,6 +1047,31 @@ interface SearchRepository : Repository<Item, Long> {
             LIMIT 50""",
     )
     fun searchVisible(q: String, visible: Collection<UUID>): List<SearchHitRow>
+
+    /** spec 0395(YPJ-620):按「KEY-编号」批量精确解析引用键;admin(visible=null)走全量版。 */
+    @Query(
+        """SELECT i.object_id AS item_id, i.project_object_id AS project_object_id, p.key AS project_key,
+            p.key || '-' || i.number AS number, i.title, s.name AS status
+            FROM item i JOIN project p ON i.project_object_id = p.object_id
+            LEFT JOIN status s ON i.status_object_id = s.object_id
+            WHERE (p.key || '-' || i.number::text) IN (:keys)
+            AND i.deleted_at IS NULL
+            ORDER BY p.key, i.number""",
+    )
+    fun resolveRefs(keys: Collection<String>): List<SearchHitRow>
+
+    /** 同 resolveRefs,限定可见项目(spec 0395 §3.3)。 */
+    @Query(
+        """SELECT i.object_id AS item_id, i.project_object_id AS project_object_id, p.key AS project_key,
+            p.key || '-' || i.number AS number, i.title, s.name AS status
+            FROM item i JOIN project p ON i.project_object_id = p.object_id
+            LEFT JOIN status s ON i.status_object_id = s.object_id
+            WHERE (p.key || '-' || i.number::text) IN (:keys)
+            AND i.deleted_at IS NULL
+            AND i.project_object_id in (:visible)
+            ORDER BY p.key, i.number""",
+    )
+    fun resolveRefsVisible(keys: Collection<String>, visible: Collection<UUID>): List<SearchHitRow>
 }
 
 data class DeletionPreviewRow(

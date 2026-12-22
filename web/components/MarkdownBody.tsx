@@ -5,6 +5,7 @@ import {
   createContext,
   memo,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +17,13 @@ import rehypeSanitize from "rehype-sanitize";
 import { Box, Button, Typography } from "@mui/material";
 
 import { parseAttachmentRefs } from "@/lib/attachmentRefs";
+import { api } from "@/lib/api";
+import {
+  collectRefKeys,
+  parseItemRefs,
+  resolveItemRefs,
+  type ResolvedItemRef,
+} from "@/lib/itemRefs";
 import { markdownSanitizeSchema } from "@/lib/markdownSanitize";
 import { t } from "@/lib/texts";
 
@@ -35,11 +43,14 @@ export type MarkdownBodyProps = {
 const LeafCtx = createContext<{
   onGetUrl: (attachmentId: string) => Promise<string>;
   attachments: { attachmentId: string; filename: string }[];
+  /** spec 0395:已解析 Item 引用(key → 标题/状态);未命中 = 纯文本降级 */
+  refs: Map<string, ResolvedItemRef>;
 }>({
   onGetUrl: async () => {
     throw new Error("no attachment context");
   },
   attachments: [],
+  refs: new Map(),
 });
 /** 标题 slug 去重计数(每次渲染一份) */
 const SlugCtx = createContext<Map<string, number>>(new Map());
@@ -88,12 +99,38 @@ function AttachmentLink({ attachmentId }: { attachmentId: string }) {
   );
 }
 
-/** 纯文本叶子:文本原样 / 通用 URL 可点 / 规范附件 URL 显文件名点击打开(与 AttachmentRefBody 同构) */
+/** 纯文本叶子:文本原样 / 通用 URL 可点 / 规范附件 URL 显文件名点击打开;文本段内的 `KEY-编号` 引用升级为链接(§3.1) */
 function RefText({ value }: { value: string }) {
+  const { refs } = useContext(LeafCtx);
+  /** 文本段内切的引用:已解析 → 链接;未解析 → 原样纯文本 */
+  const itemRefs = (text: string): ReactNode[] =>
+    parseItemRefs(text).map((seg, i) => {
+      if (seg.kind === "text") return <span key={`t${i}`}>{seg.value}</span>;
+      const r = refs.get(seg.key);
+      if (!r) return <span key={`t${i}`}>{seg.key}</span>;
+      return (
+        <Box
+          key={`t${i}`}
+          component="a"
+          href={`/p/${r.projectKey}/i/${r.itemId}`}
+          sx={{ textDecoration: "underline" }}
+        >
+          <Box component="code" sx={{ mr: 0.5 }}>
+            {r.key}
+          </Box>
+          {r.title}
+          {r.status && (
+            <Box component="span" sx={{ color: "text.secondary" }}>
+              ({r.status})
+            </Box>
+          )}
+        </Box>
+      );
+    });
   return (
     <>
       {parseAttachmentRefs(value).map((s, i) => {
-        if (s.kind === "text") return <span key={i}>{s.value}</span>;
+        if (s.kind === "text") return <span key={i}>{itemRefs(s.value)}</span>;
         if (s.kind === "url")
           return (
             <Box
@@ -302,6 +339,26 @@ export const MarkdownBody = memo(function MarkdownBody({
   const shown = over && !expanded ? text.slice(0, chars) : text;
   const slugs = useMemo(() => new Map<string, number>(), [shown]);
 
+  // spec 0395(YPJ-620):整块文本的引用键合计一次批量解析(§3.3);未回前纯文本,回后就地升级
+  const [refs, setRefs] = useState<Map<string, ResolvedItemRef>>(new Map());
+  useEffect(() => {
+    if (plainText) return;
+    const keys = collectRefKeys(text);
+    if (keys.length === 0) return;
+    let alive = true;
+    void resolveItemRefs(keys, (ks) =>
+      api<ResolvedItemRef[]>("/api/item-refs/resolve", {
+        method: "POST",
+        body: JSON.stringify({ keys: ks }),
+      }),
+    ).then((m) => {
+      if (alive) setRefs(m);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [text, plainText]);
+
   if (plainText)
     return (
       <Typography
@@ -323,6 +380,7 @@ export const MarkdownBody = memo(function MarkdownBody({
             throw new Error("no attachment context");
           }),
         attachments: attachments ?? [],
+        refs,
       }}
     >
       <SlugCtx.Provider value={slugs}>
