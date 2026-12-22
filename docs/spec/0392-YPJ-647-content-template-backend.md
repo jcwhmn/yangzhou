@@ -54,6 +54,12 @@ CREATE INDEX idx_content_template_sort ON content_template (enabled, sort_order)
 
 - 小写归一化在应用层(存前 `alias.trim().lowercase()`),DB 约束兜底重复;大小写不敏感唯一靠归一化而非 `LOWER()` 表达式索引(简单,应用层是唯一写入口)。
 
+### As-built(完工补)
+
+- 迁移实际落 **V112**(取号时主线上 V100–V111 已被并行走,`spec-next` 不管迁移号);
+- alias 大小写在 Bean Validation 形状层(`^[a-z0-9][a-z0-9-]{0,63}$`)已被拦,唯一性测试/手测用同形别名验证;归一化纯函数保留作纵深防御(后续非 API 写入口复用);
+- 模板内容校验用 `ContentSurface.DESCRIPTION`,两 surface 策略同源(content-policy.json),原始 HTML 不拒(SRS D5,渲染侧转义),与父票「HTML 负例」口径 = 危险协议/超限拒绝。
+
 ### domain/persistence
 
 - `domain/yangzhou/domain/ContentTemplate.kt`?——**不进 domain**:模板非匹配引擎概念,纯 CRUD 配置实体,直接落 persistence(同 member/github config 先例)。

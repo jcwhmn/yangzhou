@@ -8069,3 +8069,117 @@ Content-Type: application/json
         client.assert(response.body.fields && response.body.fields.description.indexOf("协议") >= 0, "实际 " + (response.body.fields && response.body.fields.description));
     });
 %}
+
+### ============ YPJ-647(spec 0392):内容模板 M2-6a(admin 写 / 登录读)============
+
+### YPJ-647:管理员建模板 → 201,回 templateId(公共 ID)
+POST {{host}}/api/content-templates
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "alias": "standup-{{run}}",
+  "name": "站会纪要",
+  "content": "## 站会\n- 昨天\n- 今天\n- 阻塞",
+  "sortOrder": 1
+}
+
+> {%
+    client.global.set("tpl647", response.body.templateId);
+    client.test("建模板应 201", function () {
+        client.assert(response.status === 201, "实际 " + response.status);
+        client.assert(response.body.alias === "standup-" + client.global.get("run"), "alias 应归一化回显");
+    });
+%}
+
+### YPJ-647:重复别名 → 400 fields.alias(大小写形状层已拦,唯一性用同形验证)
+POST {{host}}/api/content-templates
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "alias": "standup-{{run}}",
+  "name": "重复",
+  "content": "x"
+}
+
+> {%
+    client.test("重复别名应 400", function () {
+        client.assert(response.status === 400, "实际 " + response.status);
+        client.assert(response.body.fields && response.body.fields.alias.indexOf("占用") >= 0, "实际 " + (response.body.fields && response.body.fields.alias));
+    });
+%}
+
+### YPJ-647:内置保留字 → 400 fields.alias
+POST {{host}}/api/content-templates
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "alias": "todo",
+  "name": "内置冲突",
+  "content": "x"
+}
+
+> {%
+    client.test("保留字应 400", function () {
+        client.assert(response.status === 400, "实际 " + response.status);
+        client.assert(response.body.fields && response.body.fields.alias.indexOf("内置") >= 0, "实际 " + (response.body.fields && response.body.fields.alias));
+    });
+%}
+
+### YPJ-647:管理员改模板(别名大小写变体回同名,排除自身)→ 200
+PUT {{host}}/api/content-templates/{{tpl647}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "alias": "standup-{{run}}",
+  "name": "站会纪要 v2",
+  "content": "# 站会(改)",
+  "sortOrder": 3,
+  "enabled": false
+}
+
+> {%
+    client.test("改模板应 200 且 enabled=false", function () {
+        client.assert(response.status === 200, "实际 " + response.status);
+        client.assert(response.body.enabled === false, "enabled 应为 false");
+    });
+%}
+
+### YPJ-647:列表默认只回 enabled → 上一步的模板不在其中
+GET {{host}}/api/content-templates
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("默认列表不回 disabled", function () {
+        const ids = response.body.map(function (t) { return t.templateId; });
+        client.assert(ids.indexOf(client.global.get("tpl647")) < 0, "disabled 模板不应出现");
+    });
+%}
+
+### YPJ-647:enabledOnly=false(admin)→ 回含 disabled
+GET {{host}}/api/content-templates?enabledOnly=false
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("admin 全量列表含 disabled", function () {
+        const ids = response.body.map(function (t) { return t.templateId; });
+        client.assert(ids.indexOf(client.global.get("tpl647")) >= 0, "disabled 模板应在全量列表");
+    });
+%}
+
+### YPJ-647:管理员删模板 → 204;再删 → 404
+DELETE {{host}}/api/content-templates/{{tpl647}}
+Authorization: Bearer {{token}}
+
+### YPJ-647:再删同模板 → 404
+DELETE {{host}}/api/content-templates/{{tpl647}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("重复删除应 404", function () {
+        client.assert(response.status === 404, "实际 " + response.status);
+    });
+%}

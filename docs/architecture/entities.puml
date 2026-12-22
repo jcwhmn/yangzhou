@@ -413,4 +413,11 @@ note right of WorkActivityEvent
   occurred_at = commit 时间 /
   PR 观测时刻(spec §二.2 已知限)。
 end note
+class ContentTemplate {
+  alias: String
+  name: String
+  content: String
+  sortOrder: Int
+  enabled: Boolean
+}
 @enduml
