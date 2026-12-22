@@ -138,4 +138,35 @@ class ApiClient private constructor(
         path: String,
         body: Any? = null,
     ): String = request(method, path, body).body()
+
+    /** YPJ-466(spec 0397):presigned 直传——对象存储 URL 自带签名,不带 Authorization(带了 rustfs 反而签不过)。 */
+    fun putBytes(
+        url: String,
+        bytes: ByteArray,
+        contentType: String,
+    ) {
+        val response =
+            http.send(
+                HttpRequest
+                    .newBuilder(URI(url))
+                    .header("Content-Type", contentType)
+                    .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+        if (response.statusCode() !in 200..299) {
+            error("上传存储失败(${response.statusCode()}):${response.body().take(200)}")
+        }
+    }
+
+    /** YPJ-466(spec 0397):presigned 直取(下载/缩略图同用)。 */
+    fun getBytes(url: String): ByteArray {
+        val response =
+            http.send(
+                HttpRequest.newBuilder(URI(url)).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray(),
+            )
+        if (response.statusCode() !in 200..299) error("下载存储失败(${response.statusCode()}):$url")
+        return response.body()
+    }
 }
