@@ -8,7 +8,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { t } from "@/lib/texts";
-import { SAFE_HREF, SlashSuggest } from "./slashCommands";
+import { SAFE_HREF, SlashSuggest, type SlashCommand } from "./slashCommands";
 
 /** YPJ-642(spec 0387):`- [ ] ` 失效的根因是 `- ` 先把段落换成 listItem,
  *  TaskItem 内置规则要把 listItem 包成 taskItem(内容模型不允许)→ 字面 `[ ] ` 残留。
@@ -280,4 +280,24 @@ export function moveColumn(editor: Editor, dir: -1 | 1): boolean {
     editor.state.tr.setSelection(next).setMeta("addToHistory", false),
   );
   return true;
+}
+
+/** YPJ-648(spec 0394):模板 → Slash 命令。插入走与 loadMarkdown 同一套
+ *  escapeRawHtml + markdown contentType 解析链(tiptap markdown 扩展对
+ *  InsertContentOptions 的 contentType augment,实现时实锤);与触发串删除
+ *  同一 chain 事务 → undo 一次全退(0391 引擎保证)。 */
+export function templateToCommand(tpl: {
+  alias: string;
+  name: string;
+  content: string;
+}): SlashCommand {
+  return {
+    id: `tpl-${tpl.alias}`,
+    label: `${t.templates.commandPrefix}${tpl.name}`,
+    aliases: [tpl.alias],
+    build: (chain) =>
+      chain.insertContent(escapeRawHtml(tpl.content), {
+        contentType: "markdown",
+      }),
+  };
 }

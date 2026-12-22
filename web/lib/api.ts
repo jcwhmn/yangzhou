@@ -46,6 +46,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** 统一错误形状的 fields(YPJ-648/spec 0394):后端 400 的字段级提示原样透出 */
+    public fields?: Record<string, string>,
   ) {
     super(message);
   }
@@ -89,13 +91,15 @@ export async function api<T = unknown>(
   if (await handleUnauthorized(res)) throw new ApiError(401, "未认证");
   if (!res.ok) {
     let message = `${res.status}`;
+    let fields: Record<string, string> | undefined;
     try {
       const body = await res.json();
       message = body.message ?? message;
+      if (body.fields) fields = body.fields;
     } catch {
       /* 非 JSON 错误体 */
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, fields);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
@@ -202,4 +206,54 @@ export async function bootstrapOrLogin(
   }
   const data = (await res.json()) as { token: string };
   return data.token;
+}
+
+// ===== YPJ-648(spec 0394):内容模板(M2-6a API 瘦客户端) =====
+
+export type ContentTemplate = {
+  templateId: string;
+  alias: string;
+  name: string;
+  content: string;
+  sortOrder: number;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ContentTemplateInput = {
+  alias: string;
+  name: string;
+  content: string;
+  sortOrder?: number;
+  enabled?: boolean;
+};
+
+export function listContentTemplates(): Promise<ContentTemplate[]> {
+  return api<ContentTemplate[]>("/api/content-templates");
+}
+
+export function createContentTemplate(
+  body: ContentTemplateInput,
+): Promise<ContentTemplate> {
+  return api<ContentTemplate>("/api/content-templates", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateContentTemplate(
+  templateId: string,
+  body: ContentTemplateInput,
+): Promise<ContentTemplate> {
+  return api<ContentTemplate>(`/api/content-templates/${templateId}`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteContentTemplate(templateId: string): Promise<void> {
+  return api<void>(`/api/content-templates/${templateId}`, {
+    method: "DELETE",
+  });
 }

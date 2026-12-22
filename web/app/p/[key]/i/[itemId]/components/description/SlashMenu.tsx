@@ -13,10 +13,13 @@ import {
 import { useEditorState, type Editor } from "@tiptap/react";
 import { useEffect } from "react";
 import {
+  builtinCommands,
   executeSlash,
   getSlashPanelState,
   slashStorage,
 } from "@/lib/content/slashCommands";
+import { templateToCommand } from "@/lib/content/descriptionEditor";
+import { listContentTemplates } from "@/lib/api";
 import { t } from "@/lib/texts";
 
 export default function SlashMenu({ editor }: { editor: Editor }) {
@@ -27,7 +30,19 @@ export default function SlashMenu({ editor }: { editor: Editor }) {
 
   useEffect(() => {
     slashStorage(editor).panelMounted = true;
+    // YPJ-648(spec 0394):模板命令组拉取一次;失败静默降级为仅内置(0391 §3.4 纪律)
+    let alive = true;
+    listContentTemplates()
+      .then((tpls) => {
+        if (alive)
+          slashStorage(editor).commands = [
+            ...builtinCommands,
+            ...tpls.filter((tpl) => tpl.enabled).map(templateToCommand),
+          ];
+      })
+      .catch(() => {});
     return () => {
+      alive = false;
       slashStorage(editor).panelMounted = false;
     };
   }, [editor]);
@@ -62,7 +77,7 @@ export default function SlashMenu({ editor }: { editor: Editor }) {
                 key={cmd.id}
                 data-testid={`slash-item-${cmd.id}`}
                 selected={i === st.activeIndex}
-                // mousedown 不夺焦:编辑器失焦会先关面板,click 就丢了(646 QA 实锤)
+                // mousedown 不夺焦:编辑器失焦会先关面板,click 就丢了(646 QA 实锤;0391 §3.1)
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => executeSlash(editor, cmd, st.from)}
                 sx={{ py: 0.25 }}
