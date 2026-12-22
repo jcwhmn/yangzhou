@@ -120,7 +120,9 @@ export function getSlashPanelState(editor: Editor): {
   return { query: st.query, items, activeIndex, from: st.from, ...coords };
 }
 
-/** 执行高亮命令:chain 上先删触发串再 build → 单笔事务(spec 0391 §3.3,一次 undo 全退)。 */
+/** 执行高亮命令:chain 上先删触发串再 build → 单笔事务(spec 0391 §3.3,一次 undo 全退)。
+ *  不用 chain().focus():它带 scrollIntoView → jsdom 无布局时抛 getClientRects(CI 未处理异常);
+ *  run 后改用 view.focus()(纯 DOM focus,无滚动计算)。 */
 export function executeSlash(
   editor: Editor,
   command: SlashCommand,
@@ -128,7 +130,9 @@ export function executeSlash(
 ): boolean {
   const to = editor.state.selection.from;
   if (to < from) return false;
-  return command.build(editor.chain().focus().deleteRange({ from, to })).run();
+  const ok = command.build(editor.chain().deleteRange({ from, to })).run();
+  if (ok) editor.view.focus();
+  return ok;
 }
 
 export const SlashSuggest = Extension.create({
