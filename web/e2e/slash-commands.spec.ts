@@ -23,8 +23,8 @@ test("键入 `/` → 面板选「标题」→ Enter → h2 落编辑器(真键�
   await expect(menu).toBeVisible();
   await expect(menu.getByTestId("slash-item-heading")).toContainText("标题");
 
-  // 中文过滤词命中(spec §3.4 aliases)
-  await page.keyboard.type("biao");
+  // 中文过滤词命中(spec §3.4 aliases);「biao」自 646 起同时命中 标题1/标题2,改用唯一别名 h2
+  await page.keyboard.type("h2");
   await expect(menu.getByTestId("slash-item-heading")).toBeVisible();
 
   await page.keyboard.press("Enter");
@@ -38,7 +38,7 @@ test("键入 `/` → 面板选「标题」→ Enter → h2 落编辑器(真键�
   await expect(
     preview.getByRole("heading", { name: "Slash 标题" }),
   ).toBeVisible();
-  await expect(preview).not.toContainText("/biao");
+  await expect(preview).not.toContainText("/h2");
 });
 
 test("无命中显示「无匹配命令」;Esc 关闭,`/` 留作纯文本", async ({
@@ -161,6 +161,8 @@ test("与 Markdown 快捷输入共存:「# 」出 h1,再「/任务」出任务�
   await gotoEditor(page, projectKey, "646 slash 与 markdown 共存");
   await page.keyboard.type("# ");
   await expect(editor(page).locator("h1")).toHaveCount(1);
+  // h1 内 Enter 换新块再 slash:toggle 列表会替换所在块,不换行则 h1 消失(tiptap 语义)
+  await page.keyboard.press("Enter");
   await page.keyboard.type("/任务");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("slash-menu")).toHaveCount(0);

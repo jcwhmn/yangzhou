@@ -62,6 +62,8 @@ export default function SlashMenu({ editor }: { editor: Editor }) {
                 key={cmd.id}
                 data-testid={`slash-item-${cmd.id}`}
                 selected={i === st.activeIndex}
+                // mousedown 不夺焦:编辑器失焦会先关面板,click 就丢了(646 QA 实锤)
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => executeSlash(editor, cmd, st.from)}
                 sx={{ py: 0.25 }}
               >
