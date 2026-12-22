@@ -1,5 +1,25 @@
 /** YPJ-645(spec 0391 §3/§5):Slash 引擎单测 —— 判定纯函数 + headless 真路径(keydown/事务)。 */
 import { describe, expect, it } from "vitest";
+
+// jsdom 缺 getClientRects:ProseMirror scrollToSelection / coordsAtPos 都要(TableControls.test 同款桩)
+const zeroRect = {
+  x: 0,
+  y: 0,
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+  width: 0,
+  height: 0,
+  toJSON: () => ({}),
+};
+const rects = () =>
+  [zeroRect] as unknown as DOMRectList & { item: () => DOMRect };
+if (!Element.prototype.getClientRects)
+  Element.prototype.getClientRects = rects as never;
+if (!Range.prototype.getClientRects) Range.prototype.getClientRects = rects;
+if (!Range.prototype.getBoundingClientRect)
+  Range.prototype.getBoundingClientRect = () => zeroRect as DOMRect;
 import { createHeadlessEditor } from "./descriptionEditor";
 import {
   builtinCommands,
