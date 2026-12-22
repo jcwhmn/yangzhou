@@ -1,6 +1,12 @@
 /** YPJ-648(spec 0394):SlashMenu 挂载拉取模板 → storage.commands 追加命令组;
  *  失败静默降级为仅内置(0391 §3.4)。引擎拦截语义归 slashCommands.test,这里只测接线。 */
-import { cleanup, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // jsdom 缺 getClientRects(slashCommands.test 同款桩)
@@ -76,6 +82,18 @@ describe("SlashMenu 挂载", () => {
       expect(cmds.some((c) => c.id === "tpl-standup")).toBe(true);
       expect(cmds.some((c) => c.id === "tpl-off")).toBe(false);
     });
+    editor.destroy();
+  });
+
+  it("点按条目:mousedown 默认被拦(编辑器 blur 会关面板 → 条目 mouseup 前消失,click 永不触发)", async () => {
+    const editor = createHeadlessEditor("");
+    listContentTemplatesMock.mockResolvedValue([]);
+    render(<SlashMenu editor={editor} />);
+    // 开面板:光标停在触发串末尾(from = `/` 的位置)
+    editor.commands.insertContent("/heading");
+    editor.view.dispatch(editor.state.tr.setMeta("slashOpen", 1));
+    const item = await screen.findByTestId("slash-item-heading");
+    expect(fireEvent.mouseDown(item)).toBe(false);
     editor.destroy();
   });
 

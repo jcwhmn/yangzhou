@@ -33,6 +33,8 @@ test("管理页配置模板 → 编辑器 / 选中 → 插入结构正确", asyn
   await page.getByTestId("desc-edit").click();
   await expect(editor(page)).toBeVisible();
   await editor(page).click();
+  // 触发判定要求光标前为空或空白结尾(spec 0391 §3.1);点击落在「旧正文」中间 → 先开一个空段落
+  await editor(page).press("Enter");
   await editor(page).pressSequentially(`/${alias}`);
   const item = page.getByTestId(`slash-item-tpl-${alias}`);
   await expect(item).toBeVisible();
