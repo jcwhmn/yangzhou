@@ -15,6 +15,7 @@ import yangzhou.persistence.repository.AttachmentRepository
 import yangzhou.persistence.repository.CommentRepository
 import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.MemberRepository
+import java.time.Instant
 import java.util.UUID
 
 /** item 评论(人工讨论,区别于自动留痕)。 */
@@ -37,6 +38,10 @@ class CommentService(
         val body: String,
         val author: String,
         val createdAt: String,
+        /** 0399:最后编辑时刻(ISO-8601,与 createdAt 同格式)。 */
+        val updatedAt: String = createdAt,
+        /** 0399:`editedAt != null`——显式列,不用 updatedAt 比较(同瞬写会误报)。 */
+        val edited: Boolean = false,
         val attachments: List<CommentAttachmentRef> = emptyList(),
     )
 
@@ -63,10 +68,15 @@ class CommentService(
                 c.body,
                 names[c.authorMemberObjectId] ?: UNKNOWN_AUTHOR,
                 c.createdAt.toString(),
+                c.updatedAt.toString(),
+                isEdited(c),
                 attachments.findByCommentObjectId(c.objectId).map(::toRef),
             )
         }
     }
+
+    /** 0399 §2.1:编辑标记只认显式列(updatedAt 同瞬写不可靠)。 */
+    private fun isEdited(c: Comment): Boolean = c.editedAt != null
 
     @Transactional
     fun create(
@@ -88,7 +98,32 @@ class CommentService(
         val saved = comments.save(Comment(itemObjectId = item.objectId!!, authorMemberObjectId = member.objectId!!, body = body.trim()))
         linked.forEach { attachments.save(it.copy(commentObjectId = saved.objectId)) }
         notificationService.notifyComment(item, member.objectId!!, saved.body) // spec 0334:@ 解析需全文,take(200) 由通知侧做
-        return CommentDto(saved.objectId, saved.body, member.displayName, saved.createdAt.toString(), linked.map(::toRef))
+        return CommentDto(saved.objectId, saved.body, member.displayName, saved.createdAt.toString(), saved.updatedAt.toString(), isEdited(saved), linked.map(::toRef))
+    }
+
+    /** 0399:评论编辑——成员即可改(与 delete 行 12 松读同口径);编辑不发任何通知(§4 D2)。 */
+    @Transactional
+    fun update(
+        commentId: UUID,
+        body: String,
+    ): CommentDto {
+        val c = comments.findByObjectId(commentId) ?: throw NotFoundException("评论不存在")
+        val item = itemRepo.findByObjectId(c.itemObjectId) ?: throw NotFoundException("item 不存在")
+        projectGuard.requireMember(item.projectObjectId) // 行 12:评论项目内成员可作业
+        contentValidator.requireValid(ContentSurface.COMMENT, body, "body")
+        val saved = comments.save(c.copy(body = body.trim(), editedAt = Instant.now())) // updatedAt 由 @LastModifiedDate 刷
+        val author =
+            members.findAllByObjectIdIn(setOf(saved.authorMemberObjectId)).firstOrNull()?.displayName
+                ?: UNKNOWN_AUTHOR
+        return CommentDto(
+            saved.objectId,
+            saved.body,
+            author,
+            saved.createdAt.toString(),
+            saved.updatedAt.toString(),
+            isEdited(saved),
+            attachments.findByCommentObjectId(saved.objectId).map(::toRef),
+        )
     }
 
     @Transactional
@@ -105,4 +140,9 @@ class CommentService(
 data class CreateCommentRequest(
     @field:NotBlank val body: String,
     val attachmentIds: List<UUID> = emptyList(),
+)
+
+/** 0399:编辑请求——附件不在编辑期增删(要改附件 = 删评论重发)。 */
+data class UpdateCommentRequest(
+    @field:NotBlank val body: String,
 )

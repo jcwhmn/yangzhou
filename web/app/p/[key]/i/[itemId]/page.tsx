@@ -469,6 +469,8 @@ export default function ItemDetailPage() {
     discardDraft,
     addComment,
     removeComment,
+
+    editComment,
     drafts,
     uploadDrafts,
     removeDraft,
@@ -1265,6 +1267,7 @@ export default function ItemDetailPage() {
                 void reloadAttachments();
               }}
               onRemove={removeComment}
+              onEdit={editComment}
               onPasteFiles={uploadDrafts}
               onRemoveDraft={removeDraft}
               onGetUrl={openAttachment}

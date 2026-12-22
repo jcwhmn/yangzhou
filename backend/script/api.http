@@ -5720,6 +5720,78 @@ Authorization: Bearer {{token}}
     client.assert(c.author !== "me", "author 不得回填读取者");
  %}
 
+### [YPJ-618/spec 0399] 评论编辑:先发一条(edited 应为 false;存 commentId)
+POST {{host}}/api/items/{{s4xViewerItemId}}/comments
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "body": "编辑前三句"
+}
+
+> {%
+    client.assert(response.status === 201, "发评论应 201,实际 " + response.status);
+    client.assert(response.body.edited === false, "新评论 edited 应为 false,实际 " + response.body.edited);
+    client.assert(!!response.body.updatedAt, "CommentDto 应新增 updatedAt");
+    client.global.set("comment618", response.body.commentId);
+ %}
+
+### [YPJ-618] 编辑通知基线:此刻未读数(编辑前后必须相同 = 编辑不发通知)
+GET {{host}}/api/notifications/unread-count
+Authorization: Bearer {{s4xViewerToken}}
+
+> {% client.global.set("unread618", response.body.count); %}
+
+### [YPJ-618] 编辑正文 → 200,body 更新、edited=true(成员可改,与 delete 同口径)
+PATCH {{host}}/api/comments/{{comment618}}
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "body": "编辑后一句(含 @me 也不发通知)"
+}
+
+> {%
+    client.assert(response.status === 200, "编辑应 200,实际 " + response.status);
+    client.assert(response.body.edited === true, "编辑后 edited 应为 true,实际 " + response.body.edited);
+    client.assert(response.body.body.indexOf("编辑后一句") === 0, "body 应已更新,实际 " + response.body.body);
+ %}
+
+### [YPJ-618] 列表回读:该条已更新且 edited=true
+GET {{host}}/api/items/{{s4xViewerItemId}}/comments
+Authorization: Bearer {{s4xViewerToken}}
+
+> {%
+    const c = response.body.find(x => x.commentId === client.global.get("comment618"));
+    client.assert(c && c.edited === true, "列表回读 edited 应为 true");
+    client.assert(c.body.indexOf("编辑后一句") === 0, "列表回读 body 应已更新");
+ %}
+
+### [YPJ-618] 编辑不发通知:未读数与编辑前一致(§4 D2)
+GET {{host}}/api/notifications/unread-count
+Authorization: Bearer {{s4xViewerToken}}
+
+> {%
+    const before = Number(client.global.get("unread618"));
+    client.assert(Number(response.body.count) === before, "编辑不得产生通知,编辑前 " + before + " 编辑后 " + response.body.count);
+ %}
+
+### [预期 400] 编辑:body 空白 → 400 fields.body
+PATCH {{host}}/api/comments/{{comment618}}
+Authorization: Bearer {{s4xViewerToken}}
+Content-Type: application/json
+
+{
+  "body": "   "
+}
+
+> {%
+    client.test("空白 body 应 400", function () {
+        client.assert(response.status === 400, "应 400,实际 " + response.status);
+        client.assert(response.body.fields && response.body.fields.body, "应带 fields.body,实际 " + JSON.stringify(response.body.fields));
+    });
+ %}
+
 ### member 记工时 → 201(行 12)
 POST {{host}}/api/items/{{s4xViewerItemId}}/time-entries
 Authorization: Bearer {{s4xViewerToken}}
