@@ -880,3 +880,19 @@ data class WorkActivityEvent(
     val payload: String? = null,
     val createdAt: Instant = Instant.now(),
 )
+
+/** spec 0392(YPJ-647):workspace 级内容模板(Slash 模板命令,M2-6a)— alias 小写唯一,内容为 Markdown 源文本。 */
+@Table("content_template")
+data class ContentTemplate(
+    @Id val id: Long? = null,
+    val objectId: UUID = UUID.randomUUID(),
+    val alias: String,
+    val name: String,
+    val content: String,
+    val sortOrder: Int = 0,
+    val enabled: Boolean = true,
+    @CreatedDate
+    var createdAt: Instant = Instant.now(),
+    @LastModifiedDate
+    var updatedAt: Instant = Instant.now(),
+)

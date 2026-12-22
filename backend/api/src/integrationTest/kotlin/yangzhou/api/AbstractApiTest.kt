@@ -128,6 +128,7 @@ abstract class AbstractApiTest {
             "comment",
             "favorite",
             "notification",
+            "content_template",
             "attachment",
             "item_attribute",
             "item_label",

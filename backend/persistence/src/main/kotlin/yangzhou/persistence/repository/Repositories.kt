@@ -10,6 +10,7 @@ import yangzhou.persistence.BoardItemOrder
 import yangzhou.persistence.Capability
 import yangzhou.persistence.ChecklistItem
 import yangzhou.persistence.Comment
+import yangzhou.persistence.ContentTemplate
 import yangzhou.persistence.Favorite
 import yangzhou.persistence.GroupActivity
 import yangzhou.persistence.GroupStatus
@@ -1305,4 +1306,19 @@ interface WorkTimeDismissalRepository : CrudRepository<WorkTimeDismissal, Long> 
         itemObjectId: UUID,
         sourceKey: String,
     ): WorkTimeDismissal?
+}
+
+interface ContentTemplateRepository : CrudRepository<ContentTemplate, Long> {
+    fun findByObjectId(objectId: UUID): ContentTemplate?
+
+    fun findByAliasIgnoreCase(alias: String): ContentTemplate?
+
+    fun existsByAliasIgnoreCaseAndObjectIdNot(
+        alias: String,
+        objectId: UUID,
+    ): Boolean
+
+    fun findAllByEnabledTrueOrderBySortOrderAscIdAsc(): List<ContentTemplate>
+
+    fun findAllByOrderBySortOrderAscIdAsc(): List<ContentTemplate>
 }
