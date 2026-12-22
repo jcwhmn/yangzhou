@@ -176,4 +176,69 @@ class CommentServiceUnitTest {
             assertEquals("未知作者", service.list(item.objectId)[0].author)
         }
     }
+
+    @Nested
+    inner class update {
+        private fun aComment(
+            objectId: UUID = UUID(0, 7),
+            itemObjectId: UUID = item.objectId,
+        ): Comment = Comment(objectId = objectId, itemObjectId = itemObjectId, authorMemberObjectId = UUID(0, 4), body = "原文")
+
+        @Test
+        fun `should save trimmed body and mark edited`() {
+            val c = aComment()
+            every { comments.findByObjectId(c.objectId) } returns c
+            every { members.findAllByObjectIdIn(any()) } returns listOf(member)
+            every { attachments.findByCommentObjectId(c.objectId) } returns emptyList()
+
+            val dto = service.update(c.objectId, "  改后  ")
+
+            assertEquals("改后", dto.body)
+            assertEquals("me", dto.author)
+            assertEquals(true, dto.edited)
+        }
+
+        @Test
+        fun `should fall back to unknown author when member row missing`() {
+            val c = aComment()
+            every { comments.findByObjectId(c.objectId) } returns c
+            every { members.findAllByObjectIdIn(any()) } returns emptyList()
+
+            val dto = service.update(c.objectId, "改后")
+
+            assertEquals("未知作者", dto.author)
+        }
+
+        @Test
+        fun `should reject unknown comment`() {
+            every { comments.findByObjectId(any()) } returns null
+            val ex = assertFailsWith<yangzhou.api.error.NotFoundException> { service.update(UUID.randomUUID(), "x") }
+            assertEquals("评论不存在", ex.message)
+        }
+
+        @Test
+        fun `should reject comment whose item vanished`() {
+            val c = aComment(itemObjectId = UUID(0, 99))
+            every { comments.findByObjectId(c.objectId) } returns c
+            every { itemRepo.findByObjectId(UUID(0, 99)) } returns null
+            val ex = assertFailsWith<yangzhou.api.error.NotFoundException> { service.update(c.objectId, "x") }
+            assertEquals("item 不存在", ex.message)
+        }
+
+        @Test
+        fun `should reject invalid body via content validator`() {
+            val c = aComment()
+            every { comments.findByObjectId(c.objectId) } returns c
+            assertFailsWith<BadRequestException> { service.update(c.objectId, "[x](javascript:alert(1))") }
+        }
+
+        @Test
+        fun `should not notify on edit`() {
+            val c = aComment()
+            every { comments.findByObjectId(c.objectId) } returns c
+            every { members.findAllByObjectIdIn(any()) } returns listOf(member)
+            service.update(c.objectId, "改后 @me")
+            verify(exactly = 0) { notificationService.notifyComment(any(), any(), any()) }
+        }
+    }
 }
