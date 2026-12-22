@@ -1,5 +1,5 @@
 /** YPJ-645(spec 0391 §3/§5):Slash 引擎单测 —— 判定纯函数 + headless 真路径(keydown/事务)。 */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // jsdom 缺 getClientRects:ProseMirror scrollToSelection / coordsAtPos 都要(TableControls.test 同款桩)
 const zeroRect = {
@@ -151,12 +151,20 @@ describe("SlashSuggest(headless 真路径)", () => {
     e.view.dispatch(e.state.tr.setMeta("slashOpen", 1));
     let p = panel(e);
     expect(p).not.toBeNull();
-    expect(p!.items.map((c) => c.id)).toEqual(["heading"]);
+    expect(p!.items.map((c) => c.id)).toEqual([
+      "heading1",
+      "heading",
+      "heading3",
+      "bulletList",
+      "orderedList",
+      "taskList",
+      "link",
+    ]);
     expect(p!.query).toBe("");
 
-    e.commands.insertContent("he");
+    e.commands.insertContent("h2");
     p = panel(e);
-    expect(p!.query).toBe("he");
+    expect(p!.query).toBe("h2");
     expect(p!.items.map((c) => c.id)).toEqual(["heading"]);
 
     expect(keydown(e, "Enter")).toBe(true);
@@ -231,5 +239,108 @@ describe("SlashSuggest(headless 真路径)", () => {
   it("executeSlash 纯函数:from>光标时拒绝(防御)", () => {
     const e = createHeadlessEditor("");
     expect(executeSlash(e, builtinCommands[0], 5)).toBe(false);
+  });
+});
+
+/** P0 命令集(spec 0393):按 id 取命令并在 headless 编辑器上真跑 build。 */
+function run0(e: ReturnType<typeof createHeadlessEditor>, id: string): void {
+  const cmd = builtinCommands.find((c) => c.id === id);
+  if (!cmd) throw new Error(`missing command: ${id}`);
+  cmd.build(e.chain()).run();
+}
+
+describe("P0 命令集(spec 0393 §3)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("注册表 8 条,id 与顺序固定(§3.1)", () => {
+    expect(builtinCommands.map((c) => c.id)).toEqual([
+      "heading1",
+      "heading",
+      "heading3",
+      "bulletList",
+      "orderedList",
+      "taskList",
+      "link",
+    ]);
+  });
+
+  it("中文过滤:/标题 → 3 条,/无序|有序|任务 → 各 1 条,/链 → 1 条(§3.2)", () => {
+    expect(filterCommands(builtinCommands, "标题").map((c) => c.id)).toEqual([
+      "heading1",
+      "heading",
+      "heading3",
+    ]);
+    expect(filterCommands(builtinCommands, "无序").map((c) => c.id)).toEqual([
+      "bulletList",
+    ]);
+    expect(filterCommands(builtinCommands, "有序").map((c) => c.id)).toEqual([
+      "orderedList",
+    ]);
+    expect(filterCommands(builtinCommands, "任务").map((c) => c.id)).toEqual([
+      "taskList",
+    ]);
+    expect(filterCommands(builtinCommands, "链").map((c) => c.id)).toEqual([
+      "link",
+    ]);
+  });
+
+  it("heading1/heading3 落 h1/h3(§3.1)", () => {
+    const e1 = createHeadlessEditor("");
+    run0(e1, "heading1");
+    expect(e1.state.doc.child(0).type.name).toBe("heading");
+    expect(e1.state.doc.child(0).attrs.level).toBe(1);
+    const e3 = createHeadlessEditor("");
+    run0(e3, "heading3");
+    expect(e3.state.doc.child(0).type.name).toBe("heading");
+    expect(e3.state.doc.child(0).attrs.level).toBe(3);
+  });
+
+  it("三种列表在空段落上各落对应节点(§3.1)", () => {
+    for (const [id, node] of [
+      ["bulletList", "bulletList"],
+      ["orderedList", "orderedList"],
+      ["taskList", "taskList"],
+    ] as const) {
+      const e = createHeadlessEditor("");
+      run0(e, id);
+      expect(e.state.doc.child(0).type.name).toBe(node);
+    }
+  });
+
+  it("link:prompt 取 URL → 插入 URL 文本并挂 link mark(§3.3)", () => {
+    vi.spyOn(window, "prompt").mockReturnValue("https://e.x/a");
+    const e = createHeadlessEditor("");
+    run0(e, "link");
+    expect(e.state.doc.textContent).toBe("https://e.x/a");
+    const marks = e.state.doc.child(0).child(0).marks;
+    expect(marks.some((m) => m.type.name === "link")).toBe(true);
+    expect(marks.find((m) => m.type.name === "link")?.attrs.href).toBe(
+      "https://e.x/a",
+    );
+  });
+
+  it("link:prompt 取消 → 仅删触发串,不产内容(§6 D1)", () => {
+    vi.spyOn(window, "prompt").mockReturnValue(null);
+    const e = createHeadlessEditor("");
+    e.commands.insertContent("/链接");
+    expect(
+      executeSlash(
+        e,
+        builtinCommands.find((c) => c.id === "link")!,
+        0,
+      ),
+    ).toBe(true);
+    expect(e.state.doc.textContent).toBe("");
+  });
+
+  it("link:非 http(s) URL → alert 拒绝,不产内容(§3.3 SAFE_HREF)", () => {
+    const alert = vi.spyOn(window, "alert").mockReturnValue(undefined);
+    vi.spyOn(window, "prompt").mockReturnValue("javascript:alert(1)");
+    const e = createHeadlessEditor("");
+    run0(e, "link");
+    expect(alert).toHaveBeenCalled();
+    expect(e.state.doc.textContent).toBe("");
   });
 });

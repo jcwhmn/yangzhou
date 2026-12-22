@@ -8,7 +8,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { t } from "@/lib/texts";
-import { SlashSuggest } from "./slashCommands";
+import { SAFE_HREF, SlashSuggest } from "./slashCommands";
 
 /** YPJ-642(spec 0387):`- [ ] ` 失效的根因是 `- ` 先把段落换成 listItem,
  *  TaskItem 内置规则要把 listItem 包成 taskItem(内容模型不允许)→ 字面 `[ ] ` 残留。
@@ -171,8 +171,6 @@ export function escapeRawHtml(md: string): string {
     })
     .join("\n");
 }
-
-const SAFE_HREF = /^https?:\/\//i;
 
 /** 非 http(s) 链接标记降级为纯文本(SRS §4;渲染侧本就不给 href,编辑器与渲染保持一致,且不让 javascript: 回写)。
  *  `preventUpdate` 让清洗不算一次编辑 —— 页面状态保持原值,用户真改了才带走清洗结果。 */

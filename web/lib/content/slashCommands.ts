@@ -4,6 +4,7 @@
 import { Extension, type ChainedCommands, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { t } from "@/lib/texts";
 
 export interface SlashCommand {
   id: string;
@@ -15,13 +16,66 @@ export interface SlashCommand {
   build: (chain: ChainedCommands) => ChainedCommands;
 }
 
-/** 样例命令(spec 0391 §6 D2:h2)。P0 命令集在 M2-4b(YPJ-646)扩此数组。 */
+/** 非 http(s) URL 一律拒绝(615 §7.3 同口径;descriptionEditor 清洗共用此规,0393 §3.3)。 */
+export const SAFE_HREF = /^https?:\/\//i;
+
+/** P0 命令集(YPJ-646,spec 0393 §3.1):标题 h1-h3 + 三种列表 + 链接。 */
 export const builtinCommands: SlashCommand[] = [
   {
+    id: "heading1",
+    label: "标题1",
+    aliases: ["h1", "yiji", "biaoti1"],
+    build: (chain) => chain.setHeading({ level: 1 }),
+  },
+  {
     id: "heading",
-    label: "标题",
-    aliases: ["heading", "biaoti"],
+    label: "标题2",
+    aliases: ["h2", "biaoti"],
     build: (chain) => chain.setHeading({ level: 2 }),
+  },
+  {
+    id: "heading3",
+    label: "标题3",
+    aliases: ["h3", "sanji", "biaoti3"],
+    build: (chain) => chain.setHeading({ level: 3 }),
+  },
+  {
+    id: "bulletList",
+    label: "无序列表",
+    aliases: ["ul", "wuxu", "liebiao"],
+    build: (chain) => chain.toggleBulletList(),
+  },
+  {
+    id: "orderedList",
+    label: "有序列表",
+    aliases: ["ol", "youxu"],
+    build: (chain) => chain.toggleOrderedList(),
+  },
+  {
+    id: "taskList",
+    label: "任务列表",
+    aliases: ["todo", "renwu"],
+    build: (chain) => chain.toggleTaskList(),
+  },
+  {
+    id: "link",
+    label: "链接",
+    aliases: ["a", "lianjie", "url"],
+    build: (chain) => {
+      // 615 同款 prompt 阻塞式;取消/非法 → 仅删触发串、不产内容(spec 0393 §6 D1)
+      const href = window.prompt(t.markdown.linkPrompt, "") ?? "";
+      if (!href) return chain;
+      if (!SAFE_HREF.test(href)) {
+        window.alert(t.markdown.linkInvalid);
+        return chain;
+      }
+      // 空选区口径(615 §7.3):插入 URL 文本本身并挂 link mark
+      return chain.insertContent({
+        type: "text",
+        text: href,
+        marks: [{ type: "link", attrs: { href } }],
+      });
+    },
   },
 ];
 
