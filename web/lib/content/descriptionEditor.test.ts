@@ -9,7 +9,7 @@ import {
   loadMarkdown,
   moveColumn,
 } from "./descriptionEditor";
-import { GOLDEN, XSS } from "./roundtripFixtures";
+import { CJK_FLANKING, GOLDEN, XSS } from "./roundtripFixtures";
 
 const live: Editor[] = [];
 function open(md = "") {
@@ -115,6 +115,35 @@ describe("G1–G6 黄金夹具往返(§2.5)", () => {
     for (const type of ["heading", "table", "taskItem"])
       expect(nodes(e, type).length).toBeGreaterThan(0);
     expect(textOf(e)).toContain("<script>alert(1)</script>");
+  });
+});
+
+/** YPJ-644(spec 0390):CJK flanking 已知限制 —— 以夹具锁住当前行为(用户拍板选项 ③,不改码)。
+ *  `**` 前接中文(非标点)、后接 `"`(标点)= 非 left-flanking,CommonMark 不解析(Obsidian 同结论)。 */
+describe("CJK flanking 已知限制(YPJ-644,spec 0390)", () => {
+  it("F1 载入:粗体不成立,`**` 落为字面正文", () => {
+    const e = open(CJK_FLANKING.F1);
+    expect(marked(e, "bold")).toHaveLength(0);
+    expect(textOf(e)).toContain('**"简谱 + 孔位标注"横排流动谱**');
+  });
+
+  it("F1 载入→序列化:产出转义形态 = F2", () => {
+    const e = open(CJK_FLANKING.F1);
+    expect(e.getMarkdown()).toBe(CJK_FLANKING.F2);
+  });
+
+  it("F2 再载入→再序列化:逐字不变(不动点,不无限漂移)", () => {
+    const e = open(CJK_FLANKING.F2);
+    expect(e.getMarkdown()).toBe(CJK_FLANKING.F2);
+  });
+
+  it("编辑器侧加粗该段 → 序列化即 F1(锁住出口形态)", () => {
+    const e = open("");
+    e.commands.setContent(
+      '<p>改为<strong>"简谱 + 孔位标注"横排流动谱</strong>（类似）</p>',
+    );
+    expect(marked(e, "bold")).toHaveLength(1);
+    expect(e.getMarkdown()).toBe(CJK_FLANKING.F1);
   });
 });
 

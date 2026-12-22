@@ -213,6 +213,8 @@ const DescriptionEditor = dynamic(() => import("./components/description/Descrip
 
 ## 5. 风险与开放项
 
+- **已知限制:CJK 紧贴 `**` 的加粗边界(YPJ-644,spec 0390)** —— 对「紧贴中文、以内侧标点开头」的段落加粗,序列化产出非 left-flanking 的 `**`(例:`改为**"简谱 + 孔位标注"横排流动谱**（类似）`),CommonMark 不解析 → 再载入变成字面 `**`,再序列化多出反斜杠转义(此后为不动点)。机制 = CommonMark flanking 规则,Obsidian/micromark 同结论,**不是渲染缺陷**。用户 2026-12-23 拍板:不修(不改序列化补空格、不把 CJK 当标点),夹具 `CJK_FLANKING` 锁住行为,手测手册明写期望(字面 `**`)。想改需另开观感票。
+
 - **待用户拍板(2 条)**:
   1. **编辑入口位置**:默认放渲染区右上角、与「按纯文本查看」并列(`[编辑] [按纯文本查看]`);备选 = 渲染区 hover 浮出小按钮。默认方案不加 hover 依赖。
   2. **取消时的脏确认**:默认 `confirm("放弃未保存的修改?")`(与既有删票 `confirm` 同风格);备选 = 取消即丢弃不确认(依赖 633 的草稿兜底,但 633 未交付前等于丢内容)。
@@ -304,3 +306,7 @@ QA Runner 判定 `通过 13/18`,我这条 e2e 全红:**strict mode violation**�
 修:`MarkdownBody.tsx` components 加 `blockquote`(镜像编辑器那四条声明,不额外加 margin——编辑器侧同为浏览器默认,保持一致),补单测 M1b(竖线 3px / solid / 左内边距 12px / 颜色与正文不同)。
 
 未测的两条手测(① 中文 IME 选词回车 ② 阻断编辑器 chunk 回退)不属缺陷,仍是人工项。
+
+### 后续票记录:YPJ-644 CJK 加粗边界(2026-12-23)
+
+探针实锤「加粗紧贴中文且以内侧标点开头的一段 → 保存后只读区变字面 `**`」,机制是 CommonMark flanking。**用户拍板走「记已知限制 + 夹具锁形态」**(spec 0390),本 spec 不涉及代码改动;夹具 `web/lib/content/roundtripFixtures.ts` 的 `CJK_FLANKING`(F1 出口形态 / F2 转义不动点)与 4 条单测锁住现状,手测档 `docs/testing/manual-cases/2026-12-23-YPJ-644.md` 写明期望。**若将来要修**,优先评估「序列化补边界空格」并同步 Obsidian 对照结论,勿单方面改渲染侧(会偏离 CommonMark,拖 0378/613/632)。
