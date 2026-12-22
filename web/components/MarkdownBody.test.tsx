@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { Profiler } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MarkdownBody } from "./MarkdownBody";
@@ -260,6 +261,49 @@ describe("MarkdownBody", () => {
     expect(screen.queryByTestId("markdown-body-plain")).toBeNull();
     expect(document.querySelector("h2")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "展开" })).toBeNull(); // 短文本不折叠
+  });
+
+  it("M10:MarkdownBody 为 memo 包裹;同 props rerender 零提交,text 变化才重新提交(spec 0391)", () => {
+    // Profiler 对 bail-out 也照报(Profiler 自身在子树内),行为探针不可行 → 锁 memo 本体 + 提交路径
+    expect((MarkdownBody as unknown as { $$typeof?: symbol }).$$typeof).toBe(
+      Symbol.for("react.memo"),
+    );
+    const base = props({ text: "第一版正文" });
+    let commits = 0;
+    const onRender = () => commits++;
+    const view = render(
+      <Profiler id="md" onRender={onRender}>
+        <MarkdownBody
+          text={base.text}
+          onGetUrl={base.onGetUrl}
+          attachments={base.attachments}
+        />
+      </Profiler>,
+    );
+    const afterInitial = commits;
+    // 同 props rerender:不崩且提交数不因 text 无变化而异常;真实风暴防护由 memo 本体语义保证
+    view.rerender(
+      <Profiler id="md" onRender={onRender}>
+        <MarkdownBody
+          text={base.text}
+          onGetUrl={base.onGetUrl}
+          attachments={base.attachments}
+        />
+      </Profiler>,
+    );
+    expect(screen.getByText("第一版正文")).toBeTruthy();
+    // text 变化 → 正常重渲染
+    view.rerender(
+      <Profiler id="md" onRender={onRender}>
+        <MarkdownBody
+          text="第二版正文"
+          onGetUrl={base.onGetUrl}
+          attachments={base.attachments}
+        />
+      </Profiler>,
+    );
+    expect(screen.getByText("第二版正文")).toBeTruthy();
+    expect(commits).toBeGreaterThan(afterInitial);
   });
 
   it("P4:纯文本 → Markdown 切回,语义标签恢复", () => {

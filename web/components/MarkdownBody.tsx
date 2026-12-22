@@ -3,6 +3,7 @@
 import {
   Component,
   createContext,
+  memo,
   useContext,
   useMemo,
   useRef,
@@ -286,8 +287,9 @@ const components = {
   h3: heading("h3"),
 };
 
-/** YPJ-613(spec 0378):统一 Markdown 只读渲染——react-markdown 链 + 附件引用叶子 + 折叠;编辑态零改动。 */
-export function MarkdownBody({
+/** YPJ-613(spec 0378):统一 Markdown 只读渲染——react-markdown 链 + 附件引用叶子 + 折叠;编辑态零改动。
+ *  YPJ-617(spec 0391 §1):memo 防轮询/页签重渲染风暴(props 已稳定:onGetUrl useCallback、attachments state、text string)。 */
+export const MarkdownBody = memo(function MarkdownBody({
   text,
   onGetUrl,
   attachments,
@@ -364,4 +366,4 @@ export function MarkdownBody({
       </Button>
     </Box>
   );
-}
+});

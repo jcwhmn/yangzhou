@@ -1,7 +1,7 @@
 /** YPJ-615(spec 0385 §4.1):编辑器组件的接线(载入/工具栏/取消/Ctrl+Enter/链接协议)。
  *  命令与序列化语义在 lib/content/descriptionEditor.test.ts 里测,这里只测 DOM 接线。 */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import DescriptionEditor from "./DescriptionEditor";
 import { t } from "@/lib/texts";
 
@@ -45,6 +45,13 @@ afterEach(() => {
 });
 
 describe("DescriptionEditor", () => {
+  beforeAll(() => {
+    // jsdom 无布局:工具栏点击 → focus() → scrollIntoView → coordsAtPos 对 Range 取 rects(prosemirror textRange),jsdom Range 无此 API(否则 unhandled error)
+    const zero = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect = () => zero as DOMRect;
+  });
+
   it("载入 Markdown 并按渲染形态呈现(载入不算一次编辑)", async () => {
     const { container, onUpdate } = setup();
     await waitFor(() => expect(container.querySelector("h1")).toBeTruthy());
@@ -61,6 +68,17 @@ describe("DescriptionEditor", () => {
     );
     for (const label of Object.values(t.markdown.tool))
       expect(names).toContain(label);
+  });
+
+  it("工具栏按钮为原生 button 且 aria-pressed 随粗体激活翻转(spec 0391:键盘可达 + 按压态)", async () => {
+    const { container } = setup();
+    await waitFor(() => expect(editorDom(container)).toBeTruthy());
+    const bold = screen.getByRole("button", {
+      name: t.markdown.tool.bold,
+    }) as HTMLButtonElement;
+    expect(bold.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(bold);
+    await waitFor(() => expect(bold.getAttribute("aria-pressed")).toBe("true"));
   });
 
   it("取消按钮回传 onCancel(保存由页面主列按钮/ Ctrl+Enter 触发)", async () => {
