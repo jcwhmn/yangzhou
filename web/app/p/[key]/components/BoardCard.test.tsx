@@ -225,3 +225,22 @@ describe("BoardCard memo(spec 0340 §2.3)", () => {
     expect(memberAvatarRender.mock.calls.length).toBe(before);
   });
 });
+
+/** YPJ-649(spec 0396):伞票标记(后端派生 container)——首行编号后常显。 */
+describe("BoardCard 伞票标记", () => {
+  it("CT1:container=true → 卡片出现「伞票」标记", () => {
+    setup({ it: { ...base, container: true } });
+    const tag = screen.getByTestId("card-container-tag");
+    expect(tag.textContent).toBe(t.board.containerChip);
+  });
+
+  it("CT2:container 缺省 → 不出现标记", () => {
+    setup({ it: base });
+    expect(screen.queryByTestId("card-container-tag")).toBeNull();
+  });
+
+  it("CT3:container=false → 不出现标记", () => {
+    setup({ it: { ...base, container: false } });
+    expect(screen.queryByTestId("card-container-tag")).toBeNull();
+  });
+});

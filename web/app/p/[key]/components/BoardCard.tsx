@@ -22,6 +22,7 @@ import { estimateText } from "@/lib/estimate";
 import { AssignPopover } from "@/components/AssignPopover";
 import { ItemCodeTrail } from "@/components/ItemCodeTrail";
 import { MemberAvatar } from "@/components/MemberAvatar";
+import ContainerTag from "@/components/ContainerTag";
 import { memberColor } from "@/lib/memberAvatar";
 import {
   abbrevGroupName,
@@ -170,6 +171,7 @@ function BoardCard({
                 }
                 shorten={short}
               />
+              {it.container && <ContainerTag testId="card-container-tag" />}
               {it.sprintName && (
                 // spec 0307 定版:组名缩略并**右对齐**(2026-12-16 用户拍板;编号独占左侧锚点)
                 <Tooltip title={it.sprintName}>
