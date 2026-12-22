@@ -193,6 +193,11 @@ export const t = {
     attachmentsEmpty: "暂无附件",
     attachmentsDownload: "下载",
     offlineSaveBlocked: "当前离线,保存已禁用(恢复连接后自动可用)",
+    /** 0399(YPJ-618):评论编辑 */
+    commentEdit: "编辑",
+    commentEdited: "已编辑",
+    commentEditLabel: "编辑评论",
+    commentEditFailed: "编辑保存失败",
     draftPending: "有未发送的草稿",
     draftRecover: "恢复草稿",
     draftDiscard: "丢弃",

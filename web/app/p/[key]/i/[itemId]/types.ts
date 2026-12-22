@@ -170,6 +170,9 @@ export type CommentDto = {
   body: string;
   author: string;
   createdAt: string;
+  /** 0399(YPJ-618):最后编辑时刻与「已编辑」标记(后端显式 edited_at 列) */
+  updatedAt?: string;
+  edited?: boolean;
   /** YPJ-500(spec 0301):评论携带的附件引用(缩略图/下载)。 */
   attachments: AttachmentDto[];
 };

@@ -83,6 +83,7 @@ function setup(over: Partial<Props> = {}) {
     onPasteFiles: vi.fn(),
     onRemoveDraft: vi.fn(),
     onGetUrl: vi.fn().mockResolvedValue("http://s3/get"),
+    onEdit: vi.fn().mockResolvedValue(undefined),
     pendingDraft: null,
     onRecoverDraft: vi.fn(),
     onDiscardDraft: vi.fn(),
@@ -346,5 +347,61 @@ describe("CommentsTab 离线守卫", () => {
       ).toBe(false),
     );
     expect(screen.queryByText(t.item.offlineSaveBlocked)).toBeNull();
+  });
+});
+
+describe("评论编辑(spec 0399 / YPJ-618)", () => {
+  it("CE1:点编辑→内联框带原文→改后保存→onEdit 调用、退出编辑", async () => {
+    const { props } = setup({
+      comments: [comment({ commentId: "c1", body: "原文" })],
+    });
+    fireEvent.click(screen.getByTestId("comment-edit-c1"));
+    const input = screen
+      .getByTestId("comment-edit-input")
+      .querySelector("textarea");
+    expect((input as HTMLTextAreaElement).value).toBe("原文");
+    fireEvent.change(input!, { target: { value: "改后" } });
+    fireEvent.click(screen.getByTestId("comment-edit-save"));
+    await waitFor(() =>
+      expect(props.onEdit).toHaveBeenCalledWith("c1", "改后"),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId("comment-edit-input")).toBeNull(),
+    );
+  });
+
+  it("CE2:保存失败——错误原地显示、仍处编辑态、内容不丢", async () => {
+    const { props } = setup({
+      comments: [comment({ commentId: "c1", body: "原文" })],
+      onEdit: vi.fn().mockRejectedValue(new Error("403 无权")),
+    });
+    fireEvent.click(screen.getByTestId("comment-edit-c1"));
+    const input = screen
+      .getByTestId("comment-edit-input")
+      .querySelector("textarea");
+    fireEvent.change(input!, { target: { value: "改后" } });
+    fireEvent.click(screen.getByTestId("comment-edit-save"));
+    await waitFor(() => expect(screen.getByText("403 无权")).toBeTruthy());
+    expect((input as HTMLTextAreaElement).value).toBe("改后");
+    expect(screen.getByTestId("comment-edit-input")).toBeTruthy();
+    expect(props.onEdit).toHaveBeenCalled();
+  });
+
+  it("CE3:edited=true 显示「已编辑」;未编辑不显示", () => {
+    setup({
+      comments: [
+        comment({ commentId: "c1", body: "改过", edited: true }),
+        comment({ commentId: "c2", body: "没改" }),
+      ],
+    });
+    expect(screen.getAllByTestId("comment-edited")).toHaveLength(1);
+  });
+
+  it("CE4:取消——退出编辑且不调 onEdit", () => {
+    const { props } = setup({ comments: [comment({ commentId: "c1" })] });
+    fireEvent.click(screen.getByTestId("comment-edit-c1"));
+    fireEvent.click(screen.getByTestId("comment-edit-cancel"));
+    expect(screen.queryByTestId("comment-edit-input")).toBeNull();
+    expect(props.onEdit).not.toHaveBeenCalled();
   });
 });

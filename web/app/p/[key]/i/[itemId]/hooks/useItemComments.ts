@@ -117,6 +117,17 @@ export function useItemComments(
     setComments(await api<CommentDto[]>(`/api/items/${itemId}/comments`));
   }, [itemId, newComment, drafts, userId]);
 
+  /** 0399(YPJ-618):编辑评论——PATCH 后用响应回填(state 里只换这一条) */
+  const editComment = useCallback(async (commentId: string, body: string) => {
+    const updated = await api<CommentDto>(`/api/comments/${commentId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ body }),
+    });
+    setComments((prev) =>
+      prev.map((c) => (c.commentId === commentId ? { ...c, ...updated } : c)),
+    );
+  }, []);
+
   const removeComment = useCallback(async (commentId: string) => {
     await api(`/api/comments/${commentId}`, { method: "DELETE" });
 
@@ -205,6 +216,7 @@ export function useItemComments(
     discardDraft,
     addComment,
     removeComment,
+    editComment,
     drafts,
     uploadDrafts,
     removeDraft,
