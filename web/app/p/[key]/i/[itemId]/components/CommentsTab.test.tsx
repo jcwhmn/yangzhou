@@ -1,5 +1,12 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { t } from "@/lib/texts";
 import { CommentsTab } from "./CommentsTab";
 import type { AttachmentDto, CommentDto } from "../types";
 
@@ -35,6 +42,9 @@ function setup(over: Partial<Props> = {}) {
     onPasteFiles: vi.fn(),
     onRemoveDraft: vi.fn(),
     onGetUrl: vi.fn().mockResolvedValue("http://s3/get"),
+    pendingDraft: null,
+    onRecoverDraft: vi.fn(),
+    onDiscardDraft: vi.fn(),
     ...over,
   };
   const r = render(<CommentsTab {...props} />);
@@ -46,7 +56,9 @@ function setup(over: Partial<Props> = {}) {
   };
 }
 
-afterEach(() => {
+afterEach(async () => {
+  const { setUp } = await import("@/lib/connection-store");
+  setUp(); // 连接态是模块级单例,逐例复位
   vi.restoreAllMocks();
 });
 
@@ -247,5 +259,51 @@ describe("CommentsTab", () => {
       input.closest(".MuiStack-root")!.compareDocumentPosition(firstCard!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+});
+
+/** spec 0386(YPJ-633 S1):有草稿只提示(不自动回填),恢复/丢弃各自回调。 */
+describe("CommentsTab 草稿提示", () => {
+  it("C1:无草稿不显示提示", () => {
+    setup();
+    expect(screen.queryByText(t.item.draftPending)).toBeNull();
+  });
+
+  it("C2:有草稿显示提示,恢复/丢弃各自触发回调,输入框不被自动填", () => {
+    const onRecoverDraft = vi.fn();
+    const onDiscardDraft = vi.fn();
+    const { props } = setup({
+      pendingDraft: "未发完的草稿",
+      onRecoverDraft,
+      onDiscardDraft,
+    });
+    expect(screen.getByText(t.item.draftPending)).toBeTruthy();
+    expect(props.newComment as string).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: t.item.draftRecover }));
+    expect(onRecoverDraft).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: t.item.draftDiscard }));
+    expect(onDiscardDraft).toHaveBeenCalled();
+  });
+});
+
+/** spec 0386(YPJ-633 S3):离线(后端不可达)禁发 + 提示;恢复后自动可用。 */
+describe("CommentsTab 离线守卫", () => {
+  it("C3:离线时发送禁用且显示提示;恢复在线后可发", async () => {
+    const { setDown, setUp } = await import("@/lib/connection-store");
+    setDown();
+    const { props, rerender } = setup({ newComment: "要发的评论" });
+    const send = screen.getByRole("button", { name: "发送" });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(t.item.offlineSaveBlocked)).toBeTruthy();
+
+    act(() => setUp());
+    rerender({ newComment: props.newComment as string });
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "发送" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    expect(screen.queryByText(t.item.offlineSaveBlocked)).toBeNull();
   });
 });
