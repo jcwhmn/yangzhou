@@ -3,8 +3,9 @@
 import { expect, test } from "./support/fixtures";
 import { apiCreateItem } from "./support/helpers";
 
+// 评论编辑器(YPJ-616)也挂 ProseMirror,须圈定描述编辑器自身 class(A157 同类失配)
 const editor = (page: import("@playwright/test").Page) =>
-  page.locator(".ProseMirror");
+  page.locator(".ProseMirror.yz-desc-editor");
 
 test("描述编辑→保存:只读区渲染语义标签,刷新后仍在", async ({
   page,
@@ -92,7 +93,7 @@ test("粘贴 HTML:h4 封顶 h3、粗体/列表保留、脚本与图片被剥离"
       "text/html",
       '<h4>四级</h4><p style="color:red"><b>粗</b>正文</p><ul><li>项</li></ul><script>alert(1)</script><img src="x" onerror="alert(1)">',
     );
-    document.querySelector(".ProseMirror")!.dispatchEvent(
+    document.querySelector(".ProseMirror.yz-desc-editor")!.dispatchEvent(
       new ClipboardEvent("paste", {
         clipboardData: dt,
         bubbles: true,
