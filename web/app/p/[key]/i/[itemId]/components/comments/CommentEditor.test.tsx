@@ -1,8 +1,15 @@
 /** spec 0388(YPJ-616 S1):评论编辑器接线——Enter 发送、Shift+Enter 换行、IME 选词回车不发送、Markdown 序列化。
  *  序列化语义由 615 的 lib/content/descriptionEditor 背书,这里只测 DOM 接线。 */
-import { fireEvent, render, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import CommentEditor from "./CommentEditor";
+import { t } from "@/lib/texts";
 import { GOLDEN } from "@/lib/content/roundtripFixtures";
 
 function setup(value = "", extra?: { disabled?: boolean }) {
@@ -24,6 +31,13 @@ function setup(value = "", extra?: { disabled?: boolean }) {
 const editorDom = (c: HTMLElement) =>
   c.querySelector<HTMLElement>(".ProseMirror")!;
 
+beforeAll(() => {
+  // jsdom 无布局:工具栏点击 → focus() → scrollIntoView → coordsAtPos 对 Range 取 rects(prosemirror textRange),jsdom Range 无此 API(否则 unhandled error)
+  const zero = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect = () => zero as DOMRect;
+});
+
 /** 真键盘事件(ProseMirror 的 handleKeyDown 读 isComposing/keyCode) */
 function key(
   dom: HTMLElement,
@@ -44,6 +58,19 @@ function key(
 afterEach(() => vi.restoreAllMocks());
 
 describe("CommentEditor(spec 0388 S1)", () => {
+  it("E11:工具栏 aria-label 为「评论格式」(与描述编辑器区分),粗体 aria-pressed 随激活翻转(spec 0391)", async () => {
+    const { container } = setup("正文");
+    await waitFor(() => expect(editorDom(container)).toBeTruthy());
+    const bar = screen.getByRole("toolbar", {
+      name: t.markdown.commentToolbar,
+    });
+    const bold = within(bar).getByRole("button", {
+      name: t.markdown.tool.bold,
+    });
+    expect(bold.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(bold);
+    await waitFor(() => expect(bold.getAttribute("aria-pressed")).toBe("true"));
+  });
   it("E1:载入初始 Markdown,渲染出语义结构", async () => {
     const { container } = setup("**粗** 与 `code`");
     const dom = editorDom(container);

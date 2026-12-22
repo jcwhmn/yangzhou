@@ -178,7 +178,7 @@ export default function CommentEditor({
     >
       <Box
         role="toolbar"
-        aria-label={t.markdown.toolbar}
+        aria-label={t.markdown.commentToolbar}
         sx={{
           display: "flex",
           flexWrap: "wrap",
