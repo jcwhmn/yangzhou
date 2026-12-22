@@ -118,6 +118,9 @@ export const t = {
       shortNames.length > 0 ? `阻塞 ${shortNames.join("、")}` : "阻塞",
     cardReqChip: (n: number) => `需 ${n}`,
     cardLabelChip: (n: number) => `签 ${n}`,
+    // YPJ-649(spec 0396):伞票标记
+    containerChip: "伞票",
+    containerHint: "父票容器:下表有子票,自身不承担工作",
     cardDisabledChip: "停用",
     cardDueSoon: (due: string) => `即将到期,截止 ${due}`,
     cardDue: (due: string) => `截止 ${due}`,

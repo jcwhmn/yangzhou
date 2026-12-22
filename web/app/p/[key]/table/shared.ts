@@ -27,6 +27,8 @@ export type Item = {
   totalMinutes: number; // YPJ-182 时间合计(分钟),列表响应才带
   attributes: { name: string; value: string | null }[];
   labels?: string[]; // YPJ-320(spec 0197)
+  /** YPJ-649(spec 0396):后端派生的纯父票标记(有未删子票);旧响应缺省 undefined */
+  container?: boolean;
 };
 export type ViewDto = {
   viewId: string;

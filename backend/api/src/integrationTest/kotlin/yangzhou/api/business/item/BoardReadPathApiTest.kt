@@ -208,7 +208,7 @@ class BoardReadPathApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `字段集——board 恰为卡片投影 23 字段,items 仍全量(spec 0359 §6-A)`() {
+    fun `字段集——board 恰为卡片投影 24 字段(YPJ-649 加 container),items 仍全量(spec 0359 §6-A)`() {
         val authed = bootstrapAndAuth()
         createProject(authed, "FLD")
         val gid = createActiveSprint(authed, "FLD", "S1")
@@ -220,11 +220,12 @@ class BoardReadPathApiTest : AbstractApiTest() {
                 "itemId", "number", "title", "status", "assignee", "assigneeColor", "assigneeDisabled",
                 "parentItemId", "parentNumber", "requirements", "labels", "feasSignal", "dueDate", "overdue",
                 "dueSoon", "estimateValue", "estimateUnit", "boardOrder", "blocked", "blockedBy",
-                "sprintName", "closeReason", "closeNote",
+                // YPJ-649(spec 0396):看板「伞票」标记读 container,须进卡片投影
+                "container", "sprintName", "closeReason", "closeNote",
             )
         val boardRow = boardItemsSource(authed, "FLD").first { it["itemId"].asText() == item }
         val boardKeys = boardRow.fieldNames().asSequence().toList().sorted()
-        assertEquals(card.sorted(), boardKeys, "board 卡片字段集应恰为 23 字段")
+        assertEquals(card.sorted(), boardKeys, "board 卡片字段集应恰为 24 字段")
         assertEquals("FLD-1", boardRow["number"].asText())
         assertEquals("S1", boardRow["sprintName"].asText())
 

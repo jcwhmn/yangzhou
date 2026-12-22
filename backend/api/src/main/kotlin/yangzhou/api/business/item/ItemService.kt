@@ -190,6 +190,7 @@ class ItemService(
         val boardOrder: Int?,
         val blocked: Boolean,
         val blockedBy: List<String>,
+        val container: Boolean, // YPJ-649(spec 0396):看板卡片「伞票」标记(派生,同 ItemDto.container)
         val sprintName: String?,
         val closeReason: String?,
         val closeNote: String?,
@@ -217,6 +218,7 @@ class ItemService(
                 boardOrder = d.boardOrder,
                 blocked = d.blocked,
                 blockedBy = d.blockedBy,
+                container = d.container,
                 sprintName = d.sprintName,
                 closeReason = d.closeReason,
                 closeNote = d.closeNote,

@@ -189,3 +189,21 @@ describe("ItemsTable", () => {
     expect(screen.getByText(t.view.perPage)).toBeTruthy();
   });
 });
+
+/** YPJ-649(spec 0396):伞票标记只对后端派生 container=true 的行出现。 */
+describe("ItemsTable 伞票标记", () => {
+  it("CT1:container=true → 标题列出现标记", () => {
+    setup({ paged: [item({ container: true })] });
+    expect(screen.getByTestId("row-container-tag")).toBeTruthy();
+  });
+
+  it("CT2:container 缺省 → 不出现标记", () => {
+    setup({ paged: [item()] });
+    expect(screen.queryByTestId("row-container-tag")).toBeNull();
+  });
+
+  it("CT3:container=false → 不出现标记", () => {
+    setup({ paged: [item({ container: false })] });
+    expect(screen.queryByTestId("row-container-tag")).toBeNull();
+  });
+});

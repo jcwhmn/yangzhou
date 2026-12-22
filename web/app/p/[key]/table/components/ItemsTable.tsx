@@ -17,6 +17,7 @@ import { AssignPopover } from "@/components/AssignPopover";
 import { ItemCodeTrail } from "@/components/ItemCodeTrail";
 import { Stack } from "@mui/material";
 import { t } from "@/lib/texts";
+import ContainerTag from "@/components/ContainerTag";
 import type { CloseReason } from "@/lib/closeReason";
 import { estimateText } from "@/lib/estimate";
 import { PAGE_SIZES, type ColumnDef, type Item, type SortKey } from "../shared";
@@ -108,9 +109,22 @@ export default function ItemsTable({
                       />
                     ) : c.id === "title" ? (
                       // 注:MUI Link(非 next/link)——本来就没有 RSC 预取;要不要换 next/link 属另一张票
-                      <Link href={`/p/${projectKey}/i/${it.number}?from=table`}>
-                        <Typography variant="body2">{it.title}</Typography>
-                      </Link>
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        alignItems="center"
+                        useFlexGap
+                        flexWrap="wrap"
+                      >
+                        <Link
+                          href={`/p/${projectKey}/i/${it.number}?from=table`}
+                        >
+                          <Typography variant="body2">{it.title}</Typography>
+                        </Link>
+                        {it.container && (
+                          <ContainerTag testId="row-container-tag" />
+                        )}
+                      </Stack>
                     ) : c.id === "status" ? (
                       it.closeReason && it.closeReason !== "done" ? (
                         // YPJ-275:非完成关闭标识(spec 0167 §7.3)

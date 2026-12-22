@@ -33,6 +33,8 @@ export type Item = {
   sprintName: string | null;
   closeReason: string | null; // YPJ-275:终态票恒非空(后端回填 done);非终态 null
   closeNote: string | null;
+  /** YPJ-649(spec 0396):后端派生的纯父票标记(有未删子票);旧响应缺省 undefined */
+  container?: boolean;
 };
 
 // YPJ-277(spec 0204):[]=全部;["unassigned"]/"blocked" 单元素;否则成员名子集(与 special 互斥);持久化/解析见 filter.ts
