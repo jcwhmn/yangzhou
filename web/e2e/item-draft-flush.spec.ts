@@ -8,8 +8,9 @@ const blur = (page: import("@playwright/test").Page) =>
 
 /** YPJ-615(spec 0385)后描述改为「只读渲染 + 编辑态 Tiptap」:接线走「编辑」按钮 + contenteditable
  *  (原来直接 getByLabel("描述").fill 的写法已随 615 失配;本文件只在 QA e2e:all 跑,CI 仅 @smoke 故未早暴露) */
+// 评论编辑器(YPJ-616)也挂 ProseMirror,须圈定描述编辑器自身 class(A157 同类失配)
 const editorBox = (page: import("@playwright/test").Page) =>
-  page.locator(".ProseMirror");
+  page.locator(".ProseMirror.yz-desc-editor");
 
 const fillDesc = async (
   page: import("@playwright/test").Page,

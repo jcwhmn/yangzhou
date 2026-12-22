@@ -2,6 +2,7 @@
 // 载荷编号同 web/lib/content/roundtripFixtures.ts(G6 样例 + X 载荷);视觉与端到端归 e2e,矩阵细节在单测
 import { expect, test } from "./support/fixtures";
 import { apiAssignMe, apiCreateItem } from "./support/helpers";
+import { t } from "@/lib/texts";
 
 // 与 roundtripFixtures.ts GOLDEN.G6 同源,但去尾 javascript: 链接(X3):危险协议是写入侧 400 负例(校验器边界),
 // 不属于「原始 HTML 放行」;e2e 建项载荷必须写入合规,X3 协议拒的矩阵在后端单测/集成测覆盖
@@ -41,9 +42,16 @@ test("带 Markdown 的评论:渲染 DOM 断言(引用/删除线/外链 rel 三�
   await page.goto(`/p/${projectKey}/i/${itemId}`);
 
   // UI 发一条含 Markdown 的评论(与 roundtripFixtures.ts GOLDEN.G5 同构)
-  await page
-    .getByPlaceholder("写评论…")
-    .fill("> 引用一行\n\n~~删除线~~ 与 [外链](https://example.com/a)");
+  // spec 0388(YPJ-616):输入区为 Tiptap 编辑器——Shift+Enter 换行(Enter 是发送);
+  // 链接语法无输入规则,走工具栏「链接」弹框(即产品 UI 路径)
+  const commentEditor = page.getByTestId("comment-editor");
+  await commentEditor.click();
+  await page.keyboard.type("> 引用一行");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("~~删除线~~ 与 ");
+  page.once("dialog", (d) => void d.accept("https://example.com/a"));
+  await page.getByRole("button", { name: t.markdown.tool.link }).click();
+  await page.keyboard.type("外链");
   await page.getByRole("button", { name: "发送" }).click();
 
   const comment = page.getByTestId("markdown-body").last();

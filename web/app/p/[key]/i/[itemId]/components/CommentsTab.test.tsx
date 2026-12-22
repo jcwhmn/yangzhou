@@ -10,6 +10,47 @@ import { t } from "@/lib/texts";
 import { CommentsTab } from "./CommentsTab";
 import type { AttachmentDto, CommentDto } from "../types";
 
+/** spec 0388(YPJ-616):编辑器本体测试在 comments/CommentEditor.test.tsx;
+ *  这里 mock 成 textarea,只测 CommentsTab 的接线(Enter 发送/粘贴/禁发)。 */
+vi.mock("./comments/CommentEditor", () => ({
+  default: ({
+    value,
+    onUpdate,
+    onSubmit,
+    onPasteFiles,
+    disabled,
+    placeholder,
+  }: {
+    value: string;
+    onUpdate: (v: string) => void;
+    onSubmit: () => void;
+    onPasteFiles?: (f: FileList | File[]) => void;
+    disabled?: boolean;
+    placeholder?: string;
+  }) => (
+    <textarea
+      placeholder={placeholder}
+      aria-label={placeholder}
+      disabled={disabled}
+      value={value}
+      onChange={(e) => onUpdate(e.target.value)}
+      onPaste={(e) => {
+        const files = e.clipboardData?.files;
+        if (files && files.length > 0 && onPasteFiles) {
+          e.preventDefault();
+          onPasteFiles(files);
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey && value.trim()) {
+          e.preventDefault();
+          onSubmit();
+        }
+      }}
+    />
+  ),
+}));
+
 /** spec 0223 CM1–CM5:评论列表/空白禁发/Enter 与 Shift+Enter;YPJ-500 CM6–CM9:贴图链。 */
 const comment = (over: Partial<CommentDto> = {}): CommentDto => ({
   commentId: "c1",

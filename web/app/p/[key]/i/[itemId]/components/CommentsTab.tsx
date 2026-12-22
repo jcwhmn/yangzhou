@@ -1,10 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
+import { Box, Button, Chip, Stack, Typography } from "@mui/material";
+import dynamic from "next/dynamic";
 
 import { useConnection } from "@/lib/connection-store";
 import { t } from "@/lib/texts";
+
+// spec 0388(YPJ-616):Tiptap 编辑器不进首屏包体(与描述编辑器同策略)
+const CommentEditor = dynamic(() => import("./comments/CommentEditor"), {
+  ssr: false,
+});
 
 import { MarkdownBody } from "@/components/MarkdownBody";
 import type { AttachmentDto, CommentDto } from "../types";
@@ -123,7 +129,7 @@ export function CommentsTab({
 
   onCommentChange: (v: string) => void;
 
-  onAdd: () => void;
+  onAdd: () => void | Promise<void>;
 
   onRemove: (commentId: string) => void;
 
@@ -144,6 +150,20 @@ export function CommentsTab({
 
   // spec 0386(YPJ-633 S3):离线(后端不可达)禁发,恢复后自动可用
   const offline = useConnection();
+
+  // spec 0388(YPJ-616 S1):发送在飞时锁编辑器与按钮,避免提交后再改
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    if (sending) return;
+    setSending(true);
+    try {
+      await onAdd();
+    } catch {
+      // spec 0388 S3:发送失败(离线/服务端错)内容留在编辑器,不吞掉用户输入;错误不另设 UI
+    } finally {
+      setSending(false);
+    }
+  };
   // YPJ-514(spec 0322):点选本地文件按钮——0301 设计了隐式 input 但未接线,本票补上(粘贴链不动)
   const pickInput = useRef<HTMLInputElement>(null);
 
@@ -176,41 +196,16 @@ export function CommentsTab({
 
       {/* YPJ-532:输入区置顶(评论多时输入框首屏可见);发送后新评论入列 */}
       <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
-        <TextField
-          size="small"
-
-          placeholder="写评论…"
-
-          value={newComment}
-
-          onChange={(e) => onCommentChange(e.target.value)}
-
-          fullWidth
-
-          multiline
-
-          minRows={4}
-
-          maxRows={8}
-
-          inputProps={{
-            onPaste: (e: React.ClipboardEvent) => {
-              const files = e.clipboardData?.files;
-              if (files && files.length > 0) {
-                e.preventDefault();
-                onPasteFiles(files);
-              }
-            },
-          }}
-
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && newComment.trim()) {
-              e.preventDefault();
-
-              onAdd();
-            }
-          }}
-        />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <CommentEditor
+            value={newComment}
+            onUpdate={onCommentChange}
+            onSubmit={() => void send()}
+            onPasteFiles={onPasteFiles}
+            disabled={sending}
+            placeholder={t.markdown.commentEditorLabel}
+          />
+        </Box>
 
         <Button
           variant="outlined"
@@ -231,8 +226,8 @@ export function CommentsTab({
         />
         <Button
           variant="outlined"
-          onClick={onAdd}
-          disabled={!newComment.trim() || blockSend || offline}
+          onClick={() => void send()}
+          disabled={!newComment.trim() || blockSend || offline || sending}
         >
           发送
         </Button>
