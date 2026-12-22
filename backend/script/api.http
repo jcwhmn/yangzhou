@@ -2721,7 +2721,7 @@ Content-Type: application/json
   "keys": ["{{pkey}}-1", "{{pkey}}-99999", "bad-key"]
 }
 
-> {% client.assert(response.status === 200 && response.body.length === 1 && response.body[0].key === "{{pkey}}-1", "应只解析出存在的 {{pkey}}-1,实际 " + JSON.stringify(response.body)); %}
+> {% client.assert(response.status === 200 && response.body.length === 1 && response.body[0].key === client.global.get("pkey") + "-1", "应只解析出存在的 " + String(client.global.get("pkey")) + "-1,实际 " + JSON.stringify(response.body)); %}
 
 ### YPJ-428(spec 0344):错误体恒有 traceId 字段,4xx 为 null(仅 5xx 带 8 位 id;5xx 黑盒不可造,归 manual test)
 GET {{host}}/api/items/00000000-0000-0000-0000-000000000000
