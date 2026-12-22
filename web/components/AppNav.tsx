@@ -126,6 +126,7 @@ export function AppNav() {
     { href: "/capabilities", label: t.nav.capabilities },
     { href: "/attributes", label: t.nav.attributes, adminOnly: true },
     { href: "/members", label: t.nav.members, adminOnly: true },
+    { href: "/templates", label: t.nav.templates, adminOnly: true },
     { href: "/standup", label: t.nav.standup },
     { href: "/recycle-bin", label: t.nav.recycle_bin },
   ];

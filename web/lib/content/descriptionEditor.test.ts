@@ -8,6 +8,7 @@ import {
   findTableElement,
   loadMarkdown,
   moveColumn,
+  templateToCommand,
 } from "./descriptionEditor";
 import { CJK_FLANKING, GOLDEN, XSS } from "./roundtripFixtures";
 
@@ -519,5 +520,51 @@ describe("表格控件(§2.9,S3)", () => {
     moveColumn(e, 1);
     const md = e.getMarkdown();
     expect(md.indexOf("列B")).toBeLessThan(md.indexOf("列A"));
+  });
+});
+
+/** YPJ-648(spec 0394):模板 → Slash 命令(映射 + 插入解析链 + undo 一次全退)。 */
+describe("templateToCommand", () => {
+  const tpl = {
+    alias: "standup",
+    name: "站会",
+    content: "## 站会\n- 昨天\n- 今天",
+  };
+
+  it("映射 id/label/aliases(tpl- 前缀 + 模板:文案前缀)", () => {
+    const cmd = templateToCommand(tpl);
+    expect(cmd.id).toBe("tpl-standup");
+    expect(cmd.label).toBe("模板:站会");
+    expect(cmd.aliases).toEqual(["standup"]);
+  });
+
+  it("插入 markdown 源文本并解析为文档节点(heading+list),getMarkdown 往返一致", () => {
+    const e = open("");
+    const cmd = templateToCommand(tpl);
+    cmd.build(e.chain()).run();
+    const md = e.getMarkdown();
+    expect(md).toContain("## 站会");
+    expect(md).toContain("- 昨天");
+  });
+
+  it("内容里的原始 HTML 被清洗(与 loadMarkdown 同一套 escapeRawHtml)", () => {
+    const e = open("");
+    const cmd = templateToCommand({
+      alias: "x",
+      name: "X",
+      content: "<script>alert(1)</script>\n\n正文",
+    });
+    cmd.build(e.chain()).run();
+    expect(e.getMarkdown()).not.toContain("<script>");
+    expect(e.getMarkdown()).toContain("正文");
+  });
+
+  it("undo 一次全退(插入是单事务)", () => {
+    const e = open("");
+    templateToCommand(tpl).build(e.chain()).run();
+    const after = e.getMarkdown();
+    e.commands.undo();
+    expect(e.getMarkdown()).not.toBe(after);
+    expect(e.getMarkdown()).not.toContain("站会");
   });
 });

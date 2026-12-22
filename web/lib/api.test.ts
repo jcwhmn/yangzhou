@@ -504,3 +504,33 @@ describe("apiEtag():条件 GET(YPJ-593 spec 0362)", () => {
     });
   });
 });
+
+/** YPJ-648(spec 0394):400 统一错误形状的 fields 透出(ApiError.fields)。 */
+describe("api():fields 透传", () => {
+  it("错误体带 fields → ApiError.fields 原样保留", async () => {
+    stubLocation("/templates");
+    fetchMock.mockResolvedValue(
+      jsonRes(
+        {
+          message: "alias 与内置命令冲突",
+          fields: { alias: "「todo」是内置命令关键字,不可占用" },
+        },
+        400,
+      ),
+    );
+    const err = await api("/api/content-templates", {
+      method: "POST",
+      body: "{}",
+    }).catch((e: unknown) => e as ApiError);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(400);
+    expect((err as ApiError).fields?.alias).toContain("内置");
+  });
+
+  it("错误体无 fields → ApiError.fields 为 undefined", async () => {
+    stubLocation("/x");
+    fetchMock.mockResolvedValue(jsonRes({ message: "boom" }, 500));
+    const err = await api("/api/x").catch((e: unknown) => e as ApiError);
+    expect((err as ApiError).fields).toBeUndefined();
+  });
+});

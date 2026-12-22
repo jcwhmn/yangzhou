@@ -18,6 +18,7 @@ export const t = {
     capabilities: "我的能力",
     attributes: "词表",
     members: "成员",
+    templates: "模板",
     favorites: "⭐ 收藏",
     standup: "站会",
     recycle_bin: "回收站",
@@ -1063,5 +1064,25 @@ export const t = {
       "未排期条目没有预估。填写后确认即落位,截止日期按预估自动铺算;取消则条留抽屉、不改任何数据。",
     estPromptConfirm: "落位",
     estPromptCancel: "取消",
+  },
+
+  // YPJ-648(spec 0394):模板管理 UI + Slash 模板命令
+  templates: {
+    commandPrefix: "模板:",
+    title: "内容模板",
+    subtitle: "Slash 命令的可复用 Markdown 片段,仅管理员可维护",
+    alias: "关键字",
+    name: "名称",
+    content: "内容(Markdown)",
+    sortOrder: "排序",
+    enabled: "启用",
+    create: "新建模板",
+    edit: "编辑模板",
+    delete: "删除模板",
+    deleteConfirm: (name: string) => `删除模板「${name}」?已插入的内容不受影响`,
+    aliasHint: "小写字母/数字/连字符,用作 / 面板过滤",
+    saved: "已保存",
+    deleted: "已删除",
+    loadFailed: "模板加载失败",
   },
 };
