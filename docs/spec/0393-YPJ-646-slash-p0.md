@@ -16,22 +16,22 @@
 
 ### 3.1 注册表(8 条)
 
-| id | label(过滤目标) | aliases | 动作(chain) |
-|---|---|---|---|
-| `heading1` | 标题1 | h1, yiji, biaoti1 | `setHeading({ level: 1 })` |
-| `heading` | 标题2 | h2, biaoti(645 样例保留) | `setHeading({ level: 2 })` |
-| `heading3` | 标题3 | h3, sanji, biaoti3 | `setHeading({ level: 3 })` |
-| `bulletList` | 无序列表 | ul, wuxu, liebiao | `toggleBulletList()` |
-| `orderedList` | 有序列表 | ol, youxu | `toggleOrderedList()` |
-| `taskList` | 任务列表 | todo, renwu | `toggleTaskList()` |
-| `link` | 链接 | a, lianjie, url | prompt 取 URL → 插入 URL 文本并挂 link mark(§3.3) |
+| id            | label(过滤目标) | aliases                  | 动作(chain)                                       |
+| ------------- | --------------- | ------------------------ | ------------------------------------------------- |
+| `heading1`    | 标题1           | h1, yiji, biaoti1        | `setHeading({ level: 1 })`                        |
+| `heading`     | 标题2           | h2, biaoti(645 样例保留) | `setHeading({ level: 2 })`                        |
+| `heading3`    | 标题3           | h3, sanji, biaoti3       | `setHeading({ level: 3 })`                        |
+| `bulletList`  | 无序列表        | ul, wuxu, liebiao        | `toggleBulletList()`                              |
+| `orderedList` | 有序列表        | ol, youxu                | `toggleOrderedList()`                             |
+| `taskList`    | 任务列表        | todo, renwu              | `toggleTaskList()`                                |
+| `link`        | 链接            | a, lianjie, url          | prompt 取 URL → 插入 URL 文本并挂 link mark(§3.3) |
 
 - 645 样例命令 `heading`(h2)原样保留:id 与 e2e 不动,P0 以 `heading1`/`heading3` 补齐 h1/h3。
 - 列表命令落**空段落**时即建立列表首项;已在列表内再执行为切换语义(tiptap toggle 原生行为)。
 
 ### 3.2 中文过滤
 
-前缀匹配走引擎既有 `filterCommands`:`/标题` 命中 标题1/标题2/标题3,`/列表` 命中三种列表,`/链` 命中 链接。无新增过滤逻辑。
+前缀匹配走引擎既有 `filterCommands`:`/标题` 命中 标题1/标题2/标题3,`/无序`/`/有序`/`/任务` 各命中一种列表,`/链` 命中 链接(前缀语义,「列表」不是「无序列表」的前缀)。无新增过滤逻辑。
 
 ### 3.3 链接命令(prompt 复用 615 路径)
 
@@ -60,8 +60,8 @@ Slash 命令经 chain 直接落节点/mark,不产生 `# `/`- `/`[x] ` 等输入�
 
 ## 6. 开放决策清单
 
-| # | 决策 | 建议 |
-|---|---|---|
-| D1 | link 的 prompt **取消或非法 URL** 时,`/链接` 触发串已随 chain 删除(不产任何内容)——对齐「用户已明确选中命令」语义,区别于 Esc 半途关闭(留文本) | 取消即删触发串 |
-| D2 | 保留 645 样例 `heading`(h2),补 `heading1`/`heading3`,而非改名三件套 | 保留(645 e2e 零回归) |
-| D3 | link 用 `window.prompt` 阻塞式,复用 615,不引入 Dialog 组件 | prompt |
+| #   | 决策                                                                                                                                         | 建议                 |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| D1  | link 的 prompt **取消或非法 URL** 时,`/链接` 触发串已随 chain 删除(不产任何内容)——对齐「用户已明确选中命令」语义,区别于 Esc 半途关闭(留文本) | 取消即删触发串       |
+| D2  | 保留 645 样例 `heading`(h2),补 `heading1`/`heading3`,而非改名三件套                                                                          | 保留(645 e2e 零回归) |
+| D3  | link 用 `window.prompt` 阻塞式,复用 615,不引入 Dialog 组件                                                                                   | prompt               |
