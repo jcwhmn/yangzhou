@@ -20,9 +20,13 @@ import {
   descriptionExtensions,
   loadMarkdown,
 } from "@/lib/content/descriptionEditor";
+import { getMentionPanelState } from "@/lib/content/mentionSuggest";
+import MentionMenu from "../description/MentionMenu";
 import { t } from "@/lib/texts";
 
 type Props = {
+  /** 项目 KEY(@ 候选拉成员池用,spec 0400) */
+  projectKey: string;
   /** 初始 Markdown(只在挂载时读一次;之后由本组件 onUpdate 回传) */
   value: string;
   onUpdate: (md: string) => void;
@@ -65,6 +69,7 @@ function TB({
 }
 
 export default function CommentEditor({
+  projectKey,
   value,
   onUpdate,
   onSubmit,
@@ -111,6 +116,8 @@ export default function CommentEditor({
       },
       handleKeyDown: (view, event) => {
         if (event.key !== "Enter" || event.shiftKey) return false;
+        // @ 面板激活时 Enter 归引擎(选中候选),不发送(spec 0400 §2.4)
+        if (editor && getMentionPanelState(editor)) return false;
         // 中文输入法选词回车:isComposing(部分 IME 走 keyCode 229)不发送
         if (event.isComposing || event.keyCode === 229) return false;
         if (!view.state.doc.textContent.trim()) return false;
@@ -236,6 +243,7 @@ export default function CommentEditor({
         </TB>
       </Box>
       <EditorContent editor={editor} />
+      <MentionMenu editor={editor} projectKey={projectKey} />
     </Box>
   );
 }

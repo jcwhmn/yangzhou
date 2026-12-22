@@ -9,6 +9,7 @@ import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { t } from "@/lib/texts";
 import { SAFE_HREF, SlashSuggest, type SlashCommand } from "./slashCommands";
+import { MentionSuggest } from "./mentionSuggest";
 
 /** YPJ-642(spec 0387):`- [ ] ` 失效的根因是 `- ` 先把段落换成 listItem,
  *  TaskItem 内置规则要把 listItem 包成 taskItem(内容模型不允许)→ 字面 `[ ] ` 残留。
@@ -148,6 +149,8 @@ export const descriptionExtensions: Extensions = [
   TaskListShortcut,
   // YPJ-645(spec 0391):Slash 引擎;未挂 SlashMenu 面板(评论编辑器)时完全不拦截
   SlashSuggest,
+  // YPJ-619(spec 0400):@ 候选引擎;未挂 MentionMenu 面板时 `@` 纯文本直出
+  MentionSuggest,
 ];
 
 /** marked 会吞掉原始 HTML(SRS D5 要求字面量转义):<script>/<style> 连内容整段丢、其它标签丢标签文本。

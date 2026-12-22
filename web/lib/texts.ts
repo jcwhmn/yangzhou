@@ -790,6 +790,9 @@ export const t = {
     // YPJ-645(spec 0391):Slash 面板
     slashEmpty: "无匹配命令",
     slashPanelLabel: "Slash 命令",
+    // YPJ-619(spec 0400):@ 候选面板
+    mentionEmpty: "无匹配成员",
+    mentionPanelLabel: "提及成员",
     tablePrompt: "表格行列(行x列,默认 3x3)",
     tableInvalid: "行列数须为 1–20 的整数,如 3x4",
     linkPrompt: "链接地址(仅 http/https)",

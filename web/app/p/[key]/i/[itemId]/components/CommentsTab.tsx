@@ -93,6 +93,8 @@ function CommentThumb({
 
 /** CommentsTab(YPJ-251 自 page.tsx 搬出;评论数据 page 统一加载经 props 下发,动作回调上行;YPJ-500 加贴图草稿与附件缩略图) */
 export function CommentsTab({
+  projectKey,
+
   comments,
 
   attachments,
@@ -119,6 +121,9 @@ export function CommentsTab({
 
   onDiscardDraft,
 }: {
+  /** 项目 KEY(@ 候选拉成员池用,spec 0400) */
+  projectKey: string;
+
   comments: CommentDto[];
 
   attachments: AttachmentDto[];
@@ -198,6 +203,7 @@ export function CommentsTab({
       <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <CommentEditor
+            projectKey={projectKey}
             value={newComment}
             onUpdate={onCommentChange}
             onSubmit={() => void send()}
