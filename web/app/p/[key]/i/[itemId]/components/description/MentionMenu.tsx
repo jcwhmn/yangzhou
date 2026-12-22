@@ -31,10 +31,12 @@ export default function MentionMenu({
 }) {
   const st = useEditorState({
     editor,
-    selector: ({ editor: ed }) => getMentionPanelState(ed),
+    // 首帧 editor 为 null(useEditor 异步创建):selector 不守卫会 null.state 整页崩(QA 实锤)
+    selector: ({ editor: ed }) => (ed ? getMentionPanelState(ed) : null),
   });
 
   useEffect(() => {
+    if (!editor) return;
     mentionStorage(editor).panelMounted = true;
     let alive = true;
     // 成员池一次拉取;MemberDto → 候选(禁用成员不过滤,渲染侧可见即可提及)
