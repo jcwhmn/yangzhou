@@ -88,6 +88,7 @@ Authorization: Bearer {{token}}
 ### YPJ-260(spec 0408):响应增 dependencies[{fromItemId,toItemId}](FS 边;from=前置 dependsOn,to=后继;仅两端均在本次 rows 内)
 GET {{host}}/api/projects/{{pkey}}/gantt
 Authorization: Bearer {{token}}
+
 > {%
   client.test("dependencies 字段存在且为数组", function() {
     const body = JSON.parse(
@@ -95,7 +96,7 @@ Authorization: Bearer {{token}}
     );
     client.assert(Array.isArray(body.dependencies), "dependencies 应为数组");
   });
-%}
+ %}
 
 ### 甘特范围(scope 五选;YPJ-220/spec 0141)
 GET {{host}}/api/projects/{{pkey}}/gantt?scope=all
