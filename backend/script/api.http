@@ -3510,6 +3510,20 @@ Content-Type: application/json
     client.global.set("ws208", response.body.workdayStart);
  %}
 
+### api.http:YPJ-266 甘特已完成组默认展开(项目级;false=展开)
+PATCH {{host}}/api/projects/{{pkey}}/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "ganttCollapseCompleted": false
+}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.ganttCollapseCompleted === false, "默认展开应为 false");
+%}
+
 ### api.http:轴制式(work=工作制跳周末 / wall=墙钟制;YPJ-226/spec 0163)
 PATCH {{host}}/api/projects/{{pkey}}/settings
 Authorization: Bearer {{token}}

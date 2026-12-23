@@ -534,6 +534,8 @@ export const t = {
     estimateAdd: "加一档",
     estimateReset: "恢复默认",
     estimateRequired: "立票必须填预估(立票强制在 item 级票接入后生效)",
+    /** YPJ-266(spec 0409):甘特「已完成组」默认展开(正向措辞,落库存 collapse 取反) */
+    ganttCompletedExpanded: "甘特:已完成任务默认展开",
     unitNames: { hour: "小时", day: "天", week: "周" } as Record<
       string,
       string

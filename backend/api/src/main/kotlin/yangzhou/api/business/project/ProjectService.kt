@@ -136,6 +136,8 @@ class ProjectService(
         val defaultEstimateValue: String?,
         val defaultEstimateUnit: String?,
         val defaultStartOffsetMinutes: Long?,
+        /** YPJ-266(spec 0409):甘特「已完成组」默认收起(项目级;false=默认展开)。 */
+        val ganttCollapseCompleted: Boolean = false,
         val statuses: List<StatusDto>,
     )
 
@@ -219,6 +221,7 @@ class ProjectService(
             project.defaultEstimateValue,
             project.defaultEstimateUnit,
             project.defaultStartOffsetMinutes,
+            project.ganttCollapseCompleted,
             statusDtos,
         )
     }
@@ -293,6 +296,7 @@ class ProjectService(
                     defaultEstimateValue = request.defaultEstimateValue ?: project.defaultEstimateValue,
                     defaultEstimateUnit = request.defaultEstimateUnit ?: project.defaultEstimateUnit,
                     defaultStartOffsetMinutes = request.defaultStartOffsetMinutes ?: project.defaultStartOffsetMinutes,
+                    ganttCollapseCompleted = request.ganttCollapseCompleted ?: project.ganttCollapseCompleted,
                 ),
             )
         lookupCache.evictProject(saved)
@@ -616,6 +620,8 @@ data class UpdateProjectSettingsRequest(
     val defaultEstimateValue: String? = null,
     val defaultEstimateUnit: String? = null,
     val defaultStartOffsetMinutes: Long? = null,
+    /** YPJ-266(spec 0409):甘特「已完成组」默认收起(null=不改;false=默认展开)。 */
+    val ganttCollapseCompleted: Boolean? = null,
 )
 
 /** YPJ-226(spec 0163):新建项目缺省工作制;存量迁移默认 wall(V68)。 */
