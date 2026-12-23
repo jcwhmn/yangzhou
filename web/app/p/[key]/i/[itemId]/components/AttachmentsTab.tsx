@@ -25,7 +25,7 @@ export function AttachmentsTab({
   attachments: AttachmentDto[];
   /** YPJ-515(spec 0324):复制规范引用 URL 用 */
   itemId: string;
-  onUpload: (file: File) => Promise<void>;
+  onUpload: (file: File) => Promise<unknown>;
   onRemove: (attachmentId: string) => Promise<void>;
   onDownload: (attachmentId: string) => Promise<string>;
 }) {

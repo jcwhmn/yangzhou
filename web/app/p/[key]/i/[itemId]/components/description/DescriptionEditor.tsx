@@ -27,6 +27,7 @@ import {
 } from "@/lib/content/descriptionEditor";
 import TableControls from "./TableControls";
 import SlashMenu from "./SlashMenu";
+import { slashStorage, type SlashUpload } from "@/lib/content/slashCommands";
 
 type Props = {
   /** 初始 Markdown(只在挂载时读一次;编辑中值由本组件 onUpdate 回传页面) */
@@ -36,6 +37,8 @@ type Props = {
   onSave: () => void;
   /** 粘贴文件/图片 → 既有附件上传链路(SRS §6.5,S2) */
   onPasteFiles?: (files: FileList) => void;
+  /** YPJ-621(spec 0401 S2):slash /图片 /附件 的上传回调(页面组装:上传 → 附件标识);缺省 = 命令不进面板 */
+  onSlashUpload?: SlashUpload;
 };
 
 const SAFE_HREF = /^https?:\/\//i;
@@ -80,6 +83,7 @@ export default function DescriptionEditor({
   onCancel,
   onSave,
   onPasteFiles,
+  onSlashUpload,
 }: Props) {
   const editor = useEditor({
     extensions: descriptionExtensions,
@@ -112,6 +116,15 @@ export default function DescriptionEditor({
       },
     },
   });
+
+  // YPJ-621(spec 0401 S2):上传回调注入 slash storage(panelMounted 同款模式;卸载置空)
+  useEffect(() => {
+    if (!editor) return;
+    slashStorage(editor).upload = onSlashUpload ?? null;
+    return () => {
+      slashStorage(editor).upload = null;
+    };
+  }, [editor, onSlashUpload]);
 
   const s = useEditorState({
     editor,
