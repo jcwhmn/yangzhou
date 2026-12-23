@@ -777,6 +777,10 @@ export const t = {
     expand: "展开",
     collapse: "收起",
     imageBlocked: "外链图片不加载,点此打开",
+    uploadFailed: "上传失败,请重试",
+    // YPJ-621(spec 0401):slash 入口文案(不进 t.markdown.tool —— 工具栏按钮齐全性测试以 tool 为准)
+    slashImage: "图片",
+    slashAttachment: "附件",
     viewPlain: "按纯文本查看",
     viewMarkdown: "按 Markdown 查看",
     // YPJ-615(spec 0385):描述混合编辑器

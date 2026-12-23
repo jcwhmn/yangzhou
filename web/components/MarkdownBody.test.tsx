@@ -376,6 +376,83 @@ describe("MarkdownBody · Item 引用(YPJ-620)", () => {
   });
 });
 
+/** YPJ-621(spec 0401 §4):img 分支用例矩阵 I1–I5(sanitize 相对 src 实证存活,schema 零改动)。 */
+describe("MarkdownBody img(spec 0401)", () => {
+  const ITEM = "22222222-2222-2222-2222-222222222222";
+  const ATT = "11111111-1111-1111-1111-111111111111";
+
+  it("I1:规范引用 URL(相对形态)→ 两跳解析 presigned 后内联 <img>,alt 原样", async () => {
+    render(
+      <MarkdownBody
+        {...props({ text: `![截图](/api/items/${ITEM}/attachments/${ATT})` })}
+      />,
+    );
+    const img = await screen.findByRole("img", { name: "截图" });
+    expect(img.getAttribute("src")).toBe("http://x/presigned");
+  });
+
+  it("I2:规范引用 URL(带 origin)→ 同样内联", async () => {
+    render(
+      <MarkdownBody
+        {...props({
+          text: `![图](http://localhost/api/items/${ITEM}/attachments/${ATT})`,
+        })}
+      />,
+    );
+    await screen.findByRole("img", { name: "图" });
+  });
+
+  it("I3:外链图片不加载,降级为链接文本(D4)", () => {
+    render(<MarkdownBody {...props({ text: "![x](https://a.b/p.png)" })} />);
+    expect(document.querySelector("img")).toBeNull();
+    const a = screen.getByRole("link", { name: "x" });
+    expect(a.getAttribute("href")).toBe("https://a.b/p.png");
+  });
+
+  it("I4:data: URI 被 sanitize 剥 → 纯 alt 文本,无链接无破图", () => {
+    render(
+      <MarkdownBody
+        {...props({ text: "![贴图](data:image/png;base64,AAAA)" })}
+      />,
+    );
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector("a")).toBeNull();
+    expect(screen.getByText("贴图")).toBeTruthy();
+  });
+
+  it("I5a:解析失败(onGetUrl reject,已删/无权)→ 降级为 alt 链接(href=规范引用)", async () => {
+    const onGetUrl = vi.fn().mockRejectedValue(new Error("403"));
+    render(
+      <MarkdownBody
+        {...props({
+          text: `![截图](/api/items/${ITEM}/attachments/${ATT})`,
+          onGetUrl,
+        })}
+      />,
+    );
+    await vi.waitFor(() => {
+      const a = screen.getByRole("link", { name: "截图" });
+      expect(a.getAttribute("href")).toBe(
+        `/api/items/${ITEM}/attachments/${ATT}`,
+      );
+    });
+  });
+
+  it("I5b:加载失败(onerror,presigned 过期等)→ 同路降级", async () => {
+    render(
+      <MarkdownBody
+        {...props({ text: `![截图](/api/items/${ITEM}/attachments/${ATT})` })}
+      />,
+    );
+    const img = await screen.findByRole("img", { name: "截图" });
+    fireEvent.error(img);
+    const a = screen.getByRole("link", { name: "截图" });
+    expect(a.getAttribute("href")).toBe(
+      `/api/items/${ITEM}/attachments/${ATT}`,
+    );
+  });
+});
+
 /** spec 0400(YPJ-619)S2:稳定提及渲染——命中显名、未知回落、纯文本/代码块不误伤。 */
 describe("MarkdownBody · 提及(YPJ-619)", () => {
   const ID_A = "11111111-1111-1111-1111-111111111111";

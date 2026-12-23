@@ -6,6 +6,7 @@ import {
   createHeadlessEditor,
   escapeRawHtml,
   findTableElement,
+  InlineImage,
   loadMarkdown,
   moveColumn,
   templateToCommand,
@@ -219,6 +220,63 @@ describe("标题层级(SRS D2:≤h3)", () => {
     expect(nodes(e, "heading")).toHaveLength(0);
     expect(textOf(e)).toContain("四级");
     expect(textOf(e)).toContain("正文");
+  });
+});
+
+describe("InlineImage 节点(YPJ-621,A181)", () => {
+  const URL =
+    "/api/items/22222222-2222-2222-2222-222222222222/attachments/11111111-1111-1111-1111-111111111111";
+
+  it("roundtrip:![alt](src) 原生进出,不带 title 不出引号分支", () => {
+    const e = open(`![截图](${URL})`);
+    expect(nodes(e, "image")).toHaveLength(1);
+    expect(e.getMarkdown()).toBe(`![截图](${URL})`);
+  });
+
+  it("roundtrip:空 alt 与带 title 的图", () => {
+    const e = open(`![](${URL} "标题")`);
+    expect(nodes(e, "image")).toHaveLength(1);
+    const md = e.getMarkdown();
+    expect(md).toContain(`![](${URL}`);
+    expect(md).toContain('"标题"');
+  });
+
+  it('renderMarkdown:title 属性出 `"title"` 尾注;alt 的 [] 与换行被中性化', () => {
+    const render = (
+      InlineImage as unknown as {
+        config: { renderMarkdown: (n: never) => string };
+      }
+    ).config.renderMarkdown;
+    const md = render({
+      type: { name: "image" },
+      attrs: { src: URL, alt: "截[图]\n第二行", title: '提示"引号' },
+    } as never);
+    expect(md).toBe(`![截 图  第二行](${URL} "提示%22引号")`);
+  });
+
+  it("renderMarkdown:null attrs 不炸(降级空 alt/src)", () => {
+    const render = (
+      InlineImage as unknown as {
+        config: { renderMarkdown: (n: never) => string };
+      }
+    ).config.renderMarkdown;
+    expect(render({ type: { name: "image" }, attrs: null } as never)).toBe(
+      "![]()",
+    );
+  });
+
+  it("renderMarkdown:src 的 ()/空格 转 percent-encoding", () => {
+    const render = (
+      InlineImage as unknown as {
+        config: { renderMarkdown: (n: never) => string };
+      }
+    ).config.renderMarkdown;
+    expect(
+      render({
+        type: { name: "image" },
+        attrs: { src: "/a (1)/b c.png", alt: "a" },
+      } as never),
+    ).toBe("![a](/a%20%281%29/b%20c.png)");
   });
 });
 
@@ -512,6 +570,26 @@ describe("表格控件(§2.9,S3)", () => {
     const before = JSON.stringify(e.getJSON());
     expect(moveColumn(e, -1)).toBe(false);
     expect(JSON.stringify(e.getJSON())).toBe(before);
+  });
+
+  it("移列后序列化 Markdown 列序正确", () => {
+    const e = open(GOLDEN.G2);
+    e.commands.setTextSelection(cellPos(e, 0, 0));
+    moveColumn(e, 1);
+    expect(cellTexts(e)[0]).toEqual(["列B", "列A"]);
+  });
+
+  it("moveColumn:光标不在表格 → false(深度回溯落空分支)", () => {
+    const e = open("正文");
+    e.commands.setTextSelection(1);
+    expect(moveColumn(e, 1)).toBe(false);
+  });
+
+  it("右移越界(已到最右)→ false", () => {
+    const e = open(GOLDEN.G2);
+    const cols = cellTexts(e)[1].length;
+    e.commands.setTextSelection(cellPos(e, 1, cols - 1));
+    expect(moveColumn(e, 1)).toBe(false);
   });
 
   it("移列后序列化 Markdown 列序正确", () => {

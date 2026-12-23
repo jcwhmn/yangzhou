@@ -484,6 +484,17 @@ export default function ItemDetailPage() {
     reload: reloadAttachments,
   } = useItemAttachments(itemId, d?.attachments ?? PREFETCH_WAIT);
 
+  // YPJ-621(spec 0401 S2):slash /图片 /附件 上传回调 → 附件标识(供编辑器拼规范引用 URL)
+  const handleSlashUpload = useCallback(
+    (file: File) =>
+      uploadAttachment(file).then((a) => ({
+        itemObjectId: itemId,
+        attachmentObjectId: a.attachmentId,
+        filename: a.filename,
+      })),
+    [uploadAttachment, itemId],
+  );
+
   const { releases, releaseId, setReleaseMembership } = useItemRelease(
     key,
     itemId,
@@ -1137,6 +1148,7 @@ export default function ItemDetailPage() {
                     onCancel={cancelDescEdit}
                     onSave={() => void saveDescAndExit()}
                     onPasteFiles={(files) => void handleDescFiles(files)}
+                    onSlashUpload={handleSlashUpload}
                   />
                 </DescEditorBoundary>
               )}

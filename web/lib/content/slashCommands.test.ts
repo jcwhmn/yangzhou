@@ -263,7 +263,7 @@ describe("P0 命令集(spec 0393 §3)", () => {
     vi.restoreAllMocks();
   });
 
-  it("注册表 15 条(P0 7 + P1 8),id 与顺序固定(§3.1 / 0398 §2)", () => {
+  it("注册表 17 条(P0 7 + P1 8 + 0401 图片/附件 2),id 与顺序固定(§3.1 / 0398 §2 / 0401 S2)", () => {
     expect(builtinCommands.map((c) => c.id)).toEqual([
       "heading1",
       "heading",
@@ -280,7 +280,12 @@ describe("P0 命令集(spec 0393 §3)", () => {
       "italic",
       "strike",
       "inlineCode",
+      "image",
+      "attachment",
     ]);
+    expect(
+      builtinCommands.filter((c) => c.needsUpload).map((c) => c.id),
+    ).toEqual(["image", "attachment"]);
   });
 
   it("中文过滤:/标题 → 3 条,/无序|有序|任务 → 各 1 条,/链 → 1 条(§3.2)", () => {
@@ -481,5 +486,128 @@ describe("P1 命令集(spec 0398)", () => {
     expect(executeSlash(e, cmd, 0)).toBe(true);
     expect(e.state.doc.textContent).toBe("粗体");
     expect(e.state.selection.empty).toBe(false);
+  });
+});
+
+/** YPJ-621(spec 0401 S2):图片/附件命令 + storage.upload 注入用例矩阵。 */
+describe("图片/附件命令(spec 0401 S2)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** 拦 document.createElement("input");build 触发后再调返回的安装函数喂 files */
+  function captureFileInput(file: File): () => HTMLInputElement {
+    const orig = document.createElement.bind(document);
+    let captured: HTMLInputElement | null = null;
+    vi.spyOn(document, "createElement").mockImplementation((tag) => {
+      const el = orig(tag);
+      if (tag === "input" && !captured) captured = el as HTMLInputElement;
+      return el;
+    });
+    return () => {
+      Object.defineProperty(captured, "files", { get: () => [file] });
+      return captured as unknown as HTMLInputElement;
+    };
+  }
+
+  it("无上传回调:build no-op,不弹文件选择", () => {
+    const e = createHeadlessEditor("");
+    const cmd = builtinCommands.find((c) => c.id === "image")!;
+    expect(cmd.build(e.chain(), e).run()).toBe(true);
+    expect(e.state.doc.textContent).toBe("");
+  });
+
+  it("文件取消(files 空):不上传不插内容", () => {
+    const upload = vi.fn();
+    const e = createHeadlessEditor("");
+    slashStorage(e).upload = upload as never;
+    const orig = document.createElement.bind(document);
+    let captured: HTMLInputElement | null = null;
+    vi.spyOn(document, "createElement").mockImplementation((tag) => {
+      const el = orig(tag);
+      if (tag === "input" && !captured) captured = el as HTMLInputElement;
+      return el;
+    });
+    const cmd = builtinCommands.find((c) => c.id === "image")!;
+    cmd.build(e.chain(), e);
+    Object.defineProperty(captured, "files", { get: () => [] });
+    captured!.onchange?.call(captured!, new Event("change"));
+    expect(upload).not.toHaveBeenCalled();
+    expect(e.state.doc.textContent).toBe("");
+  });
+
+  it("图片:上传成功 → 光标处插 image 节点,getMarkdown 回 `![文件名](规范URL)`(A181:必须真节点)", async () => {
+    const e = createHeadlessEditor("前");
+    e.commands.focus("end");
+    slashStorage(e).upload = async () => ({
+      itemObjectId: "22222222-2222-2222-2222-222222222222",
+      attachmentObjectId: "11111111-1111-1111-1111-111111111111",
+      filename: "截图.png",
+    });
+    const input = captureFileInput(new File(["x"], "截图.png"));
+    const cmd = builtinCommands.find((c) => c.id === "image")!;
+    cmd.build(e.chain(), e);
+    const el = input();
+    el.onchange?.call(el, new Event("change"));
+    await vi.waitFor(() => {
+      const found = e.state.doc.descendants?.((n) => n.type.name === "image");
+      void found;
+      expect(e.getMarkdown()).toBe(
+        "前![截图.png](/api/items/22222222-2222-2222-2222-222222222222/attachments/11111111-1111-1111-1111-111111111111)",
+      );
+    });
+  });
+
+  it("附件:上传成功 → 插裸规范 URL 文本(0378 既有引用形态,非 img)", async () => {
+    const e = createHeadlessEditor("");
+    slashStorage(e).upload = async () => ({
+      itemObjectId: "22222222-2222-2222-2222-222222222222",
+      attachmentObjectId: "11111111-1111-1111-1111-111111111111",
+      filename: "方案.pdf",
+    });
+    const input = captureFileInput(new File(["x"], "方案.pdf"));
+    const cmd = builtinCommands.find((c) => c.id === "attachment")!;
+    cmd.build(e.chain(), e);
+    const el = input();
+    el.onchange?.call(el, new Event("change"));
+    await vi.waitFor(() => {
+      expect(e.state.doc.textContent).toBe(
+        "/api/items/22222222-2222-2222-2222-222222222222/attachments/11111111-1111-1111-1111-111111111111",
+      );
+    });
+  });
+
+  it("上传失败:alert 提示,不插内容", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const e = createHeadlessEditor("");
+    slashStorage(e).upload = async () => {
+      throw new Error("boom");
+    };
+    const input = captureFileInput(new File(["x"], "a.png"));
+    const cmd = builtinCommands.find((c) => c.id === "image")!;
+    cmd.build(e.chain(), e);
+    const el = input();
+    el.onchange?.call(el, new Event("change"));
+    await vi.waitFor(() => {
+      expect(alert).toHaveBeenCalled();
+    });
+    expect(e.state.doc.textContent).toBe("");
+  });
+
+  it("面板:无 upload 不列图片/附件;有 upload 列出(getSlashPanelState 过滤)", () => {
+    const e = createHeadlessEditor("");
+    slashStorage(e).panelMounted = true;
+    e.commands.insertContent("/");
+    e.view.dispatch(e.view.state.tr.setMeta("slashOpen", 0));
+    const empty = getSlashPanelState(e);
+    expect(empty?.items.some((c) => c.needsUpload)).toBe(false);
+    slashStorage(e).upload = async () => ({
+      itemObjectId: "i",
+      attachmentObjectId: "a",
+      filename: "f",
+    });
+    const full = getSlashPanelState(e);
+    expect(full?.items.map((c) => c.id)).toContain("image");
+    expect(full?.items.map((c) => c.id)).toContain("attachment");
   });
 });

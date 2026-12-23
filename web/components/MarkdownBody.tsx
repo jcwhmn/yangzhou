@@ -108,6 +108,59 @@ function AttachmentLink({ attachmentId }: { attachmentId: string }) {
   );
 }
 
+/** YPJ-621(spec 0401)内联附件图:A181 三轮返工——302 规范引用路由要 JWT,`<img src>` 带不了 Authorization →
+ *  改两跳:onGetUrl(带鉴权)解析 presigned 再设 src(616 缩略图同款);正文存储仍是规范 URL,仅浏览器渲染 src 不同。
+ *  解析失败(已删/无权)降级 alt 链接文本;加载失败(onerror)同路(§4 真值表 2 行)。 */
+function InlineImage({
+  src,
+  alt,
+  attachmentId,
+}: {
+  src: string;
+  alt: string;
+  attachmentId: string;
+}) {
+  const { onGetUrl } = useContext(LeafCtx);
+  const [resolved, setResolved] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    onGetUrl(attachmentId)
+      .then((u) => {
+        if (alive) setResolved(u);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [attachmentId, onGetUrl]);
+  if (failed)
+    return (
+      <Box
+        component="a"
+        href={src}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        sx={{ wordBreak: "break-all" }}
+      >
+        {alt || t.markdown.imageBlocked}
+      </Box>
+    );
+  if (!resolved) return null;
+  return (
+    <Box
+      component="img"
+      src={resolved}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      sx={{ maxWidth: "100%", verticalAlign: "middle" }}
+    />
+  );
+}
+
 /** 纯文本叶子:文本原样 / 通用 URL 可点 / 规范附件 URL 显文件名点击打开;文本段内的 `KEY-编号` 引用升级为链接(§3.1) */
 function RefText({ value }: { value: string }) {
   const { refs, mentions } = useContext(LeafCtx);
@@ -312,23 +365,34 @@ const components = {
     // javascript: 等非法协议被 sanitize 移除 href → 按文本降级(M3)
     return <Box component="span">{children}</Box>;
   },
-  img: ({ alt, src }: { alt?: string | Blob; src?: string | Blob }) =>
-    // 一律不渲染图片(D4;平台附件图是阶段 4):降级为链接文本
-    typeof src === "string" ? (
-      <Box
-        component="a"
-        href={src}
-        target="_blank"
-        rel="noopener noreferrer nofollow"
-        sx={{ wordBreak: "break-all" }}
-      >
-        {typeof alt === "string"
-          ? alt || t.markdown.imageBlocked
-          : t.markdown.imageBlocked}
-      </Box>
-    ) : (
-      <Box component="span">{typeof alt === "string" ? alt : ""}</Box>
-    ),
+  img: ({ alt, src }: { alt?: string | Blob; src?: string | Blob }) => {
+    if (typeof src === "string") {
+      // YPJ-621(spec 0401):src 命中规范附件引用 URL → 内联 <img>(302 直取);data:/javascript: 已被 sanitize 剥 src 走下方 span 分支
+      if (REF_HREF_RE.test(src))
+        return (
+          <InlineImage
+            src={src}
+            alt={typeof alt === "string" ? alt : ""}
+            attachmentId={REF_HREF_RE.exec(src)![1]}
+          />
+        );
+      // 外链/非法 src 保持 D4:降级为链接文本,不加载(spec 0401 §1 不做外链代理)
+      return (
+        <Box
+          component="a"
+          href={src}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          sx={{ wordBreak: "break-all" }}
+        >
+          {typeof alt === "string"
+            ? alt || t.markdown.imageBlocked
+            : t.markdown.imageBlocked}
+        </Box>
+      );
+    }
+    return <Box component="span">{typeof alt === "string" ? alt : ""}</Box>;
+  },
   table: ({ children }: { children?: ReactNode }) => (
     // 表格外层横滚(SRS §5.3)
     <Box sx={{ overflowX: "auto", my: 1 }}>

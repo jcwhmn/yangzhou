@@ -12,6 +12,8 @@ export interface SlashCommand {
   label: string;
   /** 过滤别名(可含拼音/英文,大小写不敏感前缀匹配) */
   aliases?: string[];
+  /** YPJ-621(spec 0401):需页面注入上传回调;storage.upload 为空时面板不列出 */
+  needsUpload?: boolean;
   /** 向 chain 追加命令产物;引擎先在 chain 上删除触发串 → build 与删除合为一笔事务(一次 undo 全退)。
    *  0398:第二参给 editor(行内命令需区分选区/无选区,而 chain 不暴露 selection)。 */
   build: (chain: ChainedCommands, editor: Editor) => ChainedCommands;
@@ -73,6 +75,66 @@ function tableBuild(chain: ChainedCommands): ChainedCommands {
     cols: size.cols,
     withHeaderRow: true,
   });
+}
+
+/** YPJ-621(spec 0401 S2):Markdown URL 转义——括号/空白断链,alt 里的 `]` 提前闭 alt */
+function mdEscapeUrl(url: string): string {
+  return url
+    .replaceAll("(", "%28")
+    .replaceAll(")", "%29")
+    .replaceAll(" ", "%20");
+}
+
+/** 附件/图片命令(spec 0401 S2):文件选择 → 页面上传回调 → 光标处插入引用。
+ *  异步插入:触发串已由 executeSlash 同步删除,上传完成后再插(期间键入不受影响)。
+ *  图片插 `![文件名](规范URL)`;附件插裸 URL 文本(0378 既有引用形态,渲染层出文件名按钮)。 */
+function pickAndInsert(editor: Editor, kind: "image" | "file"): void {
+  const upload = slashStorage(editor).upload;
+  if (!upload) return;
+  const input = document.createElement("input");
+  input.type = "file";
+  // 游离 input 在 Chrome 不弹选择框(Playwright filechooser 也拦不到)→ 挂 DOM,选完清场
+  input.style.position = "fixed";
+  input.style.left = "-9999px"; // 不用 display:none:部分 Chrome 对不渲染元素不弹选择框
+  input.style.opacity = "0";
+  document.body.appendChild(input);
+  input.onchange = () => {
+    input.remove();
+    const file = input.files?.[0];
+    if (!file) return;
+    void upload(file)
+      .then((a) => {
+        const url = mdEscapeUrl(attachmentRefUrlFromUpload(a));
+        if (kind === "image") {
+          // A181:图片必须是真节点——纯文本 `![alt](url)` 会被序列化器转义成 `\![...]` 落库即碎
+          // (descriptionExtensions 恒含 image 节点,无 fallback 分支)
+          const node = editor.schema.nodes.image!.create({
+            src: url,
+            alt: file.name,
+          });
+          editor.chain().focus().insertContent(node).run();
+          return;
+        }
+        editor.chain().focus().insertContent({ type: "text", text: url }).run();
+      })
+      .catch(() => {
+        window.alert(t.markdown.uploadFailed);
+      });
+  };
+  input.click();
+}
+
+/** 上传回调返回附件标识 → 规范引用 URL(origin 形态,lib/attachmentRefs 同规) */
+export type SlashUpload = (file: File) => Promise<{
+  itemObjectId: string;
+  attachmentObjectId: string;
+  filename: string;
+}>;
+function attachmentRefUrlFromUpload(a: {
+  itemObjectId: string;
+  attachmentObjectId: string;
+}): string {
+  return `/api/items/${a.itemObjectId}/attachments/${a.attachmentObjectId}`;
 }
 
 /** P0 命令集(YPJ-646,spec 0393 §3.1):标题 h1-h3 + 三种列表 + 链接。 */
@@ -183,6 +245,27 @@ export const builtinCommands: SlashCommand[] = [
     aliases: ["code", "inlinecode", "hangneidaima"],
     build: inlineBuild("code"),
   },
+  // ---- YPJ-621(spec 0401 S2):附件内联图入口(需页面注入上传回调) ----
+  {
+    id: "image",
+    label: t.markdown.slashImage,
+    aliases: ["image", "tupian", "img"],
+    needsUpload: true,
+    build: (chain, editor) => {
+      pickAndInsert(editor, "image");
+      return chain;
+    },
+  },
+  {
+    id: "attachment",
+    label: t.markdown.slashAttachment,
+    aliases: ["attachment", "fujian", "file"],
+    needsUpload: true,
+    build: (chain, editor) => {
+      pickAndInsert(editor, "file");
+      return chain;
+    },
+  },
 ];
 
 /** 触发判定(spec 0391 §3.1):keydown 时 `/` 尚未插入,看光标前文本 —— 为空或以空白结尾才可触发。
@@ -209,11 +292,20 @@ export function filterCommands(
 export interface SlashStorage {
   panelMounted: boolean;
   commands: SlashCommand[];
+  /** YPJ-621(spec 0401 S2):页面注入的上传回调;null/缺省 = 无附件上下文,图片/附件命令不进面板 */
+  upload?: SlashUpload | null;
 }
 export function slashStorage(editor: Editor): SlashStorage {
   const all = editor.storage as Editor["storage"] &
     Record<string, SlashStorage>;
   return (all.slashCommands ?? {}) as SlashStorage;
+}
+
+/** 面板可用命令:无上传回调时不出图片/附件(列出但点了无效不如不列,spec 0401 S2) */
+function panelCommands(storage: SlashStorage): SlashCommand[] {
+  return (storage.commands ?? []).filter(
+    (c) => !c.needsUpload || storage.upload,
+  );
 }
 
 interface SlashPluginState {
@@ -264,8 +356,8 @@ export function getSlashPanelState(editor: Editor): {
 } | null {
   const st = slashKey.getState(editor.state);
   if (!st?.active) return null;
-  const commands = slashStorage(editor).commands ?? [];
-  const items = filterCommands(commands, st.query);
+  const storage = slashStorage(editor);
+  const items = filterCommands(panelCommands(storage), st.query);
   const activeIndex = items.length
     ? Math.min(st.activeIndex, items.length - 1)
     : 0;
@@ -373,7 +465,7 @@ export const SlashSuggest = Extension.create({
               return true;
             }
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              const items = filterCommands(storage.commands, st.query);
+              const items = filterCommands(panelCommands(storage), st.query);
               if (items.length === 0) return false;
               const dir = event.key === "ArrowDown" ? 1 : -1;
               const next = (st.activeIndex + dir + items.length) % items.length;
@@ -381,7 +473,7 @@ export const SlashSuggest = Extension.create({
               return true;
             }
             if (event.key === "Enter" || event.key === "Tab") {
-              const items = filterCommands(storage.commands, st.query);
+              const items = filterCommands(panelCommands(storage), st.query);
               if (items.length === 0) return false;
               const cmd = items[Math.min(st.activeIndex, items.length - 1)];
               view.dispatch(view.state.tr.setMeta("slashClose", true));

@@ -55,6 +55,8 @@ export function useItemAttachments(
       setAttachments(
         await api<AttachmentDto[]>(`/api/items/${itemId}/attachments`),
       );
+      // YPJ-621(spec 0401 S2):回传注册结果(attachmentId 供 slash 图片/附件拼规范引用 URL);旧调用方忽略返回值不受影响
+      return reg;
     },
     [itemId],
   );

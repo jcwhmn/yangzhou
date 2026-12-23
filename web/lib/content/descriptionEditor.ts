@@ -1,6 +1,12 @@
 /** YPJ-615(spec 0385 §2.3/§2.5):描述编辑器的扩展清单与载入清洗真相源。
  *  纯逻辑(无 React):页面动态组件与 vitest 共用同一套扩展,测试与生产不许各写一份。 */
-import { Editor, Extension, InputRule, type Extensions } from "@tiptap/core";
+import {
+  Editor,
+  Extension,
+  InputRule,
+  Node,
+  type Extensions,
+} from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
 import { Markdown } from "@tiptap/markdown";
@@ -128,9 +134,55 @@ export const MarkdownPaste = Extension.create({
   },
 });
 
+/** YPJ-621 返工(A181):内联 image 节点——tiptap-markdown 序列化器对文本节点转义 `[]`,
+ *  纯文本插入的图片语法落库成 `\![alt](url)` 必碎;真节点走 `markdownTokenName: "image"` 原生进出。 */
+export const InlineImage = Node.create({
+  name: "image",
+  inline: true,
+  group: "inline",
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: null },
+      title: { default: null },
+    };
+  },
+  parseHTML() {
+    return [{ tag: "img[src]" }];
+  },
+  renderHTML({ node }) {
+    return [
+      "img",
+      { src: node.attrs.src, alt: node.attrs.alt, title: node.attrs.title },
+    ];
+  },
+  markdownTokenName: "image",
+  parseMarkdown: (token, h) =>
+    h.createNode("image", {
+      src: token.href ?? null,
+      alt: token.text ?? null,
+      title: token.title ?? null,
+    }),
+  renderMarkdown: (node) => {
+    const attrs = node.attrs ?? {};
+    const alt = String(attrs.alt ?? "").replace(/[\[\]\r\n]/g, " ");
+    const src = String(attrs.src ?? "")
+      .replaceAll(" ", "%20")
+      .replaceAll("(", "%28")
+      .replaceAll(")", "%29");
+    const title = attrs.title
+      ? ` "${String(attrs.title).replaceAll('"', "%22")}"`
+      : "";
+    return `![${alt}](${src}${title})`;
+  },
+});
+
 /** 标题 ≤ h3(SRS D2):levels 之外(###+)在 Markdown 解析时落为段落。 */
 export const descriptionExtensions: Extensions = [
   StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+  InlineImage,
   Markdown,
   TableKit,
   TaskList,

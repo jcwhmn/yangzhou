@@ -28,6 +28,7 @@ import {
 import TableControls from "./TableControls";
 import SlashMenu from "./SlashMenu";
 import MentionMenu from "./MentionMenu";
+import { slashStorage, type SlashUpload } from "@/lib/content/slashCommands";
 
 type Props = {
   /** 项目 KEY(@ 候选拉成员池用,spec 0400) */
@@ -39,6 +40,8 @@ type Props = {
   onSave: () => void;
   /** 粘贴文件/图片 → 既有附件上传链路(SRS §6.5,S2) */
   onPasteFiles?: (files: FileList) => void;
+  /** YPJ-621(spec 0401 S2):slash /图片 /附件 的上传回调(页面组装:上传 → 附件标识);缺省 = 命令不进面板 */
+  onSlashUpload?: SlashUpload;
 };
 
 const SAFE_HREF = /^https?:\/\//i;
@@ -84,6 +87,7 @@ export default function DescriptionEditor({
   onCancel,
   onSave,
   onPasteFiles,
+  onSlashUpload,
 }: Props) {
   const editor = useEditor({
     extensions: descriptionExtensions,
@@ -95,8 +99,9 @@ export default function DescriptionEditor({
         class: "yz-desc-editor",
         "aria-label": t.markdown.editorLabel,
       },
-      // SRS §6.5:标题封顶 h3(其余 style/class/id/on*/iframe/meta 由 schema 天然剥离)
-      transformPastedHTML: (html) => html.replace(/<(\/?)h[4-6]\b/gi, "<$1h3"),
+      // SRS §6.5:标题封顶 h3;裸 img 剥除(粘贴网页图不属于附件链路,外部 src 会被内容校验拒收)——其余 style/class/id/on*/iframe/meta 由 schema 天然剥离
+      transformPastedHTML: (html) =>
+        html.replace(/<img\b[^>]*>/gi, "").replace(/<(\/?)h[4-6]\b/gi, "<$1h3"),
       handlePaste: (_view, event) => {
         const files = event.clipboardData?.files;
         if (files && files.length > 0 && onPasteFiles) {
@@ -116,6 +121,15 @@ export default function DescriptionEditor({
       },
     },
   });
+
+  // YPJ-621(spec 0401 S2):上传回调注入 slash storage(panelMounted 同款模式;卸载置空)
+  useEffect(() => {
+    if (!editor) return;
+    slashStorage(editor).upload = onSlashUpload ?? null;
+    return () => {
+      slashStorage(editor).upload = null;
+    };
+  }, [editor, onSlashUpload]);
 
   const s = useEditorState({
     editor,
