@@ -1,10 +1,12 @@
 "use client";
 
 import { Box } from "@mui/material";
+import { rem, tokens } from "@/lib/tokens";
 import { type GanttRow } from "../types";
 import { ProgressOverlay } from "./ProgressOverlay";
 
-/** 计划条/里程碑菱形/计划层圆点(YPJ-249 自 page.tsx 原样搬出,零语义变化;黄覆盖段拆 ProgressOverlay) */
+/** 计划条/里程碑菱形/计划层圆点(YPJ-249 自 page.tsx 原样搬出,零语义变化;黄覆盖段拆 ProgressOverlay)
+ * YPJ-209(spec 0404):preview 三参 = 拖拽中的乐观几何(像素偏移 + 浮显日期文案),非拖拽时全 0/null。 */
 export function PlanBar({
   r,
   visible,
@@ -15,6 +17,7 @@ export function PlanBar({
   dueOnly,
   caseNo,
   fillW,
+  preview = { left: 0, width: 0, label: null },
 }: {
   r: GanttRow;
   visible: boolean;
@@ -25,19 +28,44 @@ export function PlanBar({
   dueOnly: boolean;
   caseNo: number;
   fillW: number;
+  /** YPJ-209:拖拽中几何覆盖(条身平移只移 left;拉伸动 left/width 一卪端) */
+  preview?: { left: number; width: number; label: string | null };
 }) {
+  const barW = Math.max(width + preview.width, 3);
   return (
     <Box
       data-final={isFinal ? "" : undefined}
       data-testid={`gantt-bar-${r.number}`}
       sx={{
         position: "absolute",
-        left,
-        width,
+        left: left + preview.left,
+        width: barW,
         top: 5,
         display: visible ? "block" : "none",
       }}
     >
+      {preview.label && (
+        <Box
+          data-testid={`gantt-drag-preview-${r.number}`}
+          sx={{
+            position: "absolute",
+            bottom: "100%",
+            left: 0,
+            mb: 0.5,
+            px: 0.75,
+            py: 0.25,
+            borderRadius: 1,
+            bgcolor: "background.paper",
+            border: "1px solid",
+            borderColor: "divider",
+            fontSize: rem(tokens.font.sm),
+            whiteSpace: "nowrap",
+            zIndex: 3,
+          }}
+        >
+          {preview.label}
+        </Box>
+      )}
       {planIsBar ? (
         <Box
           sx={{
@@ -49,7 +77,7 @@ export function PlanBar({
           }}
         >
           {fillW > 0 && (
-            <ProgressOverlay fillW={fillW} width={width} number={r.number} />
+            <ProgressOverlay fillW={fillW} width={barW} number={r.number} />
           )}
         </Box>
       ) : dueOnly ? (

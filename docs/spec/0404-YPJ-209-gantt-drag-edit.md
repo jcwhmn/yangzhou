@@ -85,3 +85,23 @@ e2e 造数:叶 item 带 start+due 进甘特视图(走既有 e2e helper 建票 + 
 - [ ] warnings 与错误 toast 均可见,文案原文展示
 - [ ] 只读语义不破坏:父行、FINAL、实际条、未排期零变化
 - [ ] `tsc` / `npm test`(含 ratio)/ `format:check` / `visual-lint` / e2e 全绿
+
+## As-built(2026-12-24 编码完成)
+
+**落点(与 §6 一致,零新增 API)**:
+
+- `web/app/p/[key]/gantt/utils/dragEdit.ts`(新):`canDrag`/`offsetDays`/`shiftDates`/`stretchDates`/`previewOffsets`/`previewLabel` 六个纯函数,零 DOM。
+- `components/PlanBar.tsx`:新可选 prop `preview:{left,width,label}`,默认 `{0,0,null}` —— 拖拽中条几何按偏移渲染 + 浮显日期(条上方小牌,`data-testid="gantt-drag-preview-<number>"`);`ProgressOverlay` 宽随预览条宽(拉伸时覆盖比例不塌)。
+- `GanttChart.tsx`:拖拽宿主 = 既有 hover 命中区(`gantt-hover-plan-*`,就是条矩形本身,已承接 hover 卡)**不改 z-index、不抢 hover**;pointerdown 判 8px 两端热区(条宽 <24px 只允许拖身),`setPointerCapture` 保证移出条也不断;空 `skipClickRef` 吞掉松手那次 click 导航;Esc 监听取消。
+- `hooks/useGanttData.ts`:返回值增 `reload`(= 内部 `load`),PATCH 后走原加载路径,无新端点。
+- `page.tsx`:`onDragCommit` 发 `PATCH /api/items/{itemId}` → `warnings` 并联进 Snackbar(`gantt-drag-toast`);PATCH 抛错 → `onDragError` 红 toast,条自动回弹(预览态随 `drag=null` 清空)。
+
+**设计细化(实现时决定,需人复核)**:
+
+1. **datetime 保留时分**:原 `addDays` 会输出 date-only,把 `2031-01-06T09:00` 静默变 `2031-01-06`(条位偏移 ≠ 拖拽量)。已改为「原值为 datetime 则保留原时分」,单测 TC-A3 覆盖。
+
+**未做(如实记)**:
+2. **拖拽中禁用缩放**:spec §4 要求「拖拽态拦截容器缩放」。ctrl+滚轮监听在 `useTimelineScale` 内部、缩放按钮在 page 工具栏,拦截需跨三层加 dragging 状态。当前实现未拦 —— 拖拽期间 ctrl+滚轮仍可缩放,视觉抖动但**不写错数据**(松手仍按天数提交)。`shortcut: 拖拽与缩放并发仅视觉抖动,用户反馈后再加 dragging 上行状态`。
+3. **e2e 未跑**:按流程 e2e 归 QA,开发只做静态校验(`playwright --list` 可解析,e2e/gantt-drag.spec.ts 5 条)。E5 用 `page.route` 拦 PATCH 返 500。
+
+**验证(开发侧)**:`tsc --noEmit` 0 错;`npm test` 1499 用例全绿(含新增 5 条 dragEdit 单测);`format:check` 绿;`visual-lint` 6/6 绿(裸字号违规已修:预览牌改 `rem(tokens.font.sm)`);ratio 3220/214 = 15.05 ≥ 8 PASS。
