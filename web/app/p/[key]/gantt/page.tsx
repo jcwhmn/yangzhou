@@ -78,6 +78,7 @@ export default function GanttPage() {
     msOpts,
     relOpts,
     groupStartOf,
+    borrowAnchorOf,
     tiers,
   } = useGanttData(key, scope, scopeIds);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -107,7 +108,7 @@ export default function GanttPage() {
     scheduled,
     completedRows,
     mainRows,
-  } = useEnvelope({ rows, wd, groupStartOf, collapsed });
+  } = useEnvelope({ rows, wd, groupStartOf, borrowAnchorOf, collapsed });
   // spec 0165 SRS §3.3:叶行底色;父行/未排期/非 item 状态行 → null(透明)。tiers 由 useGanttData 随项目拉取
   const tintOf = useCallback(
     (r: GanttRow): string | null =>
@@ -133,6 +134,7 @@ export default function GanttPage() {
       containerW,
       scrollRef,
       groupStartOf,
+      borrowAnchorOf,
       summaryOf,
       saveView,
     });
@@ -365,6 +367,7 @@ export default function GanttPage() {
               summaryOf={summaryOf}
               descendantsOf={descendantsOf}
               groupStartOf={groupStartOf}
+              borrowAnchorOf={borrowAnchorOf}
               xOf={xOf}
               xOfT={xOfT}
               xEndOf={xEndOf}

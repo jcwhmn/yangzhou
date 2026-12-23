@@ -10,9 +10,17 @@ export function useEnvelope(opts: {
   rows: GanttRow[] | null;
   wd: [number, number, boolean] | null;
   groupStartOf: (r: GanttRow) => string | null;
+  /** YPJ-323(spec 0406):借锚的**时刻**(页面加载 now);null ⟺ 全链无父锚(未排期组判据仍用 groupStartOf) */
+  borrowAnchorOf?: (r: GanttRow) => string | null;
   collapsed: Set<string>;
 }) {
-  const { rows, wd, groupStartOf, collapsed } = opts;
+  const {
+    rows,
+    wd,
+    groupStartOf,
+    borrowAnchorOf = groupStartOf,
+    collapsed,
+  } = opts;
   // SRS v4 §7.2(2026-11-21 拍板;第三方评审 P0-1 修订):父汇总条 = 当前过滤后可见子孙**叶行**
   // 渲染元素(计划条/计划点/实际条/实际点)的时间并集——从渲染结果反推,不从字段拼凑:
   //   计划条 = 锚(start/依赖锚/group 借锚)→(due 端[date-only 含当天] ?? 锚+Estimate 钟表长);仅锚无长度 → 计划点(零宽)
@@ -36,7 +44,8 @@ export function useEnvelope(opts: {
         const wem = wd?.[1] ?? 1440;
         const estH = estimateHoursOf(x.estimateValue, x.estimateUnit, wsm, wem);
         // 计划层元素
-        const anchorRaw = x.startDate ?? x.anchorDate ?? groupStartOf(x);
+        // YPJ-323:借锚时刻 = now(父锚存在时);存在性由 borrowAnchorOf 内部按 groupStartOf 判
+        const anchorRaw = x.startDate ?? x.anchorDate ?? borrowAnchorOf(x);
         if (anchorRaw !== null) {
           const a = +parseLocal(anchorRaw);
           const dueEnd =

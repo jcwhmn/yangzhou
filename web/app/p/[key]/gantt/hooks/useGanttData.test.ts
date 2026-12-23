@@ -387,3 +387,42 @@ describe("useGanttData:groupStartOf(父链上溯)", () => {
     expect(result.current.groupStartOf(byId("p"))).toBeNull();
   });
 });
+
+// YPJ-323(spec 0406 §4):借锚**时刻**改用页面加载 now;存在性仍由父锚判定
+describe("useGanttData:borrowAnchorOf(YPJ-323 缺省锚 now)", () => {
+  const rowsOf = () => [
+    ganttRow({ itemId: "child", parentItemId: "p" }),
+    ganttRow({ itemId: "orphan", parentItemId: "missing" }),
+    ganttRow({
+      itemId: "p",
+      parentItemId: null,
+      startDate: "2026-01-02T00:00",
+    }),
+  ];
+
+  it("有父锚 → 返回页面加载时刻(≠ 父 startDate);无父锚 → null", async () => {
+    route({ gantt: () => Promise.resolve({ rows: rowsOf() }) });
+    const { result } = mount();
+    await waitFor(() => expect(result.current.rows).toHaveLength(3));
+    const rows = result.current.rows ?? [];
+    const byId = (id: string) => rows.find((r) => r.itemId === id)!;
+    const anchor = result.current.borrowAnchorOf(byId("child"));
+    expect(anchor).not.toBeNull();
+    expect(anchor).not.toBe("2026-01-02T00:00");
+    // 与父 startDate 相差一个月以上(now 是真实时间,2026-01 是夹具)
+    expect(new Date(anchor!).getTime()).toBeGreaterThan(
+      new Date("2026-02-01T00:00").getTime(),
+    );
+    expect(result.current.borrowAnchorOf(byId("orphan"))).toBeNull();
+    expect(result.current.borrowAnchorOf(byId("p"))).toBeNull();
+  });
+
+  it("now 在同一页面会话内稳定(滚动/重渲染不跳锚)", async () => {
+    route({ gantt: () => Promise.resolve({ rows: rowsOf() }) });
+    const { result, rerender } = mount();
+    await waitFor(() => expect(result.current.rows).toHaveLength(3));
+    const first = result.current.borrowAnchorOf(result.current.rows![0]);
+    rerender();
+    expect(result.current.borrowAnchorOf(result.current.rows![0])).toBe(first);
+  });
+});
