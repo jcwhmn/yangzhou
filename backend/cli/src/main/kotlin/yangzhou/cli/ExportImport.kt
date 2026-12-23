@@ -1,5 +1,6 @@
 package yangzhou.cli
 
+import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import yangzhou.markdown.ContentPolicy
 import yangzhou.markdown.ContentSurface
@@ -70,6 +71,40 @@ object ExportImport {
         )
         file.writeText(mapper.writeValueAsString(out))
         println("已导出 ${items.size()} 个 item → ${file.absolutePath}")
+    }
+
+    // ---------- Markdown(YPJ-622,spec 0403) ----------
+
+    /** 项目 → 单文件人类可读 Markdown(纯函数可单测)。
+     *  描述**原文照贴**(导出物本身是 Markdown,render 反而失真);无描述不出描述段。 */
+    fun renderProjectMarkdown(project: JsonNode, items: List<JsonNode>): String {
+        val out = StringBuilder()
+        out.appendLine("# ${project["name"].asString()}(${project["key"].asString()})")
+        items.forEach { i ->
+            val ref = i["number"].asString()
+            val title = i["title"].asString()
+            out.appendLine()
+            out.appendLine("## $ref $title")
+            val meta = buildList {
+                i["status"].takeIf { !it.isNull }?.let { add("状态:${it.asString()}") }
+                i["type"].takeIf { !it.isNull }?.let { add("类型:${it.asString()}") }
+            }
+            if (meta.isNotEmpty()) out.appendLine(meta.joinToString(" · "))
+            val desc = i["description"].takeIf { !it.isNull }?.asString()?.trim()
+            if (!desc.isNullOrEmpty()) {
+                out.appendLine()
+                out.appendLine(desc)
+            }
+        }
+        return out.toString()
+    }
+
+    fun exportMd(api: ApiClient, key: String, file: File) {
+        val project = api.json("GET", "/api/projects/$key")
+        val items = api.json("GET", "/api/projects/$key/items")
+        val list = items.asIterable().toList()
+        file.writeText(renderProjectMarkdown(project, list))
+        println("已导出 ${list.size} 个 item → ${file.absolutePath}(Markdown)")
     }
 
     fun importJson(api: ApiClient, key: String, file: File) {
