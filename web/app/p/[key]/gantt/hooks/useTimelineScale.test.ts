@@ -107,7 +107,7 @@ describe("useTimelineScale:轴范围与密度", () => {
     expect(result.current.axis.pxPerDay).toBe(800);
   });
 
-  it("A3 父行取 summaryOf 包络,父行自有日期不泄轴", () => {
+  it("A3 父行轴范围只信 summaryOf(不自读父行字段;spec 0407 后包络本身已含父自有)", () => {
     const rows = [
       ganttRow({ itemId: "p", startDate: "2026-02-01" }),
       ganttRow({
@@ -129,7 +129,7 @@ describe("useTimelineScale:轴范围与密度", () => {
     expect(result.current.axis.spanDays).toBe(5);
   });
 
-  it("A4 父行 summaryOf=null → 不计入(自有日期也不泄)", () => {
+  it("A4 父行 summaryOf=null → 不计入(轴不反查父行自有字段)", () => {
     const rows = [
       ganttRow({ itemId: "p", startDate: "2026-02-01" }),
       ganttRow({ itemId: "c", parentItemId: "p" }),

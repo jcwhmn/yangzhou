@@ -367,12 +367,15 @@ test("范围过滤(YPJ-220):缺省 board 祖先链 / group 多选并集 / milest
   await expect(page).toHaveURL(new RegExp(`/p/${projectKey}/i/.+`));
 });
 
-test("父自有日期不撑轴(YPJ-220 反馈):轴取子孙并集,忽略父自身排期", async ({
+// YPJ-422(spec 0407,反向修订 SRS §4.3):父自有日期**并入**包络与轴范围(旧断言「不撑轴」已反转)。
+// YPJ-220 原始反馈(父远期 due 把轴拉爆)在新规则下是**预期行为**——父条必须罩住自己的日期;
+// 若未来要「父自有日期不撑轴但撑条」需另立规则(包络与轴分离),本票不做。
+test("父自有日期撑轴(spec 0407):轴与汇总条都含父自身排期", async ({
   page,
   projectKey,
 }) => {
   const parent = await apiCreateItem(projectKey, "E2E 轴父");
-  // 父自有 due 远期(若参与锚定,轴会拉到 2031);仅子项排期在 2020-01
+  // 父自有 due 远期 2031-06;子项排期在 2020-01
   await apiCall("PATCH", `/api/items/${parent}`, {
     startDate: "2031-06-01",
     dueDate: "2031-06-05",
@@ -382,8 +385,8 @@ test("父自有日期不撑轴(YPJ-220 反馈):轴取子孙并集,忽略父自�
   await page.goto(`/p/${projectKey}/gantt`);
   await pickScope(page, "全部");
   await expect(page.getByText("E2E 轴父")).toBeVisible();
-  // 月刻度无 2031(父日期未参与锚定);子区间 2020-01 在
-  await expect(page.getByText("2031-06")).toHaveCount(0);
+  // 轴含父自身日期 → 月刻度出现 2031-06(fit 覆盖到最右端)
+  await expect(page.getByText("2031-06").first()).toBeVisible();
   await expect(page.getByTestId("gantt-row-day")).toBeVisible();
 });
 
