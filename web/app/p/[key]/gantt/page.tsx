@@ -1,10 +1,12 @@
 "use client";
 
 import {
+  Alert,
   Autocomplete,
   Button,
   MenuItem,
   Select,
+  Snackbar,
   Stack,
   TextField,
   Typography,
@@ -31,6 +33,7 @@ import {
 import { statusTint } from "./statusTint";
 import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
+import { api } from "@/lib/api";
 import { flagBandHeight } from "./components/MilestoneLines";
 /** 单项目树形甘特(只读)。条 = start→due;只有 due 画里程碑菱形;今日线;未排期折叠组。 */
 export default function GanttPage() {
@@ -80,7 +83,27 @@ export default function GanttPage() {
     groupStartOf,
     borrowAnchorOf,
     tiers,
+    reload,
   } = useGanttData(key, scope, scopeIds);
+
+  // YPJ-209(spec 0404 §4):拖拽松手 PATCH → warnings/错误 toast(PATCH 失败抛错 → PlanBar 回弹)
+  const [toast, setToast] = useState<{
+    msg: string;
+    error: boolean;
+  } | null>(null);
+  const onDragCommit = useCallback(
+    async (r: GanttRow, patch: { startDate?: string; dueDate?: string }) => {
+      const res = await api<{ warnings?: string[] }>(`/api/items/${r.itemId}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+      // 单 toast 位,不排队:多条 warnings 并联展示(原文,不解析文案)
+      const w = res?.warnings ?? [];
+      if (w.length > 0) setToast({ msg: w.join(";"), error: false });
+      await reload();
+    },
+    [reload],
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
   const {
     containerW,
@@ -377,6 +400,8 @@ export default function GanttPage() {
               projectKey={key}
               ms={msOpts}
               rel={relOpts}
+              onDragCommit={onDragCommit}
+              onDragError={(msg) => setToast({ msg, error: true })}
             />
           </Stack>
           <Typography
@@ -393,6 +418,20 @@ export default function GanttPage() {
             · 「今日」回中今天 · 竖线 =
             里程碑/发布时点(虚=计划,实=已发布;旗标可点跳管理页)
           </Typography>
+          <Snackbar
+            open={toast !== null}
+            autoHideDuration={6000}
+            onClose={() => setToast(null)}
+            anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+          >
+            <Alert
+              data-testid="gantt-drag-toast"
+              severity={toast?.error ? "error" : "warning"}
+              onClose={() => setToast(null)}
+            >
+              {toast?.msg}
+            </Alert>
+          </Snackbar>
         </>
       )}
     </PageShell>

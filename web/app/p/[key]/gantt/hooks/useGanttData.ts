@@ -142,5 +142,7 @@ export function useGanttData(key: string, scope: string, scopeIds: string[]) {
     groupStartOf,
     borrowAnchorOf,
     tiers,
+    /** YPJ-209:拖拽松手成功后重取(§5 零新增 API,PATCH 后走原加载路径) */
+    reload: load,
   };
 }
