@@ -354,7 +354,8 @@ describe("summaryOf:父子聚合", () => {
     expect(span(rows, "P")).toEqual(["2026-01-05 00:00", "2026-01-30 00:00"]);
   });
 
-  it("父自身日期作废(SRS §4.3),只下探", () => {
+  // YPJ-422(spec 0407,反向修订 §4.3):父行自有元素并入包络,不再作废
+  it("父自身日期并入包络(spec 0407)", () => {
     const rows = [
       row({
         itemId: "P",
@@ -365,27 +366,34 @@ describe("summaryOf:父子聚合", () => {
       leaf({ itemId: "L1", startDate: "2026-01-05T10:00" }),
       leaf({ itemId: "L2", startDate: "2026-01-06T10:00" }),
     ];
-    expect(span(rows, "P")).toEqual(["2026-01-05 10:00", "2026-01-06 10:00"]);
+    // 包络左端 = 父自有 start(2020-01-01),右端 = 父自有 due 端(2020-12-31+1 天外的子叶更晚?→ 取最大 = 2026-01-06)
+    expect(span(rows, "P")).toEqual(["2020-01-01 00:00", "2026-01-06 10:00"]);
   });
 
-  it("多级(祖→父→孙)只取最深叶", () => {
+  it("多级(祖→父→孙)逐级并入(spec 0407):祖父包络含中间父自有", () => {
     const rows = [
       row({ itemId: "G", parentItemId: null, startDate: "2019-01-01" }),
       row({ itemId: "P", parentItemId: "G", startDate: "2020-01-01" }),
       row({ itemId: "L1", parentItemId: "P", startDate: "2026-01-05T10:00" }),
       row({ itemId: "L2", parentItemId: "P", startDate: "2026-01-07T10:00" }),
     ];
-    expect(span(rows, "G")).toEqual(["2026-01-05 10:00", "2026-01-07 10:00"]);
-    expect(span(rows, "P")).toEqual(["2026-01-05 10:00", "2026-01-07 10:00"]);
+    // G 含自身 2019-01-01 + 中间父 2020-01-01 + 孙叶;P 含自身 2020-01-01 + 孙叶
+    expect(span(rows, "G")).toEqual(["2019-01-01 00:00", "2026-01-07 10:00"]);
+    expect(span(rows, "P")).toEqual(["2020-01-01 00:00", "2026-01-07 10:00"]);
+    // 孙叶自身不受影响
+    expect(span(rows, "L1")).toEqual(["2026-01-05 10:00", "2026-01-05 10:00"]);
   });
 
-  it("有子兄弟的自身元素不计入,但其叶计入", () => {
+  it("有子兄弟的自有元素也计入(spec 0407)", () => {
     const rows = [
       row({ itemId: "A", parentItemId: "P", startDate: "2019-05-05" }),
       row({ itemId: "A1", parentItemId: "A", startDate: "2026-01-05T10:00" }),
       leaf({ itemId: "B", startDate: "2026-01-09T10:00" }),
     ];
-    expect(span(rows, "P")).toEqual(["2026-01-05 10:00", "2026-01-09 10:00"]);
+    // A 是 P 的子且有子 → 新规则下 A 自有 2019-05-05 也并入 P 包络
+    expect(span(rows, "P")).toEqual(["2019-05-05 00:00", "2026-01-09 10:00"]);
+    // A 自身包络 = 自有 2019-05-05 ∪ A1 2026-01-05
+    expect(span(rows, "A")).toEqual(["2019-05-05 00:00", "2026-01-05 10:00"]);
   });
 
   it("返回 ISO 串", () => {
