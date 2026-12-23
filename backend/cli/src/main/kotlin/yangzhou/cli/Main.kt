@@ -73,6 +73,7 @@ private fun usage() {
           assign <KEY-N|itemId> <成员名|--clear>      指派/取消(引擎建议,人拍板)
           log <KEY-N|itemId> [--json]                 按需拉取 item 分支的 GitHub 提交历史
           export <KEY> [--csv] [--file <路径>]          导出(JSON 全保真/CSV 扁平)
+          export-md <KEY> [--file <路径>]              导出为人类可读 Markdown 单文件(YPJ-622)
           import <KEY> <文件>                           导入(JSON 按扩展名或 .csv;Linear CSV 可直接灌)
 
         会话目录:${ApiClient.sessionsDir().absolutePath}(每 server 一份;当前 server 记在 ~/.yangzhou/current)
@@ -301,6 +302,11 @@ private fun run(args: List<String>) {
         val csv = flags.containsKey("csv")
         val file = java.io.File(flags["file"] ?: "$key-items.${if (csv) "csv" else "json"}")
         return if (csv) yangzhou.cli.ExportImport.exportCsv(api, key, file) else yangzhou.cli.ExportImport.exportJson(api, key, file)
+    }
+    if (noun == "export-md") {
+        val key = positional.getOrNull(1) ?: error("缺少项目 KEY")
+        val file = java.io.File(flags["file"] ?: "$key.md")
+        return yangzhou.cli.ExportImport.exportMd(api, key, file)
     }
     if (noun == "import") {
         val key = positional.getOrNull(1) ?: error("缺少项目 KEY")
