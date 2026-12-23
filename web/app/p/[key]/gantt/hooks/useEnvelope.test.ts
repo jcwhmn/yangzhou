@@ -16,6 +16,7 @@ const wall = (iso: string) => {
 type Opts = {
   wd?: [number, number, boolean] | null;
   groupStartOf?: (r: GanttRow) => string | null;
+  borrowAnchorOf?: (r: GanttRow) => string | null;
   collapsed?: Set<string>;
 };
 
@@ -24,8 +25,37 @@ const env = (rows: GanttRow[] | null, o: Opts = {}) =>
     rows,
     wd: o.wd === undefined ? WD : o.wd,
     groupStartOf: o.groupStartOf ?? (() => null),
+    ...(o.borrowAnchorOf ? { borrowAnchorOf: o.borrowAnchorOf } : {}),
     collapsed: o.collapsed ?? new Set(),
   });
+
+/** YPJ-323(spec 0406):借锚时刻取 now,不再是父锚 startDate */
+describe("summaryOf:借锚时刻 = now(YPJ-323)", () => {
+  it("有父锚时包络用 borrowAnchorOf 的时刻,而非 groupStartOf", () => {
+    const s = span([leaf({})], "P", {
+      groupStartOf: () => "2026-01-08T09:00",
+      borrowAnchorOf: () => "2026-03-02T10:30",
+    });
+    expect(s).toEqual(["2026-03-02 10:30", "2026-03-02 10:30"]);
+  });
+
+  it("borrowAnchorOf 返回 null(全链无父锚)→ 不进包络", () => {
+    expect(
+      span([leaf({})], "P", {
+        groupStartOf: () => null,
+        borrowAnchorOf: () => null,
+      }),
+    ).toBeNull();
+  });
+
+  it("显式 start 仍优先于借锚时刻", () => {
+    expect(
+      span([leaf({ startDate: "2026-01-05T10:00" })], "P", {
+        borrowAnchorOf: () => "2026-03-02T10:30",
+      }),
+    ).toEqual(["2026-01-05 10:00", "2026-01-05 10:00"]);
+  });
+});
 
 const span = (rows: GanttRow[] | null, id: string, o?: Opts) => {
   const s = env(rows, o).summaryOf(id);
