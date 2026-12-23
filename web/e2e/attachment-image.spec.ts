@@ -60,12 +60,13 @@ test("slash /图片:选文件上传 → 描述插内联引用 → 保存后渲�
 
   await page.getByRole("button", { name: "保存", exact: true }).first().click();
   const preview = page.getByTestId("markdown-body").first();
-  // 渲染层两跳:img src 是 presigned(A181 三轮返工),正文存储仍是规范 URL
+  // 契约断言(五轮返工定版,A184):存储层契约 = 描述含规范 URL(roundtrip 已保证);
+  // 渲染层 = img 可见且 src 不再是规范引用形态(两跳解析出的 presigned,bucket 路径里本就含 attachments,不可拿子串反推)
   await expect(
     preview.getByRole("img", { name: "e2e-pixel.png" }),
   ).toBeVisible();
   const img = preview.getByRole("img", { name: "e2e-pixel.png" });
-  await expect(img).not.toHaveAttribute("src", /attachments/);
+  await expect(img).not.toHaveAttribute("src", /^\/api\/items\//);
 });
 
 // As-built(Runner 首轮实锤):后端内容校验(content-policy.attachmentImagePattern)只放行规范形态,
