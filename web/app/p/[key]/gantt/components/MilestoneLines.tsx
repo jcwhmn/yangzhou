@@ -29,6 +29,8 @@ type Marker = {
   tooltipLines: string[];
 };
 
+type Placed = Marker & { x: number; layer: number | null };
+
 const MS_COLOR: Record<string, string> = {
   planned: "text.disabled",
   in_progress: "primary.main",
@@ -48,20 +50,7 @@ function daysText(days: number | null, overdue: boolean): string | null {
   return days >= 0 ? `剩 ${days} 天` : `已超 ${-days} 天`;
 }
 
-export function MilestoneLines({
-  ms,
-  rel,
-  xOf,
-  projectKey,
-  range,
-}: {
-  ms: MilestoneMarker[];
-  rel: ReleaseMarker[];
-  xOf: (date: string | null) => number | null;
-  projectKey: string;
-  /** YPJ-378(spec 0370):轴范围 [start,endT)(ms)。落在窗外的 marker 整条不渲染(不钳边) */
-  range: [number, number];
-}) {
+function collectMarkers(ms: MilestoneMarker[], rel: ReleaseMarker[]): Marker[] {
   const markers: Marker[] = [];
   for (const m of ms) {
     if (m.status === "cancelled" || m.targetDate === null) continue;
@@ -136,18 +125,24 @@ export function MilestoneLines({
       });
     }
   }
-  if (markers.length === 0) return null;
-  // YPJ-378:轴外 marker 不画线不画旗(轴只由 item 日期决定,不再为 marker 让路)
+  return markers;
+}
+
+/** YPJ-378(spec 0370):轴外 marker 不画线不画旗(轴只由 item 日期决定,不再为 marker 让路) */
+function shownOf(markers: Marker[], range: [number, number]): Marker[] {
   const [rangeLo, rangeHi] = range;
-  const shown = markers.filter((m) => {
+  return markers.filter((m) => {
     const t = +parseLocal(m.date);
     return t >= rangeLo && t < rangeHi;
   });
-  if (shown.length === 0) return null;
+}
 
-  // 分层:x 升序贪心;旗宽估算 = 名字 + gate 章 + version + 内边距
-  type Placed = Marker & { x: number; layer: number | null };
-  const placed: Placed[] = shown
+/** 旗标分层(YPJ-221 算法原样):x 升序贪心,同 x 稳定序(ms 先于 rel,建序先后)。 */
+export function placeFlags(
+  markers: Marker[],
+  xOf: (date: string | null) => number | null,
+): Placed[] {
+  const placed: Placed[] = markers
     .map((m) => ({ ...m, x: xOf(m.date) ?? 0, layer: null as number | null }))
     .sort((a, b) => a.x - b.x); // 同 x 稳定序(ms 先于 rel,建序先后)
   const layerRight: number[] = [];
@@ -164,14 +159,58 @@ export function MilestoneLines({
     layerRight[li] = left + w;
     m.layer = li;
   }
-  if (layerRight.length === 0) return null; // 全部超限:仅线,带也不渲染
+  return placed;
+}
+
+function layersOf(placed: Placed[]): number {
+  return placed.reduce(
+    (n, p) => (p.layer !== null && p.layer + 1 > n ? p.layer + 1 : n),
+    0,
+  );
+}
+
+/** 旗标带占用高度(层数 × 20;0 = 不渲染带)。YPJ-406:左列标题面板据此补同高占位,行才对齐。
+ * 与 MilestoneLines 同一真相源(含 range 过滤:轴外 marker 不占带,YPJ-378 语义)。 */
+export function flagBandHeight(
+  ms: MilestoneMarker[],
+  rel: ReleaseMarker[],
+  xOf: (date: string | null) => number | null,
+  range: [number, number],
+): number {
+  const shown = shownOf(collectMarkers(ms, rel), range);
+  if (shown.length === 0) return 0;
+  return layersOf(placeFlags(shown, xOf)) * LAYER_H;
+}
+
+export function MilestoneLines({
+  ms,
+  rel,
+  xOf,
+  projectKey,
+  range,
+}: {
+  ms: MilestoneMarker[];
+  rel: ReleaseMarker[];
+  xOf: (date: string | null) => number | null;
+  projectKey: string;
+  /** YPJ-378(spec 0370):轴范围 [start,endT)(ms)。落在窗外的 marker 整条不渲染(不钳边) */
+  range: [number, number];
+}) {
+  const markers = collectMarkers(ms, rel);
+  if (markers.length === 0) return null;
+  const shown = shownOf(markers, range);
+  if (shown.length === 0) return null;
+  // 分层:x 升序贪心;旗宽估算 = 名字 + gate 章 + version + 内边距
+  const placed = placeFlags(shown, xOf);
+  const layerCount = layersOf(placed);
+  if (layerCount === 0) return null; // 全部超限:仅线,带也不渲染
 
   return (
     <>
       {/* 旗标带:层高 20px,高=占用层数 */}
       <Box
         data-testid="gantt-flag-band"
-        sx={{ position: "relative", height: layerRight.length * LAYER_H }}
+        sx={{ position: "relative", height: layerCount * LAYER_H }}
       >
         {placed
           .filter((m) => m.layer !== null)

@@ -11,6 +11,7 @@ function setupColumn(over: Partial<Parameters<typeof TitleColumn>[0]> = {}) {
   const props: Parameters<typeof TitleColumn>[0] = {
     titleW: 280,
     headerRows: [WEEK_ROW, DAY_ROW],
+    bandHeight: 0,
     mainRows: [row(), row({ itemId: "i2", number: "YPJ-8", title: "第二票" })],
     completedRows: [],
     showCompleted: false,
@@ -42,6 +43,13 @@ describe("TitleColumn", () => {
     expect(screen.getByText("YPJ-8")).toBeTruthy();
   });
 
+  it("TC1b:旗标带占位——bandHeight 0 不渲染,>0 出占位(YPJ-406)", () => {
+    const { rerender } = setupColumn();
+    expect(screen.queryByTestId("gantt-title-band-spacer")).toBeNull();
+    rerender({ bandHeight: 40 });
+    expect(screen.getByTestId("gantt-title-band-spacer")).toBeTruthy();
+  });
+
   it("TC2:有子 → 折叠按钮方向与回调", () => {
     const toggle = vi.fn();
     const hasKidTrue = () => true;
@@ -49,6 +57,7 @@ describe("TitleColumn", () => {
       <TitleColumn
         titleW={280}
         headerRows={[DAY_ROW]}
+        bandHeight={0}
         mainRows={[row()]}
         completedRows={[]}
         showCompleted={false}
@@ -67,6 +76,7 @@ describe("TitleColumn", () => {
       <TitleColumn
         titleW={280}
         headerRows={[DAY_ROW]}
+        bandHeight={0}
         mainRows={[row()]}
         completedRows={[]}
         showCompleted={false}

@@ -27,6 +27,8 @@ export function useTimelineScale(opts: {
   containerW: number;
   scrollRef: RefObject<HTMLDivElement | null>;
   groupStartOf: (r: GanttRow) => string | null;
+  /** YPJ-323(spec 0406):借锚时刻(now);轴范围与画条同口径 */
+  borrowAnchorOf?: (r: GanttRow) => string | null;
   summaryOf: (itemId: string) => [string, string] | null;
   saveView: () => void;
 }) {
@@ -40,6 +42,7 @@ export function useTimelineScale(opts: {
     containerW,
     scrollRef,
     groupStartOf,
+    borrowAnchorOf = groupStartOf,
     summaryOf,
     saveView,
   } = opts;
@@ -60,8 +63,8 @@ export function useTimelineScale(opts: {
         // YPJ-244(五):group 锚 + estimate 铺算末端纳入轴范围(case1/2 借锚点位/条尾)
         const gS =
           !r.startDate && !r.anchorDate && !r.dueDate && !r.actualStart
-            ? groupStartOf(r)
-            : null; // 借锚才进轴,防父自有日期泄轴(A32 用例)
+            ? borrowAnchorOf(r)
+            : null; // 借锚才进轴,防父自有日期泄轴(A32 用例);YPJ-323:借锚时刻=now
         const eH = estimateHoursOf(r.estimateValue, r.estimateUnit, wsm, wem);
         const anchorT = r.actualStart ?? r.startDate ?? r.anchorDate ?? gS;
         const estEnd =
