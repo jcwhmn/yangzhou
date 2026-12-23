@@ -4,6 +4,7 @@ import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -34,4 +35,11 @@ class CommentController(
     fun delete(
         @PathVariable commentId: UUID,
     ) = service.delete(commentId)
+
+    /** 0399:评论编辑(项目成员可改;编辑不发通知)。 */
+    @PatchMapping("/comments/{commentId}")
+    fun update(
+        @PathVariable commentId: UUID,
+        @Valid @RequestBody request: UpdateCommentRequest,
+    ): CommentService.CommentDto = service.update(commentId, request.body)
 }

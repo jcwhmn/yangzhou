@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Box, Button, Chip, Stack, TextField, Typography } from "@mui/material";
 import dynamic from "next/dynamic";
 
 import { useConnection } from "@/lib/connection-store";
@@ -115,6 +115,8 @@ export function CommentsTab({
 
   onGetUrl,
 
+  onEdit,
+
   pendingDraft,
 
   onRecoverDraft,
@@ -144,6 +146,9 @@ export function CommentsTab({
 
   onGetUrl: (attachmentId: string) => Promise<string>;
 
+  /** 0399(YPJ-618):编辑评论正文(项目成员皆可;保存成功由调用方回填) */
+  onEdit: (commentId: string, body: string) => Promise<void>;
+
   /** spec 0386(YPJ-633 S1):存在的未发送草稿(仅提示,恢复由用户点) */
   pendingDraft: string | null;
 
@@ -169,6 +174,34 @@ export function CommentsTab({
       setSending(false);
     }
   };
+  // 0399(YPJ-618):单条评论内联编辑(失败原地报错,内容不丢)
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editBody, setEditBody] = useState("");
+  const [editError, setEditError] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+  const startEdit = (c: CommentDto) => {
+    setEditingId(c.commentId);
+    setEditBody(c.body);
+    setEditError("");
+  };
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditError("");
+  };
+  const saveEdit = async () => {
+    if (!editingId || editSaving) return;
+    setEditSaving(true);
+    setEditError("");
+    try {
+      await onEdit(editingId, editBody.trim());
+      setEditingId(null);
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : t.item.commentEditFailed);
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   // YPJ-514(spec 0322):点选本地文件按钮——0301 设计了隐式 input 但未接线,本票补上(粘贴链不动)
   const pickInput = useRef<HTMLInputElement>(null);
 
@@ -278,23 +311,80 @@ export function CommentsTab({
             >
               <Typography variant="caption" color="text.secondary">
                 {c.author} · {new Date(c.createdAt).toLocaleString("zh-CN")}
+                {c.edited && (
+                  <Chip
+                    size="small"
+                    label={t.item.commentEdited}
+                    data-testid="comment-edited"
+                    sx={{ ml: 1, height: 18 }}
+                  />
+                )}
               </Typography>
 
-              <Button
-                size="small"
-                color="error"
-                onClick={() => onRemove(c.commentId)}
-              >
-                删除
-              </Button>
+              <Box>
+                <Button
+                  size="small"
+                  data-testid={`comment-edit-${c.commentId}`}
+                  disabled={editingId === c.commentId}
+                  onClick={() => startEdit(c)}
+                >
+                  {t.item.commentEdit}
+                </Button>
+                <Button
+                  size="small"
+                  color="error"
+                  onClick={() => onRemove(c.commentId)}
+                >
+                  删除
+                </Button>
+              </Box>
             </Stack>
 
-            {/* YPJ-613(spec 0378):评论展示统一 Markdown 只读渲染,切段三型不回退 */}
-            <MarkdownBody
-              text={c.body}
-              onGetUrl={onGetUrl}
-              attachments={attachments}
-            />
+            {editingId === c.commentId ? (
+              <Box sx={{ mt: 1 }}>
+                <TextField
+                  value={editBody}
+                  onChange={(e) => setEditBody(e.target.value)}
+                  multiline
+                  minRows={3}
+                  fullWidth
+                  disabled={editSaving}
+                  inputProps={{ "aria-label": t.item.commentEditLabel }}
+                  data-testid="comment-edit-input"
+                />
+                {editError && (
+                  <Typography variant="body2" color="error" sx={{ mt: 1 }}>
+                    {editError}
+                  </Typography>
+                )}
+                <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    data-testid="comment-edit-save"
+                    disabled={!editBody.trim() || editSaving || offline}
+                    onClick={() => void saveEdit()}
+                  >
+                    {t.item.save}
+                  </Button>
+                  <Button
+                    size="small"
+                    data-testid="comment-edit-cancel"
+                    disabled={editSaving}
+                    onClick={cancelEdit}
+                  >
+                    {t.markdown.cancel}
+                  </Button>
+                </Stack>
+              </Box>
+            ) : (
+              /* YPJ-613(spec 0378):评论展示统一 Markdown 只读渲染,切段三型不回退 */
+              <MarkdownBody
+                text={c.body}
+                onGetUrl={onGetUrl}
+                attachments={attachments}
+              />
+            )}
 
             {c.attachments.length > 0 && (
               <Stack direction="row" spacing={1} sx={{ mt: 1 }}>

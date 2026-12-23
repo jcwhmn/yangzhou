@@ -219,6 +219,8 @@ data class Comment(
     val itemObjectId: UUID,
     val authorMemberObjectId: UUID,
     val body: String,
+    /** spec 0399(YPJ-618):编辑时刻;NULL = 从未编辑(「已编辑」标记的唯一真值) */
+    val editedAt: Instant? = null,
     @CreatedDate
     var createdAt: Instant = Instant.now(),
     @LastModifiedDate

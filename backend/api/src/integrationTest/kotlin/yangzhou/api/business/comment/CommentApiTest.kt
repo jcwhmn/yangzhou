@@ -207,6 +207,141 @@ class CommentApiTest : AbstractApiTest() {
     }
 
     @Nested
+    inner class update {
+        private fun editComment(
+            authed: RestTestClient,
+            commentId: String,
+            body: String,
+        ) = authed
+            .patch()
+            .uri("/api/comments/$commentId")
+            .body(mapOf("body" to body))
+            .exchange()
+
+        private fun notificationCount(itemId: String): Int = jdbc.queryForObject(
+            "select count(*) from notification where item_object_id = ?",
+            Int::class.java,
+            UUID.fromString(itemId),
+        )!!
+
+        /** spec 0399 §2.2:成员改本人评论 → 200,body 更新,edited=true,updatedAt 刷新。 */
+        @Test
+        fun `should edit own comment and mark edited with updatedAt`() {
+            val authed = bootstrapAndAuth()
+            createProject(authed, "CMU")
+            val itemId = createItem(authed, "CMU", "可编辑评论")["itemId"].asText()
+            val created = createComment(authed, itemId, "原文")
+            assertEquals(false, created["edited"].asBoolean())
+
+            editComment(authed, created["commentId"].asText(), "改后")
+                .expectStatus()
+                .isOk()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!
+                .let { json.readTree(it) }
+                .let { body ->
+                    assertEquals("改后", body["body"].asText())
+                    assertEquals(true, body["edited"].asBoolean())
+                    assertTrue(body["updatedAt"].asText() >= body["createdAt"].asText())
+                }
+
+            val list = listComments(authed, itemId)
+            assertEquals("改后", list[0]["body"].asText())
+            assertEquals(true, list[0]["edited"].asBoolean())
+        }
+
+        /** spec 0182 开放决策 3 同族:编辑为松读——同项目成员可改他人评论。 */
+        @Test
+        fun `should allow same-project member to edit others comment`() {
+            val authed = bootstrapAndAuth()
+            createProject(authed, "CMV")
+            val itemId = createItem(authed, "CMV", "池内互改")["itemId"].asText()
+            val created = createComment(authed, itemId, "me 的原文")
+            val otherId = insertMember("other_CMV", "secret123")
+            addPoolMember(authed, "CMV", otherId)
+            val other = clientFor("other_CMV", "secret123")
+
+            editComment(other, created["commentId"].asText(), "他人改的")
+                .expectStatus()
+                .isOk()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!
+                .let { json.readTree(it) }
+                .let { body ->
+                    // 作者恒为发表者(YPJ-487 口径),不是改动人
+                    assertEquals("me", body["author"].asText())
+                }
+        }
+
+        /** spec 0399 §4 D2:编辑期零通知——即便正文里新增 @ 也不发 MENTIONED。 */
+        @Test
+        fun `should not notify on edit even with new mention`() {
+            val authed = bootstrapAndAuth()
+            createProject(authed, "CMW")
+            val itemId = createItem(authed, "CMW", "编辑不发通知")["itemId"].asText()
+            val otherId = insertMember("other_CMW", "secret123")
+            addPoolMember(authed, "CMW", otherId)
+            val created = createComment(authed, itemId, "原文")
+            val before = notificationCount(itemId)
+
+            editComment(authed, created["commentId"].asText(), "改后 @other_CMW 请看")
+                .expectStatus()
+                .isOk()
+
+            assertEquals(before, notificationCount(itemId))
+        }
+
+        @Test
+        fun `should 400 blank body with fields body`() {
+            val authed = bootstrapAndAuth()
+            createProject(authed, "CMX")
+            val itemId = createItem(authed, "CMX", "空白编辑")["itemId"].asText()
+            val created = createComment(authed, itemId, "原文")
+
+            editComment(authed, created["commentId"].asText(), "   ")
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!
+                .let { json.readTree(it) }
+                .let { body -> assertTrue(body["fields"]["body"].asText().isNotEmpty()) }
+        }
+
+        @Test
+        fun `should 400 dangerous protocol body per content validator`() {
+            val authed = bootstrapAndAuth()
+            createProject(authed, "CMY")
+            val itemId = createItem(authed, "CMY", "危险协议编辑")["itemId"].asText()
+            val created = createComment(authed, itemId, "原文")
+
+            editComment(authed, created["commentId"].asText(), "[x](javascript:alert(1))")
+                .expectStatus()
+                .isBadRequest()
+        }
+
+        @Test
+        fun `should 404 unknown comment and 403 outsider`() {
+            val authed = bootstrapAndAuth()
+            createProject(authed, "CMZ")
+            val itemId = createItem(authed, "CMZ", "池外改不得")["itemId"].asText()
+            val created = createComment(authed, itemId, "只许池内改")
+            val outsiderId = insertMember("out_CMZ", "secret123")
+            assertTrue(outsiderId.isNotEmpty())
+
+            editComment(authed, UUID.randomUUID().toString(), "x")
+                .expectStatus()
+                .isNotFound()
+
+            editComment(clientFor("out_CMZ", "secret123"), created["commentId"].asText(), "池外改")
+                .expectStatus()
+                .isForbidden()
+        }
+    }
+
+    @Nested
     inner class create {
         @Test
         fun `should create comment with attachments and list them back`() {
