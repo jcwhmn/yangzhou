@@ -34,10 +34,10 @@ test("634 活动流描述变更折叠 diff + 恢复此版本", async ({ page }) 
   await page.goto(`/p/${key}/i/${itemId}`);
   await page.getByRole("tab", { name: "日志" }).click();
 
-  // 折叠条出现,不再内联刷屏全文
+  // 折叠条出现,不再内联刷屏(注意:描述只读区本来就含正文文本,只能断言活动流内联 old→new 模式不存在)
   const folded = page.getByText(/描述已修改\(\+\d+ −\d+ 行\)/);
   await expect(folded).toHaveCount(2);
-  await expect(page.getByText("第二版追加")).toHaveCount(0);
+  await expect(page.getByText(/第一版正文 → 第二版追加/)).toHaveCount(0);
 
   // 展开最新条 diff:新增行可见
   await acceptConfirm(page);
