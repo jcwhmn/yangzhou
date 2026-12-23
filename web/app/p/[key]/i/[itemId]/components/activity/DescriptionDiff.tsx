@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
 import { lineDiff } from "@/lib/diffLines";
-import type { Activity } from "../types";
+import type { Activity } from "../../types";
 
 export function DescriptionDiff({
   entry,
@@ -74,10 +74,7 @@ export function DescriptionDiff({
           size="small"
           disabled={busy}
           onClick={() => {
-            if (
-              !confirm("恢复到此版本?当前未保存的描述编辑将被覆盖")
-            )
-              return;
+            if (!confirm("恢复到此版本?当前未保存的描述编辑将被覆盖")) return;
             setBusy(true);
             setError(false);
             onRestore(oldText)

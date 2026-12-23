@@ -132,7 +132,8 @@ describe("ActivityTab", () => {
             newValue: null,
           }),
         ]}
-        memberNames={new Map([["u1", "甲"]])} onRestore={async () => {}}
+        memberNames={new Map([["u1", "甲"]])}
+        onRestore={async () => {}}
       />,
     );
     expect(screen.getByText(/GitHub · 状态变更: To Do → Doing/)).toBeTruthy();
@@ -142,7 +143,13 @@ describe("ActivityTab", () => {
   });
 
   it("DS4:空活动只有标题", () => {
-    render(<ActivityTab activity={[]} memberNames={new Map()} onRestore={async () => {}} />);
+    render(
+      <ActivityTab
+        activity={[]}
+        memberNames={new Map()}
+        onRestore={async () => {}}
+      />,
+    );
     expect(screen.getByText("活动日志")).toBeTruthy();
     expect(screen.queryByText(/→/)).toBeNull();
   });

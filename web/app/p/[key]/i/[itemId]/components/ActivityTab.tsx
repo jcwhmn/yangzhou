@@ -48,9 +48,11 @@ export function ActivityTab({
             · {activityLabel[a.kind] ?? a.kind}
             {a.kind === "description_changed" ? (
               <DescriptionDiff entry={a} onRestore={onRestore} />
-            ) : a.oldValue || a.newValue
-              ? `: ${a.oldValue ?? ""} → ${a.newValue ?? ""}`
-              : ""}
+            ) : a.oldValue || a.newValue ? (
+              `: ${a.oldValue ?? ""} → ${a.newValue ?? ""}`
+            ) : (
+              ""
+            )}
             {a.reason ? `(${activityReason[a.reason] ?? a.reason})` : ""}
           </Typography>
         ))}

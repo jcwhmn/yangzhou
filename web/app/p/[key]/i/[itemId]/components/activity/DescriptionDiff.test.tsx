@@ -48,7 +48,9 @@ describe("DescriptionDiff", () => {
       <DescriptionDiff entry={entry} onRestore={onRestore} />,
     );
     fireEvent.click(screen.getByText("恢复此版本"));
-    await waitFor(() => expect(onRestore).toHaveBeenCalledWith("旧段落\n共同行"));
+    await waitFor(() =>
+      expect(onRestore).toHaveBeenCalledWith("旧段落\n共同行"),
+    );
 
     vi.mocked(globalThis.confirm).mockReturnValue(false);
     rerender(<DescriptionDiff entry={entry} onRestore={onRestore} />);

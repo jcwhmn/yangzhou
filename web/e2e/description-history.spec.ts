@@ -1,0 +1,52 @@
+// spec 0402(YPJ-634):描述历史 diff 折叠 + 恢复此版本(读 item_activity,恢复 = 正常 PATCH)
+import { expect, test, type Page } from "@playwright/test";
+import {
+  apiCall,
+  apiCreateItem,
+  apiCreateProject,
+  apiToken,
+  patchContext,
+  uniqueKey,
+} from "./support/helpers";
+
+test.beforeEach(({ page }) => patchContext(page.context()));
+
+async function acceptConfirm(page: Page) {
+  await page.evaluate(() => {
+    window.confirm = () => true;
+  });
+}
+
+test("634 活动流描述变更折叠 diff + 恢复此版本", async ({ page }) => {
+  const key = uniqueKey();
+  await apiCreateProject(key);
+  const itemId = await apiCreateItem(key, "描述历史票");
+  const token = await apiToken();
+  // 旁路改两次描述:活动流应有两条 description_changed,最新条 old=v1/new=v2
+  await apiCall("PATCH", `/api/items/${itemId}`, {
+    description: "第一版正文",
+  });
+  await apiCall("PATCH", `/api/items/${itemId}`, {
+    description: "第一版正文\n第二版追加",
+  });
+  await page.goto("/login");
+  await page.evaluate((t) => localStorage.setItem("yz-token", t), token);
+  await page.goto(`/p/${key}/i/${itemId}`);
+  await page.getByRole("tab", { name: "日志" }).click();
+
+  // 折叠条出现,不再内联刷屏全文
+  const folded = page.getByText(/描述已修改\(\+\d+ −\d+ 行\)/);
+  await expect(folded).toHaveCount(2);
+  await expect(page.getByText("第二版追加")).toHaveCount(0);
+
+  // 展开最新条 diff:新增行可见
+  await acceptConfirm(page);
+  await folded.first().click();
+  await expect(page.getByText("第二版追加")).toBeVisible();
+
+  // 恢复此版本 → 描述回到 old_value(=第一版正文),活动流多一条
+  await page.getByRole("button", { name: "恢复此版本" }).first().click();
+  await expect(page.getByText(/^第一版正文$/)).toBeVisible();
+  await expect(page.getByText("第二版追加")).toHaveCount(0);
+  await expect(folded).toHaveCount(3);
+});
