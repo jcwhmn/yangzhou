@@ -17,11 +17,10 @@ object MentionCodec {
     const val UNKNOWN = "未知成员"
 
     /** 正文里所有稳定提及的成员 id(去重;非法 UUID 忽略)。 */
-    fun ids(body: String): Set<UUID> =
-        TOKEN
-            .findAll(CODE.replace(body, " "))
-            .mapNotNull { runCatching { UUID.fromString(it.groupValues[1]) }.getOrNull() }
-            .toSet()
+    fun ids(body: String): Set<UUID> = TOKEN
+        .findAll(CODE.replace(body, " "))
+        .mapNotNull { runCatching { UUID.fromString(it.groupValues[1]) }.getOrNull() }
+        .toSet()
 
     /** 渲染用:token → `@显示名`;查不到名字回落 `@未知成员`(不裸露 uuid);代码块内原样保留。 */
     fun render(
@@ -42,9 +41,8 @@ object MentionCodec {
     private fun replaceTokens(
         text: String,
         names: Map<UUID, String?>,
-    ): String =
-        TOKEN.replace(text) { m ->
-            val id = runCatching { UUID.fromString(m.groupValues[1]) }.getOrNull()
-            "@" + (id?.let { names[it] } ?: UNKNOWN)
-        }
+    ): String = TOKEN.replace(text) { m ->
+        val id = runCatching { UUID.fromString(m.groupValues[1]) }.getOrNull()
+        "@" + (id?.let { names[it] } ?: UNKNOWN)
+    }
 }
