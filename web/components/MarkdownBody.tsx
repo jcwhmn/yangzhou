@@ -99,6 +99,33 @@ function AttachmentLink({ attachmentId }: { attachmentId: string }) {
   );
 }
 
+/** YPJ-621(spec 0401)内联附件图:src 直取规范引用 URL(302);加载失败(已删/无权)降级 alt 链接文本,不裸破图(§4 真值表 2 行) */
+function InlineImage({ src, alt }: { src: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed)
+    return (
+      <Box
+        component="a"
+        href={src}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        sx={{ wordBreak: "break-all" }}
+      >
+        {alt || t.markdown.imageBlocked}
+      </Box>
+    );
+  return (
+    <Box
+      component="img"
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      sx={{ maxWidth: "100%", verticalAlign: "middle" }}
+    />
+  );
+}
+
 /** 纯文本叶子:文本原样 / 通用 URL 可点 / 规范附件 URL 显文件名点击打开;文本段内的 `KEY-编号` 引用升级为链接(§3.1) */
 function RefText({ value }: { value: string }) {
   const { refs } = useContext(LeafCtx);
@@ -282,23 +309,30 @@ const components = {
     // javascript: 等非法协议被 sanitize 移除 href → 按文本降级(M3)
     return <Box component="span">{children}</Box>;
   },
-  img: ({ alt, src }: { alt?: string | Blob; src?: string | Blob }) =>
-    // 一律不渲染图片(D4;平台附件图是阶段 4):降级为链接文本
-    typeof src === "string" ? (
-      <Box
-        component="a"
-        href={src}
-        target="_blank"
-        rel="noopener noreferrer nofollow"
-        sx={{ wordBreak: "break-all" }}
-      >
-        {typeof alt === "string"
-          ? alt || t.markdown.imageBlocked
-          : t.markdown.imageBlocked}
-      </Box>
-    ) : (
-      <Box component="span">{typeof alt === "string" ? alt : ""}</Box>
-    ),
+  img: ({ alt, src }: { alt?: string | Blob; src?: string | Blob }) => {
+    if (typeof src === "string") {
+      // YPJ-621(spec 0401):src 命中规范附件引用 URL → 内联 <img>(302 直取);data:/javascript: 已被 sanitize 剥 src 走下方 span 分支
+      if (REF_HREF_RE.test(src))
+        return (
+          <InlineImage src={src} alt={typeof alt === "string" ? alt : ""} />
+        );
+      // 外链/非法 src 保持 D4:降级为链接文本,不加载(spec 0401 §1 不做外链代理)
+      return (
+        <Box
+          component="a"
+          href={src}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          sx={{ wordBreak: "break-all" }}
+        >
+          {typeof alt === "string"
+            ? alt || t.markdown.imageBlocked
+            : t.markdown.imageBlocked}
+        </Box>
+      );
+    }
+    return <Box component="span">{typeof alt === "string" ? alt : ""}</Box>;
+  },
   table: ({ children }: { children?: ReactNode }) => (
     // 表格外层横滚(SRS §5.3)
     <Box sx={{ overflowX: "auto", my: 1 }}>

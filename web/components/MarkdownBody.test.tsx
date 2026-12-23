@@ -374,3 +374,66 @@ describe("MarkdownBody · Item 引用(YPJ-620)", () => {
     expect(document.querySelector('a[href^="/p/"]')).toBeNull();
   });
 });
+
+/** YPJ-621(spec 0401 §4):img 分支用例矩阵 I1–I5(sanitize 相对 src 实证存活,schema 零改动)。 */
+describe("MarkdownBody img(spec 0401)", () => {
+  const ITEM = "22222222-2222-2222-2222-222222222222";
+  const ATT = "11111111-1111-1111-1111-111111111111";
+
+  it("I1:规范引用 URL(相对形态)→ 内联 <img>,src/alt 原样", () => {
+    render(
+      <MarkdownBody
+        {...props({ text: `![截图](/api/items/${ITEM}/attachments/${ATT})` })}
+      />,
+    );
+    const img = document.querySelector("img");
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute("src")).toBe(
+      `/api/items/${ITEM}/attachments/${ATT}`,
+    );
+    expect(img?.getAttribute("alt")).toBe("截图");
+  });
+
+  it("I2:规范引用 URL(带 origin)→ 内联 <img>", () => {
+    render(
+      <MarkdownBody
+        {...props({
+          text: `![图](http://localhost/api/items/${ITEM}/attachments/${ATT})`,
+        })}
+      />,
+    );
+    expect(document.querySelector("img")).not.toBeNull();
+  });
+
+  it("I3:外链图片不加载,降级为链接文本(D4)", () => {
+    render(<MarkdownBody {...props({ text: "![x](https://a.b/p.png)" })} />);
+    expect(document.querySelector("img")).toBeNull();
+    const a = screen.getByRole("link", { name: "x" });
+    expect(a.getAttribute("href")).toBe("https://a.b/p.png");
+  });
+
+  it("I4:data: URI 被 sanitize 剥 src → 纯 alt 文本,无链接无破图", () => {
+    render(
+      <MarkdownBody
+        {...props({ text: "![贴图](data:image/png;base64,AAAA)" })}
+      />,
+    );
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector("a")).toBeNull();
+    expect(screen.getByText("贴图")).toBeTruthy();
+  });
+
+  it("I5:加载失败(onerror)→ 降级为 alt 链接文本", () => {
+    render(
+      <MarkdownBody
+        {...props({ text: `![截图](/api/items/${ITEM}/attachments/${ATT})` })}
+      />,
+    );
+    fireEvent.error(document.querySelector("img") as HTMLImageElement);
+    expect(document.querySelector("img")).toBeNull();
+    const a = screen.getByRole("link", { name: "截图" });
+    expect(a.getAttribute("href")).toBe(
+      `/api/items/${ITEM}/attachments/${ATT}`,
+    );
+  });
+});
