@@ -712,6 +712,19 @@ export default function ItemDetailPage() {
     return true;
   }
 
+  // spec 0402(YPJ-634):恢复此版本 = 用活动条 old_value 走正常 PATCH(零新端点,后端自然落新 description_changed),成功后 load() 同源回填描述与活动流
+  // spec 0402:恢复到空版本合法——发 md 本身(空串);不能用 || null,后端 null=不改 会让清空静默无效(手测 C4 实锤)
+  const restoreDescription = useCallback(
+    async (md: string) => {
+      await api<{ warnings?: string[] }>(`/api/items/${itemId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ description: md }),
+      });
+      await load();
+    },
+    [itemId, load],
+  );
+
   async function flushAndLoad() {
     if (!(await commitDraft())) await load();
   }
@@ -1292,7 +1305,11 @@ export default function ItemDetailPage() {
           )}
 
           {tab === 1 && (
-            <ActivityTab activity={activity} memberNames={memberNames} />
+            <ActivityTab
+              activity={activity}
+              memberNames={memberNames}
+              onRestore={restoreDescription}
+            />
           )}
 
           {tab === 2 && feasibility && (

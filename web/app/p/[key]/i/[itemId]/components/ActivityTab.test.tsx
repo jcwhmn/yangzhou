@@ -9,13 +9,25 @@ const rows = (n: number) =>
 
 describe("ActivityTab", () => {
   it("AT1:≤50 行全渲染且无「加载更多」", () => {
-    render(<ActivityTab activity={rows(50)} memberNames={new Map()} />);
+    render(
+      <ActivityTab
+        activity={rows(50)}
+        memberNames={new Map()}
+        onRestore={async () => {}}
+      />,
+    );
     expect(screen.getAllByText(/状态变更/)).toHaveLength(50);
     expect(screen.queryByText(/加载更多/)).toBeNull();
   });
 
   it("AT2:>50 行首屏 50,点「加载更多」出全部", () => {
-    render(<ActivityTab activity={rows(60)} memberNames={new Map()} />);
+    render(
+      <ActivityTab
+        activity={rows(60)}
+        memberNames={new Map()}
+        onRestore={async () => {}}
+      />,
+    );
     expect(screen.getAllByText(/状态变更/)).toHaveLength(50);
     fireEvent.click(screen.getByText("加载更多(10)"));
     expect(screen.getAllByText(/状态变更/)).toHaveLength(60);
@@ -120,6 +132,7 @@ describe("ActivityTab", () => {
           }),
         ]}
         memberNames={new Map()}
+        onRestore={async () => {}}
       />,
     );
     expect(screen.getByText(/· 删除:/)).toBeTruthy();
@@ -151,7 +164,49 @@ describe("ActivityTab", () => {
 /** spec 0341(YPJ-488):刷新按钮在页头 ItemHeader(常驻),活动为空时仍要有空态。 */
 describe("ActivityTab 空态", () => {
   it("AR3:空活动显示「暂无活动」", () => {
-    render(<ActivityTab activity={[]} memberNames={new Map()} />);
+    render(
+      <ActivityTab
+        activity={[]}
+        memberNames={new Map()}
+        onRestore={async () => {}}
+      />,
+    );
     expect(screen.getByText("暂无活动")).toBeTruthy();
+  });
+});
+
+// spec 0402(YPJ-634):description_changed 折叠 diff;其他 kind 仍内联(守卫)
+describe("ActivityTab · description_changed(spec 0402)", () => {
+  it("AT401:description_changed 不再内联全文,出折叠条与恢复按钮", () => {
+    render(
+      <ActivityTab
+        activity={[
+          makeActivity({
+            objectId: "dc",
+            kind: "description_changed",
+            oldValue: "旧全文",
+            newValue: "新全文",
+          }),
+        ]}
+        memberNames={new Map()}
+        onRestore={async () => {}}
+      />,
+    );
+    expect(screen.getByText(/描述已修改/)).toBeTruthy();
+    expect(screen.queryByText(/旧全文/)).toBeNull();
+    expect(screen.getByText("恢复此版本")).toBeTruthy();
+  });
+
+  it("AT402:status_changed 等仍内联 old→new,无 diff 无恢复", () => {
+    render(
+      <ActivityTab
+        activity={[makeActivity({ objectId: "s1" })]}
+        memberNames={new Map()}
+        onRestore={async () => {}}
+      />,
+    );
+    expect(screen.getByText(/状态变更: To Do → Doing/)).toBeTruthy();
+    expect(screen.queryByText(/描述已修改/)).toBeNull();
+    expect(screen.queryByText("恢复此版本")).toBeNull();
   });
 });
