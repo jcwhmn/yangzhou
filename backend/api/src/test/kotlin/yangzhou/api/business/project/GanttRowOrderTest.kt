@@ -7,7 +7,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** YPJ-233(spec 0148)+ YPJ-244/SRS v4 修订(排序锚=渲染锚,2026-11-21 拍板+评审 P0-2/P1-1 修订):
- *  叶锚 = min(计划左端 start??due??借锚位, 实际左端 actualStart??完成点);父行 = 叶子孙并集最早端(父行自有作废,SRS 4-3);
+ *  叶锚 = min(计划左端 start??due??借锚位, 实际左端 actualStart??完成点);父行 = 子树每行(含自己)并集最早端
+ *  (YPJ-422/spec 0407 反向修订 SRS 4-3:父行自有日期不再作废);
  *  未排期 = 计划(含借锚)与实际均无元素。纯函数直测(不动 DB)。YPJ-245(spec 0152 §8.2)。 */
 class GanttRowOrderTest {
     private fun dt(day: Int, hour: Int = 9, minute: Int = 0) = LocalDateTime.of(2026, 12, day, hour, minute)
@@ -87,9 +88,19 @@ class GanttRowOrderTest {
     }
 
     @Test
-    fun `子孙全未排期的父行落未排期组(渲染无汇总条,同口径)`() {
+    fun `父行自有 start 参与排序(YPJ-422 spec 0407,不再作废)`() {
         val dated = item(1, dt(9))
-        val parent = item(2, dt(3)) // 自有 start 作废(SRS 4-3),子全未排 → 未排期组
+        val parent = item(2, dt(3)) // 自有 start 12-03 现参与包络 → 早于 12-09
+        val child = item(3, null)
+        val kids = mapOf(parent.objectId!! to listOf(child))
+        val ordered = ganttWalkOrder(listOf(parent, dated), { kids[it] ?: emptyList() }, { null }, noActual)
+        assertEquals(listOf(2, 1), ordered.map { it.number })
+    }
+
+    @Test
+    fun `父行与子全无元素的父行仍落未排期组(同口径不变)`() {
+        val dated = item(1, dt(9))
+        val parent = item(2, null)
         val child = item(3, null)
         val kids = mapOf(parent.objectId!! to listOf(child))
         val ordered = ganttWalkOrder(listOf(parent, dated), { kids[it] ?: emptyList() }, { null }, noActual)
@@ -112,7 +123,7 @@ class GanttRowOrderTest {
     }
 
     @Test
-    fun `中间层父行自有日期作废——不再计入祖先包络(SRS 4-3,219 案)`() {
+    fun `中间层父行自有日期计入祖先包络(spec 0407 反向修订 SRS 4-3,219 案)`() {
         val p217 = item(217) // 三无父行
         val c219 = item(219, dt(18, 9)) // 中间层父行:自有 start 12-18 09:00(作废)
         val g219 = item(231, dt(19)) // 219 之叶
@@ -122,8 +133,8 @@ class GanttRowOrderTest {
             c219.objectId!! to listOf(g219),
         )
         val ordered = ganttWalkOrder(listOf(p217, leaf223), { kids[it] ?: emptyList() }, { null }, noActual)
-        // 旧口径:217 锚 = 219 自有 12-18 09:00 → 217 先;新口径:219 自有作废,217 锚 = 12-19 → 223(12-18 12:00)反超
-        assertEquals(listOf(223, 217), ordered.map { it.number })
+        // spec 0407:219 自有 12-18 09:00 计入 → 217 锚 = 12-18 09:00 → 早于 223(12-18 12:00),217 先
+        assertEquals(listOf(217, 223), ordered.map { it.number })
     }
 
     @Test

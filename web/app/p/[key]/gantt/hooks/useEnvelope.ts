@@ -25,47 +25,51 @@ export function useEnvelope(opts: {
       if (min === null || l < min) min = l;
       if (max === null || r > max) max = r;
     };
+    const wsm = wd?.[0] ?? 0;
+    const wem = wd?.[1] ?? 1440;
+    /** 收集**单行自有**渲染元素(spec 0407:每行都算,含父行自己) */
+    const considerRow = (x: GanttRow) => {
+      const estH = estimateHoursOf(x.estimateValue, x.estimateUnit, wsm, wem);
+      // 计划层元素
+      const anchorRaw = x.startDate ?? x.anchorDate ?? groupStartOf(x);
+      if (anchorRaw !== null) {
+        const a = +parseLocal(anchorRaw);
+        const dueEnd =
+          x.dueDate !== null
+            ? +parseLocal(x.dueDate) +
+              (/^\d{4}-\d{2}-\d{2}$/.test(x.dueDate) ? DAY : 0)
+            : null;
+        const estEnd =
+          estH !== null ? dueFromJs(a, estH, wsm, wem, wd?.[2] ?? false) : null;
+        if (dueEnd !== null || estEnd !== null)
+          consider(a, Math.max(a, dueEnd ?? estEnd!));
+        else consider(a, a); // 计划点:零宽(case1 借锚点 / case3b)
+      } else if (x.dueDate !== null) {
+        // due-only 菱形(历史数据,Q11 废除后无新增):零宽点位参与包络
+        const d = +parseLocal(x.dueDate);
+        consider(d, d);
+      }
+      // 实际层元素
+      if (x.actualStart !== null) {
+        const s = +parseLocal(x.actualStart);
+        const e = x.actualEnd !== null ? +parseLocal(x.actualEnd) : Date.now();
+        consider(s, Math.max(s, e));
+      } else if (x.actualEnd !== null) {
+        const e = +parseLocal(x.actualEnd);
+        consider(e, e); // 完成点:零宽(直建 FINAL,SRS §6.4)
+      }
+    };
+    // YPJ-422(spec 0407):父行自有并入——每行先收自己再下探(反向修订 §4.3「自有作废」)
     const visit = (id: string) => {
+      const self = (rows ?? []).find((r) => r.itemId === id);
+      if (self) considerRow(self);
       for (const x of rows ?? []) {
         if (x.parentItemId !== id) continue;
         if ((rows ?? []).some((k) => k.parentItemId === x.itemId)) {
           visit(x.itemId);
           continue;
         }
-        const wsm = wd?.[0] ?? 0;
-        const wem = wd?.[1] ?? 1440;
-        const estH = estimateHoursOf(x.estimateValue, x.estimateUnit, wsm, wem);
-        // 计划层元素
-        const anchorRaw = x.startDate ?? x.anchorDate ?? groupStartOf(x);
-        if (anchorRaw !== null) {
-          const a = +parseLocal(anchorRaw);
-          const dueEnd =
-            x.dueDate !== null
-              ? +parseLocal(x.dueDate) +
-                (/^\d{4}-\d{2}-\d{2}$/.test(x.dueDate) ? DAY : 0)
-              : null;
-          const estEnd =
-            estH !== null
-              ? dueFromJs(a, estH, wsm, wem, wd?.[2] ?? false)
-              : null;
-          if (dueEnd !== null || estEnd !== null)
-            consider(a, Math.max(a, dueEnd ?? estEnd!));
-          else consider(a, a); // 计划点:零宽(case1 借锚点 / case3b)
-        } else if (x.dueDate !== null) {
-          // due-only 菱形(历史数据,Q11 废除后无新增):零宽点位参与包络
-          const d = +parseLocal(x.dueDate);
-          consider(d, d);
-        }
-        // 实际层元素
-        if (x.actualStart !== null) {
-          const s = +parseLocal(x.actualStart);
-          const e =
-            x.actualEnd !== null ? +parseLocal(x.actualEnd) : Date.now();
-          consider(s, Math.max(s, e));
-        } else if (x.actualEnd !== null) {
-          const e = +parseLocal(x.actualEnd);
-          consider(e, e); // 完成点:零宽(直建 FINAL,SRS §6.4)
-        }
+        considerRow(x);
       }
     };
     visit(itemId);
