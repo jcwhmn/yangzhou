@@ -94,7 +94,9 @@ function pickAndInsert(editor: Editor, kind: "image" | "file"): void {
   const input = document.createElement("input");
   input.type = "file";
   // 游离 input 在 Chrome 不弹选择框(Playwright filechooser 也拦不到)→ 挂 DOM,选完清场
-  input.style.display = "none";
+  input.style.position = "fixed";
+  input.style.left = "-9999px"; // 不用 display:none:部分 Chrome 对不渲染元素不弹选择框
+  input.style.opacity = "0";
   document.body.appendChild(input);
   input.onchange = () => {
     input.remove();

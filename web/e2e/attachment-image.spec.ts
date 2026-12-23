@@ -32,10 +32,10 @@ test("slash /图片:选文件上传 → 描述插内联引用 → 保存后渲�
   await ed.click();
   await page.keyboard.type("/图片");
   await expect(page.getByTestId("slash-menu")).toBeVisible();
+  // filechooser 事件在 click 的同步调用栈里发出 → **先注册监听再点**(Runner 首轮实锤:后注册必漏)
+  const chooserPromise = page.waitForEvent("filechooser");
   await page.getByTestId("slash-item-image").click();
-
-  // slash 命令弹文件选择(input 已挂 DOM)→ 真实 filechooser 路径喂 PNG
-  const chooser = await page.waitForEvent("filechooser");
+  const chooser = await chooserPromise;
   await chooser.setFiles({
     name: "e2e-pixel.png",
     mimeType: "image/png",
@@ -58,14 +58,5 @@ test("slash /图片:选文件上传 → 描述插内联引用 → 保存后渲�
   );
 });
 
-test("外链图片不加载:降级为链接文本(D4)", async ({ page, projectKey }) => {
-  const itemId = await apiCreateItem(projectKey, "621 外链图片", {
-    description: "![外图](https://example.com/a.png)",
-  });
-  await page.goto(`/p/${projectKey}/i/${itemId}`);
-
-  const preview = page.getByTestId("markdown-body").first();
-  await expect(preview).toContainText("外图");
-  await expect(preview.getByRole("img")).toHaveCount(0);
-  await expect(preview.getByRole("link", { name: "外图" })).toBeVisible();
-});
+// As-built(Runner 首轮实锤):后端内容校验(content-policy.attachmentImagePattern)只放行规范形态,
+// 外链图片**写入即拒** → D4 降级分支无法经 API 造数据,由 vitest I3/I5 覆盖,不进 e2e。
