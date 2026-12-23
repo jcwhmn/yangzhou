@@ -79,6 +79,7 @@ export default function GanttPage() {
     relOpts,
     groupStartOf,
     borrowAnchorOf,
+    dependencies,
     tiers,
   } = useGanttData(key, scope, scopeIds);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -368,6 +369,7 @@ export default function GanttPage() {
               descendantsOf={descendantsOf}
               groupStartOf={groupStartOf}
               borrowAnchorOf={borrowAnchorOf}
+              dependencies={dependencies}
               xOf={xOf}
               xOfT={xOfT}
               xEndOf={xEndOf}

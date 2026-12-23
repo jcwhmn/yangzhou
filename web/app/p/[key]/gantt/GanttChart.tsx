@@ -3,7 +3,12 @@
 import { Box, Button, Chip, Tooltip, Typography } from "@mui/material";
 import Link from "next/link";
 import { type RefObject } from "react";
-import { DAY, type GanttRow, type HeaderRow } from "./types";
+import {
+  DAY,
+  type GanttDependency,
+  type GanttRow,
+  type HeaderRow,
+} from "./types";
 import { parseLocal } from "@/lib/dates";
 import {
   dueFromJs,
@@ -18,6 +23,8 @@ import { PlanBar } from "./components/PlanBar";
 import { ActualBar } from "./components/ActualBar";
 import { OffsetBadge } from "./components/OffsetBadge";
 import { MilestoneLines } from "./components/MilestoneLines";
+import DepArrows from "./components/DepArrows";
+import { buildArrows, type RowEnd } from "./utils/depsGeometry";
 import { GridLines } from "./components/GridLines";
 import { type MilestoneMarker, type ReleaseMarker } from "./types";
 
@@ -40,6 +47,7 @@ export function GanttChart({
   descendantsOf,
   groupStartOf,
   borrowAnchorOf,
+  dependencies,
   xOf,
   xOfT,
   xEndOf,
@@ -71,6 +79,8 @@ export function GanttChart({
   groupStartOf: (r: GanttRow) => string | null;
   /** YPJ-323(spec 0406):借锚时刻(页面加载 now);未开始无父锚票仍归未排期组(§5.4) */
   borrowAnchorOf: (r: GanttRow) => string | null;
+  /** YPJ-260(spec 0408):FS 依赖边(两端都在 rows 内,后端已过滤) */
+  dependencies: GanttDependency[];
   xOf: (date: string | null) => number | null;
   xOfT: (t: number) => number;
   xEndOf: (due: string | null) => number | null;
@@ -82,7 +92,13 @@ export function GanttChart({
   ms: MilestoneMarker[];
   rel: ReleaseMarker[];
 }) {
+  // YPJ-260(spec 0408):端点注册表——行渲染时顺序登记(坐标推算,不做 DOM 测量)
+  const rowEnds: Record<string, RowEnd | undefined> = {};
+  let rowCursor = 0;
+  const ROW_H = 44; // 与下方行 minHeight 一致(几何推算的唯一布局假设)
   const renderGanttRow = (r: GanttRow) => {
+    const rowCenterY = rowCursor + ROW_H / 2;
+    rowCursor += ROW_H;
     const isFinal = r.statusType === "FINAL";
     const summary = hasKid(r) ? summaryOf(r.itemId) : null;
     const summaryLeft = summary ? (xOf(summary[0]) ?? 0) : 0;
@@ -145,6 +161,12 @@ export function GanttChart({
     const right = planEndT === null ? left : xOfT(planEndT);
     // 零时长条最小 3px 可见(YPJ-229;due-only 菱形是标记不受影响)
     const width = planT !== null ? Math.max(right - left, 3) : 0;
+    // YPJ-260(spec 0408):登记 FS 端点——父行用汇总条、叶行用自有条/点;无可见几何 → 不登记(箭头不画)
+    const endLeft = summary !== null ? summaryLeft : left;
+    const endRight =
+      summary !== null ? summaryLeft + summaryWidth : left + width;
+    if (summary !== null || (drawOwn && planT !== null))
+      rowEnds[r.itemId] = { left: endLeft, right: endRight, y: rowCenterY };
     // YPJ-222(spec 0147):实际条(叶+有迁出史;due-only 行不画)+ 清单遮罩 + 偏移徽标
     // YPJ-244(spec 0151)H5:实际层与计划 start 解耦——actualStart 有即画
     const act = drawOwn && r.actualStart !== null;
@@ -365,7 +387,15 @@ export function GanttChart({
                 </Button>
               </Box>
             )}
+            {/* YPJ-260:完成组折叠条本身不登记端点,但占一行高——推进光标以保下方行 y 正确 */}
+            {completedRows.length > 0 && ((rowCursor += ROW_H), null)}
             {showCompleted && completedRows.map((r) => renderGanttRow(r))}
+            {/* YPJ-260(spec 0408):FS 箭头覆盖层(行渲染后登记端点,pointer-events:none) */}
+            <DepArrows
+              arrows={buildArrows(dependencies, rowEnds)}
+              width={axis.timelineW}
+              height={rowCursor}
+            />
           </Box>
         </Box>
       </Box>

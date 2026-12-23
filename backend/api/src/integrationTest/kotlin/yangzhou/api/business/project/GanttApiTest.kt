@@ -38,7 +38,7 @@ class GanttApiTest : AbstractApiTest() {
             .expectStatus()
             .isCreated()
 
-        val rows =
+        val body =
             json.readTree(
                 authed
                     .get()
@@ -49,7 +49,13 @@ class GanttApiTest : AbstractApiTest() {
                     .expectBody(String::class.java)
                     .returnResult()
                     .responseBody!!,
-            )["rows"]
+            )
+        val rows = body["rows"]
+        // YPJ-260(spec 0408):dependencies 扁平边集——父 dependsOn 子 → from=子(前置), to=父(后继)
+        val deps = body["dependencies"]
+        assertEquals(1, deps.size())
+        assertEquals(child["itemId"].asText(), deps[0]["fromItemId"].asText())
+        assertEquals(parent["itemId"].asText(), deps[0]["toItemId"].asText())
 
         assertEquals(2, rows.size())
         // 树序:父在前,子在后
