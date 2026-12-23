@@ -701,6 +701,18 @@ export default function ItemDetailPage() {
     return true;
   }
 
+  // spec 0402(YPJ-634):恢复此版本 = 用活动条 old_value 走正常 PATCH(零新端点,后端自然落新 description_changed),成功后 load() 同源回填描述与活动流
+  const restoreDescription = useCallback(
+    async (md: string) => {
+      await api<{ warnings?: string[] }>(`/api/items/${itemId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ description: md || null }),
+      });
+      await load();
+    },
+    [itemId, load],
+  );
+
   async function flushAndLoad() {
     if (!(await commitDraft())) await load();
   }
@@ -1280,7 +1292,11 @@ export default function ItemDetailPage() {
           )}
 
           {tab === 1 && (
-            <ActivityTab activity={activity} memberNames={memberNames} />
+            <ActivityTab
+              activity={activity}
+              memberNames={memberNames}
+              onRestore={restoreDescription}
+            />
           )}
 
           {tab === 2 && feasibility && (
