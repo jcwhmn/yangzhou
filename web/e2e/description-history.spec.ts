@@ -42,11 +42,15 @@ test("634 活动流描述变更折叠 diff + 恢复此版本", async ({ page }) 
   // 展开最新条 diff:新增行可见
   await acceptConfirm(page);
   await folded.first().click();
-  await expect(page.getByText("第二版追加")).toBeVisible();
+  // 展开最新条 diff:新增行可见(锚定 diff 区;描述只读区同文,整页查会 strict 冲突)
+  const diff = page.getByTestId("description-diff");
+  await expect(diff.getByText("第二版追加")).toBeVisible();
 
   // 恢复此版本 → 描述回到 old_value(=第一版正文),活动流多一条
   await page.getByRole("button", { name: "恢复此版本" }).first().click();
-  await expect(page.getByText(/^第一版正文$/)).toBeVisible();
+  await expect(
+    page.getByTestId("markdown-body").getByText(/^第一版正文$/),
+  ).toBeVisible();
   await expect(page.getByText("第二版追加")).toHaveCount(0);
   await expect(folded).toHaveCount(3);
 });
