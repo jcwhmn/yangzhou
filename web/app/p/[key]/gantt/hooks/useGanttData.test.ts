@@ -136,6 +136,19 @@ describe("useGanttData:落位", () => {
       ]),
       count: 2,
     });
+    // YPJ-266(spec 0409):未携带该字段 → 默认展开(false)
+    expect(result.current.collapseCompleted).toBe(false);
+  });
+
+  it("YPJ-266:项目设置 ganttCollapseCompleted 透传;未到达前为 null", async () => {
+    route({
+      gantt: () => Promise.resolve({ rows: [] }),
+      project: () =>
+        Promise.resolve(projectPayload({ ganttCollapseCompleted: true })),
+    });
+    const { result } = mount();
+    expect(result.current.collapseCompleted).toBeNull(); // 首侦未到达
+    await waitFor(() => expect(result.current.collapseCompleted).toBe(true));
   });
 
   it("wd 第三位:workMode 非 work → false", async () => {

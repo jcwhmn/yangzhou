@@ -289,6 +289,33 @@ describe("ProjectSettingsPanel", () => {
     expect(evictMock).toHaveBeenCalledWith("P1");
   });
 
+  it("P18:YPJ-266 已完成默认展开开关——UI 正向、落库取反", async () => {
+    route({
+      [PROJECT]: () => PROJECT_DTO({ ganttCollapseCompleted: true }),
+      "PATCH /api/projects/P1/settings": () => undefined,
+    });
+    setup();
+    const sw = (await waitFor(() =>
+      screen.getByLabelText(t.settings.ganttCompletedExpanded),
+    )) as HTMLInputElement;
+    // 库 collapse=true(收起) → UI「默认展开」关
+    await waitFor(() => expect(sw.checked).toBe(false));
+    fireEvent.click(sw);
+    fireEvent.click(saveBtn());
+    await waitFor(() => expect(callsTo(SETTINGS, "PATCH")).toHaveLength(1));
+    const body = JSON.parse(String(callsTo(SETTINGS, "PATCH")[0]![1]!.body));
+    expect(body.ganttCollapseCompleted).toBe(false); // 展开 → collapse=false
+  });
+
+  it("P19:YPJ-266 库缺字段按默认展开(Switch 开)", async () => {
+    route({ [PROJECT]: () => PROJECT_DTO() });
+    setup();
+    const sw = (await waitFor(() =>
+      screen.getByLabelText(t.settings.ganttCompletedExpanded),
+    )) as HTMLInputElement;
+    await waitFor(() => expect(sw.checked).toBe(true));
+  });
+
   it("P12:缺省预估区:档位/单位显示回退,偏移只留数字", async () => {
     route({ [PROJECT]: () => PROJECT_DTO() });
     setup();

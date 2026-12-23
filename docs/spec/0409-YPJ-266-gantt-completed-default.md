@@ -66,3 +66,19 @@
 - [ ] 存量项目迁移后为默认展开(按 D1 结论)
 - [ ] api.http 补 settings 用例;甘特 SRS §10.6 增补一行
 - [ ] 后端 `gradle build` + 相关集成测试绿;前端 tsc/format/visual-lint/npm test 绿
+## As-built(2026-12-24 编码完成)
+
+**落点**:
+
+- 迁移 `V114__project_gantt_collapse_completed.sql`:`project.gantt_collapse_completed boolean not null default false`(存量一并切默认展开,按 D1)。
+- 后端:`Entities.Project` 加字段;`ProjectDto` 加 `ganttCollapseCompleted`(默认 false);`UpdateProjectSettingsRequest` 加 `Boolean?`(null=不改);`updateSettings` copy 一句。
+- 前端:设置中枢「基本」分区(ProjectSettingsPanel)加 Switch `setting-gantt-completed-expanded`,**UI 正向「默认展开」/ 落库取反**;`useGanttData` 增 `collapseCompleted: boolean|null`(null=设置未到达);甘特 page 用 `useEffect` + `ref` 只应用一次初值(后续 reload 不覆盖用户手动开合)。
+- SRS §10.6 改写为"项目级可配";api.http 增 PATCH 用例(断言 200 + 字段 false)。
+
+**实现期决定的细节**:
+
+1. `collapseCompleted` 用 `boolean|null` 而非 `boolean` —— 否则无法区分"设置未到达"与"到达且为 false",会在设置到达时把用户已手动展开的状态错误重置。单测覆盖 null 首帧。
+2. e2e 既有 helper `expandCompleted` 改为**按按钮文本判定**(`▶` 才点开)—— 默认展开后原实现"总是点一次"会把已展开的收起,连带打断所有 FINAL 断言用例(本票必须同步修,否则既有 20+ 用例全红)。
+3. YPJ-245 的"FINAL 默认收起"用例改为断言新的默认(展开)→ 手动收起 → 再展开三段。
+
+**验证(开发侧)**:后端 `:api:test --tests project.*` 绿、`:api:integrationTest --tests project.*` 绿(含 V114 迁移);前端 `npm test` **1510 绿**、`tsc` 0、`visual-lint` 6/6、ratio 3231/220 = 14.69 PASS。e2e(gantt.spec 含新用例)交 QA 跑。

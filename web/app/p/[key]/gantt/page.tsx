@@ -13,7 +13,7 @@ import {
 } from "@mui/material";
 import { PageShell } from "@/components/PageShell";
 import { useParams } from "next/navigation";
-import { useRef, useState, useCallback } from "react";
+import { useRef, useState, useCallback, useEffect } from "react";
 import { t } from "@/lib/texts";
 import { DateInput } from "@/components/DateInput";
 
@@ -39,7 +39,8 @@ import { flagBandHeight } from "./components/MilestoneLines";
 export default function GanttPage() {
   const { key } = useParams<{ key: string }>();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  // YPJ-245(SRS §10.6):已完成折叠组,默认收起(会话态,不持久)
+  // YPJ-245(SRS §10.6):已完成折叠组;YPJ-266(spec 0409)初值改读**项目级设置**
+  //   (用户当次手动开合仍走会话态,不回写项目设置)
   const [showCompleted, setShowCompleted] = useState(false);
   const [showUnscheduled, setShowUnscheduled] = useState(false);
   // v2 工况:zoom(pxPerDay,null=自适应全区间)+ 视点日(日窗预设/今日的中心)+ 滚动位,sessionStorage 持久化
@@ -84,7 +85,16 @@ export default function GanttPage() {
     borrowAnchorOf,
     tiers,
     reload,
+    collapseCompleted,
   } = useGanttData(key, scope, scopeIds);
+
+  // YPJ-266(spec 0409):项目设置到达后应用一次初值(之后用户手动开合不被 reload 覆盖)
+  const completedInitRef = useRef(false);
+  useEffect(() => {
+    if (collapseCompleted === null || completedInitRef.current) return;
+    completedInitRef.current = true;
+    setShowCompleted(!collapseCompleted);
+  }, [collapseCompleted]);
 
   // YPJ-209(spec 0404 §4):拖拽松手 PATCH → warnings/错误 toast(PATCH 失败抛错 → PlanBar 回弹)
   const [toast, setToast] = useState<{

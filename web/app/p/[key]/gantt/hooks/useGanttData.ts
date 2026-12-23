@@ -26,6 +26,10 @@ export function useGanttData(key: string, scope: string, scopeIds: string[]) {
     map: Map<string, number>;
     count: number;
   }>({ map: new Map(), count: 0 });
+  /** YPJ-266(spec 0409):甘特「已完成组」默认收起(项目级;null = 项目设置尚未到达) */
+  const [collapseCompleted, setCollapseCompleted] = useState<boolean | null>(
+    null,
+  );
 
   // 范围二级选项(group/milestone/release;列表 API 均返回裸数组)。ms/rel 取全 DTO(YPJ-221 竖线旗标复用同一响应)
   const [groupOpts, setGroupOpts] = useState<
@@ -64,6 +68,8 @@ export function useGanttData(key: string, scope: string, scopeIds: string[]) {
         defaultStartOffsetMinutes: number | null;
         /** spec 0165:底色浓淡档输入(响应已含,零后端改动) */
         statuses: { name: string; statusType: string; position: number }[];
+        /** YPJ-266(spec 0409):已完成组默认收起(缺字段按展开) */
+        ganttCollapseCompleted?: boolean;
       }>(`/api/projects/${key}`),
     ]);
     if (seq !== loadSeqRef.current) return; // 已有更新的范围请求,丢弃过期响应
@@ -85,6 +91,7 @@ export function useGanttData(key: string, scope: string, scopeIds: string[]) {
     ]);
     const act = (proj.statuses ?? []).filter((s) => s.statusType === "ACTIVE");
     setTiers({ map: activeTierMap(act), count: act.length });
+    setCollapseCompleted(proj.ganttCollapseCompleted ?? false);
   }, [key, scope, scopeIds]);
 
   useEffect(() => {
@@ -144,5 +151,7 @@ export function useGanttData(key: string, scope: string, scopeIds: string[]) {
     tiers,
     /** YPJ-209:拖拽松手成功后重取(§5 零新增 API,PATCH 后走原加载路径) */
     reload: load,
+    /** YPJ-266(spec 0409):甘特已完成组默认收起(项目级) */
+    collapseCompleted,
   };
 }
