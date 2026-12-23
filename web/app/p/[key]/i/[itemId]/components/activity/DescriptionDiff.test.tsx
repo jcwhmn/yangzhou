@@ -9,7 +9,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DescriptionDiff } from "./DescriptionDiff";
 import { makeActivity } from "../testUtils";
 
-/** spec 0402(YPJ-634)DD1–DD5:折叠不泄全文 / 展开 ±N 行 diff / 恢复带 oldValue / 取消不调 / 失败红字 */
+/** spec 0402(YPJ-634)DD1–DD5 + spec 0410(YPJ-653)DD6–DD7:
+ *  折叠不泄全文 / 展开 ±N 行 diff / 恢复带 oldValue / 取消不调 / 失败红字 /
+ *  **恢复入口只在展开后出现、文案「回到这次修改之前」** */
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -20,6 +22,17 @@ describe("DescriptionDiff", () => {
     kind: "description_changed",
     oldValue: "旧段落\n共同行",
     newValue: "新段落\n共同行",
+  });
+
+  it("DD6(YPJ-653):折叠态不出现恢复按钮;展开后才出现", () => {
+    render(<DescriptionDiff entry={entry} onRestore={async () => {}} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    fireEvent.click(screen.getByText(/描述已修改/));
+    expect(
+      screen.getByRole("button", { name: "回到这次修改之前" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByText(/描述已修改/));
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("DD1:折叠时不出现 old/new 全文,只显示 ±N 行", () => {
@@ -41,20 +54,22 @@ describe("DescriptionDiff", () => {
     expect(screen.queryByTestId("description-diff")).toBeNull();
   });
 
-  it("DD3:恢复此版本 → confirm 后 onRestore 收到 oldValue;取消不调", async () => {
+  it("DD3:点「回到这次修改之前」→ confirm 后 onRestore 收到 oldValue;取消不调", async () => {
     const onRestore = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
     const { rerender } = render(
       <DescriptionDiff entry={entry} onRestore={onRestore} />,
     );
-    fireEvent.click(screen.getByText("恢复此版本"));
+    fireEvent.click(screen.getByText(/描述已修改/));
+    fireEvent.click(screen.getByText("回到这次修改之前"));
     await waitFor(() =>
       expect(onRestore).toHaveBeenCalledWith("旧段落\n共同行"),
     );
 
+    // rerender 不重置 open 状态:展开态仍在,直接点取消路径
     vi.mocked(globalThis.confirm).mockReturnValue(false);
     rerender(<DescriptionDiff entry={entry} onRestore={onRestore} />);
-    fireEvent.click(screen.getByText("恢复此版本"));
+    fireEvent.click(screen.getByText("回到这次修改之前"));
     expect(onRestore).toHaveBeenCalledTimes(1);
   });
 
@@ -62,7 +77,8 @@ describe("DescriptionDiff", () => {
     const onRestore = vi.fn().mockRejectedValue(new Error("net"));
     vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
     render(<DescriptionDiff entry={entry} onRestore={onRestore} />);
-    fireEvent.click(screen.getByText("恢复此版本"));
+    fireEvent.click(screen.getByText(/描述已修改/));
+    fireEvent.click(screen.getByText("回到这次修改之前"));
     await waitFor(() =>
       expect(screen.getByText("恢复失败,请重试")).toBeTruthy(),
     );
@@ -84,7 +100,7 @@ describe("DescriptionDiff", () => {
     expect(screen.getByText(/\+1 −0 行/)).toBeTruthy();
     fireEvent.click(screen.getByText(/描述已修改/));
     expect(screen.getByText("(此版本之前为空)")).toBeTruthy();
-    fireEvent.click(screen.getByText("恢复此版本"));
+    fireEvent.click(screen.getByText("回到这次修改之前"));
     expect(onRestore).toHaveBeenCalledWith("");
   });
 });

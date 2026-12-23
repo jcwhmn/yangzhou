@@ -670,6 +670,14 @@ export const t = {
       m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`,
   },
   activity: {
+    /** YPJ-653(spec 0410):描述历史恢复的入口文案——恢复的是「这次修改之前」的内容(oldValue),故不写「版本」 */
+    restoreBefore: "回到这次修改之前",
+    restoreConfirm: "回到这次修改之前?当前未保存的描述编辑将被覆盖",
+    restoreBusy: "恢复中…",
+    restoreFailed: "恢复失败,请重试",
+    diffSummary: (added: number, removed: number) =>
+      `描述已修改(+${added} −${removed} 行)`,
+    diffEmptyBefore: "(此版本之前为空)",
     created: "创建",
     status_changed: "状态变更",
     title_changed: "标题变更",
