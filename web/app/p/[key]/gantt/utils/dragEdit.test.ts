@@ -54,13 +54,15 @@ describe("dragEdit", () => {
   });
 
   it("TC-A4 stretchDates:左端钳 ≤ due,右端钳 ≥ start,只发改动字段", () => {
-    // 右移左端 10 天 → 越过 due,钳到 due
+    // 右移左端 10 天 → 越过 due,钳到 due(due 同发原值,防后端按 Estimate 重铺)
     expect(stretchDates(leaf(), "start", 10)).toEqual({
       startDate: "2026-12-05",
+      dueDate: "2026-12-05",
     });
     // 左移左端 2 天
     expect(stretchDates(leaf(), "start", -2)).toEqual({
       startDate: "2026-11-29",
+      dueDate: "2026-12-05",
     });
     // 右端左移 10 天 → 越过 start,钳到 start
     expect(stretchDates(leaf(), "due", -10)).toEqual({

@@ -3,15 +3,16 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { apiCall, apiCreateItem } from "./support/helpers";
 
-/** 日粒度刻度间距 = 当前 pxPerDay(拖拽日对齐的换算基准)。 */
-async function dayPxOf(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const row = document.querySelector('[data-testid="gantt-row-day"]');
-    if (!row || row.children.length < 2) return 0;
-    const l = (el: Element) =>
-      parseFloat((el as HTMLElement).style.left || "0");
-    return l(row.children[1]) - l(row.children[0]);
-  });
+/** 目标条统一跨度:start T09:00 → due T18:00,20 天 9 小时 = 489h。
+ *  用条宽反推 pxPerDay(width×24/489):比读表头刻度稳——窄数据集下可能没有 day 行(QA 首轮 5 条全栽在这);
+ *  20 天跨度同时保证条宽足够放进两端 8px 热区、拖拽像素不超视口。 */
+const SPAN_H = 20 * 24 + 9;
+const ppdFrom = (width: number) => (width * 24) / SPAN_H;
+
+/** 撑宽轴的背景票(2031-01-01 → 2031-06-30):把 fit 压到 ~5–10 px/天,
+ *  否则 3 天数据集 fit 到几百 px/天,拖 2 天就飞出屏幕。 */
+async function widenAxis(key: string) {
+  await seedItem(key, "E2E 轴撑宽", "2031-01-01", "2031-06-30");
 }
 
 async function seedItem(
@@ -51,7 +52,7 @@ async function openGantt(page: Page, key: string, title: string) {
 async function drag(page: Page, x0: number, y: number, dx: number) {
   await page.mouse.move(x0, y);
   await page.mouse.down();
-  const steps = 6;
+  const steps = 8;
   for (let i = 1; i <= steps; i++) {
     await page.mouse.move(x0 + (dx * i) / steps, y);
   }
@@ -62,21 +63,22 @@ test("E1 拖条身平移:两端同移、Estimate 不变(YPJ-209)", async ({
   page,
   projectKey,
 }) => {
+  await widenAxis(projectKey);
   const { id, number } = await seedItem(
     projectKey,
     "E2E 拖拽平移",
-    "2031-01-06T09:00",
-    "2031-01-08T18:00",
+    "2031-02-03T09:00",
+    "2031-02-23T18:00",
   );
   await openGantt(page, projectKey, "E2E 拖拽平移");
-  const ppd = await dayPxOf(page);
-  expect(ppd).toBeGreaterThan(4);
 
   const bar = page.getByTestId(`gantt-bar-${number}`);
   const box = (await bar.boundingBox())!;
+  const ppd = ppdFrom(box.width);
+  expect(ppd).toBeGreaterThan(4);
   await drag(page, box.x + box.width / 2, box.y + box.height / 2, 2 * ppd);
 
-  // UI:条整体右移 2 天
+  // UI:条整体右移
   await expect
     .poll(async () => (await bar.boundingBox())!.x, { timeout: 10_000 })
     .toBeGreaterThan(box.x + ppd);
@@ -88,8 +90,8 @@ test("E1 拖条身平移:两端同移、Estimate 不变(YPJ-209)", async ({
     estimateValue: number | null;
     estimateUnit: string | null;
   }>("GET", `/api/items/${id}`);
-  expect(after.startDate).toBe("2031-01-08T09:00");
-  expect(after.dueDate).toBe("2031-01-10T18:00");
+  expect(after.startDate).toBe("2031-02-05T09:00");
+  expect(after.dueDate).toBe("2031-02-25T18:00");
   expect(after.estimateValue).toBe(3);
   expect(after.estimateUnit).toBe("hour");
 });
@@ -98,18 +100,19 @@ test("E2 拖右端改 due:due 变、反推 Estimate 带 warnings toast(YPJ-209)"
   page,
   projectKey,
 }) => {
+  await widenAxis(projectKey);
   const { id, number } = await seedItem(
     projectKey,
     "E2E 拖拽拉伸",
-    "2031-02-03T09:00",
-    "2031-02-05T18:00",
+    "2031-03-03T09:00",
+    "2031-03-23T18:00",
   );
   await openGantt(page, projectKey, "E2E 拖拽拉伸");
-  const ppd = await dayPxOf(page);
-  expect(ppd).toBeGreaterThan(4);
 
   const bar = page.getByTestId(`gantt-bar-${number}`);
   const box = (await bar.boundingBox())!;
+  const ppd = ppdFrom(box.width);
+  expect(ppd).toBeGreaterThan(4);
   expect(box.width).toBeGreaterThan(30); // 两端 8px 热区需条够宽
   // 右端热区:条右边界内 4px
   await drag(page, box.x + box.width - 4, box.y + box.height / 2, ppd);
@@ -121,51 +124,58 @@ test("E2 拖右端改 due:due 变、反推 Estimate 带 warnings toast(YPJ-209)"
     "GET",
     `/api/items/${id}`,
   );
-  expect(after.startDate).toBe("2031-02-03T09:00"); // 左端不动
-  expect(after.dueDate).toBe("2031-02-06T18:00");
+  expect(after.startDate).toBe("2031-03-03T09:00"); // 左端不动
+  expect(after.dueDate).toBe("2031-03-24T18:00");
 });
 
 test("E3 拖左端越界钳制:start 不越过 due(YPJ-209)", async ({
   page,
   projectKey,
 }) => {
+  await widenAxis(projectKey);
   const { id, number } = await seedItem(
     projectKey,
     "E2E 拖拽钳制",
-    "2031-03-03T09:00",
-    "2031-03-05T18:00",
+    "2031-04-01T09:00",
+    "2031-04-21T18:00",
   );
   await openGantt(page, projectKey, "E2E 拖拽钳制");
-  const ppd = await dayPxOf(page);
-  expect(ppd).toBeGreaterThan(4);
 
   const bar = page.getByTestId(`gantt-bar-${number}`);
   const box = (await bar.boundingBox())!;
+  const ppd = ppdFrom(box.width);
+  expect(ppd).toBeGreaterThan(4);
   expect(box.width).toBeGreaterThan(30);
-  // 左端热区 + 拖 6 天(远超 2 天跨度)→ 钳到 due 当日
-  await drag(page, box.x + 4, box.y + box.height / 2, 6 * ppd);
+  // 左端热区 + 拖 25 天(超过 20 天跨度)→ 钳到 due 当日
+  await drag(page, box.x + 4, box.y + box.height / 2, 25 * ppd);
 
-  const after = await apiCall<{ startDate: string; dueDate: string }>(
-    "GET",
-    `/api/items/${id}`,
-  );
-  expect(after.dueDate).toBe("2031-03-05T18:00");
-  expect(after.startDate).toBe("2031-03-05T18:00"); // 钳制:同日合法
+  // PATCH 异步:轮询服务端真值(直接读会赢在请求还没回来的时窗口上)
+  await expect
+    .poll(
+      async () => {
+        const it = await apiCall<{ startDate: string; dueDate: string }>(
+          "GET",
+          `/api/items/${id}`,
+        );
+        return `${it.startDate}|${it.dueDate}`;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe("2031-04-21T18:00|2031-04-21T18:00"); // 钳制:同日合法
 });
 
 test("E4 Esc 取消拖拽:日期不变、无 PATCH(YPJ-209)", async ({
   page,
   projectKey,
 }) => {
+  await widenAxis(projectKey);
   const { id, number } = await seedItem(
     projectKey,
     "E2E 拖拽取消",
-    "2031-04-07T09:00",
-    "2031-04-09T18:00",
+    "2031-05-05T09:00",
+    "2031-05-25T18:00",
   );
   await openGantt(page, projectKey, "E2E 拖拽取消");
-  const ppd = await dayPxOf(page);
-  expect(ppd).toBeGreaterThan(4);
 
   let patched = false;
   page.on("request", (r) => {
@@ -175,12 +185,14 @@ test("E4 Esc 取消拖拽:日期不变、无 PATCH(YPJ-209)", async ({
 
   const bar = page.getByTestId(`gantt-bar-${number}`);
   const box = (await bar.boundingBox())!;
+  const ppd = ppdFrom(box.width);
+  expect(ppd).toBeGreaterThan(4);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(
     box.x + box.width / 2 + 2 * ppd,
     box.y + box.height / 2,
-    { steps: 6 },
+    { steps: 8 },
   );
   await page.keyboard.press("Escape");
   await page.mouse.up();
@@ -189,17 +201,18 @@ test("E4 Esc 取消拖拽:日期不变、无 PATCH(YPJ-209)", async ({
     "GET",
     `/api/items/${id}`,
   );
-  expect(after.startDate).toBe("2031-04-07T09:00");
-  expect(after.dueDate).toBe("2031-04-09T18:00");
+  expect(after.startDate).toBe("2031-05-05T09:00");
+  expect(after.dueDate).toBe("2031-05-25T18:00");
   expect(patched).toBe(false);
 });
 
 test("E5 PATCH 失败回弹 + 错误提示(YPJ-209)", async ({ page, projectKey }) => {
+  await widenAxis(projectKey);
   const { id, number } = await seedItem(
     projectKey,
     "E2E 拖拽失败",
-    "2031-05-05T09:00",
-    "2031-05-07T18:00",
+    "2031-06-02T09:00",
+    "2031-06-22T18:00",
   );
   await page.route("**/api/items/*", async (route) => {
     if (route.request().method() === "PATCH")
@@ -211,11 +224,11 @@ test("E5 PATCH 失败回弹 + 错误提示(YPJ-209)", async ({ page, projectKey 
     return route.continue();
   });
   await openGantt(page, projectKey, "E2E 拖拽失败");
-  const ppd = await dayPxOf(page);
-  expect(ppd).toBeGreaterThan(4);
 
   const bar = page.getByTestId(`gantt-bar-${number}`);
   const box = (await bar.boundingBox())!;
+  const ppd = ppdFrom(box.width);
+  expect(ppd).toBeGreaterThan(4);
   await drag(page, box.x + box.width / 2, box.y + box.height / 2, 2 * ppd);
 
   await expect(page.getByTestId("gantt-drag-toast")).toBeVisible({
@@ -225,5 +238,5 @@ test("E5 PATCH 失败回弹 + 错误提示(YPJ-209)", async ({ page, projectKey 
   const afterBox = (await bar.boundingBox())!;
   expect(Math.abs(afterBox.x - box.x)).toBeLessThan(2);
   const after = await apiCall<{ startDate: string }>("GET", `/api/items/${id}`);
-  expect(after.startDate).toBe("2031-05-05T09:00");
+  expect(after.startDate).toBe("2031-06-02T09:00");
 });

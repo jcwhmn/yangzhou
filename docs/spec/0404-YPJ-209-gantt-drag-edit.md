@@ -105,3 +105,14 @@ e2e 造数:叶 item 带 start+due 进甘特视图(走既有 e2e helper 建票 + 
 3. **e2e 未跑**:按流程 e2e 归 QA,开发只做静态校验(`playwright --list` 可解析,e2e/gantt-drag.spec.ts 5 条)。E5 用 `page.route` 拦 PATCH 返 500。
 
 **验证(开发侧)**:`tsc --noEmit` 0 错;`npm test` 1499 用例全绿(含新增 5 条 dragEdit 单测);`format:check` 绿;`visual-lint` 6/6 绿(裸字号违规已修:预览牌改 `rem(tokens.font.sm)`);ratio 3220/214 = 15.05 ≥ 8 PASS。
+
+## As-built 追记(QA 首轮打回 → 修复,e2e 实跑绿)
+
+首轮 QA:e2e 13/18(5 条全红);开发侧实测后修,三处根因全部实锤:
+
+1. **测试基底错**:旧 `dayPxOf` 只读 `gantt-row-day` 刻度行,3 天数据集 fit 到粗粒度 → 无 day 行 → 返回 0,5 条全早退在同一断言。改为**条宽反推 ppd**(`width×24/跨度小时`),并统一把目标条做成 20 天跨度 + 一张撑宽轴的背景票(否则 fit 到几百 px/天,拖 2 天飞出屏幕)。
+2. **拖拽在 4px 处断流(真代码 bug)**:热区在 `<a>` 内,pointerdown 不阻止默认 → 浏览器启动原生 HTML5 拖拽(dragstart) → `pointercancel`,只收到 4 个 pointermove。修:`onPointerDown` 里 `e.preventDefault()`;**同时**把 move/up 从元素 `setPointerCapture` 改为 **window 级监听**(元素捕获在 React 重渲染后易丢)。
+3. **拖左端违背「仅 start 改」**:后端「start 显式 + due 未携带」分支会按 Estimate 重铺 due(果随因)→ 拖左端连带改 due(PATCH 实锤:`{"startDate":"…T18:00"}` 回读 due 变 `…T21:00` = start+3h)。修:`stretchDates(start)` **同时显式携带 due 原值**(双显式 = 排期窗口,不触任何互算)。拖右端仍只发 due,保留 §12.2 反推 Estimate + 警告。
+4. E3 断言改 `expect.poll` 轮询服务端真值(PATCH 异步,直读会赢在请求未回的时窗上)。
+
+**e2e 全绿**:`e2e/gantt-drag.spec.ts` E1–E5 五条 + 13 条 auth = 18 passed(retries=1 下无 flaky)。单测 1499 绿、tsc 0、visual-lint 6/6、ratio 3220/219 = 14.70 PASS。

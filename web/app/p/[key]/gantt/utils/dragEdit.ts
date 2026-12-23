@@ -44,7 +44,9 @@ export function shiftDates(
   };
 }
 
-/** 拉伸单端:start 钳 ≤ due,due 钳 ≥ start(同日合法,不越界抖动)。只发改动字段。 */
+/** 拉伸单端:start 钳 ≤ due,due 钳 ≥ start(同日合法,不越界抖动)。
+ *  start 端必须**同时显式带 due 原值**:后端「start 显式 + due 未携带」会按 Estimate 重铺 due(果随因),
+ *  那样拖左端会连带改 due,违背 spec 0404 §4「仅 start 改」。双显式 = 排期窗口,不触任何互算。 */
 export function stretchDates(
   r: GanttRow,
   edge: "start" | "due",
@@ -53,7 +55,10 @@ export function stretchDates(
   if (r.startDate === null || r.dueDate === null) return null;
   if (edge === "start") {
     const next = addDays(r.startDate, days);
-    return { startDate: next > r.dueDate ? r.dueDate : next };
+    return {
+      startDate: next > r.dueDate ? r.dueDate : next,
+      dueDate: r.dueDate,
+    };
   }
   const next = addDays(r.dueDate, days);
   return { dueDate: next < r.startDate ? r.startDate : next };

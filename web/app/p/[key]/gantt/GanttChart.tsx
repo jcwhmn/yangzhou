@@ -98,24 +98,63 @@ export function GanttChart({
   ) => Promise<void>;
   onDragError: (message: string) => void;
 }) {
-  // YPJ-209:拖拽态只存一个(单指针);days = 日对齐后的整数天偏移
+  // YPJ-209:拖拽态存 ref(move/up 走 window 级监听,不依赖 setPointerCapture ——
+  //  实测捕获在 React 重渲染后丢失,拖到第 5 个 pointermove 事件流就断)e2e 实锤。
+  const dragRef = useRef<{
+    r: GanttRow;
+    edge: DragEdge;
+    startX: number;
+    days: number;
+  } | null>(null);
   const [drag, setDrag] = useState<{
     itemId: string;
     edge: DragEdge;
     days: number;
-    startX: number;
   } | null>(null);
   const skipClickRef = useRef(false); // 拖拽结束后的那次 click 不发导航
 
-  // Esc 取消拖拽(回弹原位,不发请求)
+  // move/up/Esc 全部挂 window:指针离开条/行重渲染/节点替换都不影响•
   useEffect(() => {
-    if (!drag) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDrag(null);
+    const onMove = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const days = offsetDays(e.clientX - d.startX, axis.pxPerDay);
+      if (days === d.days) return;
+      d.days = days;
+      setDrag({ itemId: d.r.itemId, edge: d.edge, days });
     };
+    const finish = (days: number, cancel: boolean) => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      setDrag(null);
+      if (!d || cancel || days === 0) return; // Esc / 点选:不提交
+      const patch =
+        d.edge === "body"
+          ? shiftDates(d.r, days)
+          : stretchDates(d.r, d.edge, days);
+      if (!patch) return;
+      skipClickRef.current = true;
+      onDragCommit(d.r, patch).catch((err: unknown) =>
+        onDragError(err instanceof Error ? err.message : "保存失败"),
+      );
+    };
+    const onUp = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      finish(offsetDays(e.clientX - d.startX, axis.pxPerDay), false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && dragRef.current) finish(0, true);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [drag]);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [axis.pxPerDay, onDragCommit, onDragError]);
 
   const renderGanttRow = (r: GanttRow) => {
     const isFinal = r.statusType === "FINAL";
@@ -317,7 +356,7 @@ export function GanttChart({
                             const rect =
                               e.currentTarget.getBoundingClientRect();
                             const x = e.clientX - rect.left;
-                            // 卪端 8px 热区;条太窄(<24px)时只允许拖身(否则无法平移)
+                            // 两端 8px 热区;条太窄(<24px)时只允许拖身(否则无法平移)
                             const edge: DragEdge =
                               rect.width < 24
                                 ? "body"
@@ -326,48 +365,16 @@ export function GanttChart({
                                   : x >= rect.width - 8
                                     ? "due"
                                     : "body";
-                            e.currentTarget.setPointerCapture(e.pointerId);
-                            setDrag({
-                              itemId: r.itemId,
+                            dragRef.current = {
+                              r,
                               edge,
-                              days: 0,
                               startX: e.clientX,
-                            });
-                          }
-                        : undefined
-                    }
-                    onPointerMove={
-                      draggable && myDrag !== null
-                        ? (e) => {
-                            const days = offsetDays(
-                              e.clientX - myDrag.startX,
-                              axis.pxPerDay,
-                            );
-                            if (days !== myDrag.days)
-                              setDrag({ ...myDrag, days });
-                          }
-                        : undefined
-                    }
-                    onPointerUp={
-                      draggable && myDrag !== null
-                        ? (e) => {
-                            const days = offsetDays(
-                              e.clientX - myDrag.startX,
-                              axis.pxPerDay,
-                            );
-                            setDrag(null);
-                            if (days === 0) return; // 点选,不进拖拽语义
-                            const patch =
-                              myDrag.edge === "body"
-                                ? shiftDates(r, days)
-                                : stretchDates(r, myDrag.edge, days);
-                            if (!patch) return;
-                            skipClickRef.current = true;
-                            onDragCommit(r, patch).catch((err: unknown) =>
-                              onDragError(
-                                err instanceof Error ? err.message : "保存失败",
-                              ),
-                            );
+                              days: 0,
+                            };
+                            setDrag({ itemId: r.itemId, edge, days: 0 });
+                            // 关键:热区在 <a> 内,不阻默认会在拖几像素后启动原生拖拽(HTML5 dragstart)
+                            // → pointercancel → 事件流断在第一个 8px 内(e2e 实锤:只收到 4 个 pointermove)
+                            e.preventDefault();
                           }
                         : undefined
                     }
