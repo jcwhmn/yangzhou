@@ -24,6 +24,8 @@ export function row(over: Partial<GanttRow> = {}): GanttRow {
     actualStart: null,
     actualEnd: null,
     anchorDate: null,
+    statusPosition: 0,
+    boardOrder: null,
     assigneeName: null,
     checklistDone: null,
     checklistTotal: null,

@@ -92,6 +92,15 @@ Authorization: Bearer {{token}}
 GET {{host}}/api/projects/{{pkey}}/gantt?scope=all
 Authorization: Bearer {{token}}
 
+> {%
+    // YPJ-324(spec 0407):行含看板序排序输入(statusPosition / boardOrder),前端「按看板顺序串联」用
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.rows.length > 0, "rows 不应为空");
+    const r0 = response.body.rows[0];
+    client.assert(typeof r0.statusPosition === "number", "statusPosition 应为数字,实际 " + JSON.stringify(r0.statusPosition));
+    client.assert(r0.boardOrder === null || typeof r0.boardOrder === "number", "boardOrder 应为 number|null");
+%}
+
 ### [YPJ-636/spec 0141 修订] board 范围:命中行的离板子票不再跟随(父命中、子无组籍 → 只见父)——节内自建专用项目,不碰全局 fixture
 POST {{host}}/api/projects
 Authorization: Bearer {{token}}

@@ -102,3 +102,25 @@ const rowsShown = chainOn
 - [ ] 全程零写入:无 PATCH、无依赖边新增(请求级断言)
 - [ ] 甘特 SRS 增补条目(§6.2 锚来源 + 新开关小节)
 - [ ] 单测 TC1–TC4、e2e E1–E3 全绿;tsc / format / visual-lint / ratio 绿
+## As-built(2026-12-24 编码完成)
+
+按拍板:全部照 §9 建议 → **D1 甲**(虚拟锚只补 `anchorDate` 为 null 的行)、**D2 跨父树**、**D3 跳过无结束行沿用上一个锚**、**D4 接受未排期副作用**、**D5 不画虚拟连线**。
+
+**落点**:
+
+- `web/.../gantt/utils/boardChain.ts`(新):`boardChainOrder`(列序 → 列内序 → 编号)、`planEndOf`(due → start+Estimate 铺算 → start → null)、`virtualAnchors`(线性链)、`withChainAnchors`(只补 null)。
+- `types.ts`:`GanttRow` 增 `statusPosition: number` + `boardOrder: number | null`;`fixtures.ts` / `components/testUtils.ts` 同步(`mockXxx(over)` 惯例)。
+- `page.tsx`:`rowsShown = useMemo(() => chain ? withChainAnchors(rows, wd) : rows)` → 喂 `useGanttInteraction` / `useEnvelope` / `useTimelineScale`;关链时**返回原数组引用**(零开销、零对象重建)。
+- 开关:`FormControlLabel + Switch`,`data-testid="gantt-board-chain"`,label「按看板顺序串联」;持久化直接读写 `gantt.view.chain`(不动 `useGanttInteraction.saveView` 签名)。
+- 后端:`GanttRowDto` 增 `statusPosition`(状态 position,缺省 0)/`boardOrder`(`board_item_order.position`,null=未排过);`ProjectService` 注入 `BoardItemOrderRepository`,在 gantt 里**一次批量查询**(`findByItemObjectIdIn(keep)`,空集短路防空 IN);零写路径。
+- SRS:§5.1 补「依赖锚来源 + 虚拟链锚」段;§10.7 工具栏补开关条目。
+- api.http:`GET /gantt?scope=all` 追加断言(行含 `statusPosition` 数字、`boardOrder` 为 number|null)。
+
+**实现期决定**:
+
+1. `boardOrder` 是**列内稀疏值**,跨列不可比 → 排序必须带列序复合(spec §3 已写;单测 TC1 锁死"跨列按 statusPosition")。
+2. 虚拟锚 = 前一行的**计划结束字符串**(`yyyy-MM-ddTHH:mm`),与后端 `anchorDate` 同格式(`LocalDateTime.toString()`),前端 `parseLocal` 直接兼容。
+3. 无计划结束的行**不推进链**(D3):下一个仍接上一个有效结束,而不是断链。
+
+**验证(开发侧)**:`boardChain` 单测 5 条(TC1–TC4b)绿;前端 `npm test` **1501 绿**;`tsc` 0;`visual-lint` 6/6;后端 `:api:compileKotlin/compileTestKotlin` 绿、`:api:test project.*` 绿、`:api:integrationTest *Gantt*/*Board*` 绿。
+**e2e 未本地跑**:用例在 `web/e2e/gantt-chain.spec.ts`(E1/E2),需 QA 重建 8082 栈(后端新增 `statusPosition`/`boardOrder` 字段,旧镜像没有)。
