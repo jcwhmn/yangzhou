@@ -376,6 +376,13 @@ class ProjectService(
         )
         val blocked = depSnapshot.blockedIds
         val anchors = depSnapshot.anchors
+        // YPJ-260(spec 0408):FS 箭头数据——两端都在本次 rows 内的依赖(复用同一份依赖行快照,零额外查询)
+        val dependencyScopeIds = matched // resolveScope 已返回 UUID 集合
+        val dependencies =
+            itemDependencies
+                .findByItemObjectIdIn(dependencyScopeIds.toList())
+                .filter { it.itemObjectId in dependencyScopeIds && it.dependsOnItemObjectId in dependencyScopeIds }
+                .map { GanttDependency(fromItemId = it.dependsOnItemObjectId, toItemId = it.itemObjectId) }
         val byId = all.associateBy { it.objectId }
         val now = LocalDateTime.now() // YPJ-208:时刻口径(spec 0138;甘特无 Clock seam,页面级展示容忍)
 
@@ -496,7 +503,13 @@ class ProjectService(
             listOf(row) + walk(item.objectId)
         }
 
-        return GanttDto(rows = walk(null)) // walk 只经过可见树(byParentKept),无需再过滤
+        // walk 只经过可见树(byParentKept),无需再过滤;YPJ-260:依赖边只留两端都在渲染行内的
+        val rows = walk(null)
+        val renderedIds = rows.mapNotNull { it.itemId }.toSet()
+        return GanttDto(
+            rows = rows,
+            dependencies = dependencies.filter { it.fromItemId in renderedIds && it.toItemId in renderedIds },
+        )
     }
 
     /** spec 0141:范围 → 命中 item objectId 集;board 复用看板口径,group 多选并集,milestone/release 取挂接表。 */
@@ -565,7 +578,13 @@ class ProjectService(
 
     data class GanttPrevSegment(val startedAt: String, val endedAt: String)
 
-    data class GanttDto(val rows: List<GanttRow>)
+    /** spec 0408:FS 依赖边(from=前置 dependsOn,to=后继);仅含两端都在本次 rows 内的依赖 */
+    data class GanttDependency(val fromItemId: UUID, val toItemId: UUID)
+
+    data class GanttDto(
+        val rows: List<GanttRow>,
+        val dependencies: List<GanttDependency> = emptyList(),
+    )
 
     /** YPJ-40 方案 A:默认规则按语义推导(branch→首个非 start、pr_open→次个非 start(无则不种=人管)、pr_merged→首个 final、unmerged 恒不种);标准 V7 五列下与旧按名映射结果一致。 */
     private fun seedDefaultRules(projectId: UUID, saved: List<Status>) {

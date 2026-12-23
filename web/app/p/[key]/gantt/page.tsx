@@ -83,6 +83,7 @@ export default function GanttPage() {
     relOpts,
     groupStartOf,
     borrowAnchorOf,
+    dependencies,
     tiers,
     reload,
     collapseCompleted,
@@ -401,6 +402,7 @@ export default function GanttPage() {
               descendantsOf={descendantsOf}
               groupStartOf={groupStartOf}
               borrowAnchorOf={borrowAnchorOf}
+              dependencies={dependencies}
               xOf={xOf}
               xOfT={xOfT}
               xEndOf={xEndOf}
