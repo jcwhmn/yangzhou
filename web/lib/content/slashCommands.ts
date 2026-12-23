@@ -105,11 +105,22 @@ function pickAndInsert(editor: Editor, kind: "image" | "file"): void {
     void upload(file)
       .then((a) => {
         const url = mdEscapeUrl(attachmentRefUrlFromUpload(a));
-        const text =
-          kind === "image"
-            ? `![${file.name.replaceAll("]", ")")}](${url})`
-            : url;
-        editor.chain().focus().insertContent({ type: "text", text }).run();
+        if (kind === "image") {
+          // A181:图片必须是真节点——纯文本 `![alt](url)` 会被序列化器转义成 `\![...]` 落库即碎
+          const node = editor.schema.nodes.image?.create({
+            src: url,
+            alt: file.name,
+          });
+          editor
+            .chain()
+            .focus()
+            .insertContent(
+              node ?? { type: "text", text: `![${file.name}](${url})` },
+            )
+            .run();
+          return;
+        }
+        editor.chain().focus().insertContent({ type: "text", text: url }).run();
       })
       .catch(() => {
         window.alert(t.markdown.uploadFailed);

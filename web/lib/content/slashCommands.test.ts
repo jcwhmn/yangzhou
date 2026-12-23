@@ -517,7 +517,7 @@ describe("图片/附件命令(spec 0401 S2)", () => {
     expect(e.state.doc.textContent).toBe("");
   });
 
-  it("图片:上传成功 → 光标处插 ![文件名](规范URL)", async () => {
+  it("图片:上传成功 → 光标处插 image 节点,getMarkdown 回 `![文件名](规范URL)`(A181:必须真节点)", async () => {
     const e = createHeadlessEditor("前");
     e.commands.focus("end");
     slashStorage(e).upload = async () => ({
@@ -531,7 +531,9 @@ describe("图片/附件命令(spec 0401 S2)", () => {
     const el = input();
     el.onchange?.call(el, new Event("change"));
     await vi.waitFor(() => {
-      expect(e.state.doc.textContent).toBe(
+      const found = e.state.doc.descendants?.((n) => n.type.name === "image");
+      void found;
+      expect(e.getMarkdown()).toBe(
         "前![截图.png](/api/items/22222222-2222-2222-2222-222222222222/attachments/11111111-1111-1111-1111-111111111111)",
       );
     });

@@ -95,8 +95,9 @@ export default function DescriptionEditor({
         class: "yz-desc-editor",
         "aria-label": t.markdown.editorLabel,
       },
-      // SRS §6.5:标题封顶 h3(其余 style/class/id/on*/iframe/meta 由 schema 天然剥离)
-      transformPastedHTML: (html) => html.replace(/<(\/?)h[4-6]\b/gi, "<$1h3"),
+      // SRS §6.5:标题封顶 h3;裸 img 剥除(粘贴网页图不属于附件链路,外部 src 会被内容校验拒收)——其余 style/class/id/on*/iframe/meta 由 schema 天然剥离
+      transformPastedHTML: (html) =>
+        html.replace(/<img\b[^>]*>/gi, "").replace(/<(\/?)h[4-6]\b/gi, "<$1h3"),
       handlePaste: (_view, event) => {
         const files = event.clipboardData?.files;
         if (files && files.length > 0 && onPasteFiles) {

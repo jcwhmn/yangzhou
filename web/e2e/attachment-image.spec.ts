@@ -42,10 +42,13 @@ test("slash /图片:选文件上传 → 描述插内联引用 → 保存后渲�
     buffer: Buffer.from(PIXEL, "base64"),
   });
 
-  // 上传完成 → 光标处插入 ![文件名](规范URL);触发串 /图片 已被引擎删除
-  await expect(ed).toContainText("![e2e-pixel.png](/api/items/", {
-    timeout: 20_000,
-  });
+  // 上传完成 → 光标处插 image 节点(A181:真节点才能 roundtrip);触发串 /图片 已被引擎删除
+  const imgInEditor = ed.locator("img[alt='e2e-pixel.png']");
+  await expect(imgInEditor).toHaveAttribute(
+    "src",
+    /\/api\/items\/[0-9a-f-]{36}\/attachments\/[0-9a-f-]{36}$/,
+    { timeout: 20_000 },
+  );
   await expect(ed).not.toContainText("/图片");
 
   await page.getByRole("button", { name: "保存", exact: true }).first().click();
