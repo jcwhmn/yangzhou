@@ -53,12 +53,12 @@ test("slash /图片:选文件上传 → 描述插内联引用 → 保存后渲�
 
   await page.getByRole("button", { name: "保存", exact: true }).first().click();
   const preview = page.getByTestId("markdown-body").first();
+  // 渲染层两跳:img src 是 presigned(A181 三轮返工),正文存储仍是规范 URL
+  await expect(
+    preview.getByRole("img", { name: "e2e-pixel.png" }),
+  ).toBeVisible();
   const img = preview.getByRole("img", { name: "e2e-pixel.png" });
-  await expect(img).toBeVisible();
-  await expect(img).toHaveAttribute(
-    "src",
-    /\/api\/items\/[0-9a-f-]{36}\/attachments\/[0-9a-f-]{36}$/,
-  );
+  await expect(img).not.toHaveAttribute("src", /attachments/);
 });
 
 // As-built(Runner 首轮实锤):后端内容校验(content-policy.attachmentImagePattern)只放行规范形态,

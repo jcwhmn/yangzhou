@@ -380,21 +380,17 @@ describe("MarkdownBody img(spec 0401)", () => {
   const ITEM = "22222222-2222-2222-2222-222222222222";
   const ATT = "11111111-1111-1111-1111-111111111111";
 
-  it("I1:规范引用 URL(相对形态)→ 内联 <img>,src/alt 原样", () => {
+  it("I1:规范引用 URL(相对形态)→ 两跳解析 presigned 后内联 <img>,alt 原样", async () => {
     render(
       <MarkdownBody
         {...props({ text: `![截图](/api/items/${ITEM}/attachments/${ATT})` })}
       />,
     );
-    const img = document.querySelector("img");
-    expect(img).not.toBeNull();
-    expect(img?.getAttribute("src")).toBe(
-      `/api/items/${ITEM}/attachments/${ATT}`,
-    );
-    expect(img?.getAttribute("alt")).toBe("截图");
+    const img = await screen.findByRole("img", { name: "截图" });
+    expect(img.getAttribute("src")).toBe("http://x/presigned");
   });
 
-  it("I2:规范引用 URL(带 origin)→ 内联 <img>", () => {
+  it("I2:规范引用 URL(带 origin)→ 同样内联", async () => {
     render(
       <MarkdownBody
         {...props({
@@ -402,7 +398,7 @@ describe("MarkdownBody img(spec 0401)", () => {
         })}
       />,
     );
-    expect(document.querySelector("img")).not.toBeNull();
+    await screen.findByRole("img", { name: "图" });
   });
 
   it("I3:外链图片不加载,降级为链接文本(D4)", () => {
@@ -412,7 +408,7 @@ describe("MarkdownBody img(spec 0401)", () => {
     expect(a.getAttribute("href")).toBe("https://a.b/p.png");
   });
 
-  it("I4:data: URI 被 sanitize 剥 src → 纯 alt 文本,无链接无破图", () => {
+  it("I4:data: URI 被 sanitize 剥 → 纯 alt 文本,无链接无破图", () => {
     render(
       <MarkdownBody
         {...props({ text: "![贴图](data:image/png;base64,AAAA)" })}
@@ -423,14 +419,32 @@ describe("MarkdownBody img(spec 0401)", () => {
     expect(screen.getByText("贴图")).toBeTruthy();
   });
 
-  it("I5:加载失败(onerror)→ 降级为 alt 链接文本", () => {
+  it("I5a:解析失败(onGetUrl reject,已删/无权)→ 降级为 alt 链接(href=规范引用)", async () => {
+    const onGetUrl = vi.fn().mockRejectedValue(new Error("403"));
+    render(
+      <MarkdownBody
+        {...props({
+          text: `![截图](/api/items/${ITEM}/attachments/${ATT})`,
+          onGetUrl,
+        })}
+      />,
+    );
+    await vi.waitFor(() => {
+      const a = screen.getByRole("link", { name: "截图" });
+      expect(a.getAttribute("href")).toBe(
+        `/api/items/${ITEM}/attachments/${ATT}`,
+      );
+    });
+  });
+
+  it("I5b:加载失败(onerror,presigned 过期等)→ 同路降级", async () => {
     render(
       <MarkdownBody
         {...props({ text: `![截图](/api/items/${ITEM}/attachments/${ATT})` })}
       />,
     );
-    fireEvent.error(document.querySelector("img") as HTMLImageElement);
-    expect(document.querySelector("img")).toBeNull();
+    const img = await screen.findByRole("img", { name: "截图" });
+    fireEvent.error(img);
     const a = screen.getByRole("link", { name: "截图" });
     expect(a.getAttribute("href")).toBe(
       `/api/items/${ITEM}/attachments/${ATT}`,

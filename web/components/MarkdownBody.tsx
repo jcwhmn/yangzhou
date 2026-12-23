@@ -99,9 +99,34 @@ function AttachmentLink({ attachmentId }: { attachmentId: string }) {
   );
 }
 
-/** YPJ-621(spec 0401)内联附件图:src 直取规范引用 URL(302);加载失败(已删/无权)降级 alt 链接文本,不裸破图(§4 真值表 2 行) */
-function InlineImage({ src, alt }: { src: string; alt: string }) {
+/** YPJ-621(spec 0401)内联附件图:A181 三轮返工——302 规范引用路由要 JWT,`<img src>` 带不了 Authorization →
+ *  改两跳:onGetUrl(带鉴权)解析 presigned 再设 src(616 缩略图同款);正文存储仍是规范 URL,仅浏览器渲染 src 不同。
+ *  解析失败(已删/无权)降级 alt 链接文本;加载失败(onerror)同路(§4 真值表 2 行)。 */
+function InlineImage({
+  src,
+  alt,
+  attachmentId,
+}: {
+  src: string;
+  alt: string;
+  attachmentId: string;
+}) {
+  const { onGetUrl } = useContext(LeafCtx);
+  const [resolved, setResolved] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    onGetUrl(attachmentId)
+      .then((u) => {
+        if (alive) setResolved(u);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [attachmentId, onGetUrl]);
   if (failed)
     return (
       <Box
@@ -114,10 +139,11 @@ function InlineImage({ src, alt }: { src: string; alt: string }) {
         {alt || t.markdown.imageBlocked}
       </Box>
     );
+  if (!resolved) return null;
   return (
     <Box
       component="img"
-      src={src}
+      src={resolved}
       alt={alt}
       loading="lazy"
       onError={() => setFailed(true)}
@@ -314,7 +340,11 @@ const components = {
       // YPJ-621(spec 0401):src 命中规范附件引用 URL → 内联 <img>(302 直取);data:/javascript: 已被 sanitize 剥 src 走下方 span 分支
       if (REF_HREF_RE.test(src))
         return (
-          <InlineImage src={src} alt={typeof alt === "string" ? alt : ""} />
+          <InlineImage
+            src={src}
+            alt={typeof alt === "string" ? alt : ""}
+            attachmentId={REF_HREF_RE.exec(src)![1]}
+          />
         );
       // 外链/非法 src 保持 D4:降级为链接文本,不加载(spec 0401 §1 不做外链代理)
       return (
