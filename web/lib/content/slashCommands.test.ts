@@ -517,6 +517,25 @@ describe("图片/附件命令(spec 0401 S2)", () => {
     expect(e.state.doc.textContent).toBe("");
   });
 
+  it("文件取消(files 空):不上传不插内容", () => {
+    const upload = vi.fn();
+    const e = createHeadlessEditor("");
+    slashStorage(e).upload = upload as never;
+    const orig = document.createElement.bind(document);
+    let captured: HTMLInputElement | null = null;
+    vi.spyOn(document, "createElement").mockImplementation((tag) => {
+      const el = orig(tag);
+      if (tag === "input" && !captured) captured = el as HTMLInputElement;
+      return el;
+    });
+    const cmd = builtinCommands.find((c) => c.id === "image")!;
+    cmd.build(e.chain(), e);
+    Object.defineProperty(captured, "files", { get: () => [] });
+    captured!.onchange?.call(captured!, new Event("change"));
+    expect(upload).not.toHaveBeenCalled();
+    expect(e.state.doc.textContent).toBe("");
+  });
+
   it("图片:上传成功 → 光标处插 image 节点,getMarkdown 回 `![文件名](规范URL)`(A181:必须真节点)", async () => {
     const e = createHeadlessEditor("前");
     e.commands.focus("end");

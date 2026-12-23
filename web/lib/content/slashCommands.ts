@@ -107,17 +107,12 @@ function pickAndInsert(editor: Editor, kind: "image" | "file"): void {
         const url = mdEscapeUrl(attachmentRefUrlFromUpload(a));
         if (kind === "image") {
           // A181:图片必须是真节点——纯文本 `![alt](url)` 会被序列化器转义成 `\![...]` 落库即碎
-          const node = editor.schema.nodes.image?.create({
+          // (descriptionExtensions 恒含 image 节点,无 fallback 分支)
+          const node = editor.schema.nodes.image!.create({
             src: url,
             alt: file.name,
           });
-          editor
-            .chain()
-            .focus()
-            .insertContent(
-              node ?? { type: "text", text: `![${file.name}](${url})` },
-            )
-            .run();
+          editor.chain().focus().insertContent(node).run();
           return;
         }
         editor.chain().focus().insertContent({ type: "text", text: url }).run();
