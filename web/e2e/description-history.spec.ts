@@ -48,9 +48,12 @@ test("634 活动流描述变更折叠 diff + 恢复此版本", async ({ page }) 
 
   // 恢复此版本 → 描述回到 old_value(=第一版正文),活动流多一条
   await page.getByRole("button", { name: "恢复此版本" }).first().click();
+  // 恢复后:描述只读区回到目标版本;旧展开的 diff 因 key 未变保持展开(合法 UI 态),整页 count 0 不可用
   await expect(
     page.getByTestId("markdown-body").getByText(/^第一版正文$/),
   ).toBeVisible();
-  await expect(page.getByText("第二版追加")).toHaveCount(0);
+  await expect(
+    page.getByTestId("markdown-body").getByText("第二版追加"),
+  ).toHaveCount(0);
   await expect(folded).toHaveCount(3);
 });
