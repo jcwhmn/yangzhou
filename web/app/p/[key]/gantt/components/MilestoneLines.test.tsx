@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MilestoneLines } from "./MilestoneLines";
+import { MilestoneLines, flagBandHeight } from "./MilestoneLines";
 import { ms, rel, xOf } from "./testUtils";
 import type { MilestoneMarker, ReleaseMarker } from "../types";
 
@@ -172,5 +172,34 @@ describe("MilestoneLines", () => {
     expect(
       container.querySelector('[data-testid="gantt-rel-line-r1"]'),
     ).toBeTruthy();
+  });
+
+  it("ML11:flagBandHeight —— 0/1/2/3 层;无 marker 0;轴外不占带(YPJ-406+0370)", () => {
+    expect(flagBandHeight([], [], xOf, DEC)).toBe(0);
+    expect(flagBandHeight([ms({ milestoneId: "m1" })], [], xOf, DEC)).toBe(20);
+    expect(
+      flagBandHeight(
+        [ms({ milestoneId: "m1", targetDate: "2026-12-03" })],
+        [rel({ releaseId: "r1", targetDate: "2026-12-03" })],
+        xOf,
+        DEC,
+      ),
+    ).toBe(40);
+    expect(
+      flagBandHeight(
+        ["m1", "m2", "m3", "m4"].map((id) => ms({ milestoneId: id })),
+        [],
+        xOf,
+        DEC,
+      ),
+    ).toBe(60); // 上限 3 层,第 4 个只出线仍不超高
+    expect(
+      flagBandHeight(
+        [ms({ milestoneId: "m1", targetDate: "2026-10-18" })], // 轴外(YPJ-378)
+        [],
+        xOf,
+        DEC,
+      ),
+    ).toBe(0);
   });
 });
