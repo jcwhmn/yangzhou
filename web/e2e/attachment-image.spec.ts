@@ -18,12 +18,19 @@ test("slash /图片:选文件上传 → 描述插内联引用 → 保存后渲�
   const itemId = await apiCreateItem(projectKey, "621 slash 图片", {
     description: "",
   });
-  // presign PUT 直传 rustfs:CORS 白名单不含 e2e 前端口 → 浏览器预检 403,兜掉「存储直传」一跳
-  await page.route("**/yangzhou/attachments/**", (route) =>
-    route.request().method() === "PUT"
-      ? route.fulfill({ status: 200, body: "" })
-      : route.continue(),
-  );
+  // presign 直传 rustfs:CORS 白名单不含 e2e 前端口 → PUT 兑掉(200 空体,rustfs 里无对象);
+  // 因此 GET(presigned,img src)也必须兑掉返回 PNG——否则 404 触发 onerror,组件会合法降级(四轮返工实锤)
+  await page.route("**/yangzhou/attachments/**", (route) => {
+    const method = route.request().method();
+    if (method === "PUT") return route.fulfill({ status: 200, body: "" });
+    if (method === "GET")
+      return route.fulfill({
+        status: 200,
+        body: Buffer.from(PIXEL, "base64"),
+        contentType: "image/png",
+      });
+    return route.continue();
+  });
   await page.goto(`/p/${projectKey}/i/${itemId}`);
 
   await page.getByTestId("desc-edit").click();
