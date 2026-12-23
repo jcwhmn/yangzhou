@@ -199,7 +199,9 @@ class GanttApiTest : AbstractApiTest() {
         assertEquals(listOf("父", "A", "C"), gantt(""))
 
         // group 多选 g1,g2 → 并集 A,C,B + 祖先父;圈外O 仍不在(C 在 g1,YPJ-636 回归段已入组)
-        assertEquals(listOf("父", "B", "A", "C"), gantt("?scope=group&scopeIds=$g1,$g2"))
+        // YPJ-422(spec 0407):兄弟行顺序按「未排期 → 锚 → number」,此处三者皆未排期 → 回到 number 序(A<B),
+        // 即 [父, A, C, B](旧期望 [父,B,A,C] 是 422 前的排序产物,已随反向修订失效)
+        assertEquals(listOf("父", "A", "C", "B"), gantt("?scope=group&scopeIds=$g1,$g2"))
 
         // milestone 范围:挂 A → A + 祖先父
         val ms =
@@ -224,8 +226,8 @@ class GanttApiTest : AbstractApiTest() {
             .isOk()
         assertEquals(listOf("父", "A"), gantt("?scope=milestone&scopeIds=$ms"))
 
-        // all 兜底:5 行
-        assertEquals(listOf("父", "B", "A", "C", "圈外O"), gantt("?scope=all"))
+        // all 兜底:5 行;YPJ-422(spec 0407)后兄弟未排期行回到 number 序(A<B) → [父, A, C, B, 圈外O]
+        assertEquals(listOf("父", "A", "C", "B", "圈外O"), gantt("?scope=all"))
 
         // 负例:坏 scope 400 / group 无 scopeIds 400 / 坏 scopeId 404 / group 好格式不存在 404
         authed.get().uri("/api/projects/SCO/gantt?scope=foo").exchange().expectStatus().isBadRequest()

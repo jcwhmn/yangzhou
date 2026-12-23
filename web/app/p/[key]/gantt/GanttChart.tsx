@@ -2,7 +2,7 @@
 
 import { Box, Button, Chip, Tooltip, Typography } from "@mui/material";
 import Link from "next/link";
-import { type RefObject } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import {
   DAY,
   type GanttDependency,
@@ -26,6 +26,15 @@ import { MilestoneLines } from "./components/MilestoneLines";
 import DepArrows from "./components/DepArrows";
 import { buildArrows, type RowEnd } from "./utils/depsGeometry";
 import { GridLines } from "./components/GridLines";
+import {
+  canDrag,
+  offsetDays,
+  previewLabel,
+  previewOffsets,
+  shiftDates,
+  stretchDates,
+  type DragEdge,
+} from "./utils/dragEdit";
 import { type MilestoneMarker, type ReleaseMarker } from "./types";
 
 /** 甘特面板:缩放/横滚;今日线、条、状态章(YPJ-249 自 page.tsx 原样搬出,零语义变化)。
@@ -57,6 +66,8 @@ export function GanttChart({
   projectKey,
   ms,
   rel,
+  onDragCommit,
+  onDragError,
 }: {
   axis: {
     timelineW: number;
@@ -64,6 +75,8 @@ export function GanttChart({
     todayX: number;
     start: Date;
     endT: number;
+    /** YPJ-209(spec 0404):拖拽日对齐的像素/天换算 */
+    pxPerDay: number;
   };
   mainRows: GanttRow[];
   completedRows: GanttRow[];
@@ -91,11 +104,75 @@ export function GanttChart({
   projectKey: string;
   ms: MilestoneMarker[];
   rel: ReleaseMarker[];
+  /** YPJ-209(spec 0404):松手提交(失败抛错 → 回弹 + 错误 toast) */
+  onDragCommit: (
+    r: GanttRow,
+    patch: { startDate?: string; dueDate?: string },
+  ) => Promise<void>;
+  onDragError: (message: string) => void;
 }) {
   // YPJ-260(spec 0408):端点注册表——行渲染时顺序登记(坐标推算,不做 DOM 测量)
   const rowEnds: Record<string, RowEnd | undefined> = {};
   let rowCursor = 0;
   const ROW_H = 44; // 与下方行 minHeight 一致(几何推算的唯一布局假设)
+  // YPJ-209:拖拽态存 ref(move/up 走 window 级监听,不依赖 setPointerCapture ——
+  //  实测捕获在 React 重渲染后丢失,拖到第 5 个 pointermove 事件流就断)e2e 实锤。
+  const dragRef = useRef<{
+    r: GanttRow;
+    edge: DragEdge;
+    startX: number;
+    days: number;
+  } | null>(null);
+  const [drag, setDrag] = useState<{
+    itemId: string;
+    edge: DragEdge;
+    days: number;
+  } | null>(null);
+  const skipClickRef = useRef(false); // 拖拽结束后的那次 click 不发导航
+
+  // move/up/Esc 全部挂 window:指针离开条/行重渲染/节点替换都不影响•
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const days = offsetDays(e.clientX - d.startX, axis.pxPerDay);
+      if (days === d.days) return;
+      d.days = days;
+      setDrag({ itemId: d.r.itemId, edge: d.edge, days });
+    };
+    const finish = (days: number, cancel: boolean) => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      setDrag(null);
+      if (!d || cancel || days === 0) return; // Esc / 点选:不提交
+      const patch =
+        d.edge === "body"
+          ? shiftDates(d.r, days)
+          : stretchDates(d.r, d.edge, days);
+      if (!patch) return;
+      skipClickRef.current = true;
+      onDragCommit(d.r, patch).catch((err: unknown) =>
+        onDragError(err instanceof Error ? err.message : "保存失败"),
+      );
+    };
+    const onUp = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      finish(offsetDays(e.clientX - d.startX, axis.pxPerDay), false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && dragRef.current) finish(0, true);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [axis.pxPerDay, onDragCommit, onDragError]);
+
   const renderGanttRow = (r: GanttRow) => {
     const rowCenterY = rowCursor + ROW_H / 2;
     rowCursor += ROW_H;
@@ -204,6 +281,16 @@ export function GanttChart({
     const badge = offsetBadge(r);
     const badgeLeft =
       Math.max(planT !== null ? right : left + 12, act ? actRight : 0) + 6;
+    // YPJ-209(spec 0404 §3):可拖 = 叶计划条 + 非 FINAL + start/due 双有
+    const draggable = drawOwn && planIsBar && canDrag(r, hasKid(r));
+    const myDrag = drag !== null && drag.itemId === r.itemId ? drag : null;
+    const preview =
+      myDrag !== null && myDrag.days !== 0
+        ? {
+            ...previewOffsets(myDrag.edge, myDrag.days, axis.pxPerDay),
+            label: previewLabel(r, myDrag.edge, myDrag.days),
+          }
+        : { left: 0, width: 0, label: null };
     return (
       <Box
         key={r.itemId}
@@ -247,6 +334,7 @@ export function GanttChart({
             dueOnly={dueOnly}
             caseNo={caseNo}
             fillW={fillW}
+            preview={preview}
           />
           <ActualBar
             visible={act && !(doing && planIsBar)}
@@ -263,6 +351,14 @@ export function GanttChart({
           <Link
             prefetch={false}
             href={`/p/${projectKey}/i/${r.number}?from=gantt`}
+            onClick={(e) => {
+              // 拖拽结束的那次 click 只吞掉,不跳详情
+              if (skipClickRef.current) {
+                skipClickRef.current = false;
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            }}
             style={{
               position: "absolute",
               left: 0,
@@ -280,12 +376,43 @@ export function GanttChart({
                 <Tooltip title={<HoverCard r={r} wd={wd} />}>
                   <Box
                     data-testid={`gantt-hover-plan-${r.number}`}
+                    onPointerDown={
+                      draggable
+                        ? (e) => {
+                            const rect =
+                              e.currentTarget.getBoundingClientRect();
+                            const x = e.clientX - rect.left;
+                            // 两端 8px 热区;条太窄(<24px)时只允许拖身(否则无法平移)
+                            const edge: DragEdge =
+                              rect.width < 24
+                                ? "body"
+                                : x <= 8
+                                  ? "start"
+                                  : x >= rect.width - 8
+                                    ? "due"
+                                    : "body";
+                            dragRef.current = {
+                              r,
+                              edge,
+                              startX: e.clientX,
+                              days: 0,
+                            };
+                            setDrag({ itemId: r.itemId, edge, days: 0 });
+                            // 关键:热区在 <a> 内,不阻默认会在拖几像素后启动原生拖拽(HTML5 dragstart)
+                            // → pointercancel → 事件流断在第一个 8px 内(e2e 实锤:只收到 4 个 pointermove)
+                            e.preventDefault();
+                          }
+                        : undefined
+                    }
                     sx={{
                       position: "absolute",
                       left,
                       top: 5,
                       width: Math.max(width, 12),
                       height: 12,
+                      ...(draggable
+                        ? { cursor: "grab", touchAction: "none" }
+                        : {}),
                     }}
                   />
                 </Tooltip>
