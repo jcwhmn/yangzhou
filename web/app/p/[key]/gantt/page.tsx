@@ -34,6 +34,7 @@ import { statusTint } from "./statusTint";
 import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
 import { api } from "@/lib/api";
+import { flagBandHeight } from "./components/MilestoneLines";
 /** 单项目树形甘特(只读)。条 = start→due;只有 due 画里程碑菱形;今日线;未排期折叠组。 */
 export default function GanttPage() {
   const { key } = useParams<{ key: string }>();
@@ -80,6 +81,7 @@ export default function GanttPage() {
     msOpts,
     relOpts,
     groupStartOf,
+    borrowAnchorOf,
     tiers,
     reload,
   } = useGanttData(key, scope, scopeIds);
@@ -129,7 +131,7 @@ export default function GanttPage() {
     scheduled,
     completedRows,
     mainRows,
-  } = useEnvelope({ rows, wd, groupStartOf, collapsed });
+  } = useEnvelope({ rows, wd, groupStartOf, borrowAnchorOf, collapsed });
   // spec 0165 SRS §3.3:叶行底色;父行/未排期/非 item 状态行 → null(透明)。tiers 由 useGanttData 随项目拉取
   const tintOf = useCallback(
     (r: GanttRow): string | null =>
@@ -155,9 +157,15 @@ export default function GanttPage() {
       containerW,
       scrollRef,
       groupStartOf,
+      borrowAnchorOf,
       summaryOf,
       saveView,
     });
+  // YPJ-406:旗标带只在右区行区占位,左列标题面板需补同高,否则行整体下移(0158 遗留);range 同 GanttChart→MilestoneLines(spec 0370 轴外不占带)
+  const flagBandH = flagBandHeight(msOpts, relOpts, xOf, [
+    +axis.start,
+    axis.endT,
+  ]);
 
   const changeScope = (next: string) => {
     setScope(next);
@@ -352,6 +360,7 @@ export default function GanttPage() {
             <TitleColumn
               titleW={titleW}
               headerRows={axis.headerRows}
+              bandHeight={flagBandH}
               mainRows={mainRows}
               completedRows={completedRows}
               showCompleted={showCompleted}
@@ -381,6 +390,7 @@ export default function GanttPage() {
               summaryOf={summaryOf}
               descendantsOf={descendantsOf}
               groupStartOf={groupStartOf}
+              borrowAnchorOf={borrowAnchorOf}
               xOf={xOf}
               xOfT={xOfT}
               xEndOf={xEndOf}

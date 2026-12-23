@@ -123,6 +123,15 @@ export function useGanttData(key: string, scope: string, scopeIds: string[]) {
     [rowById],
   );
 
+  // YPJ-323(spec 0406):借锚的**时刻**改用页面加载时刻(now),不再用父链 startDate。
+  // 存在性仍是 groupStartOf 的判据(全链无父锚 → null → §5.4 未排期组不变)。
+  // spec 0406 §6 D2:now 取页面加载一次,滚动/缩放不产生锚跳变。
+  const [loadedAt] = useState(() => new Date().toISOString());
+  const borrowAnchorOf = useCallback(
+    (r: GanttRow): string | null => (groupStartOf(r) ? loadedAt : null),
+    [groupStartOf, loadedAt],
+  );
+
   return {
     rows,
     wd,
@@ -131,6 +140,7 @@ export function useGanttData(key: string, scope: string, scopeIds: string[]) {
     msOpts,
     relOpts,
     groupStartOf,
+    borrowAnchorOf,
     tiers,
     /** YPJ-209:拖拽松手成功后重取(§5 零新增 API,PATCH 后走原加载路径) */
     reload: load,

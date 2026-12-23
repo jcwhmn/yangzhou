@@ -161,6 +161,7 @@ export function Splitter({
 export function TitleColumn({
   titleW,
   headerRows,
+  bandHeight,
   mainRows,
   completedRows,
   showCompleted,
@@ -173,6 +174,8 @@ export function TitleColumn({
 }: {
   titleW: number;
   headerRows: HeaderRow[];
+  /** YPJ-406:右侧旗标带高度(里程碑/发布),左列补同高占位才能逐行对齐 */
+  bandHeight: number;
   mainRows: GanttRow[];
   completedRows: GanttRow[];
   showCompleted: boolean;
@@ -208,6 +211,12 @@ export function TitleColumn({
             }}
           />
         ))}
+        {bandHeight > 0 && (
+          <Box
+            data-testid="gantt-title-band-spacer"
+            sx={{ height: bandHeight }}
+          />
+        )}
         {mainRows.map((r) => (
           <TitleCell
             key={r.itemId}

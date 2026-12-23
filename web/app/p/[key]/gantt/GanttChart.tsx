@@ -48,6 +48,7 @@ export function GanttChart({
   summaryOf,
   descendantsOf,
   groupStartOf,
+  borrowAnchorOf,
   xOf,
   xOfT,
   xEndOf,
@@ -81,6 +82,8 @@ export function GanttChart({
   summaryOf: (itemId: string) => [string, string] | null;
   descendantsOf: (itemId: string) => number;
   groupStartOf: (r: GanttRow) => string | null;
+  /** YPJ-323(spec 0406):借锚时刻(页面加载 now);未开始无父锚票仍归未排期组(§5.4) */
+  borrowAnchorOf: (r: GanttRow) => string | null;
   xOf: (date: string | null) => number | null;
   xOfT: (t: number) => number;
   xEndOf: (due: string | null) => number | null;
@@ -177,7 +180,8 @@ export function GanttChart({
         : null);
     const offMs = (pullDefault?.offMin ?? 0) * 60_000;
     const startAnchor = r.startDate ?? r.anchorDate ?? null;
-    const gS = groupStartOf(r);
+    // YPJ-323(spec 0406):未开始票的缺省锚时刻 = now(+偏移),不再是父链 startDate
+    const gS = borrowAnchorOf(r);
     const caseNo =
       !estH && startAnchor === null
         ? 1
