@@ -73,6 +73,7 @@ type Props = Parameters<typeof CommentsTab>[0];
 
 function setup(over: Partial<Props> = {}) {
   const props: Props = {
+    projectKey: "YPJ",
     comments: [],
     attachments: [],
     newComment: "",

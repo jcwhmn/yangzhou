@@ -11,6 +11,7 @@ function setup(value = "# 标题\n\n正文段落") {
   const onSave = vi.fn();
   const utils = render(
     <DescriptionEditor
+      projectKey="YPJ"
       value={value}
       onUpdate={onUpdate}
       onCancel={onCancel}
@@ -187,6 +188,7 @@ describe("DescriptionEditor", () => {
     const onUpdate = vi.fn();
     const { container } = render(
       <DescriptionEditor
+        projectKey="YPJ"
         value=""
         onUpdate={onUpdate}
         onCancel={vi.fn()}

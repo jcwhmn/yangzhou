@@ -98,9 +98,11 @@ class NotificationService(
         mentioned.forEach { save(it, item, KIND_MENTIONED, actorMemberObjectId, null, excerpt) }
     }
 
+    /** spec 0400(YPJ-619):稳定 token(@{uuid}) ∪ legacy(@显示名) —— 同一人只留一条(Set 去重)。 */
     private fun mentionIds(item: Item, body: String): Set<UUID> {
-        val workspace = projects.findByObjectId(item.projectObjectId)?.workspaceObjectId ?: return emptySet()
-        return extractMentions(body, members.findByWorkspaceObjectId(workspace))
+        val stable = yangzhou.markdown.MentionCodec.ids(body)
+        val workspace = projects.findByObjectId(item.projectObjectId)?.workspaceObjectId ?: return stable
+        return stable + extractMentions(body, members.findByWorkspaceObjectId(workspace))
     }
 
     /** spec 0247 D3(2026-12-06 拍板):被升为顶层的子条目——只通知该条目负责人(creator/评论者不惊动),自己操作自己就跳过。 */

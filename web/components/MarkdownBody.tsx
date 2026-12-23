@@ -24,6 +24,12 @@ import {
   resolveItemRefs,
   type ResolvedItemRef,
 } from "@/lib/itemRefs";
+import {
+  collectMentionIds,
+  MENTION_UNKNOWN,
+  parseMentions,
+  resolveMentions,
+} from "@/lib/mentions";
 import { markdownSanitizeSchema } from "@/lib/markdownSanitize";
 import { t } from "@/lib/texts";
 
@@ -45,12 +51,15 @@ const LeafCtx = createContext<{
   attachments: { attachmentId: string; filename: string }[];
   /** spec 0395:已解析 Item 引用(key → 标题/状态);未命中 = 纯文本降级 */
   refs: Map<string, ResolvedItemRef>;
+  /** spec 0400:已解析提及(id → 显示名);未命中 = @未知成员 */
+  mentions: Map<string, string>;
 }>({
   onGetUrl: async () => {
     throw new Error("no attachment context");
   },
   attachments: [],
   refs: new Map(),
+  mentions: new Map(),
 });
 /** 标题 slug 去重计数(每次渲染一份) */
 const SlugCtx = createContext<Map<string, number>>(new Map());
@@ -101,7 +110,27 @@ function AttachmentLink({ attachmentId }: { attachmentId: string }) {
 
 /** 纯文本叶子:文本原样 / 通用 URL 可点 / 规范附件 URL 显文件名点击打开;文本段内的 `KEY-编号` 引用升级为链接(§3.1) */
 function RefText({ value }: { value: string }) {
-  const { refs } = useContext(LeafCtx);
+  const { refs, mentions } = useContext(LeafCtx);
+  /** 文本段内再切提及(spec 0400):已解析 → @显示名;未命中 → @未知成员 */
+  const mentionNodes = (text: string): ReactNode[] =>
+    parseMentions(text).map((seg, i) => {
+      if (seg.kind === "text")
+        return <span key={`m${i}`}>{itemRefs(seg.value)}</span>;
+      return (
+        <Box
+          key={`m${i}`}
+          component="span"
+          sx={{
+            color: "primary.main",
+            bgcolor: "action.hover",
+            borderRadius: 1,
+            px: 0.5,
+          }}
+        >
+          @{mentions.get(seg.id) ?? MENTION_UNKNOWN}
+        </Box>
+      );
+    });
   /** 文本段内切的引用:已解析 → 链接;未解析 → 原样纯文本 */
   const itemRefs = (text: string): ReactNode[] =>
     parseItemRefs(text).map((seg, i) => {
@@ -130,7 +159,8 @@ function RefText({ value }: { value: string }) {
   return (
     <>
       {parseAttachmentRefs(value).map((s, i) => {
-        if (s.kind === "text") return <span key={i}>{itemRefs(s.value)}</span>;
+        if (s.kind === "text")
+          return <span key={i}>{mentionNodes(s.value)}</span>;
         if (s.kind === "url")
           return (
             <Box
@@ -341,18 +371,38 @@ export const MarkdownBody = memo(function MarkdownBody({
 
   // spec 0395(YPJ-620):整块文本的引用键合计一次批量解析(§3.3);未回前纯文本,回后就地升级
   const [refs, setRefs] = useState<Map<string, ResolvedItemRef>>(new Map());
+  const [mentions, setMentions] = useState<Map<string, string>>(new Map());
   useEffect(() => {
     if (plainText) return;
     const keys = collectRefKeys(text);
-    if (keys.length === 0) return;
+    if (keys.length > 0) {
+      let alive = true;
+      void resolveItemRefs(keys, (ks) =>
+        api<ResolvedItemRef[]>("/api/item-refs/resolve", {
+          method: "POST",
+          body: JSON.stringify({ keys: ks }),
+        }),
+      ).then((m) => {
+        if (alive) setRefs(m);
+      });
+      return () => {
+        alive = false;
+      };
+    }
+  }, [text, plainText]);
+  // spec 0400(YPJ-619):提及批量解析,同一文本一次请求
+  useEffect(() => {
+    if (plainText) return;
+    const ids = collectMentionIds(text);
+    if (ids.length === 0) return;
     let alive = true;
-    void resolveItemRefs(keys, (ks) =>
-      api<ResolvedItemRef[]>("/api/item-refs/resolve", {
+    void resolveMentions(ids, (ks) =>
+      api<Record<string, string>>("/api/mentions/resolve", {
         method: "POST",
-        body: JSON.stringify({ keys: ks }),
+        body: JSON.stringify({ ids: ks }),
       }),
     ).then((m) => {
-      if (alive) setRefs(m);
+      if (alive) setMentions(m);
     });
     return () => {
       alive = false;
@@ -381,6 +431,7 @@ export const MarkdownBody = memo(function MarkdownBody({
           }),
         attachments: attachments ?? [],
         refs,
+        mentions,
       }}
     >
       <SlugCtx.Provider value={slugs}>

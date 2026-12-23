@@ -319,6 +319,68 @@ class NotificationApiTest : AbstractApiTest() {
         assertEquals(0, (rows[0]["c"] as Number).toInt())
     }
 
+    // spec 0400(YPJ-619):稳定 token @{uuid} —— 改名不影响,且与 legacy 并存只发一条
+    @Test
+    fun `评论 @{uuid} 稳定 token - 被提及者只收一条 mentioned,legacy 并存不重复`() {
+        val authed = bootstrapAndAuth()
+        authed
+            .post()
+            .uri("/api/members")
+            .body(mapOf("displayName" to "稳定提及"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+        val target = jdbc.queryForList("select object_id, display_name from member").first { it["display_name"] == "稳定提及" }
+        val targetId = target["object_id"].toString()
+
+        createProject(authed, "CHF")
+        addPoolMember(authed, "CHF", targetId)
+        val itemId = createItem(authed, "CHF", "x")["itemId"].asText()
+        authed
+            .post()
+            .uri("/api/items/$itemId/comments")
+            .body(mapOf("body" to "请看 @{$targetId} 与 @稳定提及 两处"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+
+        val rows = jdbc.queryForList(
+            "select kind from notification where recipient_member_object_id = '$targetId' and kind in ('commented','mentioned')",
+        )
+        assertEquals(1, rows.size, "同一人两处提及只应一条通知,实际 $rows")
+        assertEquals("mentioned", rows[0]["kind"])
+    }
+
+    @Test
+    fun `评论 @{uuid} 在代码块内不算提及`() {
+        val authed = bootstrapAndAuth()
+        authed
+            .post()
+            .uri("/api/members")
+            .body(mapOf("displayName" to "稳定提及二"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+        val target = jdbc.queryForList("select object_id, display_name from member").first { it["display_name"] == "稳定提及二" }
+        val targetId = target["object_id"].toString()
+
+        createProject(authed, "CHG")
+        addPoolMember(authed, "CHG", targetId)
+        val itemId = createItem(authed, "CHG", "x")["itemId"].asText()
+        authed
+            .post()
+            .uri("/api/items/$itemId/comments")
+            .body(mapOf("body" to "```\n@{$targetId}\n```\n行内 `@{$targetId}`"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+
+        val rows = jdbc.queryForList(
+            "select count(*) as c from notification where recipient_member_object_id = '$targetId' and kind = 'mentioned'",
+        )
+        assertEquals(0, (rows[0]["c"] as Number).toInt())
+    }
+
     private fun unreadCount(authed: org.springframework.test.web.servlet.client.RestTestClient): Int = json
         .readTree(
             authed
