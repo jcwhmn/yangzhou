@@ -93,7 +93,11 @@ function pickAndInsert(editor: Editor, kind: "image" | "file"): void {
   if (!upload) return;
   const input = document.createElement("input");
   input.type = "file";
+  // 游离 input 在 Chrome 不弹选择框(Playwright filechooser 也拦不到)→ 挂 DOM,选完清场
+  input.style.display = "none";
+  document.body.appendChild(input);
   input.onchange = () => {
+    input.remove();
     const file = input.files?.[0];
     if (!file) return;
     void upload(file)
