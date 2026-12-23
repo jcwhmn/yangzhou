@@ -40,7 +40,18 @@ web/app/p/[key]/gantt/hooks/useEnvelope.ts
   visit(): 删「有子 → 递归并 continue(跳过自己)」分支,改为
            「每访问一行先 consider 该行自有元素(抽 considerRow),有子再递归」
   summaryOf(itemId): 先 consider 自身行(需 rowById 查 rows),再 visit 子
-web/app/p/[key]/gantt/GanttChart.tsx / useTimelineScale.ts / 排序代码:零改动(三处同源)
+web/app/p/[key]/gantt/GanttChart.tsx / useTimelineScale.ts:零改动(消费 summaryOf 同源)
+
+backend/api/src/main/kotlin/yangzhou/api/business/project/ProjectService.kt
+  ganttWalkOrder.subtreeMinOf: 删「kids.isEmpty() 才收自有」分支 → 每行都收自有(排序锚口径对齐)
+backend/api/src/test/kotlin/yangzhou/api/business/project/GanttRowOrderTest.kt: 3 条旧断言语义反转 + 1 条新增
+```
+
+> **As-built 纠正(2026-12-26 读码):** 票面写「纯前端,排序代码零改动」——**实锤不成立**。排序锚由后端
+> `ganttWalkOrder` 计算(前端 GanttChart/useTimelineScale 只消费 summaryOf)。不改后端则验收「排序锚随包络前移」
+> 无法达成,故本票含后端改动(唯一 api 模块改动,**无契约/schema 变化**:纯排序函数内部口径)。
+
+```
 ```
 
 ## 6. 实现前子项分析(票面要求的三个待定)
@@ -53,7 +64,7 @@ web/app/p/[key]/gantt/GanttChart.tsx / useTimelineScale.ts / 排序代码:零改
 
 | 切片 | 内容 | 验证 |
 |---|---|---|
-| S1 | `useEnvelope` 收集规则 + 单测(真值表 9 行选关键 5 条) | `npm test` |
+| S1 | `useEnvelope` 收集规则 + 单测(真值表 9 行选关键 5 条);**后端** `ganttWalkOrder` 同口径 + `GanttRowOrderTest` 反转 | `npm test` + `gradle test` |
 | S2 | SRS §4.3 / §7.2 / §8.2 / 附录 A 规则 1-2 / §15.1 两条 + 修订记录(标注「反向修订 2026-11-21」) | 文档自检 |
 | S3 | 存量父行带日期票的目测(条变宽、排序可能前移) | **manual test**(QVRunner 转人工) |
 
