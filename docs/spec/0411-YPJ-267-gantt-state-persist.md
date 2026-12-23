@@ -1,0 +1,82 @@
+# spec 0411 — YPJ-267 甘特视图状态持久化(对齐表格 YPJ-127 模式)
+
+## 1. 目的与范围
+
+用户 2026-11-26 拍板:表格视图状态可存储(YPJ-127),甘特也要。现状甘特是 **sessionStorage 单键 + 无 key 的 localStorage 单例**,换项目互相覆盖、关标签页即丢。
+
+**做**:把甘特视图状态改为 **按项目 key 的 localStorage**(与 YPJ-127 完全同模式),覆盖 scope/scopeIds、缩放 ppd、视点日 center、滚动位、标题列宽、已完成折叠(用户开合)、看板串联开关;旧键一次性迁移。
+**不做**:服务端具名保存视图(那是 YPJ-228,复用 ProjectView;两票边界见 §7);跨设备同步(本地存储天然不行,账号级另票);视图分享。
+
+## 2. 现状盘点(实锤)
+
+| 状态 | 现键 | 存储 | 问题 |
+|---|---|---|---|
+| scope / scopeIds / zoom / center / scroll / chain | `gantt.view`(sessionStorage) | 会话级 | 关标签页丢;多标签页各自一份 |
+| ppd | `yz-gantt-ppd`(localStorage) | **无项目 key** | 换项目沿用上一项目的缩放 |
+| 标题列宽 | `yz-gantt-title-w`(localStorage) | **无项目 key** | 同上 |
+| 已完成折叠 `showCompleted` | React state | 内存 | 刷新即回项目默认(spec 0409) |
+
+YPJ-127(表格)模式:`localStorage` + `yz-table-<field>:<projectKey>` 四键 + 选中视图 id;具名视图才走服务端 `/views`。
+
+## 3. 目标键表(与 127 同构)
+
+| 状态 | 新键 | 类型 |
+|---|---|---|
+| 视口与范围 | `yz-gantt-view:<key>` | JSON `{ zoom, center, scroll, scope, scopeIds, chain, showCompleted }` |
+| 缩放密度 | `yz-gantt-ppd:<key>` | number |
+| 标题列宽 | `yz-gantt-title-w:<key>` | number |
+
+`showCompleted` 语义:**用户手动开合的覆盖值**;缺省(未手动动过)= `null` → 回退项目设置 `ganttCollapseCompleted`(spec 0409),即票面「已完成折叠项目选项联动」。
+
+## 4. 读写真值表
+
+| 场景 | 行为 |
+|---|---|
+| 首访项目(无新键) | 读旧键(sessionStorage `gantt.view` / 无 key 的 ppd、title-w)作为一次性回退 → 立即写新键;**旧键不回删**(只停止写,保留作考古) |
+| 已有新键 | 以新键为准,旧键完全不读 |
+| 状态变化(切范围/缩放/滚动/改列宽/开合已完成/开关串联) | 写对应新键(防抖或不防抖见 D3) |
+| 换项目(`/p/OTHER/gantt`) | 各项目独立,互不覆盖 |
+| localStorage 不可用(隐私模式) | 全程静默降级为内存态(逐处 try/catch,现状即如此) |
+| `showCompleted` 为 null | 用项目设置默认(0409) |
+| 用户手动开合后 | 写入布尔覆盖值,此后以覆盖值为准(项目设置改动不再影响该项目) |
+
+## 5. 实现落点
+
+1. `web/app/p/[key]/gantt/types.ts`:键构造器 `ganttLs(key)` → `{ view, ppd, titleW }`(集中一处,禁止散写字符串)。
+2. `page.tsx`:savedView/savedPpd 读取改用新键(旧键回退一次);`chain` / `showCompleted` 的写入口改写到 `yz-gantt-view:<key>`。
+3. `hooks/useGanttInteraction.ts`:`saveView` 写 localStorage 新键(仍由 zoom/center/scope/scopeIds 触发);标题列宽读写换键。
+4. `hooks/useTimelineScale.ts`:ppd 读写换键(它目前直用 `PPD_LS`)。
+5. `hooks/useGanttData.ts`:无改动(设置默认值仍走服务端)。
+
+## 6. 测试矩阵
+
+| # | 层 | 动作 → 断言 |
+|---|---|---|
+| T1 | 单测 | `ganttLs("A")` 与 `ganttLs("B")` 键不同且形状如 §3 |
+| T2 | 单测 | 首访无新键、旧键有值 → 读到旧值并且新键被写入(迁移一次) |
+| T3 | 单测 | 已有新键 + 旧键不同值 → 以新键为准(旧键不覆盖) |
+| T4 | 单测 | `showCompleted` null → 用项目设置;有覆盖值 → 忽略设置 |
+| E1 | e2e | 项目 A 缩放/切范围后刷新 → 保持;切到项目 B → B 用自己的(不串);回 A 仍是 A 的设置 |
+| E2 | e2e | 手动收起已完成 → 刷新仍收起;项目设置改默认 → 该项目保持用户覆盖值 |
+| M1 | manual | 隐私模式下页面不报错、状态退化为会话内有效 |
+
+## 7. 与 YPJ-228 的边界(避免重复做)
+
+- **本票(267)**:当前视图状态的**自动记忆**,本地、单机、无需命名。
+- **YPJ-228**:**具名保存视图**(服务端 ProjectView,`kind=gantt`),可命名/复用/跨设备。
+- 267 的键结构刻意与 228 的视图字段名对齐(`scope`/`scopeIds`/`zoom`/`center`/`chain`),使 228 实现时可直接把本地态「另存为视图」。
+
+## 8. 开放决策(有歧义处,请复核)
+
+- **D1 存储位置**:按票面「对齐 YPJ-127 模式」取**本地 localStorage 按项目 key**(127 无账号级部分)。若你想要账号级(跟人不跟机器),那是服务端字段,量级更大,建议并入 YPJ-228。
+- **D2 旧键处置**:一次性回退迁移、**不回删**(无破坏风险);旧 sessionStorage 不再写。
+- **D3 滚动位是否持久**:建议**持久**(现有 session 行为已存,降级为 localStorage 只是延长生命周期);备选:不存(避免"打开就跳到上次滚动位"的意外)。
+- **D4 标题列宽/ppd 迁移到按项目后,存量用户的全局值**:会以"当前项目首访"身份迁移一次(即第一个打开的项目继承旧全局值,其余项目回默认)。这是可接受的近似,若你要求"所有项目都继承旧值",需额外一次性广播迁移(不推荐)。
+
+## 9. 验收标准
+
+- [ ] 三键按项目独立;刷新/重开标签页保持
+- [ ] 旧键迁移一次且不回删;已有新键时不读旧键
+- [ ] `showCompleted` 覆盖值与项目设置(spec 0409)联动符合 §4
+- [ ] localStorage 不可用时不报错
+- [ ] T1–T4 + E1/E2 绿;tsc / format / visual-lint / npm test / ratio 绿
