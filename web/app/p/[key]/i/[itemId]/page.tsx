@@ -1142,6 +1142,7 @@ export default function ItemDetailPage() {
               ) : (
                 <DescEditorBoundary onError={() => setDescBroken(true)}>
                   <DescriptionEditor
+                    projectKey={key}
                     value={description}
                     onUpdate={onDescUpdate}
                     onCancel={cancelDescEdit}
@@ -1268,6 +1269,7 @@ export default function ItemDetailPage() {
 
           {tab === 0 && (
             <CommentsTab
+              projectKey={key}
               comments={comments}
               attachments={attachments}
               newComment={newComment}

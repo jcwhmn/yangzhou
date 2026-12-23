@@ -27,9 +27,12 @@ import {
 } from "@/lib/content/descriptionEditor";
 import TableControls from "./TableControls";
 import SlashMenu from "./SlashMenu";
+import MentionMenu from "./MentionMenu";
 import { slashStorage, type SlashUpload } from "@/lib/content/slashCommands";
 
 type Props = {
+  /** 项目 KEY(@ 候选拉成员池用,spec 0400) */
+  projectKey: string;
   /** 初始 Markdown(只在挂载时读一次;编辑中值由本组件 onUpdate 回传页面) */
   value: string;
   onUpdate: (md: string) => void;
@@ -78,6 +81,7 @@ function TB({
 }
 
 export default function DescriptionEditor({
+  projectKey,
   value,
   onUpdate,
   onCancel,
@@ -385,6 +389,7 @@ export default function DescriptionEditor({
       >
         <EditorContent editor={editor} />
         <SlashMenu editor={editor} />
+        <MentionMenu editor={editor} projectKey={projectKey} />
       </Box>
 
       {tableEl && (

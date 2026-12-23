@@ -18,6 +18,7 @@ function setup(value = "", extra?: { disabled?: boolean }) {
   const onPasteFiles = vi.fn();
   const utils = render(
     <CommentEditor
+      projectKey="YPJ"
       value={value}
       onUpdate={onUpdate}
       onSubmit={onSubmit}
@@ -136,6 +137,7 @@ describe("CommentEditor(spec 0388 S1)", () => {
     await waitFor(() => expect(dom.textContent).toContain("原来"));
     rerender(
       <CommentEditor
+        projectKey="YPJ"
         value="**草稿正文**"
         onUpdate={vi.fn()}
         onSubmit={vi.fn()}
@@ -149,7 +151,14 @@ describe("CommentEditor(spec 0388 S1)", () => {
     const { container, rerender } = setup("要发的内容");
     const dom = editorDom(container);
     await waitFor(() => expect(dom.textContent).toContain("要发的内容"));
-    rerender(<CommentEditor value="" onUpdate={vi.fn()} onSubmit={vi.fn()} />);
+    rerender(
+      <CommentEditor
+        projectKey="YPJ"
+        value=""
+        onUpdate={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
     await waitFor(() => expect(dom.textContent).toBe(""));
   });
 
@@ -160,6 +169,7 @@ describe("CommentEditor(spec 0388 S1)", () => {
     expect(dom.getAttribute("contenteditable")).toBe("true");
     rerender(
       <CommentEditor
+        projectKey="YPJ"
         value="正文"
         onUpdate={vi.fn()}
         onSubmit={vi.fn()}

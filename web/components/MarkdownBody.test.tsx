@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as apiModule from "@/lib/api";
 import { clearItemRefCache } from "@/lib/itemRefs";
+import { clearMentionCache } from "@/lib/mentions";
 
 import { MarkdownBody } from "./MarkdownBody";
 
@@ -449,5 +450,54 @@ describe("MarkdownBody img(spec 0401)", () => {
     expect(a.getAttribute("href")).toBe(
       `/api/items/${ITEM}/attachments/${ATT}`,
     );
+  });
+});
+
+/** spec 0400(YPJ-619)S2:稳定提及渲染——命中显名、未知回落、纯文本/代码块不误伤。 */
+describe("MarkdownBody · 提及(YPJ-619)", () => {
+  const ID_A = "11111111-1111-1111-1111-111111111111";
+
+  afterEach(() => {
+    clearItemRefCache();
+    clearMentionCache();
+  });
+
+  it("命中:渲染 @显示名,一次批量请求;纯文本无提及不发请求", async () => {
+    const spy = vi
+      .spyOn(apiModule, "api")
+      .mockImplementation((path: string) =>
+        path === "/api/mentions/resolve"
+          ? Promise.resolve({ [ID_A]: "老二" } as never)
+          : Promise.resolve([] as never),
+      );
+    const { rerender } = render(
+      <MarkdownBody {...props({ text: `找 @{${ID_A}} 看` })} />,
+    );
+    expect(await screen.findByText("@老二")).toBeTruthy();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith("/api/mentions/resolve", {
+      method: "POST",
+      body: JSON.stringify({ ids: [ID_A] }),
+    });
+
+    spy.mockClear();
+    rerender(<MarkdownBody {...props({ text: "@老二 旧语法纯文本" })} />);
+    expect(screen.getByText(/@老二 旧语法纯文本/)).toBeTruthy();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("未知 id:渲染 @未知成员,不裸露 uuid", async () => {
+    vi.spyOn(apiModule, "api").mockResolvedValue({} as never);
+    render(<MarkdownBody {...props({ text: `@{${ID_A}} 已离职` })} />);
+    expect(await screen.findByText("@未知成员")).toBeTruthy();
+    expect(screen.queryByText(new RegExp(ID_A.slice(0, 8)))).toBeNull();
+  });
+
+  it("代码块内的 token 原样(不经叶子切段)", async () => {
+    vi.spyOn(apiModule, "api").mockResolvedValue({ [ID_A]: "老二" } as never);
+    render(<MarkdownBody {...props({ text: "```\n@{" + ID_A + "}\n```" })} />);
+    await Promise.resolve();
+    expect(screen.queryByText("@老二")).toBeNull();
+    expect(screen.getByText(new RegExp(`@\\{${ID_A}\\}`))).toBeTruthy();
   });
 });
