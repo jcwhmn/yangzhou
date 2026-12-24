@@ -42,6 +42,8 @@ export default function GanttPage() {
   // YPJ-245(SRS §10.6):已完成折叠组;YPJ-266(spec 0409)初值改读**项目级设置**
   //   (用户当次手动开合仍走会话态,不回写项目设置)
   const [showCompleted, setShowCompleted] = useState(false);
+  // YPJ-210(spec 0412):基线对照开关(会话态,缺省开)
+  const [showBaseline, setShowBaseline] = useState(true);
   const [showUnscheduled, setShowUnscheduled] = useState(false);
   // v2 工况:zoom(pxPerDay,null=自适应全区间)+ 视点日(日窗预设/今日的中心)+ 滚动位,sessionStorage 持久化
   // YPJ-220:范围 scope/scopeIds 同存同恢复(旧值缺省补 board)
@@ -299,6 +301,15 @@ export default function GanttPage() {
           >
             全览
           </Button>
+          {/* YPJ-210(spec 0412):基线灰描边框开关(缺省开,不持久化) */}
+          <Button
+            size="small"
+            variant={showBaseline ? "outlined" : "text"}
+            data-testid="gantt-baseline-toggle"
+            onClick={() => setShowBaseline((v) => !v)}
+          >
+            {t.gantt.baseline}
+          </Button>
           {/* 今日回中(YPJ-234 案乙:只居中不重置缩放;回缺省缩放用「全览」) */}
           <Button
             size="small"
@@ -394,6 +405,7 @@ export default function GanttPage() {
               completedRows={completedRows}
               scheduled={scheduled}
               showCompleted={showCompleted}
+              showBaseline={showBaseline}
               onToggleCompleted={() => setShowCompleted((v) => !v)}
               collapsed={collapsed}
               hasKid={hasKid}

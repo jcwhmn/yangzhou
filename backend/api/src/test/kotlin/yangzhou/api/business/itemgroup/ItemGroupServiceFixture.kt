@@ -64,6 +64,9 @@ abstract class ItemGroupServiceFixture {
             every { it.groupTypeAtLevel(any(), any()) } answers { types.findByProjectObjectIdAndLevel(firstArg(), secondArg()) }
         }
 
+    protected val baselines: yangzhou.persistence.repository.ItemGroupBaselineRepository =
+        mockk(relaxed = true)
+
     protected val service =
         ItemGroupService(
             projectGuard,
@@ -72,6 +75,7 @@ abstract class ItemGroupServiceFixture {
             workflow,
             groups,
             memberships,
+            baselines,
             itemRepo,
             itemService,
             memberHistory,

@@ -22,5 +22,7 @@ export const ganttRow = (p: Partial<GanttRow>): GanttRow => ({
   checklistDone: null,
   checklistTotal: null,
   totalMinutes: 0,
+  baselineStartDate: null,
+  baselineDueDate: null,
   ...p,
 });

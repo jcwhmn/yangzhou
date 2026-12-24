@@ -13,12 +13,14 @@ import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.GroupActivity
 import yangzhou.persistence.GroupStatusHistory
 import yangzhou.persistence.ItemGroup
+import yangzhou.persistence.ItemGroupBaseline
 import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemGroupType
 import yangzhou.persistence.StatusType
 import yangzhou.persistence.repository.GroupActivityRepository
 import yangzhou.persistence.repository.GroupStatusHistoryRepository
 import yangzhou.persistence.repository.GroupStatusRepository
+import yangzhou.persistence.repository.ItemGroupBaselineRepository
 import yangzhou.persistence.repository.ItemGroupMemberHistoryRepository
 import yangzhou.persistence.repository.ItemGroupMemberRepository
 import yangzhou.persistence.repository.ItemGroupRepository
@@ -47,6 +49,7 @@ class ItemGroupService(
     private val workflow: GroupWorkflowService,
     private val groups: ItemGroupRepository,
     private val memberships: ItemGroupMemberRepository,
+    private val baselines: ItemGroupBaselineRepository,
     private val itemRepo: ItemRepository,
     private val itemService: ItemService,
     private val memberHistory: ItemGroupMemberHistoryRepository,
@@ -848,6 +851,14 @@ class ItemGroupService(
                 ),
             )
         recordTransition(t, saved, fromName = g.status, toName = target, source = "action") // YPJ-269:动作史行
+        // YPJ-210(spec 0412):sprint 进入 ACTIVE 时定格成员计划起止;中途拉入不补快照
+        if (workflow.statusType(t, target) == StatusType.ACTIVE &&
+            workflow.statusType(t, g.status) != StatusType.ACTIVE &&
+            t.level == 1 &&
+            t.timed
+        ) {
+            snapshotBaseline(saved)
+        }
         // spec 0315:字段确实变化才留痕(仅 start 路径会带这两项)
         if (saved.theme != g.theme) recordGroupActivity(saved, "theme_changed", g.theme, saved.theme)
         val oldCap = capacityText(g.capacityValue, g.capacityUnit)
@@ -866,6 +877,26 @@ class ItemGroupService(
         rolloverCarry?.let { rollover(othersActive, into = saved, carry = it, type = t) }
         propagateParent(g.copy(status = target))
         return saved.toDto()
+    }
+
+    /** YPJ-210(spec 0412):按组先删后插重定格,只存 start/due 双非空的未删成员 item。 */
+    private fun snapshotBaseline(group: ItemGroup) {
+        val gid = group.objectId ?: return
+        baselines.deleteByGroupObjectId(gid)
+        val memberIds = memberships.findByGroupObjectId(gid).map { it.itemObjectId }
+        if (memberIds.isEmpty()) return
+        val rows =
+            itemRepo.findAllByObjectIdIn(memberIds)
+                .filter { it.deletedAt == null && it.startDate != null && it.dueDate != null }
+                .map {
+                    ItemGroupBaseline(
+                        groupObjectId = gid,
+                        itemObjectId = it.objectId!!,
+                        startDate = it.startDate,
+                        dueDate = it.dueDate,
+                    )
+                }
+        baselines.saveAll(rows)
     }
 
     companion object {

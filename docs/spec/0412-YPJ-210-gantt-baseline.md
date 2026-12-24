@@ -104,7 +104,7 @@ if (enteringActive && t.level == 1 && t.timed) snapshotBaseline(saved)
 - 在 `keep` 算出后（空集短路，遵守原生查询不解空 IN 的既有纪律）：
   `baselineByItem = baselines.findAllByItemObjectIdIn(keep).groupBy { it.itemObjectId }.mapValues { it.value.maxWith(compareBy({ b -> b.createdAt }, { b -> b.id })) }`
 - `GanttRow` 增 `baselineStartDate: String? = null`、`baselineDueDate: String? = null`，填充为 `baseline?.startDate?.toString()` / `baseline?.dueDate?.toString()`（与既有 `startDate`/`dueDate` 同格式，不带时区）。
-- 父行/无基线行字段为 `null`（不推父行包络进基线）。
+- 字段按 item 自身快照返回（不推父行包络进基线）；可见父行由前端按既有 `drawOwn` 规则不画基线条；无基线行为 `null`。
 - REST 契约变更同步：`backend/script/api.http` 甘特 GET 段补 `baselineStartDate`/`baselineDueDate` 字段断言（改完用单条隔离 probe 自检，不跑全量 848）。
 
 ### 2.4 前端
@@ -156,3 +156,11 @@ YPJ-3 叶B  │        (该行无基线快照 → 只画计划条,无灰框)
 - e2e：`web/e2e/gantt-baseline.spec.ts`（API 建项目+items+sprint 并开始 → 甘特见基线框 → 开关隐藏 → 改 due 后基线框不变）；交 QA 跑。
 - 契约：`api.http` 甘特段同步字段断言（单条 probe 自检）。
 - 文档：本 spec 收尾补 As-built；`entities.puml` 同步；manual-cases 同步勾选。
+
+## 5. As-built（2026-12-27）
+
+- 落地与 §2 一致：V115 `item_group_baseline` + `ItemGroupBaseline` 实体/仓库；`ItemGroupService.action()` 在 level-1 时间盒组进入 ACTIVE 时 `snapshotBaseline`（按组先删后插，只存 start/due 双非空、未软删成员）；`ProjectService.gantt()` 每 item 取 `createdAt/id` 最大快照并输出 `baselineStartDate`/`baselineDueDate`。
+- 偏差说明：`baselineStartDate`/`baselineDueDate` 按 item 自身快照返回（父 item 若在 sprint 且双日期也有值）；可见父行由前端既有 `drawOwn` 规则不画基线条，`baselineGeometry` 纯函数返回 null。
+- 前端：`BaselineBar.tsx` + `utils/baseline.ts`；工具栏 `gantt-baseline-toggle`（`texts.ts` → `t.gantt.baseline`，缺省开、会话态不持久化）。
+- 契约/文档同步：`api.http` 甘特段补字段断言（api-http lint 849 条通过）；`entities.puml` 加 `ItemGroupBaseline`；`AbstractApiTest.cleanDatabase` 加新表。
+- 验证：后端 `gradle build` 绿（含覆盖率门禁，补 unit 用例后分支 85%+）、全量 `integrationTest` 绿（15m51s）、新增 `ItemGroupBaselineApiTest` 2 用例 + `GanttApiTest` 回归；前端 `npm test` 1522 绿、`tsc`、`format:check`、visual-lint 0 违规/自测过；e2e `web/e2e/gantt-baseline.spec.ts` 交 QA 跑。
