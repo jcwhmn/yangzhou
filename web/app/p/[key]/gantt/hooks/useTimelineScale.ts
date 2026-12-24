@@ -30,9 +30,9 @@ export function useTimelineScale(opts: {
   /** YPJ-323(spec 0406):借锚时刻(now);轴范围与画条同口径 */
   borrowAnchorOf?: (r: GanttRow) => string | null;
   summaryOf: (itemId: string) => [string, string] | null;
-  /** YPJ-267(spec 0411):可带 zoom 覆盖,避免 setTimeout 沿旧闭包把新缩放覆回去 */
+  /** YPJ-267(spec 0414):可带 zoom 覆盖,避免 setTimeout 沿旧闭包把新缩放覆回去 */
   saveView: (overrides?: { zoom?: number | null }) => void;
-  /** YPJ-267(spec 0411):ppd 按项目 key 持久 */
+  /** YPJ-267(spec 0414):ppd 按项目 key 持久 */
   projectKey: string;
 }) {
   const {

@@ -8,7 +8,7 @@ import {
   type GanttViewState,
 } from "../types";
 
-/** YPJ-267(spec 0411):甘特视图状态的项目级持久读写(集中此处,便于单测迁移真值表)。
+/** YPJ-267(spec 0414):甘特视图状态的项目级持久读写(集中此处,便于单测迁移真值表)。
  *  存储:localStorage `yz-gantt-view:<key>`;旧 sessionStorage `gantt.view` 只读一次作迁移回退(不回删)。 */
 
 const safe = <T>(fn: () => T, fallback: T): T => {
@@ -36,7 +36,7 @@ export function readViewState(key: string): GanttViewState {
   }, {} as GanttViewState);
 }
 
-/** YPJ-267(spec 0411 D4):旧全局键(无 key 的 ppd/title-w)只在首个打开的项目继承一次。
+/** YPJ-267(spec 0414 D4):旧全局键(无 key 的 ppd/title-w)只在首个打开的项目继承一次。
  *  读出后写入本项目新键并置全局消费标记;旧键不回删。 */
 export function migrateLegacyGlobalsOnce(key: string) {
   safe(() => {

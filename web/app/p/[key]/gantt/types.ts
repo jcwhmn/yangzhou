@@ -33,7 +33,7 @@ export const TITLE_W_LS = "yz-gantt-title-w"; // 237:标题列宽 localStorage �
 export const PPD_LS = "yz-gantt-ppd"; // 0165:缩放密度(ppd)跨会话记忆键(YPJ-267 起只作旧键回退)
 export const TITLE_W_LS_LEGACY = TITLE_W_LS; // 同上
 
-/** YPJ-267(spec 0411):甘特视图状态按**项目 key** 持久(对齐表格 YPJ-127 的 yz-table-*:<key> 模式)。
+/** YPJ-267(spec 0414):甘特视图状态按**项目 key** 持久(对齐表格 YPJ-127 的 yz-table-*:<key> 模式)。
  *  集中此处构造,禁止散写字符串。旧单例键(PPD_LS/TITLE_W_LS/session gantt.view)只作一次性回退。 */
 export const ganttLs = (key: string) => ({
   view: `yz-gantt-view:${key}`,
@@ -43,11 +43,11 @@ export const ganttLs = (key: string) => ({
 
 /** 旧会话键(YPJ-267 前):只读一次作迁移回退,不再写。 */
 export const GANTT_VIEW_LS_LEGACY = "gantt.view";
-/** YPJ-267(spec 0411 D2/D4):旧键只迁移一次——已消费标记(旧键不回删,留作考古)。 */
+/** YPJ-267(spec 0414 D2/D4):旧键只迁移一次——已消费标记(旧键不回删,留作考古)。 */
 export const GANTT_LEGACY_CONSUMED_LS = "yz-gantt-legacy-consumed";
 export const GANTT_VIEW_LEGACY_CONSUMED_SS = "gantt.view.consumed";
 
-/** YPJ-267(spec 0411):甘特视图状态形状(按项目持久于 `yz-gantt-view:<key>`)。
+/** YPJ-267(spec 0414):甘特视图状态形状(按项目持久于 `yz-gantt-view:<key>`)。
  *  `showCompleted` = 用户手动开合覆盖值(undefined/缺省 = 跟随项目设置 spec 0409)。 */
 export type GanttViewState = {
   zoom?: number;

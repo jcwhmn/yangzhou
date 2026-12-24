@@ -44,12 +44,12 @@ import {
 export default function GanttPage() {
   const { key } = useParams<{ key: string }>();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  // YPJ-267(spec 0411):已完成折叠 = **按项目持久**的用户覆盖值(null = 未手动动过 → 跟随项目设置 0409)
+  // YPJ-267(spec 0414):已完成折叠 = **按项目持久**的用户覆盖值(null = 未手动动过 → 跟随项目设置 0409)
   const [showCompletedOverride, setShowCompletedOverride] = useState<
     boolean | null
   >(null);
   const [showUnscheduled, setShowUnscheduled] = useState(false);
-  // YPJ-267(spec 0411):视图状态按**项目 key** 持久(对齐 YPJ-127);旧键只读一次作迁移回退
+  // YPJ-267(spec 0414):视图状态按**项目 key** 持久(对齐 YPJ-127);旧键只读一次作迁移回退
   migrateLegacyGlobalsOnce(key); // 旧全局 ppd/title-w 仅首个项目继承一次(写本项目新键 + 消费标记)
   const ls = ganttLs(key);
   const savedView = readViewState(key);

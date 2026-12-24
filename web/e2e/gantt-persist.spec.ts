@@ -1,4 +1,4 @@
-// YPJ-267(spec 0411):甘特视图状态按项目 key 持久(localStorage,对齐表格 YPJ-127)
+// YPJ-267(spec 0414):甘特视图状态按项目 key 持久(localStorage,对齐表格 YPJ-127)
 import { expect, test } from "./support/fixtures";
 import { apiAssignMe, apiCall, apiCreateItem } from "./support/helpers";
 

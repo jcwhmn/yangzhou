@@ -21,7 +21,7 @@ import {
 export function useGanttInteraction(opts: {
   scrollRef: RefObject<HTMLDivElement | null>;
   rows: GanttRow[] | null;
-  /** YPJ-267(spec 0411):按项目 key 持久(项目 key,非 URL 路径) */
+  /** YPJ-267(spec 0414):按项目 key 持久(项目 key,非 URL 路径) */
   projectKey: string;
   savedView: GanttViewState;
   zoom: number | null;
@@ -101,7 +101,7 @@ export function useGanttInteraction(opts: {
   const saveView = useCallback(
     (overrides?: { zoom?: number | null }) => {
       if (scrollRef.current) {
-        // YPJ-267(spec 0411):写项目键 localStorage(旧 session gantt.view 不再写)
+        // YPJ-267(spec 0414):写项目键 localStorage(旧 session gantt.view 不再写)
         const lsKey = ganttLs(projectKey).view;
         let prev: GanttViewState = {};
         try {
@@ -130,7 +130,7 @@ export function useGanttInteraction(opts: {
   // 滚动位置持久化;范围/缩放/视点变化也落盘(不滚也不丢工况,YPJ-220)
   useEffect(() => {
     saveView();
-    // YPJ-267(spec 0411):rows 到达面板才挂载 → scrollRef 此时才有值;不依赖 rows 会漏写首份存档
+    // YPJ-267(spec 0414):rows 到达面板才挂载 → scrollRef 此时才有值;不依赖 rows 会漏写首份存档
   }, [saveView, rows]);
   // 存档恢复只做一次(restoredRef 门,YPJ-234):原先依赖 [saveView, rows] 重跑,每次缩放/切范围后都把挂载时旧 scrollLeft 拍回去 → 缩放中心锚点失效
   const restoredRef = useRef(false);

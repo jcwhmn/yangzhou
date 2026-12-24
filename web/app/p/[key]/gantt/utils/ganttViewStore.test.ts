@@ -6,7 +6,7 @@ import {
   readViewState,
 } from "./ganttViewStore";
 
-/** spec 0411 T1–T4:按项目键 / 旧键一次性迁移 / 新键优先 / 局部合并。 */
+/** spec 0414 T1–T4:按项目键 / 旧键一次性迁移 / 新键优先 / 局部合并。 */
 const LEGACY = "gantt.view";
 
 beforeEach(() => {
