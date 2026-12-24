@@ -64,6 +64,7 @@ class ProjectServiceUnitTest {
     private val memberRepo = mockk<yangzhou.persistence.repository.MemberRepository>(relaxed = true)
     private val timeEntries = mockk<yangzhou.persistence.repository.TimeEntryRepository>(relaxed = true)
     private val itemDependencies = mockk<yangzhou.persistence.repository.ItemDependencyRepository>(relaxed = true)
+    private val boardOrders = mockk<yangzhou.persistence.repository.BoardItemOrderRepository>(relaxed = true)
     private val adminGuard = mockk<yangzhou.api.guard.AdminGuard>(relaxed = true)
     private val service =
         ProjectService(
@@ -91,6 +92,7 @@ class ProjectServiceUnitTest {
             memberRepo,
             timeEntries,
             itemDependencies,
+            boardOrders,
             ObjectMapper(),
             lookupCache,
         )
