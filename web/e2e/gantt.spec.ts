@@ -396,6 +396,40 @@ test("父自有日期撑轴(spec 0407):轴与汇总条都含父自身排期", as
   await expect(page.getByTestId("gantt-row-day")).toBeVisible();
 });
 
+test("header 月行覆盖轴首月 + 各行交替底纹(YPJ-268/spec 0418)", async ({
+  page,
+  projectKey,
+}) => {
+  const item = await apiCreateItem(projectKey, "E2E 轴首月中");
+  await apiCall("PATCH", `/api/items/${item}`, {
+    startDate: "2031-03-15T10:00",
+    dueDate: "2031-06-10T12:00",
+  });
+  await page.goto(`/p/${projectKey}/gantt`);
+  await pickScope(page, "全部");
+  const monthRow = page.getByTestId("gantt-row-month");
+  await expect(monthRow).toBeVisible();
+  // 月行首刻度覆盖轴首所在月 2031-03(锚在轴左端,不被负坐标裁掉)
+  const march = monthRow.getByText("2031-03", { exact: true });
+  await expect(march).toBeVisible();
+  const [marchBox, rowBox] = await Promise.all([
+    march.boundingBox(),
+    monthRow.boundingBox(),
+  ]);
+  expect(marchBox).not.toBeNull();
+  expect(rowBox).not.toBeNull();
+  expect(marchBox!.x - rowBox!.x).toBeGreaterThanOrEqual(0);
+  expect(marchBox!.x - rowBox!.x).toBeLessThan(8);
+  await expect(monthRow.getByText("2031-04", { exact: true })).toBeVisible();
+  // 交替底纹:月行/日行各有多段灰带(≥2)
+  expect(
+    await page.getByTestId("gantt-band-month").count(),
+  ).toBeGreaterThanOrEqual(2);
+  expect(
+    await page.getByTestId("gantt-band-day").count(),
+  ).toBeGreaterThanOrEqual(2);
+});
+
 test("无预估票画缺省条(项目缺省预估),不外延到轴末端(YPJ-220/SRS 4.4)", async ({
   page,
   projectKey,
