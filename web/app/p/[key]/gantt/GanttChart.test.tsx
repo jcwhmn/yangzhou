@@ -28,6 +28,7 @@ function setupChart(lanes: AssigneeLane[] | null, mainRows: GanttRow[]) {
       completedRows={[]}
       scheduled={mainRows}
       showCompleted={false}
+      showBaseline={true}
       onToggleCompleted={() => {}}
       collapsed={new Set<string>()}
       hasKid={() => false}

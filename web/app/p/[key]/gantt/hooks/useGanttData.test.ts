@@ -100,6 +100,17 @@ describe("useGanttData:请求与查询串", () => {
       expect(called(`${GANTT}?scopeIds=a%2Cb`)).toHaveLength(1),
     );
   });
+
+  it("YPJ-227 扩展范围无 ids → 直发 scope 请求(assigned/open/blocked 不早退)", async () => {
+    for (const scope of ["assigned", "open", "blocked"]) {
+      apiMock.mockReset();
+      route({});
+      mount(scope, EMPTY);
+      await waitFor(() =>
+        expect(called(`${GANTT}?scope=${scope}`)).toHaveLength(1),
+      );
+    }
+  });
 });
 
 describe("useGanttData:落位", () => {

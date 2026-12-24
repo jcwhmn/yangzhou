@@ -110,6 +110,7 @@ abstract class AbstractApiTest {
             "group_status_history",
             "item_group_type",
             "item_group_member_history",
+            "item_group_baseline",
             "item_group_member",
             "item_group",
             "milestone",
