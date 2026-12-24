@@ -2,6 +2,7 @@
 
 import { Box } from "@mui/material";
 import { rem, tokens } from "@/lib/tokens";
+import { t } from "@/lib/texts";
 import { type GanttRow } from "../types";
 import { ProgressOverlay } from "./ProgressOverlay";
 
@@ -18,6 +19,7 @@ export function PlanBar({
   caseNo,
   fillW,
   preview = { left: 0, width: 0, label: null },
+  critical = false,
 }: {
   r: GanttRow;
   visible: boolean;
@@ -28,6 +30,8 @@ export function PlanBar({
   dueOnly: boolean;
   caseNo: number;
   fillW: number;
+  /** YPJ-211(spec 0415):关键路径节点——红描边 + 「关键」标记(仅自有行条/点;汇总条不传) */
+  critical?: boolean;
   /** YPJ-209:拖拽中几何覆盖(条身平移只移 left;拉伸动 left/width 一卪端) */
   preview?: { left: number; width: number; label: string | null };
 }) {
@@ -42,8 +46,35 @@ export function PlanBar({
         width: barW,
         top: 5,
         display: visible ? "block" : "none",
+        ...(critical
+          ? {
+              outline: "2px solid",
+              outlineColor: "error.main",
+              outlineOffset: 1,
+            }
+          : {}),
       }}
     >
+      {critical && visible && (
+        <Box
+          data-testid={`gantt-critical-${r.number}`}
+          sx={{
+            position: "absolute",
+            top: -14,
+            left: 0,
+            px: 0.5,
+            borderRadius: 0.5,
+            bgcolor: "error.main",
+            color: "common.white",
+            fontSize: rem(tokens.font.xxs),
+            lineHeight: 1.4,
+            whiteSpace: "nowrap",
+            zIndex: 2,
+          }}
+        >
+          {t.gantt.criticalBadge}
+        </Box>
+      )}
       {preview.label && (
         <Box
           data-testid={`gantt-drag-preview-${r.number}`}

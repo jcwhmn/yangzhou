@@ -208,4 +208,25 @@ describe("GanttBars", () => {
     const grid2 = render(<GridLines headerRows={[WEEK_ROW, DAY_ROW]} />);
     expect(grid2.container.querySelectorAll("div")).toHaveLength(2);
   });
+
+  it("GB13:critical → 红描边 + 「关键」标记;非关键不出(YPJ-211/spec 0415)", () => {
+    const { container, rerender } = render(<PlanBar {...planBase} critical />);
+    expect(
+      container.querySelector('[data-testid="gantt-critical-YPJ-7"]')
+        ?.textContent,
+    ).toBe("关键");
+    rerender(<PlanBar {...planBase} />);
+    expect(
+      container.querySelector('[data-testid="gantt-critical-YPJ-7"]'),
+    ).toBeNull();
+  });
+
+  it("GB14:critical 但 invisible → 不出标记(隐藏行不亮)", () => {
+    const { container } = render(
+      <PlanBar {...planBase} visible={false} critical />,
+    );
+    expect(
+      container.querySelector('[data-testid="gantt-critical-YPJ-7"]'),
+    ).toBeNull();
+  });
 });

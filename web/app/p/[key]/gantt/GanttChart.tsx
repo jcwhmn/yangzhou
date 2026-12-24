@@ -57,6 +57,7 @@ export function GanttChart({
   groupStartOf,
   borrowAnchorOf,
   dependencies,
+  criticalPath = [],
   xOf,
   xOfT,
   xEndOf,
@@ -94,6 +95,8 @@ export function GanttChart({
   borrowAnchorOf: (r: GanttRow) => string | null;
   /** YPJ-260(spec 0408):FS 依赖边(两端都在 rows 内,后端已过滤) */
   dependencies: GanttDependency[];
+  /** YPJ-211(spec 0415):关键路径 itemId(首→末;空=无) */
+  criticalPath?: string[];
   xOf: (date: string | null) => number | null;
   xOfT: (t: number) => number;
   xEndOf: (due: string | null) => number | null;
@@ -113,6 +116,8 @@ export function GanttChart({
 }) {
   // YPJ-260(spec 0408):端点注册表——行渲染时顺序登记(坐标推算,不做 DOM 测量)
   const rowEnds: Record<string, RowEnd | undefined> = {};
+  // YPJ-211(spec 0415):关键路径集合(每渲染重建,O(n),行数级别可忽略)
+  const criticalIds = new Set(criticalPath);
   let rowCursor = 0;
   const ROW_H = 44; // 与下方行 minHeight 一致(几何推算的唯一布局假设)
   // YPJ-209:拖拽态存 ref(move/up 走 window 级监听,不依赖 setPointerCapture ——
@@ -335,6 +340,7 @@ export function GanttChart({
             caseNo={caseNo}
             fillW={fillW}
             preview={preview}
+            critical={criticalIds.has(r.itemId)}
           />
           <ActualBar
             visible={act && !(doing && planIsBar)}

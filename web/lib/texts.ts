@@ -1030,6 +1030,10 @@ export const t = {
     defaultStartAnchor: "缺省:当前时间",
     requiredHint: "本项目立票必须填预估",
   },
+  // YPJ-211(spec 0415):甘特关键路径
+  gantt: {
+    criticalBadge: "关键",
+  },
   // YPJ-410(spec 0295):月视图只读
   calendar: {
     brand: "日历",

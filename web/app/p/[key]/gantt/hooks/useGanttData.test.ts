@@ -103,6 +103,23 @@ describe("useGanttData:请求与查询串", () => {
 });
 
 describe("useGanttData:落位", () => {
+  it("YPJ-211:criticalPathItemIds 透传;缺字段 → 空数组兜底", async () => {
+    route({
+      gantt: () =>
+        Promise.resolve({
+          rows: [ganttRow({ itemId: "a" })],
+          criticalPathItemIds: ["a"],
+        }),
+    });
+    const { result } = mount();
+    await waitFor(() => expect(result.current.criticalPath).toEqual(["a"]));
+    route({ gantt: () => Promise.resolve({ rows: [] }) });
+    await act(async () => {
+      await result.current.reload();
+    });
+    expect(result.current.criticalPath).toEqual([]);
+  });
+
   it("五连拉落位:rows / pullDefault / wd / tiers", async () => {
     route({
       gantt: () => Promise.resolve({ rows: [ganttRow({ itemId: "a" })] }),

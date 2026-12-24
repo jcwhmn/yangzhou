@@ -84,6 +84,7 @@ export default function GanttPage() {
     groupStartOf,
     borrowAnchorOf,
     dependencies,
+    criticalPath,
     tiers,
     reload,
     collapseCompleted,
@@ -403,6 +404,7 @@ export default function GanttPage() {
               groupStartOf={groupStartOf}
               borrowAnchorOf={borrowAnchorOf}
               dependencies={dependencies}
+              criticalPath={criticalPath}
               xOf={xOf}
               xOfT={xOfT}
               xEndOf={xEndOf}
