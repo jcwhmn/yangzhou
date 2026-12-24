@@ -286,6 +286,8 @@ export const activityLabel: Record<string, string> = {
 
   dependency_added: "依赖新增", // new = 对方编号 YPJ-N
 
+  auto_rescheduled: "依赖联动平移", // YPJ-212(spec 0416):old/new = 平移前后日期区间
+
   dependency_removed: "依赖移除", // old = 对方编号 YPJ-N
 
   // spec 0274(YPJ-419):里程碑/发布挂摘,old/new = 名称

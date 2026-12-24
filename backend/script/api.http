@@ -8497,6 +8497,263 @@ Authorization: Bearer {{token}}
     client.assert(JSON.stringify(blockedTitles) === JSON.stringify(["B", "C"]), "blocked 标记应只落 B/C,实际 " + JSON.stringify(blockedTitles));
 %}
 
+### ============ 448. YPJ-211(spec 0415)甘特关键路径:菱形取时长和最大的支(节内自含;跑过「登录」后可单跑) ============
+
+### 节首自登录(admin)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "me",
+  "password": "{{password}}"
+}
+
+> {% client.global.set("token", response.body.token); %}
+
+### 建项目 CP11
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "CP11{{run}}",
+  "name": "YPJ-211 关键路径"
+}
+
+> {% client.global.set("cp11Key", response.body.key); %}
+
+### 建 A(8h)
+POST {{host}}/api/projects/{{cp11Key}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "关键A" }
+
+> {% client.global.set("cp11a", response.body.itemId); %}
+
+### 建 B(16h)
+POST {{host}}/api/projects/{{cp11Key}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "关键B" }
+
+> {% client.global.set("cp11b", response.body.itemId); %}
+
+### 建 C(4h)
+POST {{host}}/api/projects/{{cp11Key}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "支线C" }
+
+> {% client.global.set("cp11c", response.body.itemId); %}
+
+### 建 D(24h)
+POST {{host}}/api/projects/{{cp11Key}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "关键D" }
+
+> {% client.global.set("cp11d", response.body.itemId); %}
+
+### A=8h
+PATCH {{host}}/api/items/{{cp11a}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateValue": 8, "estimateUnit": "hour" }
+
+### B=16h
+PATCH {{host}}/api/items/{{cp11b}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateValue": 16, "estimateUnit": "hour" }
+
+### C=4h
+PATCH {{host}}/api/items/{{cp11c}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateValue": 4, "estimateUnit": "hour" }
+
+### D=24h
+PATCH {{host}}/api/items/{{cp11d}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateValue": 24, "estimateUnit": "hour" }
+
+### B dependsOn A
+POST {{host}}/api/items/{{cp11b}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{cp11a}}" }
+
+### C dependsOn B
+POST {{host}}/api/items/{{cp11c}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{cp11b}}" }
+
+### D dependsOn A
+POST {{host}}/api/items/{{cp11d}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{cp11a}}" }
+
+### 关键路径:dist A=8,B=24,C=28,D=32 → criticalPathItemIds = [A, D](A→B→C=28 < A→D=32)
+GET {{host}}/api/projects/{{cp11Key}}/gantt?scope=all
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200, "应 200,实际 " + response.status);
+    const cp = response.body.criticalPathItemIds;
+    client.assert(Array.isArray(cp), "criticalPathItemIds 应为数组");
+    client.assert(cp.length === 2, "长度应 2,实际 " + cp.length);
+    client.assert(cp[0] === client.global.get("cp11a"), "首位应 A");
+    client.assert(cp[1] === client.global.get("cp11d"), "末位应 D(32>28)");
+%}
+
+### YPJ-212:自建一次性项目(handler 存 key212)
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "key": "R212", "name": "YPJ-212 联动重排手测" }
+
+> {%
+    client.global.set("key212", response.body.key);
+    client.assert(response.status === 201 || response.status === 200, "建项目应成功,实际 " + response.status);
+%}
+
+### YPJ-212:建 A(带日期)
+POST {{host}}/api/projects/{{key212}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "A" }
+
+> {%
+    client.global.set("a212", response.body.itemId);
+    client.assert(response.status === 201, "建 A 应 201,实际 " + response.status);
+%}
+
+### YPJ-212:建 B(带日期)
+POST {{host}}/api/projects/{{key212}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "B" }
+
+> {%
+    client.global.set("b212", response.body.itemId);
+    client.assert(response.status === 201, "建 B 应 201,实际 " + response.status);
+%}
+
+### YPJ-212:建 C(带日期)
+POST {{host}}/api/projects/{{key212}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "C" }
+
+> {%
+    client.global.set("c212", response.body.itemId);
+    client.assert(response.status === 201, "建 C 应 201,实际 " + response.status);
+%}
+
+### YPJ-212:A 排期 09-01~09-10
+PATCH {{host}}/api/items/{{a212}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "startDate": "2026-09-01", "dueDate": "2026-09-10" }
+
+> {% client.assert(response.status === 200, "A 排期应 200,实际 " + response.status); %}
+
+### YPJ-212:B 排期 09-11~09-12
+PATCH {{host}}/api/items/{{b212}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "startDate": "2026-09-11", "dueDate": "2026-09-12" }
+
+> {% client.assert(response.status === 200, "B 排期应 200,实际 " + response.status); %}
+
+### YPJ-212:C 排期 09-13~09-14
+PATCH {{host}}/api/items/{{c212}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "startDate": "2026-09-13", "dueDate": "2026-09-14" }
+
+> {% client.assert(response.status === 200, "C 排期应 200,实际 " + response.status); %}
+
+### YPJ-212:B 依赖 A
+POST {{host}}/api/items/{{b212}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{a212}}" }
+
+> {% client.assert(response.status === 201, "B 依赖 A 应 201,实际 " + response.status); %}
+
+### YPJ-212:C 依赖 B
+POST {{host}}/api/items/{{c212}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{b212}}" }
+
+> {% client.assert(response.status === 201, "C 依赖 B 应 201,实际 " + response.status); %}
+
+### YPJ-212:A due 后移 2 天 → B/C 级联平移 + warnings 留痕
+PATCH {{host}}/api/items/{{a212}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dueDate": "2026-09-12" }
+
+> {%
+    client.assert(response.status === 200, "A 改 due 应 200,实际 " + response.status);
+    const warn = (response.body.warnings || []).find(w => w.indexOf("后继联动") >= 0);
+    client.assert(!!warn, "PATCH 响应应带后继联动 warnings,实际 " + JSON.stringify(response.body.warnings));
+%}
+
+### YPJ-212:回读 B → 已平移至 09-13~09-14
+GET {{host}}/api/items/{{b212}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.body.startDate === "2026-09-13T00:00", "B start 应平移至 09-13,实际 " + response.body.startDate);
+    client.assert(response.body.dueDate === "2026-09-14T23:59:59", "B due 应平移至 09-14,实际 " + response.body.dueDate);
+%}
+
+### YPJ-212:回读 C → 级联平移至 09-15~09-16
+GET {{host}}/api/items/{{c212}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.body.startDate === "2026-09-15T00:00", "C start 应级联平移至 09-15,实际 " + response.body.startDate);
+    client.assert(response.body.dueDate === "2026-09-16T23:59:59", "C due 应级联平移至 09-16,实际 " + response.body.dueDate);
+%}
+
+### YPJ-212:B 活动流含 auto_rescheduled
+GET {{host}}/api/items/{{b212}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const kinds = response.body.map(a => a.kind);
+    client.assert(kinds.indexOf("auto_rescheduled") >= 0, "B 活动流应含 auto_rescheduled,实际 " + JSON.stringify(kinds));
+%}
+
+
 ### ============================================================
 ### ============ 甘特保存视图(YPJ-228 spec 0416;kind=gantt 载荷) ============
 

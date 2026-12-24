@@ -324,6 +324,48 @@ class NotificationServiceUnitTest {
     }
 
     @Nested
+    inner class AutoRescheduled {
+        @Test
+        fun `无指派人时 auto_rescheduled 不通知`() {
+            service.notifyAutoRescheduled(item.copy(assigneeObjectId = null), creatorObjectId, "old", "new")
+            verify(exactly = 0) { notifications.save(any()) }
+        }
+
+        @Test
+        fun `触发者本人是被指派人时不通知`() {
+            service.notifyAutoRescheduled(item, assigneeId, "old", "new")
+            verify(exactly = 0) { notifications.save(any()) }
+        }
+
+        @Test
+        fun `actor 为空时仍通知指派人并落 old-new`() {
+            service.notifyAutoRescheduled(item, null, "old", "new")
+            val slots = mutableListOf<Notification>()
+            verify { notifications.save(capture(slots)) }
+            assertEquals(1, slots.size)
+            assertEquals(assignee.objectId, slots[0].recipientMemberObjectId)
+            assertEquals(KIND_AUTO_RESCHEDULED, slots[0].kind)
+            assertEquals("old", slots[0].oldValue)
+            assertEquals("new", slots[0].newValue)
+            assertNull(slots[0].actorMemberObjectId)
+        }
+
+        @Test
+        fun `他人触发时通知指派人`() {
+            service.notifyAutoRescheduled(item, creatorObjectId, "old", "new")
+            verify(exactly = 1) {
+                notifications.save(
+                    match {
+                        it.recipientMemberObjectId == assignee.objectId &&
+                            it.actorMemberObjectId == creatorObjectId &&
+                            it.kind == KIND_AUTO_RESCHEDULED
+                    },
+                )
+            }
+        }
+    }
+
+    @Nested
     inner class ReadOps {
         @Test
         fun unreadCountByMe() {

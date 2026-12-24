@@ -627,6 +627,8 @@ export const t = {
       mentioned: "提到我", // spec 0335(YPJ-546):comment 里 @ 到我
 
       parent_promoted: "随父完成升为顶层", // spec 0247(YPJ-161)
+
+      auto_rescheduled: "依赖联动平移", // YPJ-212(spec 0416)
     } as Record<string, string>,
   },
   time: {
@@ -1030,6 +1032,7 @@ export const t = {
     defaultStartAnchor: "缺省:当前时间",
     requiredHint: "本项目立票必须填预估",
   },
+  // YPJ-211(spec 0415):甘特关键路径徽标 + YPJ-210(spec 0412):基线开关(合并自两票,避免重复键)
   // YPJ-410(spec 0295):月视图只读
   calendar: {
     brand: "日历",
@@ -1093,9 +1096,10 @@ export const t = {
     estPromptCancel: "取消",
   },
 
-  // YPJ-210(spec 0412):甘特基线对照开关
+  // YPJ-210(spec 0412):甘特基线对照开关 + YPJ-211 徽标(合并同段)
   gantt: {
     baseline: "基线",
+    criticalBadge: "关键",
   },
 
   // YPJ-648(spec 0394):模板管理 UI + Slash 模板命令

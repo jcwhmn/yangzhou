@@ -168,6 +168,7 @@ class ItemServiceUnitTest {
 
     // YPJ-238:排序行查询需显式 stub,提为字段
     private val boardOrders: yangzhou.persistence.repository.BoardItemOrderRepository = mockk(relaxed = true)
+    private val rescheduleService: yangzhou.api.business.dependency.RescheduleService = mockk(relaxed = true)
 
     private val service =
         ItemService(
@@ -205,6 +206,7 @@ class ItemServiceUnitTest {
             itemGroups = itemGroups,
             groupWorkflow = groupWorkflow,
             projectGuard = projectGuard,
+            rescheduleService = rescheduleService,
             boardOrders = boardOrders,
             clock = clock,
             contentValidator = realContentValidator(),
@@ -258,6 +260,9 @@ class ItemServiceUnitTest {
     @BeforeEach
     fun reset() {
         allMocks.forEach { clearMocks(it, answers = true, recordedCalls = true, childMocks = true) }
+        clearMocks(rescheduleService, answers = true, recordedCalls = true, childMocks = true)
+        every { rescheduleService.propagate(any(), any(), any(), any()) } returns
+            yangzhou.api.business.dependency.RescheduleService.RescheduleResult(emptyList())
 
         // YPJ-586:缓存门面委派给 repository mock(缓存命中语义由 574 的集成测守住)
         every { lookupCache.statusesByProject(any()) } answers { statuses.findByProjectObjectIdOrderByPosition(firstArg()) }
@@ -1501,6 +1506,22 @@ class ItemServiceUnitTest {
 
             assertEquals(LocalDateTime.parse("2026-11-23T09:00"), row.startDate)
             assertEquals(LocalDateTime.parse("2026-11-25T23:59:59"), row.dueDate)
+        }
+
+        @Test
+        fun `due 变更触发后继联动——warnings 追加(YPJ-212)`() {
+            row = row.copy(startDate = LocalDateTime.parse("2026-11-23T00:00"), dueDate = LocalDateTime.parse("2026-11-25T23:59:59"))
+            every { rescheduleService.propagate(any(), any(), any(), any()) } returns
+                yangzhou.api.business.dependency.RescheduleService.RescheduleResult(listOf("CHE-2", "CHE-3"))
+
+            val dto =
+                service.update(
+                    itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null,
+                    dueDateText = "2026-11-27",
+                )
+
+            assertTrue(dto.warnings.any { "后继联动:已平移 2 项(CHE-2、CHE-3)" == it })
+            verify(exactly = 1) { rescheduleService.propagate(any(), any(), any(), any()) }
         }
 
         @Test
