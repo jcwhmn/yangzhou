@@ -5,6 +5,7 @@ import {
   apiCall,
   apiCreateItem,
   apiCreateProject,
+  injectToken,
   uniqueKey,
 } from "./support/helpers";
 
@@ -64,6 +65,7 @@ test("R1 多项目泳道显示包络条 + R2 点击泳道跳项目甘特", async
 });
 
 test("R3 范围切未完结:仅 FINAL 项目无包络条,切回全部恢复", async ({ page }) => {
+  await injectToken(page);
   const key = uniqueKey();
   await apiCreateProject(key);
   const id = await datedItem(key, "E2E roadmap 完成票");
@@ -90,6 +92,7 @@ test("R3 范围切未完结:仅 FINAL 项目无包络条,切回全部恢复", as
 });
 
 test("R4 首页与顶栏入口可达路线图", async ({ page }) => {
+  await injectToken(page);
   await page.goto("/");
   const entry = page.getByRole("link", { name: "路线图" }).first();
   await expect(entry).toBeVisible({ timeout: 15_000 });
