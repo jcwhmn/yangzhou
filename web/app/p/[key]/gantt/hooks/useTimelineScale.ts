@@ -233,10 +233,13 @@ export function useTimelineScale(opts: {
       rowsOut.push({ gran: "week", ticks });
     }
     // 月行:wall=日界月首 / work=月首工作日窗起点(工作日/月≈21)
+    // spec 0418(YPJ-268):轴首月中时首月刻度锤到 x=0(覆盖轴首所在月);标签间距不足 44px 时
+    // 首标签保留、后续只留边界不出文案(防叠字)。
     const genMonthTicks = (every: number): Tick[] => {
       const ticks: Tick[] = [];
       const cur = new Date(+start);
       cur.setDate(1);
+      cur.setHours(0, 0, 0, 0);
       let i = 0;
       while (+cur < endT) {
         if (i % Math.max(every, 1) === 0) {
@@ -258,13 +261,21 @@ export function useTimelineScale(opts: {
           }
           if (tickT !== null)
             ticks.push({
-              x: tToX(tickT),
+              x: Math.max(0, tToX(tickT)),
               label: `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}`,
               key: `m${+cur}`,
             });
         }
         cur.setMonth(cur.getMonth() + 1);
         i++;
+      }
+      let prevLabelX: number | null = null;
+      for (const tk of ticks) {
+        if (prevLabelX !== null && tk.x - prevLabelX < MIN_LABEL_PX) {
+          tk.label = "";
+        } else if (tk.label) {
+          prevLabelX = tk.x;
+        }
       }
       return ticks;
     };

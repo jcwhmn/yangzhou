@@ -153,4 +153,18 @@ describe("TimelineHeader", () => {
     expect(screen.getByText("W48")).toBeTruthy();
     expect(screen.getByText("12-01")).toBeTruthy();
   });
+
+  it("HL9 交替底纹:只渲染偶段灰带,空 label tick 不出文案(spec 0418)", () => {
+    const row = {
+      gran: "day" as const,
+      ticks: [
+        { x: 10, label: "12-02", key: "d1" },
+        { x: 20, label: "", key: "d2" },
+      ],
+    };
+    const { container } = render(<TimelineHeader headerRows={[row]} />);
+    // 边界 0/10/20 → 3 段,灰段 = b0[0,10] 与 b2[20,末]
+    expect(screen.getAllByTestId("gantt-band-day")).toHaveLength(2);
+    expect(container.textContent).toBe("12-02");
+  });
 });

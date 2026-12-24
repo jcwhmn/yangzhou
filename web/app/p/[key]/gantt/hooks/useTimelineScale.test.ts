@@ -426,7 +426,7 @@ describe("useTimelineScale:刻度五层", () => {
     ]);
   });
 
-  it("C8 月行 wall:标签 YYYY-MM,月首取 1 号(可早于轴起 → x 负)", () => {
+  it("C8 月行 wall:标签 YYYY-MM,轴首月中首月锤到 x=0(spec 0418)", () => {
     const rows = [
       ganttRow({ itemId: "a", startDate: "2026-01-05", dueDate: "2026-03-02" }),
     ];
@@ -439,7 +439,37 @@ describe("useTimelineScale:刻度五层", () => {
       "2026-02",
       "2026-03",
     ]);
-    expect(month.ticks[0].x).toBeLessThan(0);
+    expect(month.ticks[0].x).toBe(0);
+    expect(month.ticks[1].x).toBeGreaterThan(0);
+  });
+
+  it("C8b 月行轴首在月末 + 低密度:首月标签保留,紧随整月 tick 只留边界不出文案", () => {
+    const rows = [
+      ganttRow({ itemId: "a", startDate: "2026-01-31", dueDate: "2026-03-10" }),
+    ];
+    // 容器窄 → pxPerDay 低(约 3),1 月仅剩 1 天 <44px
+    const { result } = render({ rows, containerW: 120 }, scroller(120));
+    const month = result.current.axis.headerRows.find(
+      (r) => r.gran === "month",
+    )!;
+    expect(month.ticks.map((t) => t.label)).toEqual(["2026-01", "", "2026-03"]);
+    expect(month.ticks[0].x).toBe(0);
+    expect(month.ticks[1].x).toBeGreaterThan(0);
+  });
+
+  it("C9b 月行 work 轴首月中:首月 x=0", () => {
+    const rows = [
+      ganttRow({ itemId: "a", startDate: "2026-07-15", dueDate: "2026-09-10" }),
+    ];
+    const { result } = render(
+      { rows, wd: WORK, containerW: 800 },
+      scroller(800),
+    );
+    const month = result.current.axis.headerRows.find(
+      (r) => r.gran === "month",
+    )!;
+    expect(month.ticks[0].label).toBe("2026-07");
+    expect(month.ticks[0].x).toBe(0);
   });
 
   it("C9 月行 work:月首遇周末后移 + wsm 偏移", () => {

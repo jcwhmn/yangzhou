@@ -112,3 +112,20 @@
 - [ ] 月/周/日/时每行区间交替灰度底纹,标签在底纹上层
 - [ ] 既有刻度层序/阈值/标签规则零回归(useTimelineScale 既有 C1–C11 更新 C8 后全绿)
 - [ ] SRS §9.3.1 与手工用例落档;tsc / npm test / format:check / visual-lint 绿;e2e 交 QA
+
+## As-built(2026-12-24 编码完成)
+
+**落点(与 §5 一致)**:
+
+- `useTimelineScale.ts`:`genMonthTicks` 月边界改 `setHours(0,0,0,0)`;月 tick `x = Math.max(0, tToX(tickT))`(轴首月中钳 0);月行 ticks 后处理:首标签保留,后续距上一已出标签 < `MIN_LABEL_PX`(44)的 tick `label=""`(边界保留)。
+- `utils/headerBands.ts`(新):`headerBands(ticks)` 纯函数;无刻度 → `[]`;边界 = 0 + 正 x 去重排序;偶数段 `shaded=true`,末段 `right=null`。
+- `components/TimelineHeader.tsx`:每行先渲染 `shaded` 段的绝对定位 Box(`data-testid="gantt-band-<gran>"`,`action.hover`,`pointerEvents:none`,末段 `right:0`),再渲染 `label` 非空的 Typography;行高/边框/`gantt-row-<gran>` 不变。
+- `docs/requirement/甘特图 SRS.md` §9.3.1 增补两条规则;`docs/testing/manual-cases/2026-12-24-YPJ-268.md` 落档 C1–C6。
+
+**实现期细节**:
+
+1. `headerBands([])` 返回空(否则 `bounds=[0]` 会多出一段整行灰带);组件单测锁定空 list 情形。
+2. 防叠字仅作用于月行;空白 label tick 保留在 `ticks` 内,所以底纹分段边界不断。
+3. e2e 断言月标签左边界落在行内 [0,8px)(旧 bug 为负坐标被裁);造数跨度 3 个月以上保证月/日行各有 ≥2 段灰带。
+
+**验证(开发侧)**:`npx tsc --noEmit` 0;`npm test` **1568/1568 绿**(135 files,新增 headerBands 5 + HL9 1 + useTimelineScale C8 改/C8b/C9b);`format:check` 通过;`node --test scripts/visual-lint.test.mjs` 6/6(含真实代码库 0 违规)。e2e(gantt.spec 新用例)交 QA。
