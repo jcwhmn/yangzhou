@@ -7,6 +7,7 @@ import {
   GANTT_MIN_PPD,
   MAX_PPD,
   PPD_LS,
+  ganttLs,
   ZOOM_STEP,
   type GanttRow,
 } from "../types";
@@ -63,6 +64,7 @@ function harness(p: Props, el: HTMLDivElement, saveView: () => void) {
     borrowAnchorOf: p.borrowAnchorOf ?? p.groupStartOf ?? (() => null),
     summaryOf: p.summaryOf ?? (() => null),
     saveView,
+    projectKey: "P1",
   });
   return { ...scale, zoom, center };
 }
@@ -523,12 +525,12 @@ describe("useTimelineScale:刻度五层", () => {
 describe("useTimelineScale:ppd 落盘与 Ctrl+滚轮", () => {
   it("D1 containerW>0 → 落盘 pxPerDay", () => {
     render({ rows: WEEK, containerW: 800 }, scroller(800));
-    expect(localStorage.getItem(PPD_LS)).toBe("160");
+    expect(localStorage.getItem(ganttLs("P1").ppd)).toBe("160");
   });
 
   it("D2 containerW=0 → 不写(首测宽前不落盘)", () => {
     render({ rows: WEEK, containerW: 0 }, scroller(800));
-    expect(localStorage.getItem(PPD_LS)).toBeNull();
+    expect(localStorage.getItem(ganttLs("P1").ppd)).toBeNull();
   });
 
   it("D3 setItem 抛错(隐私模式)→ 静默不抛", () => {

@@ -4038,6 +4038,11 @@ Authorization: Bearer {{token}}
 
 > {%
     if (response.status !== 200 || !Array.isArray(response.body.rows)) throw new Error("期望 200+rows 数组,实际 " + response.status + " " + JSON.stringify(response.body));
+    // YPJ-324(spec 0411):行含看板序排序输入(statusPosition / boardOrder),前端「按看板顺序串联」用
+    client.assert(response.body.rows.length > 0, "rows 不应为空");
+    const r0 = response.body.rows[0];
+    client.assert(typeof r0.statusPosition === "number", "statusPosition 应为数字,实际 " + JSON.stringify(r0.statusPosition));
+    client.assert(r0.boardOrder === null || typeof r0.boardOrder === "number", "boardOrder 应为 number|null");
     const row = response.body.rows.find(r => r.title.indexOf("150 后继C") === 0);
     client.log("C anchorDate=" + row.anchorDate + " (期望 A.due=2026-11-25T13:00)");
  %}
@@ -8347,4 +8352,147 @@ Authorization: Bearer {{token}}
     client.test("重复删除应 404", function () {
         client.assert(response.status === 404, "实际 " + response.status);
     });
+%}
+
+### ============ YPJ-227(spec 0413):甘特范围扩展 指派给我/未完结/已阻塞(节内自含)============
+
+### YPJ-227:自建一次性项目(handler 存 key227)
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "S227{{run}}",
+  "name": "YPJ-227 范围扩展演练"
+}
+
+> {%
+    client.global.set("key227", response.body.key);
+%}
+
+### YPJ-227:取 Done 状态 id
+GET {{host}}/api/projects/{{key227}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.global.set("done227", response.body.statuses.find(s => s.name === "Done").statusId);
+%}
+
+### YPJ-227:建 A(无主未完结)
+POST {{host}}/api/projects/{{key227}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "227 A {{run}}" }
+
+> {% client.global.set("a227", response.body.itemId); %}
+
+### YPJ-227:建 M(稍后指派于我)
+POST {{host}}/api/projects/{{key227}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "227 M {{run}}" }
+
+> {% client.global.set("m227", response.body.itemId); %}
+
+### YPJ-227:建 D(稍后指派于我并迁 Done)
+POST {{host}}/api/projects/{{key227}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "227 D {{run}}" }
+
+> {% client.global.set("d227", response.body.itemId); %}
+
+### YPJ-227:建 B(依赖 A)
+POST {{host}}/api/projects/{{key227}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "227 B {{run}}" }
+
+> {% client.global.set("b227", response.body.itemId); %}
+
+### YPJ-227:建 C(依赖 B)
+POST {{host}}/api/projects/{{key227}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "227 C {{run}}" }
+
+> {% client.global.set("c227", response.body.itemId); %}
+
+### YPJ-227:M 指派给我
+PUT {{host}}/api/items/{{m227}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "assigneeItemId": "{{meId}}" }
+
+### YPJ-227:D 指派给我
+PUT {{host}}/api/items/{{d227}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "assigneeItemId": "{{meId}}" }
+
+### YPJ-227:D 迁 Done(终态)
+PATCH {{host}}/api/items/{{d227}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "statusItemId": "{{done227}}" }
+
+> {% client.assert(response.status === 200, "D 迁 Done 应 200,实际 " + response.status); %}
+
+### YPJ-227:B 依赖 A
+POST {{host}}/api/items/{{b227}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{a227}}" }
+
+> {% client.assert(response.status === 201, "B 依赖 A 应 201,实际 " + response.status); %}
+
+### YPJ-227:C 依赖 B
+POST {{host}}/api/items/{{c227}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{b227}}" }
+
+> {% client.assert(response.status === 201, "C 依赖 B 应 201,实际 " + response.status); %}
+
+### YPJ-227:scope=assigned → 仅 M/D(含已完结的 D)
+GET {{host}}/api/projects/{{key227}}/gantt?scope=assigned
+Authorization: Bearer {{token}}
+
+> {%
+    const titles = response.body.rows.map(r => r.title.split(" ")[1]).sort();
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(JSON.stringify(titles) === JSON.stringify(["D", "M"]), "assigned 行应为 D/M,实际 " + JSON.stringify(titles));
+%}
+
+### YPJ-227:scope=open → 非终态全项目 A/M/B/C(D 不在)
+GET {{host}}/api/projects/{{key227}}/gantt?scope=open
+Authorization: Bearer {{token}}
+
+> {%
+    const titles = response.body.rows.map(r => r.title.split(" ")[1]).sort();
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(JSON.stringify(titles) === JSON.stringify(["A", "B", "C", "M"]), "open 行应为 A/B/C/M,实际 " + JSON.stringify(titles));
+%}
+
+### YPJ-227:scope=blocked → 阻塞链 A/B/C(上溯闭包含 A)+ 两条依赖边
+GET {{host}}/api/projects/{{key227}}/gantt?scope=blocked
+Authorization: Bearer {{token}}
+
+> {%
+    const titles = response.body.rows.map(r => r.title.split(" ")[1]).sort();
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(JSON.stringify(titles) === JSON.stringify(["A", "B", "C"]), "blocked 行应为 A/B/C,实际 " + JSON.stringify(titles));
+    client.assert(response.body.dependencies.length === 2, "blocked 依赖边应为 2 条,实际 " + response.body.dependencies.length);
+    const blockedTitles = response.body.rows.filter(r => r.blocked).map(r => r.title.split(" ")[1]).sort();
+    client.assert(JSON.stringify(blockedTitles) === JSON.stringify(["B", "C"]), "blocked 标记应只落 B/C,实际 " + JSON.stringify(blockedTitles));
 %}
