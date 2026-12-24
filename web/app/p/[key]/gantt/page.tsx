@@ -117,12 +117,10 @@ export default function GanttPage() {
   const showCompleted = showCompletedOverride ?? !collapseCompleted;
   /** 用户手动开合:写覆盖值 + 落库到项目键(YPJ-267) */
   const toggleCompleted = useCallback(() => {
-    setShowCompletedOverride((prev) => {
-      const next = !(prev ?? false);
-      patchViewState(key, { showCompleted: next });
-      return next;
-    });
-  }, [key]);
+    const next = !showCompleted; // 以当前实际渲染值取反(默认展开时首点应收起)
+    setShowCompletedOverride(next);
+    patchViewState(key, { showCompleted: next });
+  }, [key, showCompleted]);
   // 首帧应用持久化的用户覆盖值(读一次;savedView 是一次性快照)
   const completedOverrideApplied = useRef(false);
   useEffect(() => {
