@@ -589,6 +589,9 @@ interface ItemDependencyRepository : CrudRepository<ItemDependency, Long> {
 
     fun findByDependsOnItemObjectId(dependsOnItemObjectId: UUID): List<ItemDependency>
 
+    // YPJ-212(spec 0416):联动重排 BFS 逐层取后继边
+    fun findByDependsOnItemObjectIdIn(dependsOnItemObjectIds: Collection<UUID>): List<ItemDependency>
+
     fun findByObjectId(objectId: UUID): ItemDependency?
 
     fun existsByItemObjectIdAndDependsOnItemObjectId(

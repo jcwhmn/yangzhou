@@ -85,6 +85,7 @@ class ItemService(
     // YPJ-384(spec 0260):父组终态判定用组 workflow;GroupWorkflowService 无反向依赖,不需 @Lazy
     private val groupWorkflow: yangzhou.api.business.itemgroup.GroupWorkflowService,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
+    private val rescheduleService: yangzhou.api.business.dependency.RescheduleService, // YPJ-212(spec 0416)
     private val clock: Clock,
 ) {
     companion object {
@@ -1003,6 +1004,7 @@ class ItemService(
 
         // V8-S1 日期:参数 null = 不变;空串 = 清除;ISO 文本 = 设置。start<=due 由 DB CHECK + 此处双保险
         val warnings = mutableListOf<String>() // YPJ-243(spec 0150):互算警告,仅本次 PATCH 响应携带
+        val prevDue = current.dueDate // YPJ-212(spec 0416):联动 Δ 基准(互算落定前的存量 due)
         if (startDateText != null || dueDateText != null || estimateChanged) {
             // YPJ-208(spec 0138 切片 b):date-only → 项目工作日界默认时刻;datetime 原样
             val (ws, we) = workdayBounds(project)
@@ -1095,6 +1097,11 @@ class ItemService(
                 val old = "${current.startDate ?: "—"} ~ ${current.dueDate ?: "—"}"
                 current = itemRepo.save(current.copy(startDate = resultStart, dueDate = due))
                 logActivity(current.objectId!!, "dates_changed", old, "${resultStart ?: "—"} ~ ${due ?: "—"}", actorId)
+                // YPJ-212(spec 0416):最终 due 有变 → FS 后继差值平移、级联;结果进 warnings 即时反馈
+                val rescheduled = rescheduleService.propagate(current, prevDue, due, actorId)
+                if (rescheduled.shiftedNumbers.isNotEmpty()) {
+                    warnings += "后继联动:已平移 ${rescheduled.shiftedNumbers.size} 项(${rescheduled.shiftedNumbers.joinToString("、")})"
+                }
             }
         }
         return getSlim(current.objectId).copy(autoAssignedSprintName = autoSprintName, warnings = warnings) // YPJ-120

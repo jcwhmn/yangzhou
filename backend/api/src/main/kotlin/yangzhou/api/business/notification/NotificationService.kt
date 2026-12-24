@@ -22,6 +22,7 @@ const val KIND_ASSIGNED = "assigned"
 const val KIND_COMMENTED = "commented"
 const val KIND_PARENT_PROMOTED = "parent_promoted" // spec 0247(YPJ-161):随父完成升为顶层
 const val KIND_MENTIONED = "mentioned" // spec 0335(YPJ-546):comment 里 @<精确显示名>
+const val KIND_AUTO_RESCHEDULED = "auto_rescheduled" // YPJ-212(spec 0416):依赖联动平移
 
 /**
  * V7-S1:站内通知。触发方(ItemService/CommentService/GithubSyncService)只管喊,
@@ -115,6 +116,18 @@ class NotificationService(
         val assignee = item.assigneeObjectId ?: return
         if (actorMemberObjectId != null && actorMemberObjectId == assignee) return
         save(assignee, item, KIND_PARENT_PROMOTED, actorMemberObjectId, oldParentNumber, newValue)
+    }
+
+    /** YPJ-212(spec 0416):被联动平移的 item 告知其指派人;自己触发自己名下的不通知。 */
+    fun notifyAutoRescheduled(
+        item: Item,
+        actorMemberObjectId: UUID?,
+        oldRange: String?,
+        newRange: String?,
+    ) {
+        val assignee = item.assigneeObjectId ?: return
+        if (actorMemberObjectId != null && actorMemberObjectId == assignee) return
+        save(assignee, item, KIND_AUTO_RESCHEDULED, actorMemberObjectId, oldRange, newRange)
     }
 
     private fun notify(
