@@ -8346,3 +8346,126 @@ Authorization: Bearer {{token}}
         client.assert(response.status === 404, "实际 " + response.status);
     });
 %}
+
+### ============ 448. YPJ-211(spec 0415)甘特关键路径:菱形取时长和最大的支(节内自含;跑过「登录」后可单跑) ============
+
+### 节首自登录(admin)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "me",
+  "password": "{{password}}"
+}
+
+> {% client.global.set("token", response.body.token); %}
+
+### 建项目 CP11
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "key": "CP11{{run}}",
+  "name": "YPJ-211 关键路径"
+}
+
+> {% client.global.set("cp11Key", response.body.key); %}
+
+### 建 A(8h)
+POST {{host}}/api/projects/{{cp11Key}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "关键A" }
+
+> {% client.global.set("cp11a", response.body.itemId); %}
+
+### 建 B(16h)
+POST {{host}}/api/projects/{{cp11Key}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "关键B" }
+
+> {% client.global.set("cp11b", response.body.itemId); %}
+
+### 建 C(4h)
+POST {{host}}/api/projects/{{cp11Key}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "支线C" }
+
+> {% client.global.set("cp11c", response.body.itemId); %}
+
+### 建 D(24h)
+POST {{host}}/api/projects/{{cp11Key}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "关键D" }
+
+> {% client.global.set("cp11d", response.body.itemId); %}
+
+### A=8h
+PATCH {{host}}/api/items/{{cp11a}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateValue": 8, "estimateUnit": "hour" }
+
+### B=16h
+PATCH {{host}}/api/items/{{cp11b}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateValue": 16, "estimateUnit": "hour" }
+
+### C=4h
+PATCH {{host}}/api/items/{{cp11c}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateValue": 4, "estimateUnit": "hour" }
+
+### D=24h
+PATCH {{host}}/api/items/{{cp11d}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estimateValue": 24, "estimateUnit": "hour" }
+
+### B dependsOn A
+POST {{host}}/api/items/{{cp11b}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{cp11a}}" }
+
+### C dependsOn B
+POST {{host}}/api/items/{{cp11c}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{cp11b}}" }
+
+### D dependsOn A
+POST {{host}}/api/items/{{cp11d}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{cp11a}}" }
+
+### 关键路径:dist A=8,B=24,C=28,D=32 → criticalPathItemIds = [A, D](A→B→C=28 < A→D=32)
+GET {{host}}/api/projects/{{cp11Key}}/gantt?scope=all
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200, "应 200,实际 " + response.status);
+    const cp = response.body.criticalPathItemIds;
+    client.assert(Array.isArray(cp), "criticalPathItemIds 应为数组");
+    client.assert(cp.length === 2, "长度应 2,实际 " + cp.length);
+    client.assert(cp[0] === client.global.get("cp11a"), "首位应 A");
+    client.assert(cp[1] === client.global.get("cp11d"), "末位应 D(32>28)");
+%}
