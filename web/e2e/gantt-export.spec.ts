@@ -16,6 +16,9 @@ test("甘特导出:导出 PNG 触发下载;打印弹窗被拦截时 toast 不崩
     window.open = () => null;
   });
   await page.goto(`/p/${projectKey}/gantt`);
+  // 默认 scope=看板;同 gantt-baseline 先切「全部」再断言行可见
+  await page.getByTestId("gantt-scope").click();
+  await page.getByRole("option", { name: "全部" }).click();
   await expect(page.getByText("E2E 导出 A")).toBeVisible();
 
   const downloadPromise = page.waitForEvent("download");
