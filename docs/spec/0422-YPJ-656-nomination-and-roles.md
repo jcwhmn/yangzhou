@@ -255,11 +255,11 @@ CREATE UNIQUE INDEX uq_nomination_pending ON nomination(item_object_id, nominee_
 | 成员页 | 角色配置(工作角色 ≠ 权限)、当前进行中票数、本周人时 |
 | 表格 | 参与者列依赖 spec 0421(暂停中),不在本票范围 |
 
-### 6.7 工时(可选切片 T5)
+### 6.7 工时(独立切片 YPJ-661)
 
 - 阶段历时:接口 `GET /items/{id}/phase-durations` 与项目级汇总(按状态聚合),数据来自 `status_history`。
 - 人时:沿用现有手动计时;新增"补录"入口(已有 `TimeEntryService` 支持 manual)。
-- **不改** auto 口径(120min 补丁保留);D34 的非活跃截断属独立切片。
+- **不改** auto 口径(120min 补丁保留);D34 的非活跃截断属另一张独立票。
 
 ### 6.8 反向操作与一致性
 
@@ -296,18 +296,19 @@ CREATE UNIQUE INDEX uq_nomination_pending ON nomination(item_object_id, nominee_
 | 过期后 nominee 点接受 | 409 `NOMINATION_EXPIRED`,票面提示重提 |
 | 非项目成员看通知 | 通知仍可读(历史),但点击动作 403 |
 
-## 9. 垂直切片
+## 9. 垂直切片(按端到端价值切,不按层切)
 
-| 片 | 内容 | 依赖 | 验证绿 |
-|---|---|---|---|
-| T1 | `item_participant` + `nomination` 表与迁移 + 回填脚本 + repository | — | 迁移可重复执行;回填幂等;单测(约束/索引) |
-| T2 | 状态机 + accept/decline/cancel + 留痕(activity 4 kind) | T1 | 真值表全分支单测 + 集成(并发 accept) |
-| T3 | 通知联动(PostCommitEffects 4 事件 + 指针约定) | T2 | 通知出现且流程状态与通知解耦(删通知不影响) |
-| T4 | 前端:通知动作按钮 + 票详情参与人/提名 + 看板徽标 | T2,T3 | e2e:提名→接受→owner 变化→旧 owner 降为参与者 |
-| T5 | 角色词表(kind=role)+ 成员页角色配置 + 负载展示 | T1 | e2e:配角色→提名候选按角色过滤 |
-| T6 | 技能提名候选(`rankCandidates` + WIP 标注) | T5 | 单测排序 + e2e 候选列表 |
-| T7 | 过期与兜底(惰性过期 + 孤儿提名清理 + 待提名提醒) | T2 | 时间旅行单测(clock 注入)+ 手测 |
-| T8 | 工时三口径展示(阶段历时;人时补录入口) | 独立 | 与 status_history 对账 |
+> 2026-12-24 调整:初稿 T1–T8 有分层味道(T1 只建表、无用户可见价值);改为按「用户可见闭环」重切,并已建子票。
+
+| 切片 | 子票 | 内容 | 依赖 | 验证绿 |
+|---|---|---|---|---|
+| S1 参与者与角色 | **YPJ-657**(2d) | `item_participant` 表 + `kind=role` 词表 + 回填 + API + 票详情参与人区 | — | 迁移可重跑;回填幂等;开工后票面出现 developer;owner 唯一且不重复 |
+| S2 提名闭环 | **YPJ-658**(2d) | `nomination` 表 + 状态机单点 + 5 端点 + 接受落位(owner/participant)+ 认领作废 + 通知 4 事件 + 前端(通知动作/提名按钮/徽标) | S1、D40/D41/D43 | §5.1 真值表每行有测试;并发双 accept 幂等;断开通知流程仍可用;e2e 3 条主路径 |
+| S3 技能提名候选 | **YPJ-659**(6h) | `rankCandidates` 候选排序 + WIP 预警 + 已被提名标记(只排序不落笔) | S2、D37② | 排序与引擎一致;WIP 满有预警 |
+| S4 过期与兜底 | **YPJ-660**(4h) | 惰性过期 + 作废全链路(reason 区分)+ 无 owner 超时提醒 + 清理 | S2 | clock 注入单测;e2e 过期后接受 409 并提示重提 |
+| S5 工时三口径 | **YPJ-661**(1d) | 阶段历时(status_history)+ 人时补录入口 + 三口径分列呈现;不改 auto 口径 | D33/D35 | 与 history 对账;QA 阶段时长正确;人时不混 auto 段 |
+
+**为什么这样切**:S1 单独合入就有用户价值(票上能看到"谁参与、什么角色");S2 是流程主干闭环;S3/S4 是它的增强;S5 与提名链路无依赖,可并行或先做。原 T1(只建表)不单独交付——纯 schema 片属"按层切",违反"每片可独立验证绿"。
 
 ## 10. 验收标准
 
