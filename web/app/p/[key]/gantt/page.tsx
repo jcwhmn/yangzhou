@@ -36,6 +36,11 @@ import { statusTint } from "./statusTint";
 import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
 import { groupRowsByAssignee, laneOverloads } from "./utils/assigneeGrouping";
+import {
+  captureGantt,
+  downloadDataUrl,
+  printDataUrl,
+} from "./utils/exportGantt";
 import { api } from "@/lib/api";
 import GanttViewBar from "./components/GanttViewBar";
 import ViewNameDialog from "../table/components/ViewNameDialog";
@@ -99,6 +104,23 @@ export default function GanttPage() {
   const [viewName, setViewName] = useState("");
   const [nameOpen, setNameOpen] = useState<null | "save" | "saveAs">(null);
   const [viewSaving, setViewSaving] = useState(false);
+  // YPJ-215(spec 0420):导出图/PDF/打印;chartRef = 图区双面板捕获根
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [exporting, setExporting] = useState(false);
+  const exportGantt = async (mode: "png" | "print") => {
+    if (exporting || !chartRef.current) return;
+    setExporting(true);
+    try {
+      const url = await captureGantt(chartRef.current);
+      if (mode === "png") downloadDataUrl(url, `${String(key)}-gantt.png`);
+      else if (!printDataUrl(url, `${String(key)} · 甘特`))
+        setToast({ msg: "打印窗口被拦截,请允许弹窗后重试", error: true });
+    } catch {
+      setToast({ msg: "导出失败", error: true });
+    } finally {
+      setExporting(false);
+    }
+  };
   const [viewError, setViewError] = useState("");
   // 数据获取与借锚(CP2a:rows/wd/二级选项随 fetch 收进 useGanttData,入口经返回值持有)
   const {
@@ -570,6 +592,25 @@ export default function GanttPage() {
           </Stack>
           {/* spec 0165 SRS §3.6:图例浮层(条五色 + 底色三分类) */}
           <LegendPopover />
+          {/* YPJ-215(spec 0420):导出 PNG / 打印 PDF(打印窗口放捕获图) */}
+          <Button
+            size="small"
+            variant="outlined"
+            data-testid="gantt-export-png"
+            disabled={exporting}
+            onClick={() => void exportGantt("png")}
+          >
+            {t.gantt.exportPng}
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            data-testid="gantt-print"
+            disabled={exporting}
+            onClick={() => void exportGantt("print")}
+          >
+            {t.gantt.print}
+          </Button>
         </Stack>
       </Stack>
 
@@ -587,68 +628,70 @@ export default function GanttPage() {
           />
 
           {/* 双面板(YPJ-236):标题列独立横滚+右边线+异色底;甘特区缩放横滚;纵向行对齐 */}
-          <Stack
-            direction="row"
-            sx={{
-              border: "1px solid",
-              borderColor: "divider",
-              borderRadius: 1,
-              overflow: "hidden",
-              alignItems: "stretch",
-            }}
-          >
-            <TitleColumn
-              titleW={titleW}
-              headerRows={axis.headerRows}
-              bandHeight={flagBandH}
-              mainRows={mainRows}
-              completedRows={completedRows}
-              showCompleted={showCompleted}
-              onToggleCompleted={toggleCompleted}
-              collapsed={collapsed}
-              toggle={toggle}
-              hasKid={hasKid}
-              tintOf={tintOf}
-              projectKey={key}
-              lanes={lanes}
-            />
-            <Splitter
-              titleW={titleW}
-              splitting={splitting}
-              onSplitMouseDown={onSplitMouseDown}
-              persistTitleW={persistTitleW}
-            />
-            <GanttChart
-              axis={axis}
-              mainRows={mainRows}
-              completedRows={completedRows}
-              scheduled={scheduled}
-              showCompleted={showCompleted}
-              showBaseline={showBaseline}
-              onToggleCompleted={toggleCompleted}
-              collapsed={collapsed}
-              hasKid={hasKid}
-              tintOf={tintOf}
-              summaryOf={summaryOf}
-              descendantsOf={descendantsOf}
-              groupStartOf={groupStartOf}
-              borrowAnchorOf={borrowAnchorOf}
-              dependencies={dependencies}
-              criticalPath={criticalPath}
-              xOf={xOf}
-              xOfT={xOfT}
-              xEndOf={xEndOf}
-              wd={wd}
-              pullDefault={pullDefault}
-              scrollRef={scrollRef}
-              projectKey={key}
-              ms={msOpts}
-              rel={relOpts}
-              onDragCommit={onDragCommit}
-              onDragError={(msg) => setToast({ msg, error: true })}
-              lanes={lanes}
-            />
-          </Stack>
+          <div ref={chartRef}>
+            <Stack
+              direction="row"
+              sx={{
+                border: "1px solid",
+                borderColor: "divider",
+                borderRadius: 1,
+                overflow: "hidden",
+                alignItems: "stretch",
+              }}
+            >
+              <TitleColumn
+                titleW={titleW}
+                headerRows={axis.headerRows}
+                bandHeight={flagBandH}
+                mainRows={mainRows}
+                completedRows={completedRows}
+                showCompleted={showCompleted}
+                onToggleCompleted={toggleCompleted}
+                collapsed={collapsed}
+                toggle={toggle}
+                hasKid={hasKid}
+                tintOf={tintOf}
+                projectKey={key}
+                lanes={lanes}
+              />
+              <Splitter
+                titleW={titleW}
+                splitting={splitting}
+                onSplitMouseDown={onSplitMouseDown}
+                persistTitleW={persistTitleW}
+              />
+              <GanttChart
+                axis={axis}
+                mainRows={mainRows}
+                completedRows={completedRows}
+                scheduled={scheduled}
+                showCompleted={showCompleted}
+                showBaseline={showBaseline}
+                onToggleCompleted={toggleCompleted}
+                collapsed={collapsed}
+                hasKid={hasKid}
+                tintOf={tintOf}
+                summaryOf={summaryOf}
+                descendantsOf={descendantsOf}
+                groupStartOf={groupStartOf}
+                borrowAnchorOf={borrowAnchorOf}
+                dependencies={dependencies}
+                criticalPath={criticalPath}
+                xOf={xOf}
+                xOfT={xOfT}
+                xEndOf={xEndOf}
+                wd={wd}
+                pullDefault={pullDefault}
+                scrollRef={scrollRef}
+                projectKey={key}
+                ms={msOpts}
+                rel={relOpts}
+                onDragCommit={onDragCommit}
+                onDragError={(msg) => setToast({ msg, error: true })}
+                lanes={lanes}
+              />
+            </Stack>
+          </div>
           <Typography
             variant="caption"
             color="text.secondary"
