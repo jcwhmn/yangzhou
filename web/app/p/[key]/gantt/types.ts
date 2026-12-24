@@ -27,6 +27,8 @@ export type GanttRow = {
   checklistDone: number | null;
   checklistTotal: number | null;
   totalMinutes: number; // YPJ-255(spec 0159):覆盖进度兜底分母用
+  baselineStartDate: string | null; // YPJ-210(spec 0412):sprint 开始时的基线起止(无快照 null)
+  baselineDueDate: string | null;
   prevSegments?: { startedAt: string; endedAt: string }[]; // 0262(YPJ-377):已闭合轮次(Hover 用,不参与几何)
 };
 

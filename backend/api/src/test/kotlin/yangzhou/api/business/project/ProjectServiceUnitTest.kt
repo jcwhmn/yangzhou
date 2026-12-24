@@ -64,6 +64,7 @@ class ProjectServiceUnitTest {
     private val memberRepo = mockk<yangzhou.persistence.repository.MemberRepository>(relaxed = true)
     private val timeEntries = mockk<yangzhou.persistence.repository.TimeEntryRepository>(relaxed = true)
     private val itemDependencies = mockk<yangzhou.persistence.repository.ItemDependencyRepository>(relaxed = true)
+    private val baselines = mockk<yangzhou.persistence.repository.ItemGroupBaselineRepository>(relaxed = true)
     private val boardOrders = mockk<yangzhou.persistence.repository.BoardItemOrderRepository>(relaxed = true)
     private val adminGuard = mockk<yangzhou.api.guard.AdminGuard>(relaxed = true)
     private val service =
@@ -92,6 +93,7 @@ class ProjectServiceUnitTest {
             memberRepo,
             timeEntries,
             itemDependencies,
+            baselines,
             boardOrders,
             ObjectMapper(),
             lookupCache,
@@ -344,6 +346,32 @@ class ProjectServiceUnitTest {
             assertEquals("me", byId[childA.objectId]!!.assigneeName)
             assertEquals("Done", byId[childB.objectId]!!.statusName)
             assertEquals("2026-01-21T00:00:00Z", byId[childB.objectId]!!.actualEnd)
+        }
+
+        @Test
+        fun `基线——每 item 取最近一次快照并填充行字段`() {
+            val root = item(1, 1, startDate = LocalDateTime.parse("2026-12-08T00:00"))
+            stubItems(root)
+            val older =
+                yangzhou.persistence.ItemGroupBaseline(
+                    groupObjectId = UUID(0, 71),
+                    itemObjectId = root.objectId!!,
+                    startDate = LocalDateTime.parse("2026-12-01T00:00"),
+                    dueDate = LocalDateTime.parse("2026-12-02T23:59:59"),
+                    createdAt = Instant.parse("2026-12-01T00:00:00Z"),
+                )
+            val newer =
+                older.copy(
+                    startDate = LocalDateTime.parse("2026-12-03T00:00"),
+                    dueDate = LocalDateTime.parse("2026-12-04T23:59:59"),
+                    createdAt = Instant.parse("2026-12-02T00:00:00Z"),
+                )
+            every { baselines.findAllByItemObjectIdIn(any()) } returns listOf(older, newer)
+
+            val row = service.gantt("CHE", "all", null).rows.single()
+
+            assertEquals("2026-12-03T00:00", row.baselineStartDate)
+            assertEquals("2026-12-04T23:59:59", row.baselineDueDate)
         }
 
         @Test

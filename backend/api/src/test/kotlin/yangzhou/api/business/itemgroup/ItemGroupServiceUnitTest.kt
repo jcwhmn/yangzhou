@@ -23,6 +23,8 @@ import yangzhou.persistence.repository.ItemGroupTypeRepository
 import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.ProjectRepository
 import java.time.Clock
+import java.time.Instant
+import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,6 +38,7 @@ class ItemGroupServiceUnitTest {
     private val workflow = mockk<GroupWorkflowService>(relaxed = true)
     private val groups = mockk<ItemGroupRepository>(relaxed = true)
     private val memberships = mockk<ItemGroupMemberRepository>(relaxed = true)
+    private val baselines = mockk<yangzhou.persistence.repository.ItemGroupBaselineRepository>(relaxed = true)
     private val itemRepo = mockk<ItemRepository>(relaxed = true)
     private val itemService = mockk<yangzhou.api.business.item.ItemService>(relaxed = true)
     private val memberHistory = mockk<ItemGroupMemberHistoryRepository>(relaxed = true)
@@ -56,7 +59,7 @@ class ItemGroupServiceUnitTest {
         }
 
     private val service =
-        ItemGroupService(projectGuard, projects, types, workflow, groups, memberships, itemRepo, itemService, memberHistory, groupStatuses, groupStatusHistories, itemStatusHistories, statuses, groupActivities, members, memberService, mockk<yangzhou.api.business.dependency.DependencyService>(relaxed = true), Clock.systemUTC(), lookupCache)
+        ItemGroupService(projectGuard, projects, types, workflow, groups, memberships, baselines, itemRepo, itemService, memberHistory, groupStatuses, groupStatusHistories, itemStatusHistories, statuses, groupActivities, members, memberService, mockk<yangzhou.api.business.dependency.DependencyService>(relaxed = true), Clock.systemUTC(), lookupCache)
 
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
     private val sprintType = ItemGroupType(id = 1L, objectId = UUID(0, 2), projectObjectId = UUID(0, 1), typeKey = "sprint", name = "Sprint", level = 1, timed = true, builtin = false)
@@ -351,6 +354,61 @@ class ItemGroupServiceUnitTest {
             every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), any()) } returns g
             every { workflow.applyAction(sprintType, "planned", "explode") } throws ConflictException("当前状态无此动作:explode")
             assertFailsWith<ConflictException> { service.action("CHE", g.objectId!!, "explode") }
+        }
+
+        // ---------- YPJ-210(spec 0412):sprint 进 ACTIVE 定格基线 ----------
+
+        private fun baseItem(id: Long) = yangzhou.persistence.Item(id = id, objectId = UUID(0, id), projectObjectId = UUID(0, 1), number = id.toInt(), title = "i$id", statusObjectId = UUID(0, 99))
+
+        @Test
+        fun `start 定格基线——只存 start due 双非空的未删成员`() {
+            val g = group("S1", status = "planned")
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), g.objectId!!) } returns g
+            every { workflow.applyAction(sprintType, "planned", "start") } returns "active"
+            every { workflow.statusType(sprintType, "active") } returns StatusType.ACTIVE
+            every { workflow.statusType(sprintType, "planned") } returns StatusType.START
+            every { groups.save(any()) } answers { firstArg<ItemGroup>() }
+            val valid =
+                baseItem(20).copy(startDate = LocalDateTime.parse("2026-12-01T00:00"), dueDate = LocalDateTime.parse("2026-12-05T23:59:59"))
+            val deleted = valid.copy(id = 21L, objectId = UUID(0, 21), deletedAt = Instant.now())
+            val noStart = baseItem(22).copy(dueDate = LocalDateTime.parse("2026-12-05T00:00"))
+            val noDue = baseItem(23).copy(startDate = LocalDateTime.parse("2026-12-01T00:00"))
+            val members =
+                listOf(valid, deleted, noStart, noDue).map {
+                    yangzhou.persistence.ItemGroupMember(groupObjectId = g.objectId!!, itemObjectId = it.objectId!!)
+                }
+            every { memberships.findByGroupObjectId(g.objectId!!) } returns members
+            every { itemRepo.findAllByObjectIdIn(any()) } returns listOf(valid, deleted, noStart, noDue)
+
+            service.action("CHE", g.objectId!!, "start")
+
+            verify { baselines.deleteByGroupObjectId(g.objectId!!) }
+            verify {
+                baselines.saveAll(
+                    match<Iterable<yangzhou.persistence.ItemGroupBaseline>> { rows ->
+                        val list = rows.toList()
+                        list.size == 1 &&
+                            list.first().itemObjectId == valid.objectId &&
+                            list.first().startDate == valid.startDate &&
+                            list.first().dueDate == valid.dueDate
+                    },
+                )
+            }
+        }
+
+        @Test
+        fun `start 定格基线——成员为空不写行`() {
+            val g = group("S1", status = "planned")
+            every { groups.findByProjectObjectIdAndObjectId(UUID(0, 1), g.objectId!!) } returns g
+            every { workflow.applyAction(sprintType, "planned", "start") } returns "active"
+            every { workflow.statusType(sprintType, "active") } returns StatusType.ACTIVE
+            every { workflow.statusType(sprintType, "planned") } returns StatusType.START
+            every { groups.save(any()) } answers { firstArg<ItemGroup>() }
+
+            service.action("CHE", g.objectId!!, "start")
+
+            verify { baselines.deleteByGroupObjectId(g.objectId!!) }
+            verify(exactly = 0) { baselines.saveAll(any<Iterable<yangzhou.persistence.ItemGroupBaseline>>()) }
         }
 
         // ---------- YPJ-381:完成处置(L638)+ rollover 三向(L668/673/674) ----------

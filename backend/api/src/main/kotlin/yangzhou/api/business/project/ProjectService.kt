@@ -103,6 +103,7 @@ class ProjectService(
     private val memberRepo: yangzhou.persistence.repository.MemberRepository,
     private val timeEntries: yangzhou.persistence.repository.TimeEntryRepository,
     private val itemDependencies: yangzhou.persistence.repository.ItemDependencyRepository,
+    private val baselines: yangzhou.persistence.repository.ItemGroupBaselineRepository,
     /** YPJ-324(spec 0411):看板序(列内 position)供「按看板顺序串联」排序 */
     private val boardOrders: yangzhou.persistence.repository.BoardItemOrderRepository,
     private val mapper: ObjectMapper,
@@ -414,6 +415,17 @@ class ProjectService(
         // YPJ-591(spec 0354):历史按可见集 keep 下推(原为全项目历史),与 byParentKept 同段
         val histories = historyRepo.findByItemObjectIdInOrderByCreatedAtAscIdAsc(keep).groupBy { it.itemObjectId }
 
+        // YPJ-210(spec 0412):基线 = 每个 item 最近一次 sprint 快照(created_at/id 降序取首);空集短路同既有纪律
+        val baselineByItem =
+            if (keep.isEmpty()) {
+                emptyMap()
+            } else {
+                baselines
+                    .findAllByItemObjectIdIn(keep)
+                    .groupBy { it.itemObjectId }
+                    .mapValues { e -> e.value.maxWith(compareBy({ it.createdAt }, { it.id })) }
+            }
+
         // YPJ-245(spec 0152 §10.5):排序与未排期判定按过滤后可见树(keep)——包络/排序/fit 三处同源基于可见子孙
         val byParentKept = all.filter { it.objectId in keep }.groupBy { effectiveParent(it) }
 
@@ -508,6 +520,8 @@ class ProjectService(
                 checklistDone = cc?.done?.toInt(),
                 checklistTotal = cc?.total?.toInt(),
                 totalMinutes = minutesByItem[item.objectId!!] ?: 0L,
+                baselineStartDate = baselineByItem[item.objectId!!]?.startDate?.toString(),
+                baselineDueDate = baselineByItem[item.objectId!!]?.dueDate?.toString(),
             )
             listOf(row) + walk(item.objectId)
         }
@@ -608,6 +622,9 @@ class ProjectService(
         val checklistDone: Int? = null,
         val checklistTotal: Int? = null,
         val totalMinutes: Long = 0, // YPJ-255(spec 0159):覆盖进度兜底 = totalMinutes/Estimate
+        // YPJ-210(spec 0412):基线快照起止(同 startDate/dueDate 字符串格式;无快照恒 null)
+        val baselineStartDate: String? = null,
+        val baselineDueDate: String? = null,
         // 0262(YPJ-377):已闭合轮次(Hover「上一轮」);不参与渲染几何
         val prevSegments: List<GanttPrevSegment> = emptyList(),
     )

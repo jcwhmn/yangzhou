@@ -30,6 +30,8 @@ export function row(over: Partial<GanttRow> = {}): GanttRow {
     checklistDone: null,
     checklistTotal: null,
     totalMinutes: 0,
+    baselineStartDate: null,
+    baselineDueDate: null,
     ...over,
   };
 }

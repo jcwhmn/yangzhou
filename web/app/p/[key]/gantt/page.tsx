@@ -51,6 +51,8 @@ export default function GanttPage() {
   const [showCompletedOverride, setShowCompletedOverride] = useState<
     boolean | null
   >(null);
+  // YPJ-210(spec 0412):基线对照开关(会话态,缺省开)
+  const [showBaseline, setShowBaseline] = useState(true);
   const [showUnscheduled, setShowUnscheduled] = useState(false);
   // YPJ-267(spec 0414):视图状态按**项目 key** 持久(对齐 YPJ-127);旧键只读一次作迁移回退
   migrateLegacyGlobalsOnce(key); // 旧全局 ppd/title-w 仅首个项目继承一次(写本项目新键 + 消费标记)
@@ -357,6 +359,15 @@ export default function GanttPage() {
           >
             全览
           </Button>
+          {/* YPJ-210(spec 0412):基线灰描边框开关(缺省开,不持久化) */}
+          <Button
+            size="small"
+            variant={showBaseline ? "outlined" : "text"}
+            data-testid="gantt-baseline-toggle"
+            onClick={() => setShowBaseline((v) => !v)}
+          >
+            {t.gantt.baseline}
+          </Button>
           {/* 今日回中(YPJ-234 案乙:只居中不重置缩放;回缺省缩放用「全览」) */}
           <Button
             size="small"
@@ -452,6 +463,7 @@ export default function GanttPage() {
               completedRows={completedRows}
               scheduled={scheduled}
               showCompleted={showCompleted}
+              showBaseline={showBaseline}
               onToggleCompleted={toggleCompleted}
               collapsed={collapsed}
               hasKid={hasKid}

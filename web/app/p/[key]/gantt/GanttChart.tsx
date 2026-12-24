@@ -20,12 +20,14 @@ import { TimelineHeader } from "./components/TimelineHeader";
 import { TodayLine } from "./components/TodayLine";
 import { SummaryBar } from "./components/SummaryBar";
 import { PlanBar } from "./components/PlanBar";
+import { BaselineBar } from "./components/BaselineBar";
 import { ActualBar } from "./components/ActualBar";
 import { OffsetBadge } from "./components/OffsetBadge";
 import { MilestoneLines } from "./components/MilestoneLines";
 import DepArrows from "./components/DepArrows";
 import { buildArrows, type RowEnd } from "./utils/depsGeometry";
 import { GridLines } from "./components/GridLines";
+import { baselineGeometry } from "./utils/baseline";
 import {
   canDrag,
   offsetDays,
@@ -48,6 +50,7 @@ export function GanttChart({
   completedRows,
   scheduled,
   showCompleted,
+  showBaseline,
   onToggleCompleted,
   collapsed,
   hasKid,
@@ -82,6 +85,8 @@ export function GanttChart({
   completedRows: GanttRow[];
   scheduled: GanttRow[];
   showCompleted: boolean;
+  /** YPJ-210(spec 0412):基线灰描边框开关(工具栏控制,缺省开) */
+  showBaseline: boolean;
   onToggleCompleted: () => void;
   collapsed: Set<string>;
   hasKid: (r: GanttRow) => boolean;
@@ -238,6 +243,8 @@ export function GanttChart({
     const right = planEndT === null ? left : xOfT(planEndT);
     // 零时长条最小 3px 可见(YPJ-229;due-only 菱形是标记不受影响)
     const width = planT !== null ? Math.max(right - left, 3) : 0;
+    // YPJ-210(spec 0412):基线几何(叶行才画;任一端空不画)
+    const baseline = baselineGeometry(r, showBaseline, drawOwn, xOfT);
     // YPJ-260(spec 0408):登记 FS 端点——父行用汇总条、叶行用自有条/点;无可见几何 → 不登记(箭头不画)
     const endLeft = summary !== null ? summaryLeft : left;
     const endRight =
@@ -324,6 +331,13 @@ export function GanttChart({
             descendants={descendantsOf(r.itemId)}
             number={r.number}
           />
+          {baseline && (
+            <BaselineBar
+              number={r.number}
+              left={baseline.left}
+              width={baseline.width}
+            />
+          )}
           <PlanBar
             r={r}
             visible={drawOwn && planT !== null}
