@@ -1654,16 +1654,17 @@ test("YPJ-246 ppd 记忆:缩放后 reload 同密度(localStorage 跨会话)", as
   await pickScope(page, "全部"); // 缺省 board 不含未入 sprint 的票
   await expect(page.getByTestId("gantt-scroll")).toBeVisible();
   await page.getByTestId("gantt-zoom-in").click();
-  // effect 异步落盘(点击→渲染→useEffect),轮询等写入
+  // YPJ-267 起 ppd 按项目 key 持久化(yz-gantt-ppd:<projectKey>);effect 异步落盘,轮询等写入
+  const ppdKey = `yz-gantt-ppd:${projectKey}`;
   await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("yz-gantt-ppd")), {
+    .poll(() => page.evaluate((k) => localStorage.getItem(k), ppdKey), {
       timeout: 5000,
     })
     .not.toBeNull();
-  const saved = await page.evaluate(() => localStorage.getItem("yz-gantt-ppd"));
+  const saved = await page.evaluate((k) => localStorage.getItem(k), ppdKey);
   await page.reload();
   await expect(page.getByTestId("gantt-zoom-in")).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("yz-gantt-ppd"))).toBe(
+  expect(await page.evaluate((k) => localStorage.getItem(k), ppdKey)).toBe(
     saved,
   );
 });

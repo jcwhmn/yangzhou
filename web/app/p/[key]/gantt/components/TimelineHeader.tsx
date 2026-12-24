@@ -21,6 +21,25 @@ export function TimelineHeader({ headerRows }: { headerRows: HeaderRow[] }) {
             bgcolor: "background.default",
           }}
         >
+          {/* 刻度标签在前:既有 e2e 以 children 相邻 offsetLeft 差量日距,底纹盒不能插到两者之间 */}
+          {row.ticks
+            .filter((tk) => tk.label)
+            .map((tk) => (
+              <Typography
+                key={tk.key}
+                variant="caption"
+                color="text.secondary"
+                sx={{
+                  position: "absolute",
+                  left: tk.x + 4,
+                  top: 2,
+                  whiteSpace: "nowrap",
+                  zIndex: 1,
+                }}
+              >
+                {tk.label}
+              </Typography>
+            ))}
           {headerBands(row.ticks)
             .filter((b) => b.shaded)
             .map((b) => (
@@ -39,23 +58,6 @@ export function TimelineHeader({ headerRows }: { headerRows: HeaderRow[] }) {
                   pointerEvents: "none",
                 }}
               />
-            ))}
-          {row.ticks
-            .filter((tk) => tk.label)
-            .map((tk) => (
-              <Typography
-                key={tk.key}
-                variant="caption"
-                color="text.secondary"
-                sx={{
-                  position: "absolute",
-                  left: tk.x + 4,
-                  top: 2,
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {tk.label}
-              </Typography>
             ))}
         </Box>
       ))}
