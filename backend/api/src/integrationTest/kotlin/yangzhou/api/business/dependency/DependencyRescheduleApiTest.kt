@@ -131,6 +131,7 @@ class DependencyRescheduleApiTest : AbstractApiTest() {
             depend(authed, c, b)
             patchDue(authed, a, "2026-09-12")
             assertEquals("2026-09-13T00:00", detail(authed, b)["startDate"].asText())
+            assertEquals("2026-09-14T23:59:59", detail(authed, b)["dueDate"].asText())
             assertEquals("2026-09-15T00:00", detail(authed, c)["startDate"].asText())
             assertEquals("2026-09-16T23:59:59", detail(authed, c)["dueDate"].asText())
         }

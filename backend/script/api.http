@@ -8726,13 +8726,13 @@ Content-Type: application/json
     client.assert(!!warn, "PATCH 响应应带后继联动 warnings,实际 " + JSON.stringify(response.body.warnings));
 %}
 
-### YPJ-212:回读 B → 已平移至 09-13~09-15
+### YPJ-212:回读 B → 已平移至 09-13~09-14
 GET {{host}}/api/items/{{b212}}
 Authorization: Bearer {{token}}
 
 > {%
     client.assert(response.body.startDate === "2026-09-13T00:00", "B start 应平移至 09-13,实际 " + response.body.startDate);
-    client.assert(response.body.dueDate === "2026-09-15T23:59:59", "B due 应平移至 09-15,实际 " + response.body.dueDate);
+    client.assert(response.body.dueDate === "2026-09-14T23:59:59", "B due 应平移至 09-14,实际 " + response.body.dueDate);
 %}
 
 ### YPJ-212:回读 C → 级联平移至 09-15~09-16
