@@ -13,7 +13,7 @@ import {
 } from "@mui/material";
 import { PageShell } from "@/components/PageShell";
 import { useParams } from "next/navigation";
-import { useRef, useState, useCallback } from "react";
+import { useRef, useState, useCallback, useEffect } from "react";
 import { t } from "@/lib/texts";
 import { DateInput } from "@/components/DateInput";
 
@@ -28,6 +28,7 @@ import {
   GANTT_MIN_PPD,
   MAX_PPD,
   PPD_LS,
+  ganttLs,
   type GanttRow,
 } from "./types";
 import { statusTint } from "./statusTint";
@@ -35,32 +36,25 @@ import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
 import { api } from "@/lib/api";
 import { flagBandHeight } from "./components/MilestoneLines";
+import { patchViewState, readViewState } from "./utils/ganttViewStore";
 /** 单项目树形甘特(只读)。条 = start→due;只有 due 画里程碑菱形;今日线;未排期折叠组。 */
 export default function GanttPage() {
   const { key } = useParams<{ key: string }>();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  // YPJ-245(SRS §10.6):已完成折叠组,默认收起(会话态,不持久)
-  const [showCompleted, setShowCompleted] = useState(false);
+  // YPJ-267(spec 0411):已完成折叠 = **按项目持久**的用户覆盖值(null = 未手动动过 → 跟随项目设置 0409)
+  const [showCompletedOverride, setShowCompletedOverride] = useState<
+    boolean | null
+  >(null);
   const [showUnscheduled, setShowUnscheduled] = useState(false);
-  // v2 工况:zoom(pxPerDay,null=自适应全区间)+ 视点日(日窗预设/今日的中心)+ 滚动位,sessionStorage 持久化
-  // YPJ-220:范围 scope/scopeIds 同存同恢复(旧值缺省补 board)
-  const savedView = (() => {
-    try {
-      return JSON.parse(sessionStorage.getItem("gantt.view") ?? "{}") as {
-        zoom?: number;
-        center?: string;
-        scroll?: number;
-        scope?: string;
-        scopeIds?: string[];
-      };
-    } catch {
-      return {};
-    }
-  })();
-  // spec 0165 SRS §3.5:ppd 跨会话记忆——会话内记忆优先,无则读 localStorage(失败静默走 fit)
+  // YPJ-267(spec 0411):视图状态按**项目 key** 持久(对齐 YPJ-127);旧 session `gantt.view` 只读一次作迁移回退
+  const ls = ganttLs(key);
+  const savedView = readViewState(key);
+  // spec 0165:ppd 按项目记忆(无 key 的旧 PPD_LS 仅作首访回退)
   const savedPpd = (() => {
     try {
-      const v = Number(localStorage.getItem(PPD_LS));
+      const raw =
+        localStorage.getItem(ganttLs(key).ppd) ?? localStorage.getItem(PPD_LS);
+      const v = Number(raw);
       return Number.isFinite(v) && v > 0
         ? Math.min(Math.max(v, GANTT_MIN_PPD), MAX_PPD)
         : null;
@@ -85,6 +79,26 @@ export default function GanttPage() {
     tiers,
     reload,
   } = useGanttData(key, scope, scopeIds);
+  /** 实际渲染值:用户覆盖值优先,否则跟随**项目设置默认**。
+   *  ⚠ 依赖 YPJ-266(spec 0409,当前在 QA):266 合入后此处改为 `?? !collapseCompleted`(本项目「已完成默认展开」设置)。 */
+  const showCompleted = showCompletedOverride ?? false;
+  /** 用户手动开合:写覆盖值 + 落库到项目键(YPJ-267) */
+  const toggleCompleted = useCallback(() => {
+    setShowCompletedOverride((prev) => {
+      const next = !(prev ?? false);
+      patchViewState(key, { showCompleted: next });
+      return next;
+    });
+  }, [key]);
+  // 首帧应用持久化的用户覆盖值(读一次;savedView 是一次性快照)
+  const completedOverrideApplied = useRef(false);
+  useEffect(() => {
+    if (completedOverrideApplied.current) return;
+    completedOverrideApplied.current = true;
+    if (savedView.showCompleted !== undefined)
+      setShowCompletedOverride(savedView.showCompleted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // YPJ-209(spec 0404 §4):拖拽松手 PATCH → warnings/错误 toast(PATCH 失败抛错 → PlanBar 回弹)
   const [toast, setToast] = useState<{
@@ -115,6 +129,7 @@ export default function GanttPage() {
   } = useGanttInteraction({
     scrollRef,
     rows,
+    projectKey: key,
     savedView,
     zoom,
     center,
@@ -160,6 +175,7 @@ export default function GanttPage() {
       borrowAnchorOf,
       summaryOf,
       saveView,
+      projectKey: key,
     });
   // YPJ-406:旗标带只在右区行区占位,左列标题面板需补同高,否则行整体下移(0158 遗留);range 同 GanttChart→MilestoneLines(spec 0370 轴外不占带)
   const flagBandH = flagBandHeight(msOpts, relOpts, xOf, [
@@ -364,7 +380,7 @@ export default function GanttPage() {
               mainRows={mainRows}
               completedRows={completedRows}
               showCompleted={showCompleted}
-              onToggleCompleted={() => setShowCompleted((v) => !v)}
+              onToggleCompleted={toggleCompleted}
               collapsed={collapsed}
               toggle={toggle}
               hasKid={hasKid}
@@ -383,7 +399,7 @@ export default function GanttPage() {
               completedRows={completedRows}
               scheduled={scheduled}
               showCompleted={showCompleted}
-              onToggleCompleted={() => setShowCompleted((v) => !v)}
+              onToggleCompleted={toggleCompleted}
               collapsed={collapsed}
               hasKid={hasKid}
               tintOf={tintOf}

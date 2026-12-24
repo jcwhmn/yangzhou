@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   TITLE_W_DEFAULT,
   TITLE_W_LS,
+  ganttLs,
   TITLE_W_MIN,
   type GanttRow,
 } from "../types";
@@ -22,12 +23,16 @@ function scrollEl(clientWidth = 800): HTMLDivElement {
   return el;
 }
 
+const LS_VIEW = ganttLs("P1").view; // YPJ-267:按项目 key
+const LS_TW = ganttLs("P1").titleW;
+
 const opts = (
   scrollRef: { current: HTMLDivElement | null },
   extra: Record<string, unknown> = {},
 ) => ({
   scrollRef: scrollRef as never,
   rows: null as GanttRow[] | null,
+  projectKey: "P1", // YPJ-267:按项目 key 持久
   savedView: {},
   zoom: null as number | null,
   center: "2026-01-05",
@@ -47,6 +52,7 @@ const realWindow: Window = window;
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  localStorage.clear();
 });
 
 afterEach(() => {
@@ -69,7 +75,7 @@ describe("useGanttInteraction:标题列宽初值", () => {
   });
 
   it("记忆合法值 300 → 300", () => {
-    localStorage.setItem(TITLE_W_LS, "300");
+    localStorage.setItem(LS_TW, "300");
     const { result } = renderHook(() =>
       useGanttInteraction(opts({ current: scrollEl() })),
     );
@@ -77,7 +83,7 @@ describe("useGanttInteraction:标题列宽初值", () => {
   });
 
   it("记忆低于下限 100 → 回落默认", () => {
-    localStorage.setItem(TITLE_W_LS, "100");
+    localStorage.setItem(LS_TW, "100");
     const { result } = renderHook(() =>
       useGanttInteraction(opts({ current: scrollEl() })),
     );
@@ -85,7 +91,7 @@ describe("useGanttInteraction:标题列宽初值", () => {
   });
 
   it("记忆坏值 abc → NaN 回落默认", () => {
-    localStorage.setItem(TITLE_W_LS, "abc");
+    localStorage.setItem(LS_TW, "abc");
     const { result } = renderHook(() =>
       useGanttInteraction(opts({ current: scrollEl() })),
     );
@@ -95,7 +101,7 @@ describe("useGanttInteraction:标题列宽初值", () => {
   it("无 window(SSR)→ 默认(不读 localStorage)", () => {
     // 窗口句柄只在 useState 初始函数里读:包一层组件,在 hook 调用期间藏 window,
     // 调用返回即复原(否则 react-dom 渲染本身需要 window.event)。
-    localStorage.setItem(TITLE_W_LS, "300");
+    localStorage.setItem(LS_TW, "300");
     const useAsSsr = () => {
       Object.defineProperty(globalThis, "window", {
         value: undefined,
@@ -123,7 +129,7 @@ describe("useGanttInteraction:夹取与落盘", () => {
     );
     act(() => result.current.persistTitleW(300));
     expect(result.current.titleW).toBe(300);
-    expect(localStorage.getItem(TITLE_W_LS)).toBe("300");
+    expect(localStorage.getItem(LS_TW)).toBe("300");
   });
 
   it("低于下限 → 夹到 120", () => {
@@ -132,7 +138,7 @@ describe("useGanttInteraction:夹取与落盘", () => {
     );
     act(() => result.current.persistTitleW(50));
     expect(result.current.titleW).toBe(TITLE_W_MIN);
-    expect(localStorage.getItem(TITLE_W_LS)).toBe(String(TITLE_W_MIN));
+    expect(localStorage.getItem(LS_TW)).toBe(String(TITLE_W_MIN));
   });
 
   it("超过容器半宽 → 夹到 containerW/2", () => {
@@ -176,7 +182,7 @@ describe("useGanttInteraction:测宽", () => {
 
 describe("useGanttInteraction:标题列拖拽", () => {
   it("mousedown 注册 → mousemove 跟随 → mouseup 落盘并摘监听", () => {
-    localStorage.setItem(TITLE_W_LS, "300");
+    localStorage.setItem(LS_TW, "300");
     const el = scrollEl(800);
     const add = vi.spyOn(window, "addEventListener");
     const remove = vi.spyOn(window, "removeEventListener");
@@ -200,7 +206,7 @@ describe("useGanttInteraction:标题列拖拽", () => {
       window.dispatchEvent(new MouseEvent("mouseup"));
     });
     expect(result.current.splitting).toBe(false);
-    expect(localStorage.getItem(TITLE_W_LS)).toBe("350");
+    expect(localStorage.getItem(LS_TW)).toBe("350");
     expect(remove.mock.calls.filter(([ev]) => ev === "mousemove")).toHaveLength(
       1,
     );
@@ -213,7 +219,7 @@ describe("useGanttInteraction:标题列拖拽", () => {
   });
 
   it("拖拽越过下限 → 不小于 TITLE_W_MIN", () => {
-    localStorage.setItem(TITLE_W_LS, String(TITLE_W_MIN));
+    localStorage.setItem(LS_TW, String(TITLE_W_MIN));
     const { result } = renderHook(() =>
       useGanttInteraction(opts({ current: scrollEl(800) })),
     );
@@ -252,7 +258,7 @@ describe("useGanttInteraction:视口存档", () => {
       ),
     );
     act(() => result.current.saveView());
-    expect(JSON.parse(sessionStorage.getItem("gantt.view") ?? "{}")).toEqual({
+    expect(JSON.parse(localStorage.getItem(LS_VIEW) ?? "{}")).toEqual({
       zoom: 12,
       center: "2026-01-05",
       scroll: 123,
@@ -264,14 +270,15 @@ describe("useGanttInteraction:视口存档", () => {
   it("挂载即落盘一次;scrollRef 为空 → 不写不抛", () => {
     const el = scrollEl(800);
     renderHook(() => useGanttInteraction(opts({ current: el })));
-    expect(sessionStorage.getItem("gantt.view")).not.toBeNull();
+    expect(localStorage.getItem(LS_VIEW)).not.toBeNull();
 
     sessionStorage.clear();
+    localStorage.clear();
     const { result } = renderHook(() =>
       useGanttInteraction(opts({ current: null })),
     );
     act(() => result.current.saveView());
-    expect(sessionStorage.getItem("gantt.view")).toBeNull();
+    expect(localStorage.getItem(LS_VIEW)).toBeNull();
   });
 
   it("存档恢复只一次:挂载拍回 scrollLeft,rows 变化后不重拍", () => {
@@ -297,8 +304,6 @@ describe("useGanttInteraction:视口存档", () => {
     act(() => {
       el.dispatchEvent(new Event("scroll"));
     });
-    expect(
-      JSON.parse(sessionStorage.getItem("gantt.view") ?? "{}").scroll,
-    ).toBe(640);
+    expect(JSON.parse(localStorage.getItem(LS_VIEW) ?? "{}").scroll).toBe(640);
   });
 });

@@ -80,3 +80,22 @@ YPJ-127(表格)模式:`localStorage` + `yz-table-<field>:<projectKey>` 四键 + 
 - [ ] `showCompleted` 覆盖值与项目设置(spec 0409)联动符合 §4
 - [ ] localStorage 不可用时不报错
 - [ ] T1–T4 + E1/E2 绿;tsc / format / visual-lint / npm test / ratio 绿
+## As-built(2026-12-24 编码完成)
+
+**落点**:
+
+- `types.ts`:`ganttLs(key)` → `{ view: "yz-gantt-view:<key>", ppd: "yz-gantt-ppd:<key>", titleW: "yz-gantt-title-w:<key>" }`;`GanttViewState` 类型;旧键常量 `GANTT_VIEW_LS_LEGACY`、`TITLE_W_LS_LEGACY`。
+- `utils/ganttViewStore.ts`(新):`readViewState(key)`(新键优先;无新键读旧 session `gantt.view` 并迁移写回一次,旧键不回删)、`patchViewState(key, patch)`(读-合并-写,保留非管辖字段)。全部 try/catch 静默降级(隐私模式)。
+- `page.tsx`:`savedView = readViewState(key)`;`scope/scopeIds/zoom/center/chain` 初值仍从其派生;ppd 读 `ganttLs(key).ppd ?? 旧 PPD_LS`;**`showCompleted` 改用户覆盖值语义**(`showCompletedOverride: boolean|null`,null = 跟随项目设置,有值 = 用户手动开合,落 `yz-gantt-view:<key>.showCompleted`;首帧用 ref 应用一次)。
+- `hooks/useGanttInteraction.ts`:`saveView` 写 `localStorage` 项目键(合并保留 `chain`/`showCompleted` 等非管辖字段);标题列宽读写改项目键(旧键仅首访回退);**新增 `projectKey` 入参**。
+- `hooks/useTimelineScale.ts`:ppd 落盘改 `ganttLs(projectKey).ppd`;新增 `projectKey` 入参。
+- 单测:`ganttViewStore.test.ts` T1–T4(键区分/迁移/新键优先/局部合并);既有 `useGanttInteraction.test` 与 `useTimelineScale.test` 的键断言改新键(项目 P1)。
+- e2e:`web/e2e/gantt-persist.spec.ts` E1(范围按项目持久 + 落项目键 + 旧 session 键不写 + 项目键隔离)、E2(已完成开合覆盖值落键 + 刷新仍生效)。
+
+**实现期抓到的真缺陷(既有代码潜伏)**:
+
+`useGanttInteraction` 的落盘 effect 原只依赖 `[saveView]`。挂载时 rows 还没到、甘特面板未渲染 → `scrollRef.current === null` → `saveView` 什么都不写;rows 到达后 `saveView` 引用没变 → effect 不再跑。**首次进页面即改动无落盘**(换项目/刷新丢失的根因之一)。修:依赖加 `rows`(`[saveView, rows]`)——面板挂载后再落一次。
+
+**验证(开发侧)**:`tsc` 0;`npm test` **1512 passed**(新增 5 条 `ganttViewStore` 单测);`visual-lint` 6/6;`format:check` 绿;ratio 3233/221 = 14.63 PASS;e2e `gantt-persist.spec.ts` **15 passed**(E1/E2 + 13 auth,`--retries=1` 无 flaky,本地 8082 实跑)。
+
+**D4 未做**:存量旧全局值(无 key 的 ppd/title-w)只在**首个**打开的项目继承一次;其余项目回默认(按 spec §8 D4 建议,未做广播迁移)。
