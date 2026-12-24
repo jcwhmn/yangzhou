@@ -123,6 +123,7 @@ export function AppNav() {
 
   const allLinks: { href: string; label: string; adminOnly?: boolean }[] = [
     { href: "/", label: t.nav.home },
+    { href: "/roadmap", label: t.roadmap.nav },
     { href: "/capabilities", label: t.nav.capabilities },
     { href: "/attributes", label: t.nav.attributes, adminOnly: true },
     { href: "/members", label: t.nav.members, adminOnly: true },

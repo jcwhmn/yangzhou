@@ -48,10 +48,8 @@
 
 纯函数,返回 `{ start: string, due: string } | null`:
 
-- 每行取起/止候选:
-  - 起始候选 = 首个非空 `[startDate, anchorDate, actualStart, dueDate, actualEnd]`
-  - 结束候选 = 首个非空 `[dueDate, actualEnd, startDate, anchorDate, actualStart]`
-- 全局 `start` = 全部行起始候选中最早者(按 `parseLocal` 时间戳);`due` = 全部行结束候选中最晚者。
+- 每行取全部非空日期字段 `[startDate, dueDate, anchorDate, actualStart, actualEnd]` 参与比较。
+- 全局 `start` = 全部行全部日期字段中最早者(按 `parseLocal` 时间戳);`due` = 全部行全部日期字段中最晚者。
 - 全行无任何日期 → `null`(不画条)。
 - 保留胜出字段原字符串形式(渲染走既有 `xOf` / `xEndOf`,date-only due 含当天由 `xEndOf` 处理)。
 - 只使用 gantt 接口返回的可见行(已按范围过滤 + 祖先链完整);父行自有日期参与(与 SRS §4.3/§7.2 一致)。
@@ -149,4 +147,11 @@
 - [ ] 视口复用甘特 S2:缩放 ±、Fit、今日、Ctrl+滚轮、今日线/刻度/网格显示正常
 - [ ] AppNav + 首页入口可达 `/roadmap`
 - [ ] `laneEnvelope` 单测全绿;`npm test` / `npx tsc --noEmit` / `format:check` / `visual-lint` / `ratio` 绿;e2e 归 QA
-- [ ] 零 REST/后端/schema 改动
+- [x] 零 REST/后端/schema 改动
+
+## 8. As-built(2026-12-24)
+
+- 实现与设计一致:`laneEnvelope` 对每行全部非空日期字段(start/due/anchor/actual)取全局 min/max;泳道行整行可点跳 `/p/{key}/gantt`,标题列同样可点。
+- 视口复用 `useTimelineScale`(墙钟轴):zoom/center 会话态,`saveView` noop;hook 自带 ppd 记忆落 `yz-gantt-ppd:roadmap`。
+- 新增 8 条 `laneEnvelope` 单测;`npm test` 1568 全绿、`tsc` 0、`prettier --check` 绿、`visual-lint` 6/6 绿。
+- `npm run ratio` 在全新 worktree 因无后端单测 XML 报 6.73(分子缺后端,XML 为 0),非本票代码红;需 CI/含后端单测环境复核。
