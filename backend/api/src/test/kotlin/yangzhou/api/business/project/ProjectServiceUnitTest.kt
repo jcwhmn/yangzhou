@@ -64,6 +64,8 @@ class ProjectServiceUnitTest {
     private val memberRepo = mockk<yangzhou.persistence.repository.MemberRepository>(relaxed = true)
     private val timeEntries = mockk<yangzhou.persistence.repository.TimeEntryRepository>(relaxed = true)
     private val itemDependencies = mockk<yangzhou.persistence.repository.ItemDependencyRepository>(relaxed = true)
+    private val baselines = mockk<yangzhou.persistence.repository.ItemGroupBaselineRepository>(relaxed = true)
+    private val boardOrders = mockk<yangzhou.persistence.repository.BoardItemOrderRepository>(relaxed = true)
     private val adminGuard = mockk<yangzhou.api.guard.AdminGuard>(relaxed = true)
     private val service =
         ProjectService(
@@ -91,6 +93,8 @@ class ProjectServiceUnitTest {
             memberRepo,
             timeEntries,
             itemDependencies,
+            baselines,
+            boardOrders,
             ObjectMapper(),
             lookupCache,
         )
@@ -345,6 +349,32 @@ class ProjectServiceUnitTest {
         }
 
         @Test
+        fun `基线——每 item 取最近一次快照并填充行字段`() {
+            val root = item(1, 1, startDate = LocalDateTime.parse("2026-12-08T00:00"))
+            stubItems(root)
+            val older =
+                yangzhou.persistence.ItemGroupBaseline(
+                    groupObjectId = UUID(0, 71),
+                    itemObjectId = root.objectId!!,
+                    startDate = LocalDateTime.parse("2026-12-01T00:00"),
+                    dueDate = LocalDateTime.parse("2026-12-02T23:59:59"),
+                    createdAt = Instant.parse("2026-12-01T00:00:00Z"),
+                )
+            val newer =
+                older.copy(
+                    startDate = LocalDateTime.parse("2026-12-03T00:00"),
+                    dueDate = LocalDateTime.parse("2026-12-04T23:59:59"),
+                    createdAt = Instant.parse("2026-12-02T00:00:00Z"),
+                )
+            every { baselines.findAllByItemObjectIdIn(any()) } returns listOf(older, newer)
+
+            val row = service.gantt("CHE", "all", null).rows.single()
+
+            assertEquals("2026-12-03T00:00", row.baselineStartDate)
+            assertEquals("2026-12-04T23:59:59", row.baselineDueDate)
+        }
+
+        @Test
         fun `逾期判定——期满未完才标逾期,终态与无期限不标`() {
             val overdueOpen = item(1, 1, status = active, dueDate = LocalDateTime.parse("2020-01-01T00:00"))
             val overdueDone = item(2, 2, status = done, dueDate = LocalDateTime.parse("2020-01-01T00:00"))
@@ -415,6 +445,41 @@ class ProjectServiceUnitTest {
             val rows = service.gantt("CHE", "all", null).rows
             assertEquals(1, rows.size)
             assertEquals(null, rows.single().anchorDate)
+        }
+
+        @Test
+        fun `YPJ-227 扩展范围——assignee open 与 blocked 上溯闭包`() {
+            val mineOpen = item(1, 1, status = active, assignee = me.objectId)
+            val mineDone = item(2, 2, status = done, assignee = me.objectId)
+            val otherOpen = item(3, 3)
+            val blocked = item(4, 4)
+            stubItems(mineOpen, mineDone, otherOpen, blocked)
+
+            // assigned:含 FINAL 的本人票;open:排除 FINAL 的全项目票
+            assertEquals(
+                setOf(mineOpen.objectId, mineDone.objectId),
+                service.gantt("CHE", "assigned", null).rows.map { it.itemId }.toSet(),
+            )
+            assertEquals(
+                setOf(mineOpen.objectId, otherOpen.objectId, blocked.objectId),
+                service.gantt("CHE", "open", null).rows.map { it.itemId }.toSet(),
+            )
+
+            // blocked:启动集 blocked;上溯闭包菱形汇合(重复访问 continue)+ 指向不在 all 的脏前置被过滤
+            val deps =
+                listOf(
+                    yangzhou.persistence.ItemDependency(itemObjectId = blocked.objectId!!, dependsOnItemObjectId = mineOpen.objectId!!),
+                    yangzhou.persistence.ItemDependency(itemObjectId = blocked.objectId!!, dependsOnItemObjectId = otherOpen.objectId!!),
+                    yangzhou.persistence.ItemDependency(itemObjectId = mineOpen.objectId!!, dependsOnItemObjectId = otherOpen.objectId!!),
+                    yangzhou.persistence.ItemDependency(itemObjectId = otherOpen.objectId!!, dependsOnItemObjectId = UUID(0, 99)),
+                )
+            every { itemDependencies.findByItemObjectIdIn(any()) } returns deps
+            every { dependencyService.blockedSnapshot("CHE", any(), any(), any()) } returns
+                yangzhou.api.business.dependency.DependencyService.BlockedSnapshot(setOf(blocked.objectId!!), emptyMap())
+            assertEquals(
+                setOf(mineOpen.objectId, otherOpen.objectId, blocked.objectId),
+                service.gantt("CHE", "blocked", null).rows.map { it.itemId }.toSet(),
+            )
         }
     }
 

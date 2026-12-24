@@ -7,7 +7,7 @@ import {
   GANTT_MIN_PPD,
   MAX_PPD,
   MIN_LABEL_PX,
-  PPD_LS,
+  ganttLs,
   ZOOM_STEP,
   type GanttRow,
   type HeaderRow,
@@ -30,7 +30,10 @@ export function useTimelineScale(opts: {
   /** YPJ-323(spec 0406):借锚时刻(now);轴范围与画条同口径 */
   borrowAnchorOf?: (r: GanttRow) => string | null;
   summaryOf: (itemId: string) => [string, string] | null;
-  saveView: () => void;
+  /** YPJ-267(spec 0414):可带 zoom 覆盖,避免 setTimeout 沿旧闭包把新缩放覆回去 */
+  saveView: (overrides?: { zoom?: number | null }) => void;
+  /** YPJ-267(spec 0414):ppd 按项目 key 持久 */
+  projectKey: string;
 }) {
   const {
     rows,
@@ -45,6 +48,7 @@ export function useTimelineScale(opts: {
     borrowAnchorOf = groupStartOf,
     summaryOf,
     saveView,
+    projectKey,
   } = opts;
   // 轴(YPJ-219 spec 0140 v2):范围 = 数据锚定日界;pxPerDay 连续 ∈ [fit 全区间压一屏, MAX_PPD]
   // YPJ-378(spec 0370):轴**不**并入 milestone/release 日期——标线只标注,不参与坐标
@@ -316,11 +320,11 @@ export function useTimelineScale(opts: {
   useEffect(() => {
     if (containerW <= 0) return; // 首测宽前的 fit 值不写
     try {
-      localStorage.setItem(PPD_LS, String(axis.pxPerDay));
+      localStorage.setItem(ganttLs(projectKey).ppd, String(axis.pxPerDay));
     } catch {
       /* 隐私模式等:无记忆可用,静默 */
     }
-  }, [axis.pxPerDay, containerW]);
+  }, [axis.pxPerDay, containerW, projectKey]);
 
   // 缩放:锚点(anchorClientX,视口坐标)下的数据点保持不动;null 锚 = 视口中心。
   // px 比例缩放(模式无关):x 轴线性(pxPerMs 恒定),直接按比例缩 scrollLeft,无需逆映射。
@@ -332,7 +336,8 @@ export function useTimelineScale(opts: {
     const clamped = Math.min(Math.max(newPpd, axis.fit), MAX_PPD);
     el.scrollLeft = Math.max(0, (dataX * clamped) / axis.pxPerDay - anchorX);
     setZoom(clamped);
-    setTimeout(saveView, 0);
+    // 手测回归(2026-12-24):同步写入新 zoom 覆盖;不能 setTimeout(saveView) 沿旧闭包覆回旧档
+    saveView({ zoom: clamped });
   };
 
   // Ctrl+滚轮缩放(非被动监听以 preventDefault)
@@ -389,7 +394,7 @@ export function useTimelineScale(opts: {
     if (!el) return;
     if (tx < el.scrollLeft || tx > el.scrollLeft + el.clientWidth) {
       el.scrollLeft = Math.max(0, tx - el.clientWidth / 2);
-      setTimeout(saveView, 0);
+      setTimeout(() => saveView(), 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, containerW, center, axis.todayX, axis.timelineW]);

@@ -2,6 +2,7 @@
 
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import Link from "next/link";
+import { Fragment } from "react";
 import { BlockedChip } from "@/components/BlockedChip";
 import {
   type GanttRow,
@@ -9,6 +10,7 @@ import {
   EST_UNIT_SHORT,
   TITLE_W_DEFAULT,
 } from "../types";
+import type { AssigneeLane } from "../utils/assigneeGrouping";
 
 /** 左侧标题面板(YPJ-249 自 page.tsx 原样搬出,零语义变化):单元格/分割条/面板组合。
  * renderTitleCell→TitleCell:key 上移到组件调用;page 的 key 参数改名 projectKey(href 字符串不变)。 */
@@ -171,6 +173,7 @@ export function TitleColumn({
   hasKid,
   tintOf,
   projectKey,
+  lanes = null,
 }: {
   titleW: number;
   headerRows: HeaderRow[];
@@ -185,6 +188,8 @@ export function TitleColumn({
   hasKid: (r: GanttRow) => boolean;
   tintOf: (r: GanttRow) => string | null;
   projectKey: string;
+  /** YPJ-213(spec 0414):负责人模式成员组;null=树形原路径 */
+  lanes?: AssigneeLane[] | null;
 }) {
   return (
     <Box
@@ -217,17 +222,58 @@ export function TitleColumn({
             sx={{ height: bandHeight }}
           />
         )}
-        {mainRows.map((r) => (
-          <TitleCell
-            key={r.itemId}
-            r={r}
-            projectKey={projectKey}
-            hasKid={hasKid}
-            toggle={toggle}
-            collapsed={collapsed}
-            tintOf={tintOf}
-          />
-        ))}
+        {lanes === null
+          ? mainRows.map((r) => (
+              <TitleCell
+                key={r.itemId}
+                r={r}
+                projectKey={projectKey}
+                hasKid={hasKid}
+                toggle={toggle}
+                collapsed={collapsed}
+                tintOf={tintOf}
+              />
+            ))
+          : lanes.map((lane) => (
+              <Fragment key={lane.assignee ?? "__unassigned__"}>
+                <Box
+                  data-testid={`gantt-group-header-${lane.assignee ?? "unassigned"}`}
+                  sx={{
+                    borderBottom: "1px solid",
+                    borderColor: "divider",
+                    minHeight: 44,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1,
+                    px: 1,
+                  }}
+                >
+                  <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                    {lane.assignee ?? "未指派"} ({lane.rows.length})
+                  </Typography>
+                  {(lane.overloads?.length ?? 0) > 0 && (
+                    <Chip
+                      data-testid={`gantt-overload-badge-${lane.assignee ?? "unassigned"}`}
+                      label="超载"
+                      color="error"
+                      size="small"
+                      sx={{ height: 18 }}
+                    />
+                  )}
+                </Box>
+                {lane.rows.map((r) => (
+                  <TitleCell
+                    key={r.itemId}
+                    r={r}
+                    projectKey={projectKey}
+                    hasKid={hasKid}
+                    toggle={toggle}
+                    collapsed={collapsed}
+                    tintOf={tintOf}
+                  />
+                ))}
+              </Fragment>
+            ))}
         {completedRows.length > 0 && (
           <Box
             sx={{

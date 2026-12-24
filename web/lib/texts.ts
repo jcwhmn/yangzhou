@@ -1097,6 +1097,11 @@ export const t = {
     estPromptCancel: "取消",
   },
 
+  // YPJ-210(spec 0412):甘特基线对照开关
+  gantt: {
+    baseline: "基线",
+  },
+
   // YPJ-648(spec 0394):模板管理 UI + Slash 模板命令
   templates: {
     commandPrefix: "模板:",

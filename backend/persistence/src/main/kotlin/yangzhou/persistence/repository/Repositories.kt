@@ -23,6 +23,7 @@ import yangzhou.persistence.ItemCommitSnapshot
 import yangzhou.persistence.ItemDependency
 import yangzhou.persistence.ItemGitRef
 import yangzhou.persistence.ItemGroup
+import yangzhou.persistence.ItemGroupBaseline
 import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemGroupMemberHistory
 import yangzhou.persistence.ItemGroupType
@@ -742,6 +743,15 @@ interface ItemGroupMemberRepository : CrudRepository<ItemGroupMember, Long> {
     fun existsByGroupObjectId(groupObjectId: UUID): Boolean
 
     fun findByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<ItemGroupMember>
+}
+
+/** YPJ-210(spec 0412):甘特基线快照;进入 ACTIVE 时按组先删后插重定格。 */
+interface ItemGroupBaselineRepository : CrudRepository<ItemGroupBaseline, Long> {
+    fun findAllByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<ItemGroupBaseline>
+
+    @Modifying
+    @Query("DELETE FROM item_group_baseline WHERE group_object_id = :groupObjectId")
+    fun deleteByGroupObjectId(groupObjectId: UUID): Int
 }
 
 /** V32 YPJ-54:成员加/离留痕(episode 式);recordAdd/recordRemove 供服务写入点在既有事务内调用。 */

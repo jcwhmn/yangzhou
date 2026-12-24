@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ActualBar } from "./ActualBar";
+import { BaselineBar } from "./BaselineBar";
 import { GridLines } from "./GridLines";
 import { OffsetBadge } from "./OffsetBadge";
 import { PlanBar } from "./PlanBar";
@@ -193,6 +194,15 @@ describe("GanttBars", () => {
       container.querySelector('[data-testid="gantt-offset-YPJ-7"]')
         ?.textContent,
     ).toBe("+2d");
+  });
+
+  it("GB13(YPJ-210):基线条 testid 随票号", () => {
+    const { container } = render(
+      <BaselineBar number="YPJ-7" left={10} width={0} />,
+    );
+    expect(
+      container.querySelector('[data-testid="gantt-baseline-YPJ-7"]'),
+    ).toBeTruthy();
   });
 
   it("GB12:今日线仅在轴内;网格线需要 day/hour 行", () => {
