@@ -37,7 +37,11 @@ async function expandCompleted(page: import("@playwright/test").Page) {
   await btn.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   if (!(await btn.isVisible().catch(() => false))) return;
   const label = (await btn.textContent().catch(() => "")) ?? "";
-  if (label.includes("▶")) await btn.click(); // 收起态 → 展开;已展开(▼)再点会反手收起
+  if (label.includes("▶")) {
+    await btn.click(); // 收起态 → 展开;已展开(▼)再点会反手收起
+    // 点击后布局会变,鼠标停在旧坐标会误触行的 :hover 底色(YPJ-213 QA 实锤:246 父行透明断言吃到 action.hover)→ 收尾移开
+    await page.mouse.move(0, 0);
+  }
 }
 
 /** 给 item 挂父并设日期(API;POST 不带日期,子项日期走 PATCH)。 */
@@ -1565,6 +1569,13 @@ test("YPJ-246 行底色:START 灰蓝 / ACTIVE 浓淡随状态数分档 / FINAL �
       const cell = el.closest("a")!.parentElement!.parentElement!;
       return getComputedStyle(cell).backgroundColor;
     });
+  const transparent = "rgba(0, 0, 0, 0)";
+  // 底色是 computed style,点击/下拉后的鼠标停留恰好压在行上会吃到 :hover 的 action.hover(YPJ-213 QA 实锤)。
+  // 移开鼠标后 :hover 清除要等一帧重绘,立即读仍拿旧值 → 轮询到父行透明(悬停必然污染不到的基准态)再取全部底色
+  await page.mouse.move(0, 0);
+  await expect
+    .poll(async () => bgOf("E2E 底色父"), { timeout: 5_000 })
+    .toBe(transparent);
   const [bgStart, bgA1, bgA2, bgDone, bgParent] = await Promise.all([
     bgOf("E2E 底色起点"),
     bgOf("E2E 底色进行一"),
@@ -1572,7 +1583,6 @@ test("YPJ-246 行底色:START 灰蓝 / ACTIVE 浓淡随状态数分档 / FINAL �
     bgOf("E2E 底色完成"),
     bgOf("E2E 底色父"),
   ]);
-  const transparent = "rgba(0, 0, 0, 0)";
   // 四行两两互异(默认 workflow ACTIVE 有 3 态,本用例用 2 态 → 浅+中,不同档)
   const bgs = [bgStart, bgA1, bgA2, bgDone];
   for (let i = 0; i < bgs.length; i++)

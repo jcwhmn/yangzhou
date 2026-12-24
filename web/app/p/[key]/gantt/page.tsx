@@ -215,6 +215,19 @@ export default function GanttPage() {
   const changeScope = (next: string) => {
     setScope(next);
     setScopeIds([]); // 切范围清空二级选择(spec 0141)
+    // YPJ-220:范围变化落盘。saveView 有 scrollRef 门(行空时甘特区未挂载,重渲染后 saveView 身份不再变、
+    // 效果不重跑 → 落盘丢失,YPJ-213 QA 实锤);此处仿 324 chain 开关直写,幂等
+    try {
+      const cur = JSON.parse(
+        sessionStorage.getItem("gantt.view") ?? "{}",
+      ) as Record<string, unknown>;
+      sessionStorage.setItem(
+        "gantt.view",
+        JSON.stringify({ ...cur, scope: next, scopeIds: [] }),
+      );
+    } catch {
+      /* 隐私模式等:无记忆可用,静默 */
+    }
   };
 
   // YPJ-222(spec 0147):条上 hover 详情卡;起止显时分、工时按小时(YPJ-244:数据含时分)
