@@ -52,7 +52,7 @@ export default function GanttPage() {
         scroll?: number;
         scope?: string;
         scopeIds?: string[];
-        /** YPJ-324(spec 0407):按看板顺序串联(仅绘制) */
+        /** YPJ-324(spec 0411):按看板顺序串联(仅绘制) */
         chain?: boolean;
       };
     } catch {
@@ -72,7 +72,7 @@ export default function GanttPage() {
   })();
   const [zoom, setZoom] = useState<number | null>(savedView.zoom ?? savedPpd);
   const [center, setCenter] = useState(savedView.center ?? "");
-  // YPJ-324(spec 0407):按看板顺序串联开关(会话态持久,同 scope/zoom)
+  // YPJ-324(spec 0411):按看板顺序串联开关(会话态持久,同 scope/zoom)
   const [chain, setChain] = useState(savedView.chain ?? false);
   const [scope, setScope] = useState(savedView.scope ?? "board");
   const [scopeIds, setScopeIds] = useState<string[]>(savedView.scopeIds ?? []);
@@ -88,7 +88,7 @@ export default function GanttPage() {
     tiers,
   } = useGanttData(key, scope, scopeIds);
   const scrollRef = useRef<HTMLDivElement>(null);
-  // YPJ-324(spec 0407):开关开 → 派生行(虚拟锚只补 anchorDate 为 null 的行);
+  // YPJ-324(spec 0411):开关开 → 派生行(虚拟锚只补 anchorDate 为 null 的行);
   //  只注入 anchorDate,下游 unscheduled/scheduled/条落位/fit 全沿用既有语义。
   const rowsShown = useMemo(
     () => (chain && rows ? withChainAnchors(rows, wd) : rows),
@@ -196,7 +196,7 @@ export default function GanttPage() {
             <MenuItem value="release">发布</MenuItem>
             <MenuItem value="all">全部</MenuItem>
           </Select>
-          {/* YPJ-324(spec 0407):按看板顺序串联(仅绘制;不写依赖边) */}
+          {/* YPJ-324(spec 0411):按看板顺序串联(仅绘制;不写依赖边) */}
           <FormControlLabel
             sx={{ ml: 1 }}
             control={

@@ -2,7 +2,7 @@ import { type GanttRow } from "../types";
 import { parseLocal } from "@/lib/dates";
 import { dueFromJs, estimateHoursOf } from "./timeCalculations";
 
-/** YPJ-324(spec 0407):「按看板顺序串联」纯函数——看板序排序 + 计划结束 + 虚拟依赖锚。
+/** YPJ-324(spec 0411):「按看板顺序串联」纯函数——看板序排序 + 计划结束 + 虚拟依赖锚。
  * 只在渲染层生效:不写 item 依赖边,不改任何 item 数据。 */
 
 /** 看板序:列序(状态 position)升序 → 列内 boardOrder 升序(未排过沉底)→ 编号兜底。
@@ -55,7 +55,7 @@ export function virtualAnchors(
   return out;
 }
 
-/** 注入:虚拟锚**只补 anchorDate 为 null 的行**(spec 0407 D1 甲:显式依赖优先)。
+/** 注入:虚拟锚**只补 anchorDate 为 null 的行**(spec 0411 D1 甲:显式依赖优先)。
  *  显式 start 仍压过锚(SRS §6.2 `锚 = startDate ?? 依赖锚`),渲染层不需要额外判断。 */
 export function withChainAnchors(
   rows: GanttRow[],

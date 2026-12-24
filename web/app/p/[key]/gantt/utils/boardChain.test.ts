@@ -7,7 +7,7 @@ import {
 } from "./boardChain";
 import { row as makeRow } from "../components/testUtils";
 
-/** spec 0407 TC1–TC4:看板序 / 计划结束 / 虚拟链 / 注入(显式依赖与显式 start 不被破坏)。 */
+/** spec 0411 TC1–TC4:看板序 / 计划结束 / 虚拟链 / 注入(显式依赖与显式 start 不被破坏)。 */
 const WD: [number, number, boolean] = [9 * 60, 18 * 60, false];
 
 const r = (

@@ -17,7 +17,7 @@ export type GanttRow = {
   actualStart: string | null;
   actualEnd: string | null;
   anchorDate: string | null; // YPJ-244(spec 0151):依赖锚点=多前置最晚 due(无 due 退 start);null=无可用前置时间
-  /** YPJ-324(spec 0407):看板序排序输入——列序(状态 position)与列内序(boardOrder;null=未排过) */
+  /** YPJ-324(spec 0411):看板序排序输入——列序(状态 position)与列内序(boardOrder;null=未排过) */
   statusPosition: number;
   boardOrder: number | null;
   assigneeName: string | null;

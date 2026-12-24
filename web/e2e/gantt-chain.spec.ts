@@ -1,4 +1,4 @@
-// YPJ-324(spec 0407):「按看板顺序串联」开关 —— 虚拟依赖链仅绘制、零写入
+// YPJ-324(spec 0411):「按看板顺序串联」开关 —— 虚拟依赖链仅绘制、零写入
 import { expect, test } from "./support/fixtures";
 import { apiCall, apiCreateItem } from "./support/helpers";
 

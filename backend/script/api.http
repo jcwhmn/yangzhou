@@ -4012,7 +4012,7 @@ Authorization: Bearer {{token}}
 
 > {%
     if (response.status !== 200 || !Array.isArray(response.body.rows)) throw new Error("期望 200+rows 数组,实际 " + response.status + " " + JSON.stringify(response.body));
-    // YPJ-324(spec 0407):行含看板序排序输入(statusPosition / boardOrder),前端「按看板顺序串联」用
+    // YPJ-324(spec 0411):行含看板序排序输入(statusPosition / boardOrder),前端「按看板顺序串联」用
     client.assert(response.body.rows.length > 0, "rows 不应为空");
     const r0 = response.body.rows[0];
     client.assert(typeof r0.statusPosition === "number", "statusPosition 应为数字,实际 " + JSON.stringify(r0.statusPosition));

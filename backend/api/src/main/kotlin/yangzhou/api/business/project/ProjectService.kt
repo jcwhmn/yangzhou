@@ -105,7 +105,7 @@ class ProjectService(
     private val memberRepo: yangzhou.persistence.repository.MemberRepository,
     private val timeEntries: yangzhou.persistence.repository.TimeEntryRepository,
     private val itemDependencies: yangzhou.persistence.repository.ItemDependencyRepository,
-    /** YPJ-324(spec 0407):看板序(列内 position)供「按看板顺序串联」排序 */
+    /** YPJ-324(spec 0411):看板序(列内 position)供「按看板顺序串联」排序 */
     private val boardOrders: yangzhou.persistence.repository.BoardItemOrderRepository,
     private val mapper: ObjectMapper,
     private val lookupCache: yangzhou.api.cache.LookupCache,
@@ -438,7 +438,7 @@ class ProjectService(
 
         fun borrowedAnchorOf(item: yangzhou.persistence.Item): LocalDateTime? = anchors[item.objectId] ?: groupStartOf(item)
 
-        // YPJ-324(spec 0407):看板列内序批量取(空集短路:原生 @Query 不解空 IN)
+        // YPJ-324(spec 0411):看板列内序批量取(空集短路:原生 @Query 不解空 IN)
         val boardPositionByItem =
             if (keep.isEmpty()) {
                 emptyMap()
@@ -499,7 +499,7 @@ class ProjectService(
                 actualEnd = LifecycleTimes.completedAt(hist, finalIds)?.toString(),
                 assigneeName = item.assigneeObjectId?.let { assigneeNames[it] },
                 anchorDate = anchors[item.objectId]?.toString(),
-                // YPJ-324(spec 0407):看板序排序输入(列序 = 状态 position;列内 = board_item_order.position,null=未排过)
+                // YPJ-324(spec 0411):看板序排序输入(列序 = 状态 position;列内 = board_item_order.position,null=未排过)
                 statusPosition = status?.position ?: 0,
                 boardOrder = boardPositionByItem[item.objectId],
                 checklistDone = cc?.done?.toInt(),
@@ -569,7 +569,7 @@ class ProjectService(
         val actualEnd: String? = null,
         val assigneeName: String? = null,
         val anchorDate: String? = null, // YPJ-243(spec 0150):依赖锚点=多前置最晚 due(无 due 退 start);null=无可用前置时间
-        /** YPJ-324(spec 0407):看板列序(状态 position)与列内序(board_item_order.position;null=未排过) */
+        /** YPJ-324(spec 0411):看板列序(状态 position)与列内序(board_item_order.position;null=未排过) */
         val statusPosition: Int = 0,
         val boardOrder: Int? = null,
         val checklistDone: Int? = null,
