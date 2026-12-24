@@ -21,6 +21,13 @@ test("关键路径:A/D 行标红,B/C 不标;后端算好前端只渲染", async 
   await est(b, 16);
   await est(c, 4);
   await est(d, 24);
+  // 无日期行落「未排期」折叠组且无条几何(标记画在条上)——给日期走真实主路径
+  const dated = async (id: string, start: string, due: string) =>
+    apiCall("PATCH", `/api/items/${id}`, { startDate: start, dueDate: due });
+  await dated(a, "2026-09-01", "2026-09-03");
+  await dated(b, "2026-09-04", "2026-09-06");
+  await dated(c, "2026-09-07", "2026-09-07");
+  await dated(d, "2026-09-07", "2026-09-10");
   await apiCall("POST", `/api/items/${b}/dependencies`, { dependsOnItemId: a });
   await apiCall("POST", `/api/items/${c}/dependencies`, { dependsOnItemId: b });
   await apiCall("POST", `/api/items/${d}/dependencies`, { dependsOnItemId: a });
