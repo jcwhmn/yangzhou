@@ -177,7 +177,7 @@ describe("ActivityTab 空态", () => {
 
 // spec 0402(YPJ-634):description_changed 折叠 diff;其他 kind 仍内联(守卫)
 describe("ActivityTab · description_changed(spec 0402)", () => {
-  it("AT401:description_changed 不再内联全文,出折叠条与恢复按钮", () => {
+  it("AT401:description_changed 不再内联全文;恢复入口在展开后才出现(YPJ-653)", () => {
     render(
       <ActivityTab
         activity={[
@@ -194,7 +194,12 @@ describe("ActivityTab · description_changed(spec 0402)", () => {
     );
     expect(screen.getByText(/描述已修改/)).toBeTruthy();
     expect(screen.queryByText(/旧全文/)).toBeNull();
-    expect(screen.getByText("恢复此版本")).toBeTruthy();
+    // YPJ-653(spec 0410):折叠态无按钮,展开后才出
+    expect(screen.queryByRole("button")).toBeNull();
+    fireEvent.click(screen.getByText(/描述已修改/));
+    expect(
+      screen.getByRole("button", { name: "回到这次修改之前" }),
+    ).toBeTruthy();
   });
 
   it("AT402:status_changed 等仍内联 old→new,无 diff 无恢复", () => {
