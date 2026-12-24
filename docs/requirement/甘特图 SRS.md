@@ -29,7 +29,7 @@
 - Hover 卡、图例、偏移徽标;Estimate 与 Due 表单互算;sprint 拉入排期校验。
 
 ### 1.4 非目标
-拖拽编辑、依赖连线(FS 箭头)、基线快照、关键路径、FS 自动联动重排、资源负载泳道、多项目 Roadmap、导出图/PDF、工作制设置面板与节假日历(见 §3.2,后续 item)。
+拖拽编辑、依赖连线(FS 箭头)、基线快照、关键路径、FS 自动联动重排、每成员单行合并泳道(资源负载以 §10.9 分组+红带呈现,YPJ-213)、多项目 Roadmap、导出图/PDF、工作制设置面板与节假日历(见 §3.2,后续 item)。
 
 ### 1.5 入口与权限
 - 入口 `/p/{key}/gantt`;只读视图,时间编辑走 Item 表单等既有入口。
@@ -250,6 +250,10 @@ FINAL 行归入「已完成(N)」组,可展开。**默认是否展开由项目�
 ### 10.8 里程碑/发布时点上图(v4.1 新增,YPJ-221/spec 0158;2026-11-22 拍板形态 A′ 竖线+旗标带,泳道否决)
 
 Milestone/Release 时点画成贯穿行区竖线(今日线同族):**虚线=计划时点**(milestone/release targetDate),**实线=已发生**(release releasedDate)。颜色:planned 灰、overdue 红、in_progress 蓝(旗标粗体高亮)、completed/released 绿。线顶**旗标带**(20px/层;碰撞按 x 贪心分层,上限 3 层,超限仅线):旗标 = 名称 + gate N/M + version,Tooltip 全信息,点击跳管理页;线 `pointerEvents:none` 不拦条 hover,画在条下层(DOM 序先于行)。released 只画 releasedDate 实线(targetDate 属历史不画,tooltip 可见);targetDate null 不上图;cancelled 不渲染;无 marker → 带不渲染、行位不受影响。**标线不参与轴坐标**(YPJ-378/spec 0370,反向修订 0147 CP2b):轴范围只由 item 日期集合决定;marker 落在轴内才画线+旗,落在轴外整条不渲染(不钳边、不做假位移)。数据源 = milestones/releases 列表 API 全字段,零后端改动。
+
+### 10.9 按负责人分组(资源负载,v4.2 新增,YPJ-213/spec 0414)
+
+工具栏「分组」选择器:**树形(默认,现状不变)/ 负责人**。选「负责人」时,主面板行(当前 `mainRows`,已含范围过滤/折叠/去完成段)按 `assigneeName` 分成成员组,每组前插一行 44px 成员组头(姓名 + 行数;无负责人显「未指派」,置尾);组内行保持原序,沿用现有 item 行渲染,双面板同序同高。命名成员 `localeCompare` 升序;空组不渲染。**超载**:同组成员组内 ≥2 条**未完成叶行的计划条**在时间上同时覆盖的时段(24h 钟表重叠,不扣工作制空档、不比工时容量;完成行/父行不计入;端点相接不算重叠)。计划区间与条渲染共用同一几何口径(`planSpanOf`,防两套算法漂移);对同组叶行 sweep-line,取覆盖数 ≥2 的最大连续段。表达:重叠时段覆盖**红色半透明竖带**(该组头到末行高度,画在条上层、箭头下层,`pointer-events:none` 不拦 hover/拖拽)+ 组头「超载」徽标 + 底注一句。**纯展示**:切换分组不改任何 Item 的 assignee/日期/状态,零后端/DB 改动;`groupBy` 只做会话态,不写 `gantt.view` sessionStorage,刷新回默认树形(避与 §3.5 持久化键冲突);切范围/折叠/已完成开合/拖拽 reload 后按新数据重算。
 
 ## 11. 偏移徽标与视觉系统
 

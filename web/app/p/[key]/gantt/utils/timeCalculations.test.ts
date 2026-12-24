@@ -6,6 +6,7 @@ import {
   estimateHoursOf,
   hmToMin,
   offsetBadge,
+  planSpanOf,
 } from "./timeCalculations";
 
 // spec 0215 §②:时刻一律本地 1 月构造(无 DST 切换),断言只比本地墙钟串,CI(UTC)与本地同值
@@ -264,5 +265,88 @@ describe("offsetBadge(SRS §11.1)", () => {
       label,
       color,
     });
+  });
+});
+
+// YPJ-213(spec 0414 T3):计划条几何唯一口径(渲染与超载共用)
+describe("planSpanOf(spec 0414 T3)", () => {
+  const noBorrow = () => null;
+  const ctx = (over: Record<string, unknown> = {}) => ({
+    wd: null,
+    pullDefault: null,
+    borrowAnchorOf: noBorrow,
+    ...over,
+  });
+  const at = (y: number, m: number, d: number, h = 0) =>
+    new Date(y, m - 1, d, h).getTime();
+
+  it("start+date-only due → 条,end 含当天末尾", () => {
+    expect(
+      planSpanOf(
+        row({ startDate: "2026-01-01", dueDate: "2026-01-05" }),
+        ctx(),
+      ),
+    ).toEqual({
+      startT: at(2026, 1, 1),
+      endT: at(2026, 1, 6),
+      isBar: true,
+      dueOnly: false,
+    });
+  });
+
+  it("due-only(无锚有 due)→ 点,isBar=false", () => {
+    const span = planSpanOf(row({ dueDate: "2026-01-05" }), ctx());
+    expect(span).toEqual({
+      startT: at(2026, 1, 5),
+      endT: at(2026, 1, 5),
+      isBar: false,
+      dueOnly: true,
+    });
+  });
+
+  it("Estimate 铺算:end = dueFromJs(与渲染同口径)", () => {
+    const span = planSpanOf(
+      row({
+        startDate: "2026-01-05T10:00",
+        estimateValue: 2,
+        estimateUnit: "hour",
+      }),
+      ctx({ wd: [540, 1080, false] }),
+    );
+    expect(span).toEqual({
+      startT: at(2026, 1, 5, 10),
+      endT: at(2026, 1, 5, 12),
+      isBar: true,
+      dueOnly: false,
+    });
+  });
+
+  it("无锚无估 → null(渲染只画行不画条)", () => {
+    expect(planSpanOf(row({}), ctx())).toBeNull();
+  });
+
+  it("借锚 + 缺省预估偏移生效", () => {
+    const span = planSpanOf(
+      row({}),
+      ctx({
+        borrowAnchorOf: () => "2026-01-05T09:00",
+        pullDefault: { estV: 1, estU: "hour", offMin: 60 },
+      }),
+    );
+    expect(span).toEqual({
+      startT: at(2026, 1, 5, 10),
+      endT: at(2026, 1, 5, 11),
+      isBar: true,
+      dueOnly: false,
+    });
+  });
+
+  it("仅锚无长度 → 点(isBar=false)", () => {
+    const span = planSpanOf(
+      row({ anchorDate: "2026-01-05T09:00" }),
+      ctx({ borrowAnchorOf: noBorrow }),
+    );
+    expect(span?.isBar).toBe(false);
+    expect(span?.startT).toBe(at(2026, 1, 5, 9));
   });
 });

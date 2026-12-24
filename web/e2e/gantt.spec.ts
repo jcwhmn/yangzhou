@@ -1698,3 +1698,114 @@ test("编号未命中——点击拒绝不新建;标题新建落父 sprint(YPJ-3
   const child = items.find((i) => i.title === "E2E 随父子");
   expect(child?.sprintId).toBe(sprintId);
 });
+
+// ===== YPJ-213(spec 0414):按负责人分组 + 超载红带 =====
+/** UI 切「分组」选择器(结构同 pickScope 的重试环)。 */
+async function pickGroupBy(
+  page: import("@playwright/test").Page,
+  label: string,
+) {
+  await expect(async () => {
+    if (
+      await page
+        .getByRole("listbox")
+        .isVisible()
+        .catch(() => false)
+    ) {
+      await page.keyboard.press("Escape");
+    }
+    await page.getByTestId("gantt-group-by").click();
+    await page.getByRole("option", { name: label }).click();
+    await expect(page.getByRole("listbox")).toBeHidden();
+  }).toPass({ timeout: 15_000 });
+}
+
+test("YPJ-213 按负责人分组:默认树形/切负责人出组头与未指派置尾/切回恢复", async ({
+  page,
+  projectKey,
+}) => {
+  const me = await apiCall<{ displayName: string }>("GET", "/api/members/me");
+  const d = (offset: number) => {
+    const t = new Date();
+    t.setDate(t.getDate() + offset);
+    const p2 = (n: number) => String(n).padStart(2, "0");
+    return `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
+  };
+  const a = await apiCreateItem(projectKey, "E2E 分组甲");
+  await apiAssignMe(a);
+  await apiCall("PATCH", `/api/items/${a}`, {
+    startDate: d(-2),
+    dueDate: d(2),
+  });
+  const b = await apiCreateItem(projectKey, "E2E 分组乙未指派");
+  await apiCall("PATCH", `/api/items/${b}`, {
+    startDate: d(-1),
+    dueDate: d(1),
+  });
+
+  await page.goto(`/p/${projectKey}/gantt`);
+  await pickScope(page, "全部");
+  // 默认树形:无组头
+  await expect(page.getByTestId("gantt-group-header-unassigned")).toHaveCount(
+    0,
+  );
+
+  await pickGroupBy(page, "负责人");
+  await expect(
+    page.getByTestId(`gantt-group-header-${me.displayName}`),
+  ).toContainText("(1)");
+  await expect(page.getByTestId("gantt-group-header-unassigned")).toContainText(
+    "未指派 (1)",
+  );
+  await expect(page.getByText("E2E 分组甲")).toBeVisible();
+
+  await pickGroupBy(page, "树形");
+  await expect(page.getByTestId("gantt-group-header-unassigned")).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByTestId(`gantt-group-header-${me.displayName}`),
+  ).toHaveCount(0);
+});
+
+test("YPJ-213 超载红带:同成员重叠出红带+徽标,改期不重叠后消失", async ({
+  page,
+  projectKey,
+}) => {
+  const me = await apiCall<{ displayName: string }>("GET", "/api/members/me");
+  const d = (offset: number) => {
+    const t = new Date();
+    t.setDate(t.getDate() + offset);
+    const p2 = (n: number) => String(n).padStart(2, "0");
+    return `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
+  };
+  const a = await apiCreateItem(projectKey, "E2E 超载甲");
+  await apiAssignMe(a);
+  await apiCall("PATCH", `/api/items/${a}`, {
+    startDate: d(-2),
+    dueDate: d(2),
+  });
+  const b = await apiCreateItem(projectKey, "E2E 超载乙");
+  await apiAssignMe(b);
+  await apiCall("PATCH", `/api/items/${b}`, {
+    startDate: d(-1),
+    dueDate: d(3),
+  });
+
+  await page.goto(`/p/${projectKey}/gantt`);
+  await pickScope(page, "全部");
+  await pickGroupBy(page, "负责人");
+  const header = page.getByTestId(`gantt-group-header-${me.displayName}`);
+  await expect(header).toContainText("超载");
+  await expect(page.getByTestId("gantt-overload-band")).toHaveCount(1);
+
+  // 改期不重叠(分组是会话态,reload 回树形后需重选负责人)
+  await apiCall("PATCH", `/api/items/${b}`, {
+    startDate: d(6),
+    dueDate: d(8),
+  });
+  await page.reload();
+  await pickGroupBy(page, "负责人");
+  await expect(page.getByTestId("gantt-overload-band")).toHaveCount(0);
+  await expect(header).not.toContainText("超载");
+});

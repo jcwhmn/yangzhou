@@ -251,6 +251,15 @@ export function TitleColumn({
                   <Typography variant="caption" sx={{ fontWeight: 600 }}>
                     {lane.assignee ?? "未指派"} ({lane.rows.length})
                   </Typography>
+                  {(lane.overloads?.length ?? 0) > 0 && (
+                    <Chip
+                      data-testid={`gantt-overload-badge-${lane.assignee ?? "unassigned"}`}
+                      label="超载"
+                      color="error"
+                      size="small"
+                      sx={{ height: 18 }}
+                    />
+                  )}
                 </Box>
                 {lane.rows.map((r) => (
                   <TitleCell

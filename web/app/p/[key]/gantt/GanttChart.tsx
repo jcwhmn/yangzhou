@@ -9,11 +9,10 @@ import {
   type GanttRow,
   type HeaderRow,
 } from "./types";
-import { parseLocal } from "@/lib/dates";
 import {
-  dueFromJs,
   estimateHoursOf,
   offsetBadge,
+  planSpanOf,
 } from "./utils/timeCalculations";
 import { HoverCard } from "./components/HoverCard";
 import { TimelineHeader } from "./components/TimelineHeader";
@@ -117,6 +116,13 @@ export function GanttChart({
 }) {
   // YPJ-260(spec 0408):端点注册表——行渲染时顺序登记(坐标推算,不做 DOM 测量)
   const rowEnds: Record<string, RowEnd | undefined> = {};
+  // YPJ-213(spec 0414 S2):渲染与超载共用同一几何口径(planSpanOf)
+  const spanCtx = { wd, pullDefault, borrowAnchorOf };
+  const overloadBands: {
+    top: number;
+    height: number;
+    intervals: [number, number][];
+  }[] = [];
   let rowCursor = 0;
   const ROW_H = 44; // 与下方行 minHeight 一致(几何推算的唯一布局假设)
   // YPJ-209:拖拽态存 ref(move/up 走 window 级监听,不依赖 setPointerCapture ——
@@ -198,10 +204,7 @@ export function GanttChart({
       (pullDefault
         ? estimateHoursOf(pullDefault.estV, pullDefault.estU, wsm, wem)
         : null);
-    const offMs = (pullDefault?.offMin ?? 0) * 60_000;
     const startAnchor = r.startDate ?? r.anchorDate ?? null;
-    // YPJ-323(spec 0406):未开始票的缺省锚时刻 = now(+偏移),不再是父链 startDate
-    const gS = borrowAnchorOf(r);
     const caseNo =
       !estH && startAnchor === null
         ? 1
@@ -212,32 +215,12 @@ export function GanttChart({
             : 4;
     // 0377(YPJ-635):actualEnd 非空 ⟺ 当前轮已完成(statusType 必 FINAL),返工行形态消亡(SRS §6.6 反向修订)
     const doing = r.actualStart !== null && r.actualEnd === null;
-    const dueOnly = startAnchor === null && r.dueDate !== null; // 里程碑菱形(既有,不进矩阵)
-    // 上条锚:case3/4=start/依赖锚;case2=actualStart(借实际锚)或 groupStart(未开始借 group 锚);case1=仅未开始在 group 开始画点
-    const planT =
-      startAnchor !== null
-        ? +parseLocal(startAnchor)
-        : dueOnly
-          ? +parseLocal(r.dueDate!)
-          : estH !== null
-            ? r.actualStart
-              ? +parseLocal(r.actualStart)
-              : gS
-                ? +parseLocal(gS) + offMs
-                : null
-            : !r.actualStart && gS
-              ? +parseLocal(gS) + offMs
-              : null;
-    // 条 vs 点:有长度来源(due 显式或 estimate 铺算)→ 条;仅锚无长度 → 点
-    const planIsBar =
-      planT !== null && !dueOnly && (r.dueDate !== null || estH !== null);
-    const planEndT =
-      planT === null || !planIsBar
-        ? null
-        : r.dueDate !== null
-          ? +parseLocal(r.dueDate) +
-            (/^\d{4}-\d{2}-\d{2}$/.test(r.dueDate) ? DAY : 0)
-          : dueFromJs(planT, estH!, wsm, wem, wd?.[2] ?? false);
+    // YPJ-213(spec 0414 S2):几何推导收进 planSpanOf(渲染与超载共用同一口径,防两套算法漂移)
+    const span = planSpanOf(r, spanCtx);
+    const planT = span?.startT ?? null;
+    const planIsBar = span?.isBar ?? false;
+    const planEndT = span !== null && span.isBar ? span.endT : null;
+    const dueOnly = span?.dueOnly ?? false; // 里程碑菱形(既有,不进矩阵)
     const left = planT === null ? 0 : xOfT(planT);
     const right = planEndT === null ? left : xOfT(planEndT);
     // 零时长条最小 3px 可见(YPJ-229;due-only 菱形是标记不受影响)
@@ -500,8 +483,15 @@ export function GanttChart({
             {lanes === null
               ? mainRows.map(renderGanttRow)
               : lanes.map((lane) => {
+                  const groupTop = rowCursor;
                   rowCursor += ROW_H; // 组头空行占高(否则依赖箭头 y 错位)
                   const rowsEls = lane.rows.map(renderGanttRow);
+                  if ((lane.overloads?.length ?? 0) > 0)
+                    overloadBands.push({
+                      top: groupTop,
+                      height: rowCursor - groupTop,
+                      intervals: lane.overloads!,
+                    });
                   return (
                     <Fragment key={lane.assignee ?? "__unassigned__"}>
                       <Box
@@ -539,6 +529,25 @@ export function GanttChart({
             {/* YPJ-260:完成组折叠条本身不登记端点,但占一行高——推进光标以保下方行 y 正确 */}
             {completedRows.length > 0 && ((rowCursor += ROW_H), null)}
             {showCompleted && completedRows.map((r) => renderGanttRow(r))}
+            {/* YPJ-213(spec 0414 S2):超载红带(行渲染后、箭头层前;不拦 hover/点击) */}
+            {overloadBands.map((b, i) =>
+              b.intervals.map(([s, e], j) => (
+                <Box
+                  key={`${i}-${j}`}
+                  data-testid="gantt-overload-band"
+                  sx={{
+                    position: "absolute",
+                    left: xOfT(s),
+                    width: Math.max(xOfT(e) - xOfT(s), 2),
+                    top: b.top,
+                    height: b.height,
+                    bgcolor: "error.main",
+                    opacity: 0.15,
+                    pointerEvents: "none",
+                  }}
+                />
+              )),
+            )}
             {/* YPJ-260(spec 0408):FS 箭头覆盖层(行渲染后登记端点,pointer-events:none) */}
             <DepArrows
               arrows={buildArrows(dependencies, rowEnds)}

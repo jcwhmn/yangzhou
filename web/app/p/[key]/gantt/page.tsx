@@ -33,7 +33,7 @@ import {
 import { statusTint } from "./statusTint";
 import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
-import { groupRowsByAssignee } from "./utils/assigneeGrouping";
+import { groupRowsByAssignee, laneOverloads } from "./utils/assigneeGrouping";
 import { api } from "@/lib/api";
 import { flagBandHeight } from "./components/MilestoneLines";
 /** 单项目树形甘特(只读)。条 = start→due;只有 due 画里程碑菱形;今日线;未排期折叠组。 */
@@ -180,8 +180,18 @@ export default function GanttPage() {
     +axis.start,
     axis.endT,
   ]);
-  // YPJ-213(spec 0414):负责人模式派生成员组;树形模式传 null 走原路径
-  const lanes = groupBy === "assignee" ? groupRowsByAssignee(mainRows) : null;
+  // YPJ-213(spec 0414):负责人模式派生成员组+超载时段(渲染同口径 planSpanOf,仅未完成叶行);树形模式传 null 走原路径
+  const lanes =
+    groupBy === "assignee"
+      ? groupRowsByAssignee(mainRows).map((lane) => ({
+          ...lane,
+          overloads: laneOverloads(lane.rows, hasKid, {
+            wd,
+            pullDefault,
+            borrowAnchorOf,
+          }),
+        }))
+      : null;
 
   const changeScope = (next: string) => {
     setScope(next);
@@ -447,7 +457,8 @@ export default function GanttPage() {
             依赖锚点落位(无 start 无 due) · On time/±Nh/±Nd =
             偏移徽标(仅完成行,提前绿/延期红) · 悬停条看详情 · Ctrl+滚轮或 ± 缩放
             · 「今日」回中今天 · 竖线 =
-            里程碑/发布时点(虚=计划,实=已发布;旗标可点跳管理页)
+            里程碑/发布时点(虚=计划,实=已发布;旗标可点跳管理页) ·
+            按负责人分组时红带 = 同成员计划时间重叠(超载)
           </Typography>
           <Snackbar
             open={toast !== null}
