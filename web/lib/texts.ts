@@ -1100,6 +1100,8 @@ export const t = {
   gantt: {
     baseline: "基线",
     criticalBadge: "关键",
+    exportPng: "导出 PNG",
+    print: "打印/PDF",
   },
 
   // YPJ-214(spec 0417):工作区级多项目 roadmap

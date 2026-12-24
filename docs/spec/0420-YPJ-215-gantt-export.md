@@ -2,7 +2,7 @@
 
 - item: YPJ-215 甘特导出图/PDF/打印(V43 甘特图2)
 - date: 2026-12-23
-- status: draft
+- status: as-built
 
 ## 0. 影响面清单
 
@@ -106,4 +106,12 @@ export async function printDataUrl(dataUrl: string, title: string)
 ## 5. 开放决策清单
 
 - ~~截图库选型~~(本 spec 拍板:html-to-image)。
-- 打印窗口 vs 全站 print CSS —— 本 spec 拍板打印窗口;若用户坚持原生 print CSS 再改。
+- ~~打印窗口 vs 全站 print CSS~~(本 spec 拍板打印窗口;用户 2026-12-23 已阅同意)。
+
+## 6. As-built
+
+- 落点与 spec 一致:`utils/exportGantt.ts`(captureGantt/downloadDataUrl/printDataUrl)+ 单测 5 例(捕获透传/上抛、a.download、打印 onload→print、弹窗拦截 false)。
+- page.tsx:图区双面板外包 `<div ref={chartRef}>`;工具栏 LegendPopover 后 +2 按钮(`gantt-export-png` / `gantt-print`,exporting 期间 disabled);打印窗口被拦截 → toast 提示。
+- 文案 `t.gantt.exportPng` / `t.gantt.print`;依赖 `html-to-image@2.3.3`(零依赖)。
+- visual-lint 拦裸色值一次:背景色改用 CSS 命名色 `"white"`(金白底不变)。
+- 验证:vitest 全量 137 文件/1576 例绿(exportGantt.ts 覆盖 100/100/100/100),`tsc --noEmit` 0 错,prettier check 绿,visual-lint 6/6 绿。e2e `gantt-export.spec.ts` 1 例(下载事件 + 弹窗拦截 toast,window.open init-stub 确定性)归 Runner。
