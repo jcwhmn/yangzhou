@@ -99,3 +99,12 @@ YPJ-127(表格)模式:`localStorage` + `yz-table-<field>:<projectKey>` 四键 + 
 **验证(开发侧)**:`tsc` 0;`npm test` **1512 passed**(新增 5 条 `ganttViewStore` 单测);`visual-lint` 6/6;`format:check` 绿;ratio 3233/221 = 14.63 PASS;e2e `gantt-persist.spec.ts` **15 passed**(E1/E2 + 13 auth,`--retries=1` 无 flaky,本地 8082 实跑)。
 
 **D4 未做**:存量旧全局值(无 key 的 ppd/title-w)只在**首个**打开的项目继承一次;其余项目回默认(按 spec §8 D4 建议,未做广播迁移)。
+
+## 手测打回返工(2026-12-24)
+
+用户手测两条红,均已修:
+
+1. **缩放刷新丢最后一档**(连点两次 zoom-in → `view.zoom` 被旧闭包覆回上一档/首点 null):`useTimelineScale.zoomTo` 原 `setZoom(clamped); setTimeout(saveView, 0)` 沿旧 `saveView` 闭包写旧 zoom → 改为同步 `saveView({ zoom: clamped })`,`saveView` 增可选 zoom 覆盖参数(其余字段仍取当前渲染);`scroll` 监听改闭包 `() => saveView()` 适配签名。单测:`useGanttInteraction` 增覆盖回归例。
+2. **旧全局键被每个项目各继承一次**:`yz-gantt-ppd` / `yz-gantt-title-w` 只做回退读从未标记消费 → `ganttViewStore.migrateLegacyGlobalsOnce(key)`(首项目把旧值写进本项目新键 + 置 `yz-gantt-legacy-consumed`;旧键不回删),`page.tsx` 初始化调用、page/hook 只读项目新键;旧 session `gantt.view` 迁移同样加 `sessionStorage` 消费标记,保证“一次性”。单测:`ganttViewStore` 增 T2b(会话旧键仅首个项目)/T5(全局旧键仅首个项目、旧键保留);e2e `gantt-persist.spec.ts` E1 增连点两次放大后 `view.zoom≈ppd` 与刷新保持断言。
+
+验证:`tsc` 0;`npm test` **1515 passed**(+3);`visual-lint` 6/6。e2e 归 QA Runner。

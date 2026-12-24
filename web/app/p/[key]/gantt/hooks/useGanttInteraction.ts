@@ -10,8 +10,6 @@ import {
 } from "react";
 import {
   TITLE_W_DEFAULT,
-  TITLE_W_LS,
-  TITLE_W_LS_LEGACY,
   TITLE_W_MIN,
   ganttLs,
   type GanttRow,
@@ -45,11 +43,8 @@ export function useGanttInteraction(opts: {
   // 237(spec 0145):标题列宽可拖拽,localStorage 记忆;无值/越界回落默认
   const [titleW, setTitleW] = useState(() => {
     if (typeof window === "undefined") return TITLE_W_DEFAULT;
-    // YPJ-267:按项目 key;无 key 旧键仅首访回退
-    const v = Number(
-      window.localStorage.getItem(ganttLs(projectKey).titleW) ??
-        window.localStorage.getItem(TITLE_W_LS_LEGACY),
-    );
+    // YPJ-267:按项目 key(旧全局键已由 migrateLegacyGlobalsOnce 一次性迁移)
+    const v = Number(window.localStorage.getItem(ganttLs(projectKey).titleW));
     return Number.isFinite(v) && v >= TITLE_W_MIN ? v : TITLE_W_DEFAULT;
   });
   const [splitting, setSplitting] = useState(false);
@@ -103,31 +98,34 @@ export function useGanttInteraction(opts: {
     return () => window.removeEventListener("resize", measure);
   }, [rows]);
 
-  const saveView = useCallback(() => {
-    if (scrollRef.current) {
-      // YPJ-267(spec 0411):写项目键 localStorage(旧 session gantt.view 不再写)
-      const lsKey = ganttLs(projectKey).view;
-      let prev: GanttViewState = {};
-      try {
-        prev = JSON.parse(
-          localStorage.getItem(lsKey) ?? "{}",
-        ) as GanttViewState;
-      } catch {
-        prev = {};
+  const saveView = useCallback(
+    (overrides?: { zoom?: number | null }) => {
+      if (scrollRef.current) {
+        // YPJ-267(spec 0411):写项目键 localStorage(旧 session gantt.view 不再写)
+        const lsKey = ganttLs(projectKey).view;
+        let prev: GanttViewState = {};
+        try {
+          prev = JSON.parse(
+            localStorage.getItem(lsKey) ?? "{}",
+          ) as GanttViewState;
+        } catch {
+          prev = {};
+        }
+        localStorage.setItem(
+          lsKey,
+          JSON.stringify({
+            ...prev, // 保留非本函数管辖的字段(如 showCompleted / chain)
+            zoom: overrides?.zoom !== undefined ? overrides.zoom : zoom,
+            center,
+            scroll: scrollRef.current.scrollLeft,
+            scope,
+            scopeIds,
+          }),
+        );
       }
-      localStorage.setItem(
-        lsKey,
-        JSON.stringify({
-          ...prev, // 保留非本函数管辖的字段(如 showCompleted / chain)
-          zoom,
-          center,
-          scroll: scrollRef.current.scrollLeft,
-          scope,
-          scopeIds,
-        }),
-      );
-    }
-  }, [zoom, center, scope, scopeIds, projectKey, scrollRef]);
+    },
+    [zoom, center, scope, scopeIds, projectKey, scrollRef],
+  );
 
   // 滚动位置持久化;范围/缩放/视点变化也落盘(不滚也不丢工况,YPJ-220)
   useEffect(() => {
@@ -143,8 +141,9 @@ export function useGanttInteraction(opts: {
       restoredRef.current = true;
       if (savedView.scroll) el.scrollLeft = savedView.scroll;
     }
-    el.addEventListener("scroll", saveView);
-    return () => el.removeEventListener("scroll", saveView);
+    const onScroll = () => saveView();
+    el.addEventListener("scroll", onScroll);
+    return () => el.removeEventListener("scroll", onScroll);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saveView, rows]);
 

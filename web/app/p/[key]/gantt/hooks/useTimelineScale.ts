@@ -30,7 +30,8 @@ export function useTimelineScale(opts: {
   /** YPJ-323(spec 0406):借锚时刻(now);轴范围与画条同口径 */
   borrowAnchorOf?: (r: GanttRow) => string | null;
   summaryOf: (itemId: string) => [string, string] | null;
-  saveView: () => void;
+  /** YPJ-267(spec 0411):可带 zoom 覆盖,避免 setTimeout 沿旧闭包把新缩放覆回去 */
+  saveView: (overrides?: { zoom?: number | null }) => void;
   /** YPJ-267(spec 0411):ppd 按项目 key 持久 */
   projectKey: string;
 }) {
@@ -335,7 +336,8 @@ export function useTimelineScale(opts: {
     const clamped = Math.min(Math.max(newPpd, axis.fit), MAX_PPD);
     el.scrollLeft = Math.max(0, (dataX * clamped) / axis.pxPerDay - anchorX);
     setZoom(clamped);
-    setTimeout(saveView, 0);
+    // 手测回归(2026-12-24):同步写入新 zoom 覆盖;不能 setTimeout(saveView) 沿旧闭包覆回旧档
+    saveView({ zoom: clamped });
   };
 
   // Ctrl+滚轮缩放(非被动监听以 preventDefault)
@@ -392,7 +394,7 @@ export function useTimelineScale(opts: {
     if (!el) return;
     if (tx < el.scrollLeft || tx > el.scrollLeft + el.clientWidth) {
       el.scrollLeft = Math.max(0, tx - el.clientWidth / 2);
-      setTimeout(saveView, 0);
+      setTimeout(() => saveView(), 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, containerW, center, axis.todayX, axis.timelineW]);

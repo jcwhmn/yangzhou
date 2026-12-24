@@ -267,6 +267,17 @@ describe("useGanttInteraction:视口存档", () => {
     });
   });
 
+  it("saveView 可带 zoom 覆盖:旧闭包里的 zoom 不覆盖新缩放(手测回归)", () => {
+    const el = scrollEl(800);
+    const { result } = renderHook(() =>
+      useGanttInteraction(
+        opts({ current: el }, { zoom: 12, savedView: { scope: "board" } }),
+      ),
+    );
+    act(() => result.current.saveView({ zoom: 34 }));
+    expect(JSON.parse(localStorage.getItem(LS_VIEW) ?? "{}").zoom).toBe(34);
+  });
+
   it("挂载即落盘一次;scrollRef 为空 → 不写不抛", () => {
     const el = scrollEl(800);
     renderHook(() => useGanttInteraction(opts({ current: el })));

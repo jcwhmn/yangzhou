@@ -27,7 +27,6 @@ import {
   ZOOM_STEP,
   GANTT_MIN_PPD,
   MAX_PPD,
-  PPD_LS,
   ganttLs,
   type GanttRow,
 } from "./types";
@@ -36,7 +35,11 @@ import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
 import { api } from "@/lib/api";
 import { flagBandHeight } from "./components/MilestoneLines";
-import { patchViewState, readViewState } from "./utils/ganttViewStore";
+import {
+  migrateLegacyGlobalsOnce,
+  patchViewState,
+  readViewState,
+} from "./utils/ganttViewStore";
 /** 单项目树形甘特(只读)。条 = start→due;只有 due 画里程碑菱形;今日线;未排期折叠组。 */
 export default function GanttPage() {
   const { key } = useParams<{ key: string }>();
@@ -46,14 +49,14 @@ export default function GanttPage() {
     boolean | null
   >(null);
   const [showUnscheduled, setShowUnscheduled] = useState(false);
-  // YPJ-267(spec 0411):视图状态按**项目 key** 持久(对齐 YPJ-127);旧 session `gantt.view` 只读一次作迁移回退
+  // YPJ-267(spec 0411):视图状态按**项目 key** 持久(对齐 YPJ-127);旧键只读一次作迁移回退
+  migrateLegacyGlobalsOnce(key); // 旧全局 ppd/title-w 仅首个项目继承一次(写本项目新键 + 消费标记)
   const ls = ganttLs(key);
   const savedView = readViewState(key);
-  // spec 0165:ppd 按项目记忆(无 key 的旧 PPD_LS 仅作首访回退)
+  // spec 0165:ppd 按项目记忆
   const savedPpd = (() => {
     try {
-      const raw =
-        localStorage.getItem(ganttLs(key).ppd) ?? localStorage.getItem(PPD_LS);
+      const raw = localStorage.getItem(ls.ppd);
       const v = Number(raw);
       return Number.isFinite(v) && v > 0
         ? Math.min(Math.max(v, GANTT_MIN_PPD), MAX_PPD)

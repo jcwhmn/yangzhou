@@ -64,10 +64,46 @@ test("E1 范围按项目持久:刷新保持,且落在项目键(非 sessionStorag
   );
   expect(legacy).toBeNull();
 
-  // 刷新后仍是「全部」
+  // 手测回归(2026-12-24):连点两次放大 → view.zoom 落最后一档且与 ppd 一致(不被旧闭包覆回)
+  const ppdOf = async () =>
+    Number(
+      await page.evaluate(
+        (k) => localStorage.getItem(`yz-gantt-ppd:${k}`),
+        projectKey,
+      ),
+    );
+  const beforeZoom = await ppdOf();
+  await page.getByTestId("gantt-zoom-in").click();
+  await expect.poll(ppdOf).toBeGreaterThan(beforeZoom);
+  const afterFirst = await ppdOf();
+  await page.getByTestId("gantt-zoom-in").click();
+  await expect.poll(ppdOf).toBeGreaterThan(afterFirst);
+  const lastPpd = await ppdOf();
+  await expect
+    .poll(
+      async () =>
+        JSON.parse(
+          (await page.evaluate(
+            (k) => localStorage.getItem(`yz-gantt-view:${k}`),
+            projectKey,
+          )) ?? "{}",
+        ).zoom,
+      { timeout: 10_000 },
+    )
+    .toBeCloseTo(lastPpd, 5);
+
+  // 刷新后仍是「全部」且缩放保持最后一档
   await page.reload();
   await expect(page.getByText("E2E 持久 票一")).toBeVisible();
   await expect(page.getByTestId("gantt-scope")).toHaveText("全部");
+  expect(
+    JSON.parse(
+      (await page.evaluate(
+        (k) => localStorage.getItem(`yz-gantt-view:${k}`),
+        projectKey,
+      )) ?? "{}",
+    ).zoom,
+  ).toBeCloseTo(lastPpd, 5);
 
   // 键按项目隔离:另一个 key 的键不存在/不同
   const other = await page.evaluate(

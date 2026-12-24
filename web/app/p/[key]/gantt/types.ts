@@ -43,6 +43,9 @@ export const ganttLs = (key: string) => ({
 
 /** 旧会话键(YPJ-267 前):只读一次作迁移回退,不再写。 */
 export const GANTT_VIEW_LS_LEGACY = "gantt.view";
+/** YPJ-267(spec 0411 D2/D4):旧键只迁移一次——已消费标记(旧键不回删,留作考古)。 */
+export const GANTT_LEGACY_CONSUMED_LS = "yz-gantt-legacy-consumed";
+export const GANTT_VIEW_LEGACY_CONSUMED_SS = "gantt.view.consumed";
 
 /** YPJ-267(spec 0411):甘特视图状态形状(按项目持久于 `yz-gantt-view:<key>`)。
  *  `showCompleted` = 用户手动开合覆盖值(undefined/缺省 = 跟随项目设置 spec 0409)。 */
