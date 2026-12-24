@@ -33,6 +33,7 @@ import {
 import { statusTint } from "./statusTint";
 import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
+import { groupRowsByAssignee } from "./utils/assigneeGrouping";
 import { api } from "@/lib/api";
 import { flagBandHeight } from "./components/MilestoneLines";
 /** 单项目树形甘特(只读)。条 = start→due;只有 due 画里程碑菱形;今日线;未排期折叠组。 */
@@ -43,6 +44,8 @@ export default function GanttPage() {
   //   (用户当次手动开合仍走会话态,不回写项目设置)
   const [showCompleted, setShowCompleted] = useState(false);
   const [showUnscheduled, setShowUnscheduled] = useState(false);
+  // YPJ-213(spec 0414 D5):分组只做会话态,不写 sessionStorage(避与 gantt.view 持久化冲突),刷新回树形
+  const [groupBy, setGroupBy] = useState<"tree" | "assignee">("tree");
   // v2 工况:zoom(pxPerDay,null=自适应全区间)+ 视点日(日窗预设/今日的中心)+ 滚动位,sessionStorage 持久化
   // YPJ-220:范围 scope/scopeIds 同存同恢复(旧值缺省补 board)
   const savedView = (() => {
@@ -177,6 +180,8 @@ export default function GanttPage() {
     +axis.start,
     axis.endT,
   ]);
+  // YPJ-213(spec 0414):负责人模式派生成员组;树形模式传 null 走原路径
+  const lanes = groupBy === "assignee" ? groupRowsByAssignee(mainRows) : null;
 
   const changeScope = (next: string) => {
     setScope(next);
@@ -218,6 +223,18 @@ export default function GanttPage() {
             <MenuItem value="milestone">里程碑</MenuItem>
             <MenuItem value="release">发布</MenuItem>
             <MenuItem value="all">全部</MenuItem>
+          </Select>
+          {/* YPJ-213(spec 0414):分组选择器(树形默认 / 负责人) */}
+          <Select
+            size="small"
+            data-testid="gantt-group-by"
+            value={groupBy}
+            onChange={(e) => setGroupBy(e.target.value as "tree" | "assignee")}
+            sx={{ minWidth: 96 }}
+            aria-label="分组"
+          >
+            <MenuItem value="tree">树形</MenuItem>
+            <MenuItem value="assignee">负责人</MenuItem>
           </Select>
           {scope === "group" && (
             <Autocomplete
@@ -381,6 +398,7 @@ export default function GanttPage() {
               hasKid={hasKid}
               tintOf={tintOf}
               projectKey={key}
+              lanes={lanes}
             />
             <Splitter
               titleW={titleW}
@@ -414,6 +432,7 @@ export default function GanttPage() {
               rel={relOpts}
               onDragCommit={onDragCommit}
               onDragError={(msg) => setToast({ msg, error: true })}
+              lanes={lanes}
             />
           </Stack>
           <Typography

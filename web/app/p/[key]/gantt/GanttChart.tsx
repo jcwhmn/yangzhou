@@ -2,7 +2,7 @@
 
 import { Box, Button, Chip, Tooltip, Typography } from "@mui/material";
 import Link from "next/link";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { Fragment, type RefObject, useEffect, useRef, useState } from "react";
 import {
   DAY,
   type GanttDependency,
@@ -36,6 +36,7 @@ import {
   type DragEdge,
 } from "./utils/dragEdit";
 import { type MilestoneMarker, type ReleaseMarker } from "./types";
+import type { AssigneeLane } from "./utils/assigneeGrouping";
 
 /** 甘特面板:缩放/横滚;今日线、条、状态章(YPJ-249 自 page.tsx 原样搬出,零语义变化)。
  * renderGanttRow 壳(几何计算+组装)留此,条形子块已拆 components/。
@@ -68,6 +69,7 @@ export function GanttChart({
   rel,
   onDragCommit,
   onDragError,
+  lanes = null,
 }: {
   axis: {
     timelineW: number;
@@ -110,6 +112,8 @@ export function GanttChart({
     patch: { startDate?: string; dueDate?: string },
   ) => Promise<void>;
   onDragError: (message: string) => void;
+  /** YPJ-213(spec 0414):负责人模式成员组;null=树形原路径 */
+  lanes?: AssigneeLane[] | null;
 }) {
   // YPJ-260(spec 0408):端点注册表——行渲染时顺序登记(坐标推算,不做 DOM 测量)
   const rowEnds: Record<string, RowEnd | undefined> = {};
@@ -493,7 +497,25 @@ export function GanttChart({
               </Typography>
             )}
 
-            {mainRows.map(renderGanttRow)}
+            {lanes === null
+              ? mainRows.map(renderGanttRow)
+              : lanes.map((lane) => {
+                  rowCursor += ROW_H; // 组头空行占高(否则依赖箭头 y 错位)
+                  const rowsEls = lane.rows.map(renderGanttRow);
+                  return (
+                    <Fragment key={lane.assignee ?? "__unassigned__"}>
+                      <Box
+                        data-testid={`gantt-group-row-${lane.assignee ?? "unassigned"}`}
+                        sx={{
+                          minHeight: 44,
+                          borderBottom: "1px solid",
+                          borderColor: "divider",
+                        }}
+                      />
+                      {rowsEls}
+                    </Fragment>
+                  );
+                })}
             {completedRows.length > 0 && (
               <Box
                 sx={{
