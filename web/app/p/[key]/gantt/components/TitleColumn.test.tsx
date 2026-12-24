@@ -156,6 +156,29 @@ describe("TitleColumn", () => {
     expect(screen.getByText("已完成票")).toBeTruthy();
   });
 
+  it("TC7(YPJ-213):分组模式渲染成员组头(姓名+行数)与未指派组;树形模式不渲染组头", () => {
+    const bob = row({ itemId: "b1", number: "YPJ-11", assigneeName: "Bob" });
+    const u = row({ itemId: "u1", number: "YPJ-12", assigneeName: null });
+    const tree = setupColumn({ mainRows: [bob, u] });
+    expect(
+      tree.container.querySelector('[data-testid^="gantt-group-header-"]'),
+    ).toBeNull();
+    tree.rerender({
+      lanes: [
+        { assignee: "Bob", rows: [bob] },
+        { assignee: null, rows: [u] },
+      ],
+    });
+    expect(screen.getByTestId("gantt-group-header-Bob").textContent).toContain(
+      "Bob (1)",
+    );
+    expect(
+      screen.getByTestId("gantt-group-header-unassigned").textContent,
+    ).toContain("未指派 (1)");
+    expect(screen.getByText("YPJ-11")).toBeTruthy();
+    expect(screen.getByText("YPJ-12")).toBeTruthy();
+  });
+
   it("TC6:Splitter——双击重置、方向键 ±16、可分隔", () => {
     const persistTitleW = vi.fn();
     render(

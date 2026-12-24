@@ -89,3 +89,54 @@ export function offsetBadge(
     color: days > 0 ? "error.main" : "success.main",
   };
 }
+
+/** YPJ-213(spec 0414 S2):计划条渲染几何唯一口径——甘特条绘制与超载重叠判定共用,防两套算法漂移。
+ * 与 GanttChart 原 planT/planIsBar/planEndT 推导逐行同源(SRS §7.2 渲染口径)。 */
+export type PlanSpanCtx = {
+  wd: [number, number, boolean] | null;
+  pullDefault: { estV: number; estU: string; offMin: number } | null;
+  borrowAnchorOf: (r: GanttRow) => string | null;
+};
+export type PlanSpan = {
+  startT: number;
+  endT: number;
+  isBar: boolean;
+  dueOnly: boolean;
+};
+export function planSpanOf(r: GanttRow, ctx: PlanSpanCtx): PlanSpan | null {
+  const wsm = ctx.wd?.[0] ?? 0;
+  const wem = ctx.wd?.[1] ?? 1440;
+  // YPJ-216(SRS 4.4):无预估 → 项目缺省预估(仅绘制);无开始 → 组开始+偏移
+  const estH =
+    estimateHoursOf(r.estimateValue, r.estimateUnit, wsm, wem) ??
+    (ctx.pullDefault
+      ? estimateHoursOf(ctx.pullDefault.estV, ctx.pullDefault.estU, wsm, wem)
+      : null);
+  const offMs = (ctx.pullDefault?.offMin ?? 0) * 60_000;
+  const startAnchor = r.startDate ?? r.anchorDate ?? null;
+  const gS = ctx.borrowAnchorOf(r);
+  const dueOnly = startAnchor === null && r.dueDate !== null;
+  const planT =
+    startAnchor !== null
+      ? +parseLocal(startAnchor)
+      : dueOnly
+        ? +parseLocal(r.dueDate!)
+        : estH !== null
+          ? r.actualStart
+            ? +parseLocal(r.actualStart)
+            : gS
+              ? +parseLocal(gS) + offMs
+              : null
+          : !r.actualStart && gS
+            ? +parseLocal(gS) + offMs
+            : null;
+  if (planT === null) return null; // 无可见几何(渲染只画行,不画条)
+  const isBar = !dueOnly && (r.dueDate !== null || estH !== null);
+  const endT = isBar
+    ? r.dueDate !== null
+      ? +parseLocal(r.dueDate) +
+        (/^\d{4}-\d{2}-\d{2}$/.test(r.dueDate) ? DAY : 0)
+      : dueFromJs(planT, estH!, wsm, wem, ctx.wd?.[2] ?? false)
+    : planT;
+  return { startT: planT, endT, isBar, dueOnly };
+}

@@ -35,6 +35,7 @@ import {
 import { statusTint } from "./statusTint";
 import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
+import { groupRowsByAssignee, laneOverloads } from "./utils/assigneeGrouping";
 import { api } from "@/lib/api";
 import { withChainAnchors } from "./utils/boardChain";
 import { flagBandHeight } from "./components/MilestoneLines";
@@ -54,6 +55,8 @@ export default function GanttPage() {
   // YPJ-210(spec 0412):基线对照开关(会话态,缺省开)
   const [showBaseline, setShowBaseline] = useState(true);
   const [showUnscheduled, setShowUnscheduled] = useState(false);
+  // YPJ-213(spec 0414 D5):分组只做会话态,不写 gantt.view(避与持久化冲突),刷新回树形
+  const [groupBy, setGroupBy] = useState<"tree" | "assignee">("tree");
   // YPJ-267(spec 0414):视图状态按**项目 key** 持久(对齐 YPJ-127);旧键只读一次作迁移回退
   migrateLegacyGlobalsOnce(key); // 旧全局 ppd/title-w 仅首个项目继承一次(写本项目新键 + 消费标记)
   const ls = ganttLs(key);
@@ -205,10 +208,35 @@ export default function GanttPage() {
     +axis.start,
     axis.endT,
   ]);
+  // YPJ-213(spec 0414):负责人模式派生成员组+超载时段(渲染同口径 planSpanOf,仅未完成叶行);树形模式传 null 走原路径
+  const lanes =
+    groupBy === "assignee"
+      ? groupRowsByAssignee(mainRows).map((lane) => ({
+          ...lane,
+          overloads: laneOverloads(lane.rows, hasKid, {
+            wd,
+            pullDefault,
+            borrowAnchorOf,
+          }),
+        }))
+      : null;
 
   const changeScope = (next: string) => {
     setScope(next);
     setScopeIds([]); // 切范围清空二级选择(spec 0141)
+    // YPJ-220:范围变化落盘。saveView 有 scrollRef 门(行空时甘特区未挂载,重渲染后 saveView 身份不再变、
+    // 效果不重跑 → 落盘丢失,YPJ-213 QA 实锤);此处仿 324 chain 开关直写,幂等
+    try {
+      const cur = JSON.parse(
+        sessionStorage.getItem("gantt.view") ?? "{}",
+      ) as Record<string, unknown>;
+      sessionStorage.setItem(
+        "gantt.view",
+        JSON.stringify({ ...cur, scope: next, scopeIds: [] }),
+      );
+    } catch {
+      /* 隐私模式等:无记忆可用,静默 */
+    }
   };
 
   // YPJ-222(spec 0147):条上 hover 详情卡;起止显时分、工时按小时(YPJ-244:数据含时分)
@@ -251,6 +279,18 @@ export default function GanttPage() {
             <MenuItem value="blocked">已阻塞</MenuItem>
             <MenuItem value="all">全部</MenuItem>
           </Select>
+          {/* YPJ-213(spec 0414):分组选择器(树形默认 / 负责人) */}
+          <Select
+            size="small"
+            data-testid="gantt-group-by"
+            value={groupBy}
+            onChange={(e) => setGroupBy(e.target.value as "tree" | "assignee")}
+            sx={{ minWidth: 96 }}
+            aria-label="分组"
+          >
+            <MenuItem value="tree">树形</MenuItem>
+            <MenuItem value="assignee">负责人</MenuItem>
+          </Select>
           {/* YPJ-324(spec 0411):按看板顺序串联(仅绘制;不写依赖边) */}
           <FormControlLabel
             sx={{ ml: 1 }}
@@ -262,18 +302,8 @@ export default function GanttPage() {
                 onChange={(e) => {
                   const v = e.target.checked;
                   setChain(v);
-                  // 随 gantt.view 同生命周期持久(不动既有 saveView 签名)
-                  try {
-                    const cur = JSON.parse(
-                      sessionStorage.getItem("gantt.view") ?? "{}",
-                    ) as Record<string, unknown>;
-                    sessionStorage.setItem(
-                      "gantt.view",
-                      JSON.stringify({ ...cur, chain: v }),
-                    );
-                  } catch {
-                    /* 隐私模式等:无记忆可用,静默 */
-                  }
+                  // 267(spec 0414):chain 随项目键 gantt.view 持久(324 全局键已被 267 store 接管)
+                  patchViewState(key, { chain: v });
                 }}
               />
             }
@@ -450,6 +480,7 @@ export default function GanttPage() {
               hasKid={hasKid}
               tintOf={tintOf}
               projectKey={key}
+              lanes={lanes}
             />
             <Splitter
               titleW={titleW}
@@ -484,6 +515,7 @@ export default function GanttPage() {
               rel={relOpts}
               onDragCommit={onDragCommit}
               onDragError={(msg) => setToast({ msg, error: true })}
+              lanes={lanes}
             />
           </Stack>
           <Typography
@@ -498,7 +530,8 @@ export default function GanttPage() {
             依赖锚点落位(无 start 无 due) · On time/±Nh/±Nd =
             偏移徽标(仅完成行,提前绿/延期红) · 悬停条看详情 · Ctrl+滚轮或 ± 缩放
             · 「今日」回中今天 · 竖线 =
-            里程碑/发布时点(虚=计划,实=已发布;旗标可点跳管理页)
+            里程碑/发布时点(虚=计划,实=已发布;旗标可点跳管理页) ·
+            按负责人分组时红带 = 同成员计划时间重叠(超载)
           </Typography>
           <Snackbar
             open={toast !== null}
