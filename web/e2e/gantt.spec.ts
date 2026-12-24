@@ -1698,3 +1698,69 @@ test("编号未命中——点击拒绝不新建;标题新建落父 sprint(YPJ-3
   const child = items.find((i) => i.title === "E2E 随父子");
   expect(child?.sprintId).toBe(sprintId);
 });
+
+// YPJ-227(spec 0413):范围扩展——指派给我/未完结/已阻塞(blocked 子图)。数据均排期,不落未排期折叠组。
+test("范围扩展(YPJ-227):指派给我 / 未完结 / 已阻塞", async ({
+  page,
+  projectKey,
+}) => {
+  const statuses = (
+    await apiCall<{ statuses: { statusId: string; name: string }[] }>(
+      "GET",
+      `/api/projects/${projectKey}`,
+    )
+  ).statuses;
+  const finalId = statuses[statuses.length - 1].statusId;
+  const d = (offset: number) => {
+    const t = new Date();
+    t.setDate(t.getDate() + offset);
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  };
+
+  const mine = await apiCreateItem(projectKey, "E2E 范围M");
+  await apiCall("PATCH", `/api/items/${mine}`, {
+    startDate: d(-3),
+    dueDate: d(-1),
+  });
+  await apiAssignMe(mine);
+  const other = await apiCreateItem(projectKey, "E2E 范围O");
+  await apiCall("PATCH", `/api/items/${other}`, {
+    startDate: d(-2),
+    dueDate: d(-1),
+  });
+  const done = await apiCreateItem(projectKey, "E2E 范围D");
+  await apiCall("PATCH", `/api/items/${done}`, {
+    startDate: d(-5),
+    dueDate: d(-4),
+  });
+  await apiAssignMe(done);
+  await apiCall("PATCH", `/api/items/${done}`, { statusItemId: finalId });
+  const blocked = await apiCreateItem(projectKey, "E2E 范围C");
+  await apiCall("PATCH", `/api/items/${blocked}`, {
+    startDate: d(-1),
+    dueDate: d(1),
+  });
+  await apiCall("POST", `/api/items/${blocked}/dependencies`, {
+    dependsOnItemId: mine,
+  });
+
+  await page.goto(`/p/${projectKey}/gantt`);
+
+  // 指派给我:M;D 已完成且指派给我 → 已完成组内可见;O 不在
+  await pickScope(page, "指派给我");
+  await expect(page.getByText("E2E 范围M")).toBeVisible();
+  await expect(page.getByText("E2E 范围O")).toBeHidden();
+  await expandCompleted(page);
+  await expect(page.getByText("E2E 范围D")).toBeVisible();
+
+  // 未完结:非终态全项目票;D(FINAL)不在
+  await pickScope(page, "未完结");
+  await expect(page.getByText("E2E 范围O")).toBeVisible();
+  await expect(page.getByText("E2E 范围D")).toBeHidden();
+
+  // 已阻塞:C 被阻塞 + 上溯闭包 M;O 不在
+  await pickScope(page, "已阻塞");
+  await expect(page.getByText("E2E 范围C")).toBeVisible();
+  await expect(page.getByText("E2E 范围M")).toBeVisible();
+  await expect(page.getByText("E2E 范围O")).toBeHidden();
+});

@@ -367,23 +367,17 @@ class ProjectService(
         val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
         val projectId = project.objectId ?: error("no id")
         val all = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectId)
-        val matched = resolveScope(key, projectId, scope, scopeIds, all)
         val statusById = statuses.findByProjectObjectIdOrderByPosition(projectId).associateBy { it.objectId }
-        // YPJ-591(spec 0354):阻塞 + 依赖锚点共用同一份快照(一次依赖行),不再让 dependencyService 重查 items/statuses/依赖
-        val depSnapshot = dependencyService.snapshot(
-            project.key,
-            all,
-            statusById,
-            itemDependencies.findByItemObjectIdIn(all.mapNotNull { it.objectId }),
-        )
+        // YPJ-591(spec 0354):阻塞 + 依赖锚点共用同一份依赖行;YPJ-227(spec 0413):resolveScope 也用同一份(blocked 子图)
+        val depRows = itemDependencies.findByItemObjectIdIn(all.mapNotNull { it.objectId })
+        val matched = resolveScope(key, projectId, scope, scopeIds, all, statusById, depRows)
+        val depSnapshot = dependencyService.snapshot(project.key, all, statusById, depRows)
         val blocked = depSnapshot.blockedIds
         val anchors = depSnapshot.anchors
-        // YPJ-260(spec 0408):FS 箭头数据——两端都在本次 rows 内的依赖(复用同一份依赖行快照,零额外查询)
-        val dependencyScopeIds = matched // resolveScope 已返回 UUID 集合
+        // YPJ-260(spec 0408):FS 箭头数据——两端都在本次 rows 内的依赖(复用同一份依赖行,零额外查询)
         val dependencies =
-            itemDependencies
-                .findByItemObjectIdIn(dependencyScopeIds.toList())
-                .filter { it.itemObjectId in dependencyScopeIds && it.dependsOnItemObjectId in dependencyScopeIds }
+            depRows
+                .filter { it.itemObjectId in matched && it.dependsOnItemObjectId in matched }
                 .map { GanttDependency(fromItemId = it.dependsOnItemObjectId, toItemId = it.itemObjectId) }
         val byId = all.associateBy { it.objectId }
         val now = LocalDateTime.now() // YPJ-208:时刻口径(spec 0138;甘特无 Clock seam,页面级展示容忍)
@@ -534,6 +528,8 @@ class ProjectService(
         scope: String,
         scopeIds: String?,
         all: List<yangzhou.persistence.Item>,
+        statusById: Map<UUID, yangzhou.persistence.Status>,
+        depRows: List<yangzhou.persistence.ItemDependency>,
     ): Set<UUID> {
         val ids = scopeIds
             ?.split(',')
@@ -561,7 +557,29 @@ class ProjectService(
                     ?: throw NotFoundException("release 不存在")
                 releaseItems.findByReleaseObjectId(r.objectId).map { it.itemObjectId }.toSet()
             }
-            else -> throw BadRequestException("scope 只能是 board/group/milestone/release/all")
+            // YPJ-227(spec 0413):三种无二级选择器的扩展范围(集合源=全项目,与 all 同源)
+            "assigned" -> {
+                val me = members.current().objectId
+                all.filter { it.assigneeObjectId == me }.mapNotNull { it.objectId }.toSet()
+            }
+            "open" -> all.filter { statusById[it.statusObjectId]?.statusType != StatusType.FINAL }.mapNotNull { it.objectId }.toSet()
+            "blocked" -> {
+                val blockedIds = dependencyService.blockedSnapshot(key, all, statusById, depRows).blockedIds
+                val idsInAll = all.mapNotNull { it.objectId }.toSet()
+                val upstream =
+                    depRows
+                        .filter { it.itemObjectId in idsInAll && it.dependsOnItemObjectId in idsInAll }
+                        .groupBy({ it.itemObjectId }, { it.dependsOnItemObjectId })
+                val closure = mutableSetOf<UUID>()
+                val frontier = ArrayDeque(blockedIds)
+                while (frontier.isNotEmpty()) {
+                    val cur = frontier.removeFirst()
+                    if (!closure.add(cur)) continue
+                    upstream[cur]?.forEach { frontier.add(it) }
+                }
+                closure
+            }
+            else -> throw BadRequestException("scope 只能是 board/group/milestone/release/assigned/open/blocked/all")
         }
     }
 
