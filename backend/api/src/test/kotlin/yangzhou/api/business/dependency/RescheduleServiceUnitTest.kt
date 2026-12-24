@@ -96,6 +96,53 @@ class RescheduleServiceUnitTest {
         }
 
         @Test
+        fun `仅 due 的后继只平移 due`() {
+            val trigger = item(1, t, t)
+            val succ = item(2, due = t.plusDays(3))
+            io.mockk.every { dependencies.findByDependsOnItemObjectIdIn(listOf(id(1))) } returns
+                listOf(yangzhou.persistence.ItemDependency(objectId = id(7), itemObjectId = id(2), dependsOnItemObjectId = id(1)))
+            io.mockk.every { items.findByObjectId(id(2)) } returns succ
+            io.mockk.every { items.save(any()) } answers { firstArg() }
+
+            val r = service.propagate(trigger, t, t.plusDays(1), id(5))
+            assertEquals(listOf("2"), r.shiftedNumbers)
+            io.mockk.verify {
+                items.save(withArg { s -> require(s.startDate == null && s.dueDate == t.plusDays(4)) })
+            }
+        }
+
+        @Test
+        fun `仅 start 的后继只平移 start`() {
+            val trigger = item(1, t, t)
+            val succ = item(2, start = t.plusDays(2))
+            io.mockk.every { dependencies.findByDependsOnItemObjectIdIn(listOf(id(1))) } returns
+                listOf(yangzhou.persistence.ItemDependency(objectId = id(7), itemObjectId = id(2), dependsOnItemObjectId = id(1)))
+            io.mockk.every { items.findByObjectId(id(2)) } returns succ
+            io.mockk.every { items.save(any()) } answers { firstArg() }
+
+            val r = service.propagate(trigger, t, t.plusDays(1), id(5))
+            assertEquals(listOf("2"), r.shiftedNumbers)
+            io.mockk.verify {
+                items.save(withArg { s -> require(s.startDate == t.plusDays(3) && s.dueDate == null) })
+            }
+        }
+
+        @Test
+        fun `脏数据环 A→B→A 只平移 B 一轮`() {
+            val trigger = item(1, t, t)
+            val b = item(2, t.plusDays(2), t.plusDays(3))
+            io.mockk.every { dependencies.findByDependsOnItemObjectIdIn(listOf(id(1))) } returns
+                listOf(yangzhou.persistence.ItemDependency(objectId = id(7), itemObjectId = id(2), dependsOnItemObjectId = id(1)))
+            io.mockk.every { dependencies.findByDependsOnItemObjectIdIn(listOf(id(2))) } returns
+                listOf(yangzhou.persistence.ItemDependency(objectId = id(8), itemObjectId = id(1), dependsOnItemObjectId = id(2)))
+            io.mockk.every { items.findByObjectId(id(2)) } returns b
+            io.mockk.every { items.save(any()) } answers { firstArg() }
+
+            val r = service.propagate(trigger, t, t.plusDays(1), id(5))
+            assertEquals(listOf("2"), r.shiftedNumbers)
+        }
+
+        @Test
         fun `未排期占位与脏数据环均跳过`() {
             val trigger = item(1, t, t)
             io.mockk.every { dependencies.findByDependsOnItemObjectIdIn(listOf(id(1))) } returns
