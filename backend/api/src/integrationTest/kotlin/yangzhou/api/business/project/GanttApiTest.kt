@@ -1,5 +1,6 @@
 package yangzhou.api.business.project
 
+import com.fasterxml.jackson.databind.JsonNode
 import yangzhou.api.AbstractApiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,7 +39,7 @@ class GanttApiTest : AbstractApiTest() {
             .expectStatus()
             .isCreated()
 
-        val rows =
+        val body =
             json.readTree(
                 authed
                     .get()
@@ -49,7 +50,13 @@ class GanttApiTest : AbstractApiTest() {
                     .expectBody(String::class.java)
                     .returnResult()
                     .responseBody!!,
-            )["rows"]
+            )
+        val rows = body["rows"]
+        // YPJ-260(spec 0408):dependencies 扁平边集——父 dependsOn 子 → from=子(前置), to=父(后继)
+        val deps = body["dependencies"]
+        assertEquals(1, deps.size())
+        assertEquals(child["itemId"].asText(), deps[0]["fromItemId"].asText())
+        assertEquals(parent["itemId"].asText(), deps[0]["toItemId"].asText())
 
         assertEquals(2, rows.size())
         // 树序:父在前,子在后
@@ -193,7 +200,9 @@ class GanttApiTest : AbstractApiTest() {
         assertEquals(listOf("父", "A", "C"), gantt(""))
 
         // group 多选 g1,g2 → 并集 A,C,B + 祖先父;圈外O 仍不在(C 在 g1,YPJ-636 回归段已入组)
-        assertEquals(listOf("父", "B", "A", "C"), gantt("?scope=group&scopeIds=$g1,$g2"))
+        // YPJ-422(spec 0407):兄弟行顺序按「未排期 → 锚 → number」,此处三者皆未排期 → 回到 number 序(A<B),
+        // 即 [父, A, C, B](旧期望 [父,B,A,C] 是 422 前的排序产物,已随反向修订失效)
+        assertEquals(listOf("父", "A", "C", "B"), gantt("?scope=group&scopeIds=$g1,$g2"))
 
         // milestone 范围:挂 A → A + 祖先父
         val ms =
@@ -218,8 +227,8 @@ class GanttApiTest : AbstractApiTest() {
             .isOk()
         assertEquals(listOf("父", "A"), gantt("?scope=milestone&scopeIds=$ms"))
 
-        // all 兜底:5 行
-        assertEquals(listOf("父", "B", "A", "C", "圈外O"), gantt("?scope=all"))
+        // all 兜底:5 行;YPJ-422(spec 0407)后兄弟未排期行回到 number 序(A<B) → [父, A, C, B, 圈外O]
+        assertEquals(listOf("父", "A", "C", "B", "圈外O"), gantt("?scope=all"))
 
         // 负例:坏 scope 400 / group 无 scopeIds 400 / 坏 scopeId 404 / group 好格式不存在 404
         authed.get().uri("/api/projects/SCO/gantt?scope=foo").exchange().expectStatus().isBadRequest()
@@ -236,6 +245,94 @@ class GanttApiTest : AbstractApiTest() {
             .exchange()
             .expectStatus()
             .isNotFound()
+    }
+
+    @Test
+    fun `YPJ-227 spec 0413 范围扩展——指派给我 open 排除终态 blocked 子图含上溯前置`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "EXT")
+        val meId = meMemberId(authed)
+        val project =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/projects/EXT")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        val doneId = project["statuses"].first { it["name"].asText() == "Done" }["statusId"].asText()
+
+        // 建票顺序=A,M,D,B,C(number 1..5);B 依赖未终态 A,C 依赖未终态 B
+        val a = createItem(authed, "EXT", "A")
+        val m = createItem(authed, "EXT", "M")
+        val d = createItem(authed, "EXT", "D")
+        val b = createItem(authed, "EXT", "B")
+        val c = createItem(authed, "EXT", "C")
+        fun assign(item: JsonNode) = authed
+            .put()
+            .uri("/api/items/${item["itemId"].asText()}/assignee")
+            .body(mapOf("assigneeItemId" to meId))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        assign(m)
+        assign(d)
+        authed
+            .patch()
+            .uri("/api/items/${d["itemId"].asText()}")
+            .body(mapOf("statusItemId" to doneId))
+            .exchange()
+            .expectStatus()
+            .isOk()
+        authed
+            .post()
+            .uri("/api/items/${b["itemId"].asText()}/dependencies")
+            .body(mapOf("dependsOnItemId" to a["itemId"].asText()))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+        authed
+            .post()
+            .uri("/api/items/${c["itemId"].asText()}/dependencies")
+            .body(mapOf("dependsOnItemId" to b["itemId"].asText()))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+
+        fun gantt(q: String) = json.readTree(
+            authed
+                .get()
+                .uri("/api/projects/EXT/gantt$q")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!,
+        )["rows"].map { it["title"].asText() }
+
+        // D 迁入 FINAL 后带实际时刻(已排期排序在前),M 未排期靠后 → [D, M]
+        assertEquals(listOf("D", "M"), gantt("?scope=assigned"))
+        assertEquals(listOf("A", "M", "B", "C"), gantt("?scope=open"))
+        assertEquals(listOf("A", "B", "C"), gantt("?scope=blocked"))
+        assertEquals(setOf("A", "M", "D", "B", "C"), gantt("?scope=all").toSet())
+        // blocked 子图只画两端都在命中集内的依赖边:A→B→C 两条都在
+        val deps = json.readTree(
+            authed
+                .get()
+                .uri("/api/projects/EXT/gantt?scope=blocked")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!,
+        )["dependencies"]
+        assertEquals(2, deps.size())
     }
 
     @Test

@@ -100,6 +100,17 @@ describe("useGanttData:请求与查询串", () => {
       expect(called(`${GANTT}?scopeIds=a%2Cb`)).toHaveLength(1),
     );
   });
+
+  it("YPJ-227 扩展范围无 ids → 直发 scope 请求(assigned/open/blocked 不早退)", async () => {
+    for (const scope of ["assigned", "open", "blocked"]) {
+      apiMock.mockReset();
+      route({});
+      mount(scope, EMPTY);
+      await waitFor(() =>
+        expect(called(`${GANTT}?scope=${scope}`)).toHaveLength(1),
+      );
+    }
+  });
 });
 
 describe("useGanttData:落位", () => {
@@ -136,6 +147,19 @@ describe("useGanttData:落位", () => {
       ]),
       count: 2,
     });
+    // YPJ-266(spec 0409):未携带该字段 → 默认展开(false)
+    expect(result.current.collapseCompleted).toBe(false);
+  });
+
+  it("YPJ-266:项目设置 ganttCollapseCompleted 透传;未到达前为 null", async () => {
+    route({
+      gantt: () => Promise.resolve({ rows: [] }),
+      project: () =>
+        Promise.resolve(projectPayload({ ganttCollapseCompleted: true })),
+    });
+    const { result } = mount();
+    expect(result.current.collapseCompleted).toBeNull(); // 首侦未到达
+    await waitFor(() => expect(result.current.collapseCompleted).toBe(true));
   });
 
   it("wd 第三位:workMode 非 work → false", async () => {

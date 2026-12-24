@@ -29,14 +29,15 @@ async function pickScope(page: import("@playwright/test").Page, label: string) {
   }).toPass({ timeout: 15_000 });
 }
 
-/** YPJ-245(SRS §10.6):FINAL 行默认折叠进「已完成(N)」组;断言 FINAL 行视觉前先展开。 */
+/** YPJ-245(SRS §10.6):FINAL 行归入「已完成(N)」组。
+ *  YPJ-266(spec 0409):默认展开已是项目级可配 → 这里按当前形态决定是否点(▶=收起态才需点开)。 */
 async function expandCompleted(page: import("@playwright/test").Page) {
   // 等组按钮出现(rows 加载完成)再点——isVisible 竞态实锤:数据未载时跑空不点(2026-11-21 三红同根)
   const btn = page.getByTestId("gantt-completed-group");
   await btn.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
-  if (await btn.isVisible().catch(() => false)) {
-    await btn.click();
-  }
+  if (!(await btn.isVisible().catch(() => false))) return;
+  const label = (await btn.textContent().catch(() => "")) ?? "";
+  if (label.includes("▶")) await btn.click(); // 收起态 → 展开;已展开(▼)再点会反手收起
 }
 
 /** 给 item 挂父并设日期(API;POST 不带日期,子项日期走 PATCH)。 */
@@ -1268,14 +1269,83 @@ test("YPJ-245 已完成折叠组:FINAL 默认收起可展开(SRS §10.6)", async
   await expect(grp).toContainText("已完成(2)");
   const row = (n: number) =>
     page.locator(`a[aria-label="${projectKey}-${n}"]`).locator("xpath=..");
-  await expect(row(1)).toBeHidden(); // FINAL 默认收起
-  await expect(row(2)).toBeHidden();
-  await expect(row(3)).toBeVisible(); // 进行中在主树
-  await grp.click();
+  // YPJ-266(spec 0409):默认值改为项目级 ganttCollapseCompleted=false → 完成行**默认展开**
   await expect(row(1)).toBeVisible();
   await expect(row(2)).toBeVisible();
-  await grp.click();
+  await expect(row(3)).toBeVisible(); // 进行中在主树
+  await grp.click(); // 收起
   await expect(row(1)).toBeHidden();
+  await expect(row(2)).toBeHidden();
+  await grp.click(); // 再展开
+  await expect(row(1)).toBeVisible();
+});
+
+// ===== YPJ-266(spec 0409):已完成组默认展开改项目级可配 =====
+test("YPJ-266 已完成默认展开可配:收起/展开两向生效", async ({
+  page,
+  projectKey,
+}) => {
+  const statuses = (
+    await apiCall<{ statuses: { statusId: string; name: string }[] }>(
+      "GET",
+      `/api/projects/${projectKey}`,
+    )
+  ).statuses;
+  const wipId = statuses.find((s) => s.name === "In Progress")!.statusId;
+  const finalId = statuses[statuses.length - 1].statusId;
+  const d = (offset: number) => {
+    const t = new Date();
+    t.setDate(t.getDate() + offset);
+    const p2 = (n: number) => String(n).padStart(2, "0");
+    return `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
+  };
+  const done = await apiCreateItem(projectKey, "YPJ-266 完成票");
+  await apiAssignMe(done);
+  await apiCall("PATCH", `/api/items/${done}`, {
+    startDate: d(-4),
+    dueDate: d(-2),
+  });
+  await apiCall("PATCH", `/api/items/${done}`, { statusItemId: wipId });
+  await apiCall("PATCH", `/api/items/${done}`, { statusItemId: finalId });
+  const doing = await apiCreateItem(projectKey, "YPJ-266 进行中票");
+  await apiAssignMe(doing);
+  await apiCall("PATCH", `/api/items/${doing}`, {
+    startDate: d(-1),
+    dueDate: d(1),
+  });
+  await apiCall("PATCH", `/api/items/${doing}`, { statusItemId: wipId });
+
+  const rowDone = page
+    .locator(`a[aria-label="${projectKey}-1"]`)
+    .locator("xpath=..");
+  const rowDoing = page
+    .locator(`a[aria-label="${projectKey}-2"]`)
+    .locator("xpath=..");
+
+  // ① 默认(false=默认展开)→ 打开即见完成行
+  await page.goto(`/p/${projectKey}/gantt`);
+  await pickScope(page, "全部");
+  await expect(page.getByTestId("gantt-completed-group")).toContainText(
+    "已完成(1)",
+  );
+  await expect(rowDone).toBeVisible();
+
+  // ② 项目设成 true(默认收起)→ 刷新后完成行隐藏,进行中仍在
+  await apiCall("PATCH", `/api/projects/${projectKey}/settings`, {
+    ganttCollapseCompleted: true,
+  });
+  await page.reload();
+  await pickScope(page, "全部");
+  await expect(rowDone).toBeHidden();
+  await expect(rowDoing).toBeVisible();
+
+  // ③ 两向可逆:设回 false → 再次可见
+  await apiCall("PATCH", `/api/projects/${projectKey}/settings`, {
+    ganttCollapseCompleted: false,
+  });
+  await page.reload();
+  await pickScope(page, "全部");
+  await expect(rowDone).toBeVisible();
 });
 
 // ===== YPJ-221(spec 0158 r2):里程碑/发布时点竖线 + 旗标带 =====
@@ -1627,4 +1697,70 @@ test("编号未命中——点击拒绝不新建;标题新建落父 sprint(YPJ-3
   );
   const child = items.find((i) => i.title === "E2E 随父子");
   expect(child?.sprintId).toBe(sprintId);
+});
+
+// YPJ-227(spec 0413):范围扩展——指派给我/未完结/已阻塞(blocked 子图)。数据均排期,不落未排期折叠组。
+test("范围扩展(YPJ-227):指派给我 / 未完结 / 已阻塞", async ({
+  page,
+  projectKey,
+}) => {
+  const statuses = (
+    await apiCall<{ statuses: { statusId: string; name: string }[] }>(
+      "GET",
+      `/api/projects/${projectKey}`,
+    )
+  ).statuses;
+  const finalId = statuses[statuses.length - 1].statusId;
+  const d = (offset: number) => {
+    const t = new Date();
+    t.setDate(t.getDate() + offset);
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  };
+
+  const mine = await apiCreateItem(projectKey, "E2E 范围M");
+  await apiCall("PATCH", `/api/items/${mine}`, {
+    startDate: d(-3),
+    dueDate: d(-1),
+  });
+  await apiAssignMe(mine);
+  const other = await apiCreateItem(projectKey, "E2E 范围O");
+  await apiCall("PATCH", `/api/items/${other}`, {
+    startDate: d(-2),
+    dueDate: d(-1),
+  });
+  const done = await apiCreateItem(projectKey, "E2E 范围D");
+  await apiCall("PATCH", `/api/items/${done}`, {
+    startDate: d(-5),
+    dueDate: d(-4),
+  });
+  await apiAssignMe(done);
+  await apiCall("PATCH", `/api/items/${done}`, { statusItemId: finalId });
+  const blocked = await apiCreateItem(projectKey, "E2E 范围C");
+  await apiCall("PATCH", `/api/items/${blocked}`, {
+    startDate: d(-1),
+    dueDate: d(1),
+  });
+  await apiCall("POST", `/api/items/${blocked}/dependencies`, {
+    dependsOnItemId: mine,
+  });
+
+  await page.goto(`/p/${projectKey}/gantt`);
+
+  // 指派给我:M;D 已完成且指派给我 → 已完成组内可见;O 不在
+  await pickScope(page, "指派给我");
+  await expect(page.getByText("E2E 范围M")).toBeVisible();
+  await expect(page.getByText("E2E 范围O")).toBeHidden();
+  await expandCompleted(page);
+  await expect(page.getByText("E2E 范围D")).toBeVisible();
+
+  // 未完结:非终态全项目票;D(FINAL)不在
+  await pickScope(page, "未完结");
+  await expect(page.getByText("E2E 范围O")).toBeVisible();
+  await expect(page.getByText("E2E 范围D")).toBeHidden();
+
+  // 已阻塞:C 被阻塞 + 上溯闭包 M;O 不在
+  await pickScope(page, "已阻塞");
+  await expect(page.getByText("E2E 范围C")).toBeVisible();
+  await expect(page.getByText("E2E 范围M")).toBeVisible();
+  await expect(page.getByText("E2E 范围O")).toBeHidden();
 });

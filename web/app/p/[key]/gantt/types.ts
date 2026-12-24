@@ -1,5 +1,8 @@
 // 甘特页共享类型与常量(YPJ-249 自 page.tsx 原样搬出,零语义变化)
 
+/** YPJ-260(spec 0408):FS 依赖边(from=前置 dependsOn,to=后继);仅含两端都在本次 rows 内 */
+export type GanttDependency = { fromItemId: string; toItemId: string };
+
 export type GanttRow = {
   itemId: string;
   parentItemId: string | null;
@@ -17,6 +20,9 @@ export type GanttRow = {
   actualStart: string | null;
   actualEnd: string | null;
   anchorDate: string | null; // YPJ-244(spec 0151):依赖锚点=多前置最晚 due(无 due 退 start);null=无可用前置时间
+  /** YPJ-324(spec 0411):看板序排序输入——列序(状态 position)与列内序(boardOrder;null=未排过) */
+  statusPosition: number;
+  boardOrder: number | null;
   assigneeName: string | null;
   checklistDone: number | null;
   checklistTotal: number | null;

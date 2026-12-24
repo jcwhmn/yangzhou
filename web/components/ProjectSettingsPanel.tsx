@@ -71,6 +71,8 @@ export function ProjectSettingsPanel({
   const [scalesIsDefault, setScalesIsDefault] = useState(true);
   const [newIdx, setNewIdx] = useState<number[]>([]); // 本次新增行:key 可编辑;已存档 key 是稳定标识锁定
   const [required, setRequired] = useState(false);
+  // YPJ-266(spec 0409):甘特已完成组默认展开(UI 正向;落库 = ganttCollapseCompleted 取反)
+  const [completedExpanded, setCompletedExpanded] = useState(true);
   // YPJ-216(spec 0164):缺省预估——必填项目=拉入补录预填源;非必填=甘特缺省画图输入;
   // 留空 = 未设置(消费端回退所选档位/中档)。档位下拉只是占位引导,不落库(2026-11-24 用户拍板)
   const [defV, setDefV] = useState("");
@@ -110,6 +112,7 @@ export function ProjectSettingsPanel({
       defaultEstimateValue: string | null;
       defaultEstimateUnit: string | null;
       defaultStartOffsetMinutes: number | null;
+      ganttCollapseCompleted?: boolean;
     }>(`/api/projects/${projectKey}`)
       .then((p) => {
         if (settled.current) return;
@@ -123,6 +126,7 @@ export function ProjectSettingsPanel({
         setDefV(p.defaultEstimateValue ?? "");
         setDefU(p.defaultEstimateUnit ?? "");
         setDefOff(p.defaultStartOffsetMinutes?.toString() ?? "");
+        setCompletedExpanded(!(p.ganttCollapseCompleted ?? false));
         setLoaded(true);
       })
       .catch(() => {
@@ -153,6 +157,8 @@ export function ProjectSettingsPanel({
           defaultEstimateValue: defV || null,
           defaultEstimateUnit: defV ? defU || defTier?.unit || "hour" : null,
           defaultStartOffsetMinutes: defOff ? Number(defOff) : null,
+          // UI 正向「默认展开」→ 存储取反(YPJ-266)
+          ganttCollapseCompleted: !completedExpanded,
         }),
       });
       setError("");
@@ -195,6 +201,17 @@ export function ProjectSettingsPanel({
                 />
               }
               label={t.settings.milestone}
+            />
+            {/* YPJ-266(spec 0409):甘特已完成组默认展开(项目级;落库取反) */}
+            <FormControlLabel
+              control={
+                <Switch
+                  data-testid="setting-gantt-completed-expanded"
+                  checked={completedExpanded}
+                  onChange={(e) => setCompletedExpanded(e.target.checked)}
+                />
+              }
+              label={t.settings.ganttCompletedExpanded}
             />
             <Typography variant="subtitle2" sx={{ mt: 1 }}>
               {t.settings.estimateTitle}

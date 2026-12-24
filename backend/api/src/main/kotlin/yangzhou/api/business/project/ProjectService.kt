@@ -103,6 +103,8 @@ class ProjectService(
     private val memberRepo: yangzhou.persistence.repository.MemberRepository,
     private val timeEntries: yangzhou.persistence.repository.TimeEntryRepository,
     private val itemDependencies: yangzhou.persistence.repository.ItemDependencyRepository,
+    /** YPJ-324(spec 0411):看板序(列内 position)供「按看板顺序串联」排序 */
+    private val boardOrders: yangzhou.persistence.repository.BoardItemOrderRepository,
     private val mapper: ObjectMapper,
     private val lookupCache: yangzhou.api.cache.LookupCache,
 ) {
@@ -136,6 +138,8 @@ class ProjectService(
         val defaultEstimateValue: String?,
         val defaultEstimateUnit: String?,
         val defaultStartOffsetMinutes: Long?,
+        /** YPJ-266(spec 0409):甘特「已完成组」默认收起(项目级;false=默认展开)。 */
+        val ganttCollapseCompleted: Boolean = false,
         val statuses: List<StatusDto>,
     )
 
@@ -219,6 +223,7 @@ class ProjectService(
             project.defaultEstimateValue,
             project.defaultEstimateUnit,
             project.defaultStartOffsetMinutes,
+            project.ganttCollapseCompleted,
             statusDtos,
         )
     }
@@ -293,6 +298,7 @@ class ProjectService(
                     defaultEstimateValue = request.defaultEstimateValue ?: project.defaultEstimateValue,
                     defaultEstimateUnit = request.defaultEstimateUnit ?: project.defaultEstimateUnit,
                     defaultStartOffsetMinutes = request.defaultStartOffsetMinutes ?: project.defaultStartOffsetMinutes,
+                    ganttCollapseCompleted = request.ganttCollapseCompleted ?: project.ganttCollapseCompleted,
                 ),
             )
         lookupCache.evictProject(saved)
@@ -361,17 +367,18 @@ class ProjectService(
         val project = projects.findByKey(key) ?: throw NotFoundException("项目不存在")
         val projectId = project.objectId ?: error("no id")
         val all = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(projectId)
-        val matched = resolveScope(key, projectId, scope, scopeIds, all)
         val statusById = statuses.findByProjectObjectIdOrderByPosition(projectId).associateBy { it.objectId }
-        // YPJ-591(spec 0354):阻塞 + 依赖锚点共用同一份快照(一次依赖行),不再让 dependencyService 重查 items/statuses/依赖
-        val depSnapshot = dependencyService.snapshot(
-            project.key,
-            all,
-            statusById,
-            itemDependencies.findByItemObjectIdIn(all.mapNotNull { it.objectId }),
-        )
+        // YPJ-591(spec 0354):阻塞 + 依赖锚点共用同一份依赖行;YPJ-227(spec 0413):resolveScope 也用同一份(blocked 子图)
+        val depRows = itemDependencies.findByItemObjectIdIn(all.mapNotNull { it.objectId })
+        val matched = resolveScope(key, projectId, scope, scopeIds, all, statusById, depRows)
+        val depSnapshot = dependencyService.snapshot(project.key, all, statusById, depRows)
         val blocked = depSnapshot.blockedIds
         val anchors = depSnapshot.anchors
+        // YPJ-260(spec 0408):FS 箭头数据——两端都在本次 rows 内的依赖(复用同一份依赖行,零额外查询)
+        val dependencies =
+            depRows
+                .filter { it.itemObjectId in matched && it.dependsOnItemObjectId in matched }
+                .map { GanttDependency(fromItemId = it.dependsOnItemObjectId, toItemId = it.itemObjectId) }
         val byId = all.associateBy { it.objectId }
         val now = LocalDateTime.now() // YPJ-208:时刻口径(spec 0138;甘特无 Clock seam,页面级展示容忍)
 
@@ -434,6 +441,16 @@ class ProjectService(
 
         fun borrowedAnchorOf(item: yangzhou.persistence.Item): LocalDateTime? = anchors[item.objectId] ?: groupStartOf(item)
 
+        // YPJ-324(spec 0411):看板列内序批量取(空集短路:原生 @Query 不解空 IN)
+        val boardPositionByItem =
+            if (keep.isEmpty()) {
+                emptyMap()
+            } else {
+                boardOrders
+                    .findByItemObjectIdIn(keep)
+                    .associate { it.itemObjectId to it.position }
+            }
+
         fun depthOf(item: yangzhou.persistence.Item): Int {
             var depth = 0
             var cursor = effectiveParent(item)
@@ -485,6 +502,9 @@ class ProjectService(
                 actualEnd = LifecycleTimes.completedAt(hist, finalIds)?.toString(),
                 assigneeName = item.assigneeObjectId?.let { assigneeNames[it] },
                 anchorDate = anchors[item.objectId]?.toString(),
+                // YPJ-324(spec 0411):看板序排序输入(列序 = 状态 position;列内 = board_item_order.position,null=未排过)
+                statusPosition = status?.position ?: 0,
+                boardOrder = boardPositionByItem[item.objectId],
                 checklistDone = cc?.done?.toInt(),
                 checklistTotal = cc?.total?.toInt(),
                 totalMinutes = minutesByItem[item.objectId!!] ?: 0L,
@@ -492,7 +512,13 @@ class ProjectService(
             listOf(row) + walk(item.objectId)
         }
 
-        return GanttDto(rows = walk(null)) // walk 只经过可见树(byParentKept),无需再过滤
+        // walk 只经过可见树(byParentKept),无需再过滤;YPJ-260:依赖边只留两端都在渲染行内的
+        val rows = walk(null)
+        val renderedIds = rows.mapNotNull { it.itemId }.toSet()
+        return GanttDto(
+            rows = rows,
+            dependencies = dependencies.filter { it.fromItemId in renderedIds && it.toItemId in renderedIds },
+        )
     }
 
     /** spec 0141:范围 → 命中 item objectId 集;board 复用看板口径,group 多选并集,milestone/release 取挂接表。 */
@@ -502,6 +528,8 @@ class ProjectService(
         scope: String,
         scopeIds: String?,
         all: List<yangzhou.persistence.Item>,
+        statusById: Map<UUID, yangzhou.persistence.Status>,
+        depRows: List<yangzhou.persistence.ItemDependency>,
     ): Set<UUID> {
         val ids = scopeIds
             ?.split(',')
@@ -529,7 +557,29 @@ class ProjectService(
                     ?: throw NotFoundException("release 不存在")
                 releaseItems.findByReleaseObjectId(r.objectId).map { it.itemObjectId }.toSet()
             }
-            else -> throw BadRequestException("scope 只能是 board/group/milestone/release/all")
+            // YPJ-227(spec 0413):三种无二级选择器的扩展范围(集合源=全项目,与 all 同源)
+            "assigned" -> {
+                val me = members.current().objectId
+                all.filter { it.assigneeObjectId == me }.mapNotNull { it.objectId }.toSet()
+            }
+            "open" -> all.filter { statusById[it.statusObjectId]?.statusType != StatusType.FINAL }.mapNotNull { it.objectId }.toSet()
+            "blocked" -> {
+                val blockedIds = dependencyService.blockedSnapshot(key, all, statusById, depRows).blockedIds
+                val idsInAll = all.mapNotNull { it.objectId }.toSet()
+                val upstream =
+                    depRows
+                        .filter { it.itemObjectId in idsInAll && it.dependsOnItemObjectId in idsInAll }
+                        .groupBy({ it.itemObjectId }, { it.dependsOnItemObjectId })
+                val closure = mutableSetOf<UUID>()
+                val frontier = ArrayDeque(blockedIds)
+                while (frontier.isNotEmpty()) {
+                    val cur = frontier.removeFirst()
+                    if (!closure.add(cur)) continue
+                    upstream[cur]?.forEach { frontier.add(it) }
+                }
+                closure
+            }
+            else -> throw BadRequestException("scope 只能是 board/group/milestone/release/assigned/open/blocked/all")
         }
     }
 
@@ -552,6 +602,9 @@ class ProjectService(
         val actualEnd: String? = null,
         val assigneeName: String? = null,
         val anchorDate: String? = null, // YPJ-243(spec 0150):依赖锚点=多前置最晚 due(无 due 退 start);null=无可用前置时间
+        /** YPJ-324(spec 0411):看板列序(状态 position)与列内序(board_item_order.position;null=未排过) */
+        val statusPosition: Int = 0,
+        val boardOrder: Int? = null,
         val checklistDone: Int? = null,
         val checklistTotal: Int? = null,
         val totalMinutes: Long = 0, // YPJ-255(spec 0159):覆盖进度兜底 = totalMinutes/Estimate
@@ -561,7 +614,13 @@ class ProjectService(
 
     data class GanttPrevSegment(val startedAt: String, val endedAt: String)
 
-    data class GanttDto(val rows: List<GanttRow>)
+    /** spec 0408:FS 依赖边(from=前置 dependsOn,to=后继);仅含两端都在本次 rows 内的依赖 */
+    data class GanttDependency(val fromItemId: UUID, val toItemId: UUID)
+
+    data class GanttDto(
+        val rows: List<GanttRow>,
+        val dependencies: List<GanttDependency> = emptyList(),
+    )
 
     /** YPJ-40 方案 A:默认规则按语义推导(branch→首个非 start、pr_open→次个非 start(无则不种=人管)、pr_merged→首个 final、unmerged 恒不种);标准 V7 五列下与旧按名映射结果一致。 */
     private fun seedDefaultRules(projectId: UUID, saved: List<Status>) {
@@ -616,6 +675,8 @@ data class UpdateProjectSettingsRequest(
     val defaultEstimateValue: String? = null,
     val defaultEstimateUnit: String? = null,
     val defaultStartOffsetMinutes: Long? = null,
+    /** YPJ-266(spec 0409):甘特「已完成组」默认收起(null=不改;false=默认展开)。 */
+    val ganttCollapseCompleted: Boolean? = null,
 )
 
 /** YPJ-226(spec 0163):新建项目缺省工作制;存量迁移默认 wall(V68)。 */

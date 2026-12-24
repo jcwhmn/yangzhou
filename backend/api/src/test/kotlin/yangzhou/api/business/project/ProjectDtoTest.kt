@@ -277,6 +277,7 @@ class ProjectDtoTest {
         assertNull(x.defaultEstimateValue)
         assertNull(x.defaultEstimateUnit)
         assertNull(x.defaultStartOffsetMinutes)
+        assertNull(x.ganttCollapseCompleted)
     }
 
     @Test
@@ -293,6 +294,7 @@ class ProjectDtoTest {
             defaultEstimateValue = "s",
             defaultEstimateUnit = "s",
             defaultStartOffsetMinutes = 7L,
+            ganttCollapseCompleted = true,
         )
         assertEquals(true, x.releaseEnabled)
         assertEquals(true, x.milestoneEnabled)
@@ -305,5 +307,6 @@ class ProjectDtoTest {
         assertEquals("s", x.defaultEstimateValue)
         assertEquals("s", x.defaultEstimateUnit)
         assertEquals(7L, x.defaultStartOffsetMinutes)
+        assertEquals(true, x.ganttCollapseCompleted)
     }
 }

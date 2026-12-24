@@ -64,6 +64,7 @@ class ProjectServiceUnitTest {
     private val memberRepo = mockk<yangzhou.persistence.repository.MemberRepository>(relaxed = true)
     private val timeEntries = mockk<yangzhou.persistence.repository.TimeEntryRepository>(relaxed = true)
     private val itemDependencies = mockk<yangzhou.persistence.repository.ItemDependencyRepository>(relaxed = true)
+    private val boardOrders = mockk<yangzhou.persistence.repository.BoardItemOrderRepository>(relaxed = true)
     private val adminGuard = mockk<yangzhou.api.guard.AdminGuard>(relaxed = true)
     private val service =
         ProjectService(
@@ -91,6 +92,7 @@ class ProjectServiceUnitTest {
             memberRepo,
             timeEntries,
             itemDependencies,
+            boardOrders,
             ObjectMapper(),
             lookupCache,
         )
@@ -416,6 +418,41 @@ class ProjectServiceUnitTest {
             assertEquals(1, rows.size)
             assertEquals(null, rows.single().anchorDate)
         }
+
+        @Test
+        fun `YPJ-227 扩展范围——assignee open 与 blocked 上溯闭包`() {
+            val mineOpen = item(1, 1, status = active, assignee = me.objectId)
+            val mineDone = item(2, 2, status = done, assignee = me.objectId)
+            val otherOpen = item(3, 3)
+            val blocked = item(4, 4)
+            stubItems(mineOpen, mineDone, otherOpen, blocked)
+
+            // assigned:含 FINAL 的本人票;open:排除 FINAL 的全项目票
+            assertEquals(
+                setOf(mineOpen.objectId, mineDone.objectId),
+                service.gantt("CHE", "assigned", null).rows.map { it.itemId }.toSet(),
+            )
+            assertEquals(
+                setOf(mineOpen.objectId, otherOpen.objectId, blocked.objectId),
+                service.gantt("CHE", "open", null).rows.map { it.itemId }.toSet(),
+            )
+
+            // blocked:启动集 blocked;上溯闭包菱形汇合(重复访问 continue)+ 指向不在 all 的脏前置被过滤
+            val deps =
+                listOf(
+                    yangzhou.persistence.ItemDependency(itemObjectId = blocked.objectId!!, dependsOnItemObjectId = mineOpen.objectId!!),
+                    yangzhou.persistence.ItemDependency(itemObjectId = blocked.objectId!!, dependsOnItemObjectId = otherOpen.objectId!!),
+                    yangzhou.persistence.ItemDependency(itemObjectId = mineOpen.objectId!!, dependsOnItemObjectId = otherOpen.objectId!!),
+                    yangzhou.persistence.ItemDependency(itemObjectId = otherOpen.objectId!!, dependsOnItemObjectId = UUID(0, 99)),
+                )
+            every { itemDependencies.findByItemObjectIdIn(any()) } returns deps
+            every { dependencyService.blockedSnapshot("CHE", any(), any(), any()) } returns
+                yangzhou.api.business.dependency.DependencyService.BlockedSnapshot(setOf(blocked.objectId!!), emptyMap())
+            assertEquals(
+                setOf(mineOpen.objectId, otherOpen.objectId, blocked.objectId),
+                service.gantt("CHE", "blocked", null).rows.map { it.itemId }.toSet(),
+            )
+        }
     }
 
     // ---------- 删除预览 / 设置校验缺口 ----------
@@ -499,6 +536,28 @@ class ProjectServiceUnitTest {
             assertEquals("3", dto.defaultEstimateValue)
             assertEquals("day", dto.defaultEstimateUnit)
             assertEquals("work", dto.workMode)
+        }
+
+        @Test
+        fun `YPJ-266 甘特已完成默认收起可写可留（不传不改）`() {
+            var saved = che
+            every { projects.save(any<Project>()) } answers {
+                saved = firstArg()
+                saved
+            }
+            every { projects.findByKey("CHE") } answers { saved }
+            every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns emptyList()
+
+            // 默认 = false(默认展开)
+            assertEquals(false, saved.ganttCollapseCompleted)
+            val on = service.updateSettings("CHE", UpdateProjectSettingsRequest(ganttCollapseCompleted = true))
+            assertEquals(true, on.ganttCollapseCompleted)
+            // 不传字段 → 保持 true(null=不改,不被抹回 false)
+            val keep = service.updateSettings("CHE", UpdateProjectSettingsRequest(releaseEnabled = true))
+            assertEquals(true, keep.ganttCollapseCompleted)
+            // 显式 false → 切回默认展开
+            val off = service.updateSettings("CHE", UpdateProjectSettingsRequest(ganttCollapseCompleted = false))
+            assertEquals(false, off.ganttCollapseCompleted)
         }
 
         @Test

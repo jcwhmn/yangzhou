@@ -4,16 +4,18 @@ import {
   Alert,
   Autocomplete,
   Button,
+  FormControlLabel,
   MenuItem,
   Select,
   Snackbar,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from "@mui/material";
 import { PageShell } from "@/components/PageShell";
 import { useParams } from "next/navigation";
-import { useRef, useState, useCallback, useEffect } from "react";
+import { useRef, useState, useCallback, useMemo, useEffect } from "react";
 import { t } from "@/lib/texts";
 import { DateInput } from "@/components/DateInput";
 
@@ -34,6 +36,7 @@ import { statusTint } from "./statusTint";
 import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
 import { api } from "@/lib/api";
+import { withChainAnchors } from "./utils/boardChain";
 import { flagBandHeight } from "./components/MilestoneLines";
 import {
   migrateLegacyGlobalsOnce,
@@ -53,7 +56,6 @@ export default function GanttPage() {
   migrateLegacyGlobalsOnce(key); // 旧全局 ppd/title-w 仅首个项目继承一次(写本项目新键 + 消费标记)
   const ls = ganttLs(key);
   const savedView = readViewState(key);
-  // spec 0165:ppd 按项目记忆
   const savedPpd = (() => {
     try {
       const raw = localStorage.getItem(ls.ppd);
@@ -67,6 +69,8 @@ export default function GanttPage() {
   })();
   const [zoom, setZoom] = useState<number | null>(savedView.zoom ?? savedPpd);
   const [center, setCenter] = useState(savedView.center ?? "");
+  // YPJ-324(spec 0411):按看板顺序串联开关(会话态持久,同 scope/zoom)
+  const [chain, setChain] = useState(savedView.chain ?? false);
   const [scope, setScope] = useState(savedView.scope ?? "board");
   const [scopeIds, setScopeIds] = useState<string[]>(savedView.scopeIds ?? []);
   // 数据获取与借锚(CP2a:rows/wd/二级选项随 fetch 收进 useGanttData,入口经返回值持有)
@@ -79,12 +83,14 @@ export default function GanttPage() {
     relOpts,
     groupStartOf,
     borrowAnchorOf,
+    dependencies,
     tiers,
     reload,
+    collapseCompleted,
   } = useGanttData(key, scope, scopeIds);
-  /** 实际渲染值:用户覆盖值优先,否则跟随**项目设置默认**。
-   *  ⚠ 依赖 YPJ-266(spec 0409,当前在 QA):266 合入后此处改为 `?? !collapseCompleted`(本项目「已完成默认展开」设置)。 */
-  const showCompleted = showCompletedOverride ?? false;
+  /** 实际渲染值:用户覆盖值优先,否则跟随**项目设置默认**(0409:默认展开)。
+   *  覆盖值落库到项目键(0414);未手动动过 = null → 跟随 266 项目设置。 */
+  const showCompleted = showCompletedOverride ?? !collapseCompleted;
   /** 用户手动开合:写覆盖值 + 落库到项目键(YPJ-267) */
   const toggleCompleted = useCallback(() => {
     setShowCompletedOverride((prev) => {
@@ -122,6 +128,12 @@ export default function GanttPage() {
     [reload],
   );
   const scrollRef = useRef<HTMLDivElement>(null);
+  // YPJ-324(spec 0411):开关开 → 派生行(虚拟锚只补 anchorDate 为 null 的行);
+  //  只注入 anchorDate,下游 unscheduled/scheduled/条落位/fit 全沿用既有语义。
+  const rowsShown = useMemo(
+    () => (chain && rows ? withChainAnchors(rows, wd) : rows),
+    [chain, rows, wd],
+  );
   const {
     containerW,
     titleW,
@@ -131,7 +143,7 @@ export default function GanttPage() {
     saveView,
   } = useGanttInteraction({
     scrollRef,
-    rows,
+    rows: rowsShown,
     projectKey: key,
     savedView,
     zoom,
@@ -149,7 +161,13 @@ export default function GanttPage() {
     scheduled,
     completedRows,
     mainRows,
-  } = useEnvelope({ rows, wd, groupStartOf, borrowAnchorOf, collapsed });
+  } = useEnvelope({
+    rows: rowsShown,
+    wd,
+    groupStartOf,
+    borrowAnchorOf,
+    collapsed,
+  });
   // spec 0165 SRS §3.3:叶行底色;父行/未排期/非 item 状态行 → null(透明)。tiers 由 useGanttData 随项目拉取
   const tintOf = useCallback(
     (r: GanttRow): string | null =>
@@ -166,7 +184,7 @@ export default function GanttPage() {
   );
   const { axis, zoomTo, shiftCenter, centerOnToday, xOf, xOfT, xEndOf } =
     useTimelineScale({
-      rows,
+      rows: rowsShown,
       wd,
       zoom,
       setZoom,
@@ -225,8 +243,40 @@ export default function GanttPage() {
             <MenuItem value="group">分组</MenuItem>
             <MenuItem value="milestone">里程碑</MenuItem>
             <MenuItem value="release">发布</MenuItem>
+            {/* YPJ-227(spec 0413):三种无二级选择器的扩展范围 */}
+            <MenuItem value="assigned">指派给我</MenuItem>
+            <MenuItem value="open">未完结</MenuItem>
+            <MenuItem value="blocked">已阻塞</MenuItem>
             <MenuItem value="all">全部</MenuItem>
           </Select>
+          {/* YPJ-324(spec 0411):按看板顺序串联(仅绘制;不写依赖边) */}
+          <FormControlLabel
+            sx={{ ml: 1 }}
+            control={
+              <Switch
+                size="small"
+                data-testid="gantt-board-chain"
+                checked={chain}
+                onChange={(e) => {
+                  const v = e.target.checked;
+                  setChain(v);
+                  // 随 gantt.view 同生命周期持久(不动既有 saveView 签名)
+                  try {
+                    const cur = JSON.parse(
+                      sessionStorage.getItem("gantt.view") ?? "{}",
+                    ) as Record<string, unknown>;
+                    sessionStorage.setItem(
+                      "gantt.view",
+                      JSON.stringify({ ...cur, chain: v }),
+                    );
+                  } catch {
+                    /* 隐私模式等:无记忆可用,静默 */
+                  }
+                }}
+              />
+            }
+            label={<Typography variant="body2">按看板顺序串联</Typography>}
+          />
           {scope === "group" && (
             <Autocomplete
               multiple
@@ -410,6 +460,7 @@ export default function GanttPage() {
               descendantsOf={descendantsOf}
               groupStartOf={groupStartOf}
               borrowAnchorOf={borrowAnchorOf}
+              dependencies={dependencies}
               xOf={xOf}
               xOfT={xOfT}
               xEndOf={xEndOf}

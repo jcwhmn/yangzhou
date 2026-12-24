@@ -534,6 +534,8 @@ export const t = {
     estimateAdd: "加一档",
     estimateReset: "恢复默认",
     estimateRequired: "立票必须填预估(立票强制在 item 级票接入后生效)",
+    /** YPJ-266(spec 0409):甘特「已完成组」默认展开(正向措辞,落库存 collapse 取反) */
+    ganttCompletedExpanded: "甘特:已完成任务默认展开",
     unitNames: { hour: "小时", day: "天", week: "周" } as Record<
       string,
       string
@@ -670,6 +672,14 @@ export const t = {
       m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`,
   },
   activity: {
+    /** YPJ-653(spec 0410):描述历史恢复的入口文案——恢复的是「这次修改之前」的内容(oldValue),故不写「版本」 */
+    restoreBefore: "回到这次修改之前",
+    restoreConfirm: "回到这次修改之前?当前未保存的描述编辑将被覆盖",
+    restoreBusy: "恢复中…",
+    restoreFailed: "恢复失败,请重试",
+    diffSummary: (added: number, removed: number) =>
+      `描述已修改(+${added} −${removed} 行)`,
+    diffEmptyBefore: "(此版本之前为空)",
     created: "创建",
     status_changed: "状态变更",
     title_changed: "标题变更",
