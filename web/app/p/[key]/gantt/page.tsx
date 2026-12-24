@@ -46,7 +46,7 @@ import {
   patchViewState,
   readViewState,
 } from "./utils/ganttViewStore";
-/** YPJ-228(spec 0416):甘特具名保存视图(ProjectView 复用,kind=gantt;0141 §约定)。 */
+/** YPJ-228(spec 0419):甘特具名保存视图(ProjectView 复用,kind=gantt;0141 §约定)。 */
 type GanttSavedView = {
   viewId: string;
   name: string;
@@ -93,7 +93,7 @@ export default function GanttPage() {
   const [chain, setChain] = useState(savedView.chain ?? false);
   const [scope, setScope] = useState(savedView.scope ?? "board");
   const [scopeIds, setScopeIds] = useState<string[]>(savedView.scopeIds ?? []);
-  // YPJ-228(spec 0416):具名保存视图(ProjectView kind=gantt);选中态不持久(会话内)
+  // YPJ-228(spec 0419):具名保存视图(ProjectView kind=gantt);选中态不持久(会话内)
   const [savedViews, setSavedViews] = useState<GanttSavedView[]>([]);
   const [selectedView, setSelectedView] = useState<string | null>(null);
   const [viewName, setViewName] = useState("");
@@ -260,7 +260,7 @@ export default function GanttPage() {
     }
   };
 
-  // ===== YPJ-228(spec 0416):保存视图拉取/应用/保存/删除 =====
+  // ===== YPJ-228(spec 0419):保存视图拉取/应用/保存/删除 =====
   // 视图列表失败静默(下拉退化为空;保存/应用各自报错)
   useEffect(() => {
     api<GanttSavedView[]>(`/api/projects/${key}/views`)
@@ -270,7 +270,7 @@ export default function GanttPage() {
       .catch(() => {});
   }, [key]);
 
-  /** 应用视图:载荷原样写回 state(0416 §4;scopeIds 不清洗);267 机器会随 state 变化持久到项目键。 */
+  /** 应用视图:载荷原样写回 state(0419 §4;scopeIds 不清洗);267 机器会随 state 变化持久到项目键。 */
   const applySavedView = (viewId: string) => {
     setSelectedView(viewId);
     const f = savedViews.find((v) => v.viewId === viewId)?.filters;

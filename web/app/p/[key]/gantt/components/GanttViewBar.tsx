@@ -4,7 +4,7 @@ import { Button, Stack } from "@mui/material";
 import { Dropdown } from "@/components/Dropdown";
 import { t } from "@/lib/texts";
 
-/** YPJ-228(spec 0416):甘特视图下拉 + 保存/另存/删除(表格 YPJ-127 同构;只列 kind=gantt,过滤在 page)。 */
+/** YPJ-228(spec 0419):甘特视图下拉 + 保存/另存/删除(表格 YPJ-127 同构;只列 kind=gantt,过滤在 page)。 */
 export default function GanttViewBar({
   views,
   selectedView,

@@ -8755,7 +8755,7 @@ Authorization: Bearer {{token}}
 
 
 ### ============================================================
-### ============ 甘特保存视图(YPJ-228 spec 0416;kind=gantt 载荷) ============
+### ============ 甘特保存视图(YPJ-228 spec 0419;kind=gantt 载荷) ============
 
 ### 建 gantt 视图(filters 携 kind=gantt + 范围/缩放/视点)
 POST {{host}}/api/projects/{{pkey}}/views

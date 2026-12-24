@@ -1888,7 +1888,7 @@ test("范围扩展(YPJ-227):指派给我 / 未完结 / 已阻塞", async ({
   await expect(page.getByText("E2E 范围O")).toBeHidden();
 });
 
-// ===== YPJ-228(spec 0416):甘特保存视图(服务端 ProjectView kind=gantt) =====
+// ===== YPJ-228(spec 0419):甘特保存视图(服务端 ProjectView kind=gantt) =====
 
 test("YPJ-228 保存视图:存范围+缩放→乱看→应用恢复→reload 再应用仍恢复", async ({
   page,

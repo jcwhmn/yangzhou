@@ -140,7 +140,7 @@ export default function TableViewPage() {
       ]);
       setItems(its);
       setStatuses(sts);
-      // YPJ-228(spec 0416 D2):甘特视图(kind=gantt)不进表格下拉;历史视图无 kind 照旧显示
+      // YPJ-228(spec 0419 D2):甘特视图(kind=gantt)不进表格下拉;历史视图无 kind 照旧显示
       const ganttViews = vs.filter((v) => v.filters?.kind === "gantt");
       const tableViews = vs.filter(
         (v) => !ganttViews.some((g) => g.viewId === v.viewId),

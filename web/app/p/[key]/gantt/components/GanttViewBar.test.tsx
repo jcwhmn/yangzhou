@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import GanttViewBar from "./GanttViewBar";
 
-/** YPJ-228(spec 0416)U1/U2:视图下拉渲染 + 应用回调(viewId 或 null)。Dropdown 角色链:combobox→listbox→option。 */
+/** YPJ-228(spec 0419)U1/U2:视图下拉渲染 + 应用回调(viewId 或 null)。Dropdown 角色链:combobox→listbox→option。 */
 
 const VIEWS = [
   { viewId: "v1", name: "视图甲" },
