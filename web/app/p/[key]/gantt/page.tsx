@@ -36,6 +36,8 @@ import { statusTint } from "./statusTint";
 import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
 import { api } from "@/lib/api";
+import GanttViewBar from "./components/GanttViewBar";
+import ViewNameDialog from "../table/components/ViewNameDialog";
 import { withChainAnchors } from "./utils/boardChain";
 import { flagBandHeight } from "./components/MilestoneLines";
 import {
@@ -43,6 +45,19 @@ import {
   patchViewState,
   readViewState,
 } from "./utils/ganttViewStore";
+/** YPJ-228(spec 0416):甘特具名保存视图(ProjectView 复用,kind=gantt;0141 §约定)。 */
+type GanttSavedView = {
+  viewId: string;
+  name: string;
+  filters: {
+    kind?: string;
+    scope?: string;
+    scopeIds?: string[] | null;
+    zoom?: number | null;
+    center?: string | null;
+  } | null;
+};
+
 /** 单项目树形甘特(只读)。条 = start→due;只有 due 画里程碑菱形;今日线;未排期折叠组。 */
 export default function GanttPage() {
   const { key } = useParams<{ key: string }>();
@@ -75,6 +90,13 @@ export default function GanttPage() {
   const [chain, setChain] = useState(savedView.chain ?? false);
   const [scope, setScope] = useState(savedView.scope ?? "board");
   const [scopeIds, setScopeIds] = useState<string[]>(savedView.scopeIds ?? []);
+  // YPJ-228(spec 0416):具名保存视图(ProjectView kind=gantt);选中态不持久(会话内)
+  const [savedViews, setSavedViews] = useState<GanttSavedView[]>([]);
+  const [selectedView, setSelectedView] = useState<string | null>(null);
+  const [viewName, setViewName] = useState("");
+  const [nameOpen, setNameOpen] = useState<null | "save" | "saveAs">(null);
+  const [viewSaving, setViewSaving] = useState(false);
+  const [viewError, setViewError] = useState("");
   // 数据获取与借锚(CP2a:rows/wd/二级选项随 fetch 收进 useGanttData,入口经返回值持有)
   const {
     rows,
@@ -211,6 +233,96 @@ export default function GanttPage() {
     setScopeIds([]); // 切范围清空二级选择(spec 0141)
   };
 
+  // ===== YPJ-228(spec 0416):保存视图拉取/应用/保存/删除 =====
+  // 视图列表失败静默(下拉退化为空;保存/应用各自报错)
+  useEffect(() => {
+    api<GanttSavedView[]>(`/api/projects/${key}/views`)
+      .then((vs) =>
+        setSavedViews(vs.filter((v) => v.filters?.kind === "gantt")),
+      )
+      .catch(() => {});
+  }, [key]);
+
+  /** 应用视图:载荷原样写回 state(0416 §4;scopeIds 不清洗);267 机器会随 state 变化持久到项目键。 */
+  const applySavedView = (viewId: string) => {
+    setSelectedView(viewId);
+    const f = savedViews.find((v) => v.viewId === viewId)?.filters;
+    if (!f) return;
+    if (f.scope) {
+      setScope(f.scope);
+      setScopeIds(f.scopeIds ?? []);
+    }
+    setZoom(typeof f.zoom === "number" ? f.zoom : null);
+    setCenter(f.center ?? "");
+  };
+
+  // 另存/首存同名预检(同表格 YPJ-131:后端 409 前置拦截)
+  const viewNameConflict =
+    nameOpen !== null &&
+    viewName.trim().length > 0 &&
+    savedViews.some(
+      (v) =>
+        v.name === viewName.trim() &&
+        !(nameOpen === "save" && v.viewId === selectedView),
+    );
+
+  async function saveCurrentView(name: string | null) {
+    // name=null = 选中视图直存(不弹框);弹框路径须非空名
+    const trimmed = name?.trim() ?? "";
+    if (viewSaving || (name !== null && !trimmed)) return; // 防连点:双击会 POST 两次撞同名 409
+    const payload = {
+      filters: {
+        kind: "gantt",
+        scope,
+        scopeIds,
+        zoom,
+        center: center || null,
+      },
+    };
+    setViewSaving(true);
+    setViewError("");
+    try {
+      if (selectedView && nameOpen !== "saveAs") {
+        // 选中视图直存 = PATCH;另存 = POST 建副本(同表格语义)
+        const v = await api<GanttSavedView>(
+          `/api/projects/${key}/views/${selectedView}`,
+          { method: "PATCH", body: JSON.stringify(payload) },
+        );
+        setSavedViews((prev) =>
+          prev.map((x) => (x.viewId === v.viewId ? v : x)),
+        );
+      } else {
+        const v = await api<GanttSavedView>(`/api/projects/${key}/views`, {
+          method: "POST",
+          body: JSON.stringify({ name: trimmed, ...payload }),
+        });
+        setSavedViews((prev) => [...prev, v]);
+        setSelectedView(v.viewId);
+      }
+      setNameOpen(null);
+    } catch (e) {
+      setViewError(e instanceof Error ? e.message : "保存失败");
+    } finally {
+      setViewSaving(false);
+    }
+  }
+
+  async function deleteSavedView() {
+    if (!selectedView) return;
+    try {
+      await api(`/api/projects/${key}/views/${selectedView}`, {
+        method: "DELETE",
+      });
+      setSavedViews((prev) => prev.filter((v) => v.viewId !== selectedView));
+      setSelectedView(null);
+    } catch (e) {
+      setToast({
+        msg: e instanceof Error ? e.message : "删除失败",
+        error: true,
+      });
+    }
+  }
+
   // YPJ-222(spec 0147):条上 hover 详情卡;起止显时分、工时按小时(YPJ-244:数据含时分)
 
   function toggle(itemId: string) {
@@ -278,6 +390,25 @@ export default function GanttPage() {
               />
             }
             label={<Typography variant="body2">按看板顺序串联</Typography>}
+          />
+          <GanttViewBar
+            views={savedViews}
+            selectedView={selectedView}
+            onViewChange={(id) =>
+              id ? applySavedView(id) : setSelectedView(null)
+            }
+            onSave={() => {
+              setViewError("");
+              if (selectedView)
+                void saveCurrentView(null); // 直存不弹框(名字沿用)
+              else setNameOpen("save");
+            }}
+            onSaveAs={() => {
+              setViewError("");
+              setViewName("");
+              setNameOpen("saveAs");
+            }}
+            onDelete={() => void deleteSavedView()}
           />
           {scope === "group" && (
             <Autocomplete
@@ -514,6 +645,17 @@ export default function GanttPage() {
               {toast?.msg}
             </Alert>
           </Snackbar>
+          <ViewNameDialog
+            open={nameOpen !== null}
+            mode={nameOpen === "saveAs" ? "saveAs" : "save"}
+            viewName={viewName}
+            onNameChange={setViewName}
+            nameConflict={viewNameConflict}
+            saving={viewSaving}
+            error={viewError}
+            onClose={() => setNameOpen(null)}
+            onSave={() => void saveCurrentView(viewName)}
+          />
         </>
       )}
     </PageShell>

@@ -140,13 +140,18 @@ export default function TableViewPage() {
       ]);
       setItems(its);
       setStatuses(sts);
-      setViews(vs);
+      // YPJ-228(spec 0416 D2):甘特视图(kind=gantt)不进表格下拉;历史视图无 kind 照旧显示
+      const ganttViews = vs.filter((v) => v.filters?.kind === "gantt");
+      const tableViews = vs.filter(
+        (v) => !ganttViews.some((g) => g.viewId === v.viewId),
+      );
+      setViews(tableViews);
       setLoaded(true);
 
       // 记住上次选中的视图,重进自动应用(YPJ-131 手测反馈)
       const remembered = readSelectedView(key);
       const target = remembered
-        ? vs.find((v) => v.viewId === remembered)
+        ? tableViews.find((v) => v.viewId === remembered)
         : undefined;
       if (target) applyView(target);
       else setSelectedView(null);
