@@ -359,9 +359,12 @@ export default function ProjectsPage() {
           ))}
         </Box>
       )}
-      <Typography variant="h5" gutterBottom>
-        {t.projects.title}
-      </Typography>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+        <Typography variant="h5">{t.projects.title}</Typography>
+        <Button component={Link} prefetch={false} href="/roadmap" size="small">
+          {t.roadmap.nav}
+        </Button>
+      </Stack>
       {canCreate && (
         <Stack
           component="form"

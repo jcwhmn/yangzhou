@@ -1102,6 +1102,27 @@ export const t = {
     criticalBadge: "关键",
   },
 
+  // YPJ-214(spec 0417):工作区级多项目 roadmap
+  roadmap: {
+    nav: "路线图",
+    title: "工作区路线图",
+    scope: "范围",
+    scopeAll: "全部",
+    scopeAssigned: "指派给我",
+    scopeOpen: "未完结",
+    scopeBlocked: "已阻塞",
+    loading: "加载中…",
+    empty: "暂无项目",
+    emptyLane: "无排期条目",
+    error: "加载失败",
+    fit: "Fit",
+    today: "今日",
+    zoomIn: "放大",
+    zoomOut: "缩小",
+    itemCount: (n: number) => `${n} 项`,
+    projectColumn: "项目",
+  },
+
   // YPJ-648(spec 0394):模板管理 UI + Slash 模板命令
   templates: {
     commandPrefix: "模板:",
