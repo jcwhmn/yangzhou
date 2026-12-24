@@ -7,6 +7,7 @@ import {
   apiCreateItem,
   apiCreateSprint,
   fillDate,
+  openSelect,
 } from "./support/helpers";
 
 /** UI 切范围(YPJ-220)。依赖缺省 board 后,旧用例需显式切「全部」复现全量语义。
@@ -1620,16 +1621,17 @@ test("YPJ-246 ppd 记忆:缩放后 reload 同密度(localStorage 跨会话)", as
   await pickScope(page, "全部"); // 缺省 board 不含未入 sprint 的票
   await expect(page.getByTestId("gantt-scroll")).toBeVisible();
   await page.getByTestId("gantt-zoom-in").click();
-  // effect 异步落盘(点击→渲染→useEffect),轮询等写入
+  // YPJ-267 起 ppd 按项目 key 持久化(yz-gantt-ppd:<projectKey>);effect 异步落盘,轮询等写入
+  const ppdKey = `yz-gantt-ppd:${projectKey}`;
   await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("yz-gantt-ppd")), {
+    .poll(() => page.evaluate((k) => localStorage.getItem(k), ppdKey), {
       timeout: 5000,
     })
     .not.toBeNull();
-  const saved = await page.evaluate(() => localStorage.getItem("yz-gantt-ppd"));
+  const saved = await page.evaluate((k) => localStorage.getItem(k), ppdKey);
   await page.reload();
   await expect(page.getByTestId("gantt-zoom-in")).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("yz-gantt-ppd"))).toBe(
+  expect(await page.evaluate((k) => localStorage.getItem(k), ppdKey)).toBe(
     saved,
   );
 });
@@ -1884,4 +1886,85 @@ test("范围扩展(YPJ-227):指派给我 / 未完结 / 已阻塞", async ({
   await expect(page.getByText("E2E 范围C")).toBeVisible();
   await expect(page.getByText("E2E 范围M")).toBeVisible();
   await expect(page.getByText("E2E 范围O")).toBeHidden();
+});
+
+// ===== YPJ-228(spec 0419):甘特保存视图(服务端 ProjectView kind=gantt) =====
+
+test("YPJ-228 保存视图:存范围+缩放→乱看→应用恢复→reload 再应用仍恢复", async ({
+  page,
+  projectKey,
+}) => {
+  await apiCreateItem(projectKey, "E2E 视图甲票");
+  await page.goto(`/p/${projectKey}/gantt`);
+  await pickScope(page, "全部");
+  await page.getByTestId("gantt-zoom-in").click();
+
+  // 保存:默认视图下点保存 → 命名框 → 存「视图甲」
+  const viewBox = page.getByRole("combobox", { name: "视图", exact: true });
+  await page.getByTestId("gantt-view-save").click();
+  await page.getByLabel("视图名").fill("E2E 视图甲");
+  await page.getByRole("button", { name: "保存", exact: true }).last().click();
+  await expect(viewBox).toHaveValue("E2E 视图甲");
+
+  // 切回看板 + 缩小两档(乱看)
+  await pickScope(page, "看板");
+  await page.getByTestId("gantt-zoom-out").click();
+  await page.getByTestId("gantt-zoom-out").click();
+
+  // 应用视图:范围/缩放恢复
+  await openSelect(page, "视图");
+  await page.getByRole("option", { name: "E2E 视图甲" }).click();
+  const scopeBox = page.getByTestId("gantt-scope");
+  await expect(scopeBox).toContainText("全部");
+  const savedZoom = await page.evaluate(
+    (k) =>
+      Number(
+        JSON.parse(localStorage.getItem(`yz-gantt-view:${k}`) ?? "{}").zoom,
+      ),
+    projectKey,
+  );
+  await page.reload();
+  // reload 后缩放自动恢复(267),这里再验应用路径:center/zoom 写回
+  await openSelect(page, "视图");
+  await page.getByRole("option", { name: "E2E 视图甲" }).click();
+  await expect(scopeBox).toContainText("全部");
+  const zoomNow = await page.evaluate(
+    (k) =>
+      Number(
+        JSON.parse(localStorage.getItem(`yz-gantt-view:${k}`) ?? "{}").zoom,
+      ),
+    projectKey,
+  );
+  expect(zoomNow).toBeGreaterThan(0);
+  expect(zoomNow).toBe(savedZoom);
+});
+
+test("YPJ-228 另存同名 409 前置拦截 + 删除视图回默认", async ({
+  page,
+  projectKey,
+}) => {
+  await apiCreateItem(projectKey, "E2E 视图乙票");
+  await page.goto(`/p/${projectKey}/gantt`);
+  await pickScope(page, "全部");
+  const viewBox = page.getByRole("combobox", { name: "视图", exact: true });
+
+  // 存「E2E 视图乙」
+  await page.getByTestId("gantt-view-save").click();
+  await page.getByLabel("视图名").fill("E2E 视图乙");
+  await page.getByRole("button", { name: "保存", exact: true }).last().click();
+  await expect(viewBox).toHaveValue("E2E 视图乙");
+
+  // 另存同名 → 同名预检:保存按钮禁用 + 冲突文案
+  await page.getByTestId("gantt-view-save-as").click();
+  await page.getByLabel("视图名").fill("E2E 视图乙");
+  await expect(page.getByText("同名视图已存在,换一个名字")).toBeVisible();
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "保存", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "取消" }).click();
+
+  // 删除 → 回默认视图,删除按钮消失
+  await page.getByTestId("gantt-view-delete").click();
+  await expect(viewBox).toHaveValue("默认视图");
+  await expect(page.getByTestId("gantt-view-delete")).toHaveCount(0);
 });

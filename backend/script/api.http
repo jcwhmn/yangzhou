@@ -8752,3 +8752,55 @@ Authorization: Bearer {{token}}
     const kinds = response.body.map(a => a.kind);
     client.assert(kinds.indexOf("auto_rescheduled") >= 0, "B 活动流应含 auto_rescheduled,实际 " + JSON.stringify(kinds));
 %}
+
+
+### ============================================================
+### ============ 甘特保存视图(YPJ-228 spec 0419;kind=gantt 载荷) ============
+
+### 建 gantt 视图(filters 携 kind=gantt + 范围/缩放/视点)
+POST {{host}}/api/projects/{{pkey}}/views
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "甘特-全部-16ppd",
+  "filters": { "kind": "gantt", "scope": "all", "scopeIds": [], "zoom": 16, "center": null }
+}
+
+> {%
+    client.assert(response.status === 201, "预期 201,实际 " + response.status);
+    client.global.set("ganttViewId", response.body.viewId);
+ %}
+
+### 甘特视图列表(kind=gantt 过滤在前端做;此处断言载荷形状)
+GET {{host}}/api/projects/{{pkey}}/views
+Authorization: Bearer {{token}}
+
+> {%
+    const v = response.body.find(x => x.viewId === client.global.get("ganttViewId"));
+    client.assert(!!v, "gantt 视图应在列表中");
+    client.assert(v.filters.kind === "gantt", "kind 应为 gantt");
+    client.assert(v.filters.zoom === 16, "zoom 应为 16");
+%}
+
+### 改 gantt 视图(zoom 覆盖保存)
+PATCH {{host}}/api/projects/{{pkey}}/views/{{ganttViewId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "filters": { "kind": "gantt", "scope": "all", "scopeIds": [], "zoom": 24, "center": "2026-12-25" }
+}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.filters.zoom === 24, "PATCH 后 zoom 应为 24");
+%}
+
+### 删 gantt 视图
+DELETE {{host}}/api/projects/{{pkey}}/views/{{ganttViewId}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200 || response.status === 204, "预期 2xx,实际 " + response.status);
+%}
