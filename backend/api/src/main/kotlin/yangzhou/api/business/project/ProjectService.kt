@@ -8,6 +8,9 @@ import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.ObjectMapper
 import yangzhou.api.business.github.VcsEvent
 import yangzhou.api.business.item.LifecycleTimes
+import yangzhou.api.business.item.estimateHours
+import yangzhou.api.business.item.workdayBounds
+import yangzhou.api.business.item.workdayCalculator
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.ConflictException
@@ -506,9 +509,28 @@ class ProjectService(
         // walk 只经过可见树(byParentKept),无需再过滤;YPJ-260:依赖边只留两端都在渲染行内的
         val rows = walk(null)
         val renderedIds = rows.mapNotNull { it.itemId }.toSet()
+        val scopedDependencies = dependencies.filter { it.fromItemId in renderedIds && it.toItemId in renderedIds }
+        // YPJ-211(spec 0415):关键路径——节点时长(小时)= estimate 折工时(工作窗);无 estimate 回落起止工时
+        val (ws, we) = workdayBounds(project)
+        val calc = workdayCalculator(project, ws, we, project.workMode == "work")
+        fun durationHours(item: yangzhou.persistence.Item): Double {
+            estimateHours(item.estimateValue, item.estimateUnit, ws, we)?.let { return it }
+            val s = item.startDate
+            val d = item.dueDate
+            return if (s != null && d != null) calc.hoursBetween(s, d) else 0.0
+        }
+        val criticalPathItemIds =
+            CriticalPath.compute(
+                nodes =
+                rows.mapIndexed { idx, row ->
+                    CriticalPath.Node(row.itemId, durationHours(byId.getValue(row.itemId)), idx)
+                },
+                edges = scopedDependencies.map { CriticalPath.Edge(it.fromItemId, it.toItemId) },
+            )
         return GanttDto(
             rows = rows,
-            dependencies = dependencies.filter { it.fromItemId in renderedIds && it.toItemId in renderedIds },
+            dependencies = scopedDependencies,
+            criticalPathItemIds = criticalPathItemIds,
         )
     }
 
@@ -584,6 +606,8 @@ class ProjectService(
     data class GanttDto(
         val rows: List<GanttRow>,
         val dependencies: List<GanttDependency> = emptyList(),
+        /** spec 0415(YPJ-211):关键路径 itemId(首→末);空=无关键路径 */
+        val criticalPathItemIds: List<UUID> = emptyList(),
     )
 
     /** YPJ-40 方案 A:默认规则按语义推导(branch→首个非 start、pr_open→次个非 start(无则不种=人管)、pr_merged→首个 final、unmerged 恒不种);标准 V7 五列下与旧按名映射结果一致。 */

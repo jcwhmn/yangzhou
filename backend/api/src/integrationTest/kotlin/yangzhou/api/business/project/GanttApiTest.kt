@@ -56,6 +56,11 @@ class GanttApiTest : AbstractApiTest() {
         assertEquals(1, deps.size())
         assertEquals(child["itemId"].asText(), deps[0]["fromItemId"].asText())
         assertEquals(parent["itemId"].asText(), deps[0]["toItemId"].asText())
+        // YPJ-211(spec 0415):字段必在;父 estimate 2h、子无时长 0、父 dependsOn 子 → 链 [子, 父]
+        assertTrue(body.has("criticalPathItemIds"))
+        assertEquals(2, body["criticalPathItemIds"].size())
+        assertEquals(child["itemId"].asText(), body["criticalPathItemIds"][0].asText())
+        assertEquals(parent["itemId"].asText(), body["criticalPathItemIds"][1].asText())
 
         assertEquals(2, rows.size())
         // 树序:父在前,子在后
@@ -548,5 +553,47 @@ class GanttApiTest : AbstractApiTest() {
         val bRow = rows.first { it["title"].asText() == "B" }
         assertTrue(bRow["anchorDate"].asText().startsWith("2026-12-20"))
         assertEquals(listOf("C", "A", "B", "D"), titles)
+    }
+
+    @Test
+    fun `YPJ-211 关键路径——菱形取时长和最大的支,按首到末序`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CRT")
+
+        // A(8h)→B(16h)→C(4h) 且 A→D(24h):dist A=8,B=24,C=28,D=32 → 关键路径 [A, D]
+        fun patchEstimate(id: String, hours: Int) {
+            authed
+                .patch()
+                .uri("/api/items/$id")
+                .body(mapOf("estimateValue" to hours, "estimateUnit" to "hour"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+        }
+        val a = createItem(authed, "CRT", "A")["itemId"].asText()
+        val b = createItem(authed, "CRT", "B")["itemId"].asText()
+        val c = createItem(authed, "CRT", "C")["itemId"].asText()
+        val d = createItem(authed, "CRT", "D")["itemId"].asText()
+        listOf(a to 8, b to 16, c to 4, d to 24).forEach { (id, h) -> patchEstimate(id, h) }
+        authed.post().uri("/api/items/$b/dependencies").body(mapOf("dependsOnItemId" to a)).exchange().expectStatus().isCreated()
+        authed.post().uri("/api/items/$c/dependencies").body(mapOf("dependsOnItemId" to b)).exchange().expectStatus().isCreated()
+        authed.post().uri("/api/items/$d/dependencies").body(mapOf("dependsOnItemId" to a)).exchange().expectStatus().isCreated()
+
+        val body =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/projects/CRT/gantt?scope=all")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        val cp = body["criticalPathItemIds"]
+        assertEquals(2, cp.size())
+        assertEquals(a, cp[0].asText())
+        assertEquals(d, cp[1].asText())
     }
 }
