@@ -95,4 +95,8 @@
 
 ## 四、As-built
 
-(实现完成时补)
+- **backend**:`ProjectService.gantt` 预取 `statusById` + `depRows` 再进 `resolveScope`;`resolveScope` 落地 `assigned`/`open`/`blocked`(blocked 启动集复用 `dependencyService.blockedSnapshot`,邻接表只走两端在 `all` 的边并 BFS 上溯,闭包去重);`dependencies` 直接复用同一份 `depRows`(去掉二次查询,语义等价)。`GanttApiTest` 新增 1 例(`EXT`:assigned/open/blocked/all 行集 + blocked 两条边,10 例全绿);`ProjectServiceUnitTest.Gantt` 新增 1 例(三范围分支 + 菱形闭包/脏前置过滤);`api.http` 末尾新增自含段 `S227{{run}}`。
+- **web**:`gantt/page.tsx` 下拉加三项(指派给我/未完结/已阻塞),`changeScope`/`gantt.view` 持久化沿用零改动;`useGanttData` 零改动;`useGanttData.test.ts` 新增 1 例(三新 scope 无 ids 不早退直发请求);`gantt.spec.ts` 新增 1 例(三范围可见/隐藏/上溯)。
+- **SRS**:§10.5 增补三种范围定义与集合源口径。
+- **验证**:backend `./gradlew build` 绿(`:api:jacocoTestCoverageVerification` 恢复通过)+ `:api:integrationTest` GanttApiTest/ExcelExportApiTest/LifecycleTimeApiTest 绿;web `pnpm test` 1520 绿、`tsc --noEmit` 0、`visual-lint.test.mjs` 6/6、`manual-cases.test.mjs` 8/8。e2e / api.http 归 QA Runner,未本地跑。
+- **待用户复核**:D1–D4 语义取舍(见 §一);如复核要改,只需动 `resolveScope` 三支与前端标签,无数据面影响。

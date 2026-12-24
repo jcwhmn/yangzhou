@@ -217,6 +217,10 @@ export default function GanttPage() {
             <MenuItem value="group">分组</MenuItem>
             <MenuItem value="milestone">里程碑</MenuItem>
             <MenuItem value="release">发布</MenuItem>
+            {/* YPJ-227(spec 0413):三种无二级选择器的扩展范围 */}
+            <MenuItem value="assigned">指派给我</MenuItem>
+            <MenuItem value="open">未完结</MenuItem>
+            <MenuItem value="blocked">已阻塞</MenuItem>
             <MenuItem value="all">全部</MenuItem>
           </Select>
           {scope === "group" && (
