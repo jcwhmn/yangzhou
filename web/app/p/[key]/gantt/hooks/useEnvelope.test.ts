@@ -16,6 +16,7 @@ const wall = (iso: string) => {
 type Opts = {
   wd?: [number, number, boolean] | null;
   groupStartOf?: (r: GanttRow) => string | null;
+  borrowAnchorOf?: (r: GanttRow) => string | null;
   collapsed?: Set<string>;
 };
 
@@ -24,8 +25,37 @@ const env = (rows: GanttRow[] | null, o: Opts = {}) =>
     rows,
     wd: o.wd === undefined ? WD : o.wd,
     groupStartOf: o.groupStartOf ?? (() => null),
+    ...(o.borrowAnchorOf ? { borrowAnchorOf: o.borrowAnchorOf } : {}),
     collapsed: o.collapsed ?? new Set(),
   });
+
+/** YPJ-323(spec 0406):借锚时刻取 now,不再是父锚 startDate */
+describe("summaryOf:借锚时刻 = now(YPJ-323)", () => {
+  it("有父锚时包络用 borrowAnchorOf 的时刻,而非 groupStartOf", () => {
+    const s = span([leaf({})], "P", {
+      groupStartOf: () => "2026-01-08T09:00",
+      borrowAnchorOf: () => "2026-03-02T10:30",
+    });
+    expect(s).toEqual(["2026-03-02 10:30", "2026-03-02 10:30"]);
+  });
+
+  it("borrowAnchorOf 返回 null(全链无父锚)→ 不进包络", () => {
+    expect(
+      span([leaf({})], "P", {
+        groupStartOf: () => null,
+        borrowAnchorOf: () => null,
+      }),
+    ).toBeNull();
+  });
+
+  it("显式 start 仍优先于借锚时刻", () => {
+    expect(
+      span([leaf({ startDate: "2026-01-05T10:00" })], "P", {
+        borrowAnchorOf: () => "2026-03-02T10:30",
+      }),
+    ).toEqual(["2026-01-05 10:00", "2026-01-05 10:00"]);
+  });
+});
 
 const span = (rows: GanttRow[] | null, id: string, o?: Opts) => {
   const s = env(rows, o).summaryOf(id);
@@ -324,7 +354,8 @@ describe("summaryOf:父子聚合", () => {
     expect(span(rows, "P")).toEqual(["2026-01-05 00:00", "2026-01-30 00:00"]);
   });
 
-  it("父自身日期作废(SRS §4.3),只下探", () => {
+  // YPJ-422(spec 0407,反向修订 §4.3):父行自有元素并入包络,不再作废
+  it("父自身日期并入包络(spec 0407)", () => {
     const rows = [
       row({
         itemId: "P",
@@ -335,27 +366,34 @@ describe("summaryOf:父子聚合", () => {
       leaf({ itemId: "L1", startDate: "2026-01-05T10:00" }),
       leaf({ itemId: "L2", startDate: "2026-01-06T10:00" }),
     ];
-    expect(span(rows, "P")).toEqual(["2026-01-05 10:00", "2026-01-06 10:00"]);
+    // 包络左端 = 父自有 start(2020-01-01),右端 = 父自有 due 端(2020-12-31+1 天外的子叶更晚?→ 取最大 = 2026-01-06)
+    expect(span(rows, "P")).toEqual(["2020-01-01 00:00", "2026-01-06 10:00"]);
   });
 
-  it("多级(祖→父→孙)只取最深叶", () => {
+  it("多级(祖→父→孙)逐级并入(spec 0407):祖父包络含中间父自有", () => {
     const rows = [
       row({ itemId: "G", parentItemId: null, startDate: "2019-01-01" }),
       row({ itemId: "P", parentItemId: "G", startDate: "2020-01-01" }),
       row({ itemId: "L1", parentItemId: "P", startDate: "2026-01-05T10:00" }),
       row({ itemId: "L2", parentItemId: "P", startDate: "2026-01-07T10:00" }),
     ];
-    expect(span(rows, "G")).toEqual(["2026-01-05 10:00", "2026-01-07 10:00"]);
-    expect(span(rows, "P")).toEqual(["2026-01-05 10:00", "2026-01-07 10:00"]);
+    // G 含自身 2019-01-01 + 中间父 2020-01-01 + 孙叶;P 含自身 2020-01-01 + 孙叶
+    expect(span(rows, "G")).toEqual(["2019-01-01 00:00", "2026-01-07 10:00"]);
+    expect(span(rows, "P")).toEqual(["2020-01-01 00:00", "2026-01-07 10:00"]);
+    // 孙叶自身不受影响
+    expect(span(rows, "L1")).toEqual(["2026-01-05 10:00", "2026-01-05 10:00"]);
   });
 
-  it("有子兄弟的自身元素不计入,但其叶计入", () => {
+  it("有子兄弟的自有元素也计入(spec 0407)", () => {
     const rows = [
       row({ itemId: "A", parentItemId: "P", startDate: "2019-05-05" }),
       row({ itemId: "A1", parentItemId: "A", startDate: "2026-01-05T10:00" }),
       leaf({ itemId: "B", startDate: "2026-01-09T10:00" }),
     ];
-    expect(span(rows, "P")).toEqual(["2026-01-05 10:00", "2026-01-09 10:00"]);
+    // A 是 P 的子且有子 → 新规则下 A 自有 2019-05-05 也并入 P 包络
+    expect(span(rows, "P")).toEqual(["2019-05-05 00:00", "2026-01-09 10:00"]);
+    // A 自身包络 = 自有 2019-05-05 ∪ A1 2026-01-05
+    expect(span(rows, "A")).toEqual(["2019-05-05 00:00", "2026-01-05 10:00"]);
   });
 
   it("返回 ISO 串", () => {

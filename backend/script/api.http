@@ -85,8 +85,18 @@ GET {{host}}/api/projects/{{pkey}}/meta
 Authorization: Bearer {{token}}
 
 ### 甘特数据(YPJ-204/spec 0137:行含 blocked/estimateValue/estimateUnit;响应不回填;YPJ-220:缺省 scope=board;YPJ-255:行增 totalMinutes 工时合计,覆盖进度兜底用)
+### YPJ-260(spec 0408):响应增 dependencies[{fromItemId,toItemId}](FS 边;from=前置 dependsOn,to=后继;仅两端均在本次 rows 内)
 GET {{host}}/api/projects/{{pkey}}/gantt
 Authorization: Bearer {{token}}
+
+> {%
+  client.test("dependencies 字段存在且为数组", function() {
+    const body = JSON.parse(
+      typeof response.body === "string" ? response.body : JSON.stringify(response.body),
+    );
+    client.assert(Array.isArray(body.dependencies), "dependencies 应为数组");
+  });
+ %}
 
 ### 甘特范围(scope 五选;YPJ-220/spec 0141)
 GET {{host}}/api/projects/{{pkey}}/gantt?scope=all
@@ -3509,6 +3519,20 @@ Content-Type: application/json
 > {%
     client.global.set("ws208", response.body.workdayStart);
  %}
+
+### api.http:YPJ-266 甘特已完成组默认展开(项目级;false=展开)
+PATCH {{host}}/api/projects/{{pkey}}/settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "ganttCollapseCompleted": false
+}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.ganttCollapseCompleted === false, "默认展开应为 false");
+%}
 
 ### api.http:轴制式(work=工作制跳周末 / wall=墙钟制;YPJ-226/spec 0163)
 PATCH {{host}}/api/projects/{{pkey}}/settings

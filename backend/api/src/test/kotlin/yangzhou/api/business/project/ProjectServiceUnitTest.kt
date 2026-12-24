@@ -504,6 +504,28 @@ class ProjectServiceUnitTest {
         }
 
         @Test
+        fun `YPJ-266 甘特已完成默认收起可写可留（不传不改）`() {
+            var saved = che
+            every { projects.save(any<Project>()) } answers {
+                saved = firstArg()
+                saved
+            }
+            every { projects.findByKey("CHE") } answers { saved }
+            every { statuses.findByProjectObjectIdOrderByPosition(UUID(0, 1)) } returns emptyList()
+
+            // 默认 = false(默认展开)
+            assertEquals(false, saved.ganttCollapseCompleted)
+            val on = service.updateSettings("CHE", UpdateProjectSettingsRequest(ganttCollapseCompleted = true))
+            assertEquals(true, on.ganttCollapseCompleted)
+            // 不传字段 → 保持 true(null=不改,不被抹回 false)
+            val keep = service.updateSettings("CHE", UpdateProjectSettingsRequest(releaseEnabled = true))
+            assertEquals(true, keep.ganttCollapseCompleted)
+            // 显式 false → 切回默认展开
+            val off = service.updateSettings("CHE", UpdateProjectSettingsRequest(ganttCollapseCompleted = false))
+            assertEquals(false, off.ganttCollapseCompleted)
+        }
+
+        @Test
         fun `起点零点而终点普通——非全天窗仍合法`() {
             // YPJ-382:fullDay 判定的 T/F 组合——起点 00:00 命中但终点非 24:00 → 走 start<end 校验(00:00<09:00 合法)
             var saved = che

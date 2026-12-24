@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
 import { lineDiff } from "@/lib/diffLines";
+import { t } from "@/lib/texts";
 import type { Activity } from "../../types";
 
 export function DescriptionDiff({
@@ -28,68 +29,72 @@ export function DescriptionDiff({
         sx={{ cursor: "pointer", userSelect: "none" }}
         onClick={() => setOpen((v) => !v)}
       >
-        描述已修改(+{diff.added} −{diff.removed} 行){open ? " ▾" : " ▸"}
+        {t.activity.diffSummary(diff.added, diff.removed)}
+        {open ? " ▾" : " ▸"}
       </Typography>
       {open && (
-        <Box
-          data-testid="description-diff"
-          sx={{
-            mt: 0.5,
-            fontFamily: "monospace",
-            fontSize: "caption.fontSize",
-            border: 1,
-            borderColor: "divider",
-            borderRadius: 1,
-            p: 1,
-            whiteSpace: "pre-wrap",
-            wordBreak: "break-word",
-          }}
-        >
-          {oldText === "" && (
-            <Typography variant="caption" color="text.secondary">
-              (此版本之前为空)
-            </Typography>
-          )}
-          {diff.lines.map((l, idx) => (
-            <Box
-              key={idx}
-              sx={{
-                bgcolor:
-                  l.type === "add"
-                    ? "success.light"
-                    : l.type === "del"
-                      ? "error.light"
-                      : "transparent",
-                color: l.type === "same" ? "text.secondary" : "text.primary",
-                px: 0.5,
+        <>
+          <Box
+            data-testid="description-diff"
+            sx={{
+              mt: 0.5,
+              fontFamily: "monospace",
+              fontSize: "caption.fontSize",
+              border: 1,
+              borderColor: "divider",
+              borderRadius: 1,
+              p: 1,
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-word",
+            }}
+          >
+            {oldText === "" && (
+              <Typography variant="caption" color="text.secondary">
+                {t.activity.diffEmptyBefore}
+              </Typography>
+            )}
+            {diff.lines.map((l, idx) => (
+              <Box
+                key={idx}
+                sx={{
+                  bgcolor:
+                    l.type === "add"
+                      ? "success.light"
+                      : l.type === "del"
+                        ? "error.light"
+                        : "transparent",
+                  color: l.type === "same" ? "text.secondary" : "text.primary",
+                  px: 0.5,
+                }}
+              >
+                {l.text === "" ? "\u00A0" : l.text}
+              </Box>
+            ))}
+          </Box>
+          {/* YPJ-653(spec 0410):恢复按钮只在展开后出现——折叠态不出入口,避免每条描述变更都挂一个按钮 */}
+          <Box sx={{ mt: 1 }}>
+            <Button
+              size="small"
+              disabled={busy}
+              onClick={() => {
+                if (!confirm(t.activity.restoreConfirm)) return;
+                setBusy(true);
+                setError(false);
+                onRestore(oldText)
+                  .catch(() => setError(true))
+                  .finally(() => setBusy(false));
               }}
             >
-              {l.text === "" ? "\u00A0" : l.text}
-            </Box>
-          ))}
-        </Box>
+              {busy ? t.activity.restoreBusy : t.activity.restoreBefore}
+            </Button>
+            {error && (
+              <Typography variant="caption" color="error" sx={{ ml: 1 }}>
+                {t.activity.restoreFailed}
+              </Typography>
+            )}
+          </Box>
+        </>
       )}
-      <Box sx={{ mt: 0.5 }}>
-        <Button
-          size="small"
-          disabled={busy}
-          onClick={() => {
-            if (!confirm("恢复到此版本?当前未保存的描述编辑将被覆盖")) return;
-            setBusy(true);
-            setError(false);
-            onRestore(oldText)
-              .catch(() => setError(true))
-              .finally(() => setBusy(false));
-          }}
-        >
-          {busy ? "恢复中…" : "恢复此版本"}
-        </Button>
-        {error && (
-          <Typography variant="caption" color="error" sx={{ ml: 1 }}>
-            恢复失败,请重试
-          </Typography>
-        )}
-      </Box>
     </Box>
   );
 }

@@ -29,6 +29,7 @@ type Props = {
   savedView?: { scroll?: number };
   summaryOf?: (id: string) => [string, string] | null;
   groupStartOf?: (r: GanttRow) => string | null;
+  borrowAnchorOf?: (r: GanttRow) => string | null;
   useNullRef?: boolean;
 };
 
@@ -59,6 +60,7 @@ function harness(p: Props, el: HTMLDivElement, saveView: () => void) {
     containerW: p.containerW ?? 0,
     scrollRef,
     groupStartOf: p.groupStartOf ?? (() => null),
+    borrowAnchorOf: p.borrowAnchorOf ?? p.groupStartOf ?? (() => null),
     summaryOf: p.summaryOf ?? (() => null),
     saveView,
   });
@@ -107,7 +109,7 @@ describe("useTimelineScale:轴范围与密度", () => {
     expect(result.current.axis.pxPerDay).toBe(800);
   });
 
-  it("A3 父行取 summaryOf 包络,父行自有日期不泄轴", () => {
+  it("A3 父行轴范围只信 summaryOf(不自读父行字段;spec 0407 后包络本身已含父自有)", () => {
     const rows = [
       ganttRow({ itemId: "p", startDate: "2026-02-01" }),
       ganttRow({
@@ -129,7 +131,7 @@ describe("useTimelineScale:轴范围与密度", () => {
     expect(result.current.axis.spanDays).toBe(5);
   });
 
-  it("A4 父行 summaryOf=null → 不计入(自有日期也不泄)", () => {
+  it("A4 父行 summaryOf=null → 不计入(轴不反查父行自有字段)", () => {
     const rows = [
       ganttRow({ itemId: "p", startDate: "2026-02-01" }),
       ganttRow({ itemId: "c", parentItemId: "p" }),
@@ -155,6 +157,23 @@ describe("useTimelineScale:轴范围与密度", () => {
     expect(+result.current.axis.start).toBe(at(2026, 1, 6));
     expect(+result.current.axis.endT).toBe(at(2026, 1, 10));
     expect(result.current.axis.spanDays).toBe(4);
+  });
+
+  it("A5b 借锚时刻 = now(spec 0406):轴范围按 now 而非父锚 startDate", () => {
+    // NOW 冻结在 2026-01-15 10:00;父锚故意给 2026-01-05,若仍用父锚轴会差 10 天
+    const rows = [
+      ganttRow({ itemId: "a", estimateValue: 1, estimateUnit: "day" }),
+    ];
+    const { result } = render(
+      {
+        rows,
+        containerW: 800,
+        groupStartOf: () => "2026-01-05T00:00",
+        borrowAnchorOf: () => NOW().toISOString(),
+      },
+      scroller(800),
+    );
+    expect(+result.current.axis.start).toBe(at(2026, 1, 15));
   });
 
   it("A6 有 startDate + estimate → 末端 = start + estimate 入轴", () => {

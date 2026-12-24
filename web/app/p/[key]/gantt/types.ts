@@ -1,5 +1,8 @@
 // 甘特页共享类型与常量(YPJ-249 自 page.tsx 原样搬出,零语义变化)
 
+/** YPJ-260(spec 0408):FS 依赖边(from=前置 dependsOn,to=后继);仅含两端都在本次 rows 内 */
+export type GanttDependency = { fromItemId: string; toItemId: string };
+
 export type GanttRow = {
   itemId: string;
   parentItemId: string | null;

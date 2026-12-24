@@ -297,6 +297,8 @@ data class Project(
     val defaultEstimateValue: String? = null,
     val defaultEstimateUnit: String? = null,
     val defaultStartOffsetMinutes: Long? = null,
+    /** YPJ-266(spec 0409):甘特「已完成组」默认收起(项目级;false=默认展开)。 */
+    val ganttCollapseCompleted: Boolean = false,
     @CreatedDate
     var createdAt: Instant = Instant.now(),
     @LastModifiedDate

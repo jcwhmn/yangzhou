@@ -30,8 +30,8 @@ import java.util.UUID
 /** YPJ-233(spec 0148)+ YPJ-244/SRS v4 修订(2026-11-21 拍板;第三方评审 P0-2/P1-1 修订):排序锚 = 渲染锚——
  *  叶行锚 = min(计划层左端(startDate ?? dueDate ?? 借锚位), 实际层左端(actualStart ?? actualEnd 完成点))——行序与可见条最左端一致;
  *  借锚位 = 依赖锚 ?? 父链 group 借锚(与前端 groupStartOf 同口径,兜底路径 SRS §5.3)(YPJ-245 §8.2);
- *  父行 = 子孙**叶节点**渲染元素并集最早端(叶贡献 startDate ?? dueDate ?? 借锚位 与 actualStart ?? actualEnd);
- *  各级父行自有日期与自有状态史作废,不参与(SRS §4.3)。
+ *  父行 = 可见子树**每行**(含父行自己)渲染元素并集最早端(YPJ-422/spec 0407 反向修订 SRS §4.3:
+ *  父行自有日期不再作废;自有**状态史**仍不参与)。
  *  未排期 = 叶行计划层(含借锚位)与实际层均无任何可渲染元素(start/due/借锚/actualStart/actualEnd 全空,SRS §5.4);
  *  未排靠后,number 兜底。纯函数直测(GanttRowOrderTest)。 */
 internal fun ganttWalkOrder(
@@ -46,12 +46,10 @@ internal fun ganttWalkOrder(
         if (memo.containsKey(id)) return memo[id]
         val kids = childrenOf(id)
         val (aS, aE) = actualOf(item)
-        val own = if (kids.isEmpty()) {
-            // 叶行:计划左端(start??due)与实际左端(start??完成点)全部参与(SRS §7.2 渲染元素口径)
+        // YPJ-422(spec 0407,反向修订 SRS §4.3):父行自有元素**并入**包络(不再作废),
+        // 与前端 useEnvelope.summaryOf 同口径(计划左端 start??due??借锚 + 实际左端 actualStart??完成点)
+        val own =
             listOfNotNull(item.startDate ?: item.dueDate ?: borrowedAnchorOf(item), aS ?: aE)
-        } else {
-            emptyList() // 父行自有日期与状态史作废(SRS §4.3):包络只由叶节点贡献
-        }
         val a = (own + kids.mapNotNull { c -> subtreeMinOf(c) }).minOrNull()
         memo[id] = a
         return a
@@ -140,6 +138,8 @@ class ProjectService(
         val defaultEstimateValue: String?,
         val defaultEstimateUnit: String?,
         val defaultStartOffsetMinutes: Long?,
+        /** YPJ-266(spec 0409):甘特「已完成组」默认收起(项目级;false=默认展开)。 */
+        val ganttCollapseCompleted: Boolean = false,
         val statuses: List<StatusDto>,
     )
 
@@ -223,6 +223,7 @@ class ProjectService(
             project.defaultEstimateValue,
             project.defaultEstimateUnit,
             project.defaultStartOffsetMinutes,
+            project.ganttCollapseCompleted,
             statusDtos,
         )
     }
@@ -297,6 +298,7 @@ class ProjectService(
                     defaultEstimateValue = request.defaultEstimateValue ?: project.defaultEstimateValue,
                     defaultEstimateUnit = request.defaultEstimateUnit ?: project.defaultEstimateUnit,
                     defaultStartOffsetMinutes = request.defaultStartOffsetMinutes ?: project.defaultStartOffsetMinutes,
+                    ganttCollapseCompleted = request.ganttCollapseCompleted ?: project.ganttCollapseCompleted,
                 ),
             )
         lookupCache.evictProject(saved)
@@ -376,6 +378,13 @@ class ProjectService(
         )
         val blocked = depSnapshot.blockedIds
         val anchors = depSnapshot.anchors
+        // YPJ-260(spec 0408):FS 箭头数据——两端都在本次 rows 内的依赖(复用同一份依赖行快照,零额外查询)
+        val dependencyScopeIds = matched // resolveScope 已返回 UUID 集合
+        val dependencies =
+            itemDependencies
+                .findByItemObjectIdIn(dependencyScopeIds.toList())
+                .filter { it.itemObjectId in dependencyScopeIds && it.dependsOnItemObjectId in dependencyScopeIds }
+                .map { GanttDependency(fromItemId = it.dependsOnItemObjectId, toItemId = it.itemObjectId) }
         val byId = all.associateBy { it.objectId }
         val now = LocalDateTime.now() // YPJ-208:时刻口径(spec 0138;甘特无 Clock seam,页面级展示容忍)
 
@@ -509,7 +518,13 @@ class ProjectService(
             listOf(row) + walk(item.objectId)
         }
 
-        return GanttDto(rows = walk(null)) // walk 只经过可见树(byParentKept),无需再过滤
+        // walk 只经过可见树(byParentKept),无需再过滤;YPJ-260:依赖边只留两端都在渲染行内的
+        val rows = walk(null)
+        val renderedIds = rows.mapNotNull { it.itemId }.toSet()
+        return GanttDto(
+            rows = rows,
+            dependencies = dependencies.filter { it.fromItemId in renderedIds && it.toItemId in renderedIds },
+        )
     }
 
     /** spec 0141:范围 → 命中 item objectId 集;board 复用看板口径,group 多选并集,milestone/release 取挂接表。 */
@@ -581,7 +596,13 @@ class ProjectService(
 
     data class GanttPrevSegment(val startedAt: String, val endedAt: String)
 
-    data class GanttDto(val rows: List<GanttRow>)
+    /** spec 0408:FS 依赖边(from=前置 dependsOn,to=后继);仅含两端都在本次 rows 内的依赖 */
+    data class GanttDependency(val fromItemId: UUID, val toItemId: UUID)
+
+    data class GanttDto(
+        val rows: List<GanttRow>,
+        val dependencies: List<GanttDependency> = emptyList(),
+    )
 
     /** YPJ-40 方案 A:默认规则按语义推导(branch→首个非 start、pr_open→次个非 start(无则不种=人管)、pr_merged→首个 final、unmerged 恒不种);标准 V7 五列下与旧按名映射结果一致。 */
     private fun seedDefaultRules(projectId: UUID, saved: List<Status>) {
@@ -636,6 +657,8 @@ data class UpdateProjectSettingsRequest(
     val defaultEstimateValue: String? = null,
     val defaultEstimateUnit: String? = null,
     val defaultStartOffsetMinutes: Long? = null,
+    /** YPJ-266(spec 0409):甘特「已完成组」默认收起(null=不改;false=默认展开)。 */
+    val ganttCollapseCompleted: Boolean? = null,
 )
 
 /** YPJ-226(spec 0163):新建项目缺省工作制;存量迁移默认 wall(V68)。 */
