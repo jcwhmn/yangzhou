@@ -627,6 +627,8 @@ export const t = {
       mentioned: "提到我", // spec 0335(YPJ-546):comment 里 @ 到我
 
       parent_promoted: "随父完成升为顶层", // spec 0247(YPJ-161)
+
+      auto_rescheduled: "依赖联动平移", // YPJ-212(spec 0416)
     } as Record<string, string>,
   },
   time: {

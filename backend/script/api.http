@@ -8619,3 +8619,136 @@ Authorization: Bearer {{token}}
     client.assert(cp[0] === client.global.get("cp11a"), "首位应 A");
     client.assert(cp[1] === client.global.get("cp11d"), "末位应 D(32>28)");
 %}
+
+### YPJ-212:自建一次性项目(handler 存 key212)
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "key": "R212", "name": "YPJ-212 联动重排手测" }
+
+> {%
+    client.global.set("key212", response.body.key);
+    client.assert(response.status === 201 || response.status === 200, "建项目应成功,实际 " + response.status);
+%}
+
+### YPJ-212:建 A(带日期)
+POST {{host}}/api/projects/{{key212}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "A" }
+
+> {%
+    client.global.set("a212", response.body.itemId);
+    client.assert(response.status === 201, "建 A 应 201,实际 " + response.status);
+%}
+
+### YPJ-212:建 B(带日期)
+POST {{host}}/api/projects/{{key212}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "B" }
+
+> {%
+    client.global.set("b212", response.body.itemId);
+    client.assert(response.status === 201, "建 B 应 201,实际 " + response.status);
+%}
+
+### YPJ-212:建 C(带日期)
+POST {{host}}/api/projects/{{key212}}/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "C" }
+
+> {%
+    client.global.set("c212", response.body.itemId);
+    client.assert(response.status === 201, "建 C 应 201,实际 " + response.status);
+%}
+
+### YPJ-212:A 排期 09-01~09-10
+PATCH {{host}}/api/items/{{a212}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "startDate": "2026-09-01", "dueDate": "2026-09-10" }
+
+> {% client.assert(response.status === 200, "A 排期应 200,实际 " + response.status); %}
+
+### YPJ-212:B 排期 09-11~09-12
+PATCH {{host}}/api/items/{{b212}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "startDate": "2026-09-11", "dueDate": "2026-09-12" }
+
+> {% client.assert(response.status === 200, "B 排期应 200,实际 " + response.status); %}
+
+### YPJ-212:C 排期 09-13~09-14
+PATCH {{host}}/api/items/{{c212}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "startDate": "2026-09-13", "dueDate": "2026-09-14" }
+
+> {% client.assert(response.status === 200, "C 排期应 200,实际 " + response.status); %}
+
+### YPJ-212:B 依赖 A
+POST {{host}}/api/items/{{b212}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{a212}}" }
+
+> {% client.assert(response.status === 201, "B 依赖 A 应 201,实际 " + response.status); %}
+
+### YPJ-212:C 依赖 B
+POST {{host}}/api/items/{{c212}}/dependencies
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dependsOnItemId": "{{b212}}" }
+
+> {% client.assert(response.status === 201, "C 依赖 B 应 201,实际 " + response.status); %}
+
+### YPJ-212:A due 后移 2 天 → B/C 级联平移 + warnings 留痕
+PATCH {{host}}/api/items/{{a212}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "dueDate": "2026-09-12" }
+
+> {%
+    client.assert(response.status === 200, "A 改 due 应 200,实际 " + response.status);
+    const warn = (response.body.warnings || []).find(w => w.indexOf("后继联动") >= 0);
+    client.assert(!!warn, "PATCH 响应应带后继联动 warnings,实际 " + JSON.stringify(response.body.warnings));
+%}
+
+### YPJ-212:回读 B → 已平移至 09-13~09-15
+GET {{host}}/api/items/{{b212}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.body.startDate === "2026-09-13T00:00", "B start 应平移至 09-13,实际 " + response.body.startDate);
+    client.assert(response.body.dueDate === "2026-09-15T23:59:59", "B due 应平移至 09-15,实际 " + response.body.dueDate);
+%}
+
+### YPJ-212:回读 C → 级联平移至 09-15~09-16
+GET {{host}}/api/items/{{c212}}
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.body.startDate === "2026-09-15T00:00", "C start 应级联平移至 09-15,实际 " + response.body.startDate);
+    client.assert(response.body.dueDate === "2026-09-16T23:59:59", "C due 应级联平移至 09-16,实际 " + response.body.dueDate);
+%}
+
+### YPJ-212:B 活动流含 auto_rescheduled
+GET {{host}}/api/items/{{b212}}/activity
+Authorization: Bearer {{token}}
+
+> {%
+    const kinds = response.body.map(a => a.kind);
+    client.assert(kinds.indexOf("auto_rescheduled") >= 0, "B 活动流应含 auto_rescheduled,实际 " + JSON.stringify(kinds));
+%}

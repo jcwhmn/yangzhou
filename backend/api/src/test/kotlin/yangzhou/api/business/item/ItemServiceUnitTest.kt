@@ -168,6 +168,7 @@ class ItemServiceUnitTest {
 
     // YPJ-238:排序行查询需显式 stub,提为字段
     private val boardOrders: yangzhou.persistence.repository.BoardItemOrderRepository = mockk(relaxed = true)
+    private val rescheduleService: yangzhou.api.business.dependency.RescheduleService = mockk(relaxed = true)
 
     private val service =
         ItemService(
@@ -205,6 +206,7 @@ class ItemServiceUnitTest {
             itemGroups = itemGroups,
             groupWorkflow = groupWorkflow,
             projectGuard = projectGuard,
+            rescheduleService = rescheduleService,
             boardOrders = boardOrders,
             clock = clock,
             contentValidator = realContentValidator(),
