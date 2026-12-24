@@ -4036,6 +4036,11 @@ Authorization: Bearer {{token}}
 
 > {%
     if (response.status !== 200 || !Array.isArray(response.body.rows)) throw new Error("期望 200+rows 数组,实际 " + response.status + " " + JSON.stringify(response.body));
+    // YPJ-324(spec 0411):行含看板序排序输入(statusPosition / boardOrder),前端「按看板顺序串联」用
+    client.assert(response.body.rows.length > 0, "rows 不应为空");
+    const r0 = response.body.rows[0];
+    client.assert(typeof r0.statusPosition === "number", "statusPosition 应为数字,实际 " + JSON.stringify(r0.statusPosition));
+    client.assert(r0.boardOrder === null || typeof r0.boardOrder === "number", "boardOrder 应为 number|null");
     const row = response.body.rows.find(r => r.title.indexOf("150 后继C") === 0);
     client.log("C anchorDate=" + row.anchorDate + " (期望 A.due=2026-11-25T13:00)");
  %}

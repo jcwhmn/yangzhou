@@ -4,16 +4,18 @@ import {
   Alert,
   Autocomplete,
   Button,
+  FormControlLabel,
   MenuItem,
   Select,
   Snackbar,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from "@mui/material";
 import { PageShell } from "@/components/PageShell";
 import { useParams } from "next/navigation";
-import { useRef, useState, useCallback, useEffect } from "react";
+import { useRef, useState, useCallback, useMemo, useEffect } from "react";
 import { t } from "@/lib/texts";
 import { DateInput } from "@/components/DateInput";
 
@@ -34,6 +36,7 @@ import { statusTint } from "./statusTint";
 import { LegendPopover } from "./components/LegendPopover";
 import { GanttChart } from "./GanttChart";
 import { api } from "@/lib/api";
+import { withChainAnchors } from "./utils/boardChain";
 import { flagBandHeight } from "./components/MilestoneLines";
 /** 单项目树形甘特(只读)。条 = start→due;只有 due 画里程碑菱形;今日线;未排期折叠组。 */
 export default function GanttPage() {
@@ -53,6 +56,8 @@ export default function GanttPage() {
         scroll?: number;
         scope?: string;
         scopeIds?: string[];
+        /** YPJ-324(spec 0411):按看板顺序串联(仅绘制) */
+        chain?: boolean;
       };
     } catch {
       return {};
@@ -71,6 +76,8 @@ export default function GanttPage() {
   })();
   const [zoom, setZoom] = useState<number | null>(savedView.zoom ?? savedPpd);
   const [center, setCenter] = useState(savedView.center ?? "");
+  // YPJ-324(spec 0411):按看板顺序串联开关(会话态持久,同 scope/zoom)
+  const [chain, setChain] = useState(savedView.chain ?? false);
   const [scope, setScope] = useState(savedView.scope ?? "board");
   const [scopeIds, setScopeIds] = useState<string[]>(savedView.scopeIds ?? []);
   // 数据获取与借锚(CP2a:rows/wd/二级选项随 fetch 收进 useGanttData,入口经返回值持有)
@@ -116,6 +123,12 @@ export default function GanttPage() {
     [reload],
   );
   const scrollRef = useRef<HTMLDivElement>(null);
+  // YPJ-324(spec 0411):开关开 → 派生行(虚拟锚只补 anchorDate 为 null 的行);
+  //  只注入 anchorDate,下游 unscheduled/scheduled/条落位/fit 全沿用既有语义。
+  const rowsShown = useMemo(
+    () => (chain && rows ? withChainAnchors(rows, wd) : rows),
+    [chain, rows, wd],
+  );
   const {
     containerW,
     titleW,
@@ -125,7 +138,7 @@ export default function GanttPage() {
     saveView,
   } = useGanttInteraction({
     scrollRef,
-    rows,
+    rows: rowsShown,
     savedView,
     zoom,
     center,
@@ -142,7 +155,13 @@ export default function GanttPage() {
     scheduled,
     completedRows,
     mainRows,
-  } = useEnvelope({ rows, wd, groupStartOf, borrowAnchorOf, collapsed });
+  } = useEnvelope({
+    rows: rowsShown,
+    wd,
+    groupStartOf,
+    borrowAnchorOf,
+    collapsed,
+  });
   // spec 0165 SRS §3.3:叶行底色;父行/未排期/非 item 状态行 → null(透明)。tiers 由 useGanttData 随项目拉取
   const tintOf = useCallback(
     (r: GanttRow): string | null =>
@@ -159,7 +178,7 @@ export default function GanttPage() {
   );
   const { axis, zoomTo, shiftCenter, centerOnToday, xOf, xOfT, xEndOf } =
     useTimelineScale({
-      rows,
+      rows: rowsShown,
       wd,
       zoom,
       setZoom,
@@ -219,6 +238,34 @@ export default function GanttPage() {
             <MenuItem value="release">发布</MenuItem>
             <MenuItem value="all">全部</MenuItem>
           </Select>
+          {/* YPJ-324(spec 0411):按看板顺序串联(仅绘制;不写依赖边) */}
+          <FormControlLabel
+            sx={{ ml: 1 }}
+            control={
+              <Switch
+                size="small"
+                data-testid="gantt-board-chain"
+                checked={chain}
+                onChange={(e) => {
+                  const v = e.target.checked;
+                  setChain(v);
+                  // 随 gantt.view 同生命周期持久(不动既有 saveView 签名)
+                  try {
+                    const cur = JSON.parse(
+                      sessionStorage.getItem("gantt.view") ?? "{}",
+                    ) as Record<string, unknown>;
+                    sessionStorage.setItem(
+                      "gantt.view",
+                      JSON.stringify({ ...cur, chain: v }),
+                    );
+                  } catch {
+                    /* 隐私模式等:无记忆可用,静默 */
+                  }
+                }}
+              />
+            }
+            label={<Typography variant="body2">按看板顺序串联</Typography>}
+          />
           {scope === "group" && (
             <Autocomplete
               multiple
