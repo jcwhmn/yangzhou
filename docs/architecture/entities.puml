@@ -211,6 +211,11 @@ class Requirement {
 class ItemAttribute {
   value: String
 }
+class ItemParticipant {
+  source: String
+  addedAt: Instant
+  removedAt: Instant?
+}
 class ItemLabel {
 }
 
@@ -330,6 +335,9 @@ Item "1" *-- "*" ItemAttribute : 自定义属性(V40)
 ItemAttribute "*" --> "1" AttributeDefinition
 Item "1" *-- "*" ItemLabel : 标签(V76, spec 0197)
 ItemLabel "*" --> "1" AttributeDefinition
+Item "1" *-- "*" ItemParticipant : 参与者(V117, spec 0424)
+ItemParticipant "*" --> "1" Member
+ItemParticipant "*" --> "1" AttributeDefinition : role(kind=role)
 
 StatusTransition "*" --> "from 1" Status
 StatusTransition "*" --> "to 1" Status

@@ -27,9 +27,10 @@ class ItemDetailService(
     private val time: TimeEntryService,
     private val releases: ReleaseService,
     private val groups: ItemGroupService,
+    private val participants: yangzhou.api.business.participant.ParticipantService,
 ) {
     /** 可 include 的段名(逗号列表,与 `view=nav` 同风格)。 */
-    private val known = setOf("comments", "attachments", "checklist", "dependencies", "time", "release", "subitems", "nav")
+    private val known = setOf("comments", "attachments", "checklist", "dependencies", "time", "release", "subitems", "nav", "participants")
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     data class ItemDetailDto(
@@ -42,6 +43,7 @@ class ItemDetailService(
         val release: ReleaseSectionDto? = null,
         val subitems: List<SubitemIndexDto>? = null,
         val nav: NavDto? = null,
+        val participants: List<yangzhou.api.business.participant.ParticipantService.ParticipantDto>? = null,
     )
 
     /**
@@ -108,6 +110,7 @@ class ItemDetailService(
                 null
             },
             nav = if ("nav" in wanted) nav(item, key) else null,
+            participants = if ("participants" in wanted) participants.list(itemId) else null,
         )
     }
 

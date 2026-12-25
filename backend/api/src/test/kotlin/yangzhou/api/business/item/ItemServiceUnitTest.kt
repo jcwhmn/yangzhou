@@ -207,6 +207,7 @@ class ItemServiceUnitTest {
             groupWorkflow = groupWorkflow,
             projectGuard = projectGuard,
             rescheduleService = rescheduleService,
+            participantService = mockk(relaxed = true),
             boardOrders = boardOrders,
             clock = clock,
             contentValidator = realContentValidator(),

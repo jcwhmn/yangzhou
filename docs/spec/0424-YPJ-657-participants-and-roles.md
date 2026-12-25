@@ -334,4 +334,10 @@ PUT /api/items/{itemId}/participants           # requireMember;全量替换 acti
 
 ## 11. As-built
 
-(实现后回填)
+- **迁移**:`V117__item_participant_and_roles.sql`(kind 加 role、建 `item_participant` + 部分唯一索引、既有 workspace 补种 6 角色、`ck_item_activity_kind` 全量重写保留 V116 的 42 个 + participant_added/participant_removed = 44;首版漏 `ci_failed`/`auto_rescheduled` 被全量集成测试拦下后修正)。
+- **后端**:`persistence` 新增 `ItemParticipant` 实体 + `ItemParticipantRepository`(含 3 条幂等回填 `@Modifying` SQL);`api/business/participant/` 新切片 `ParticipantService`(GET/PUT 全集替换 + `materializeOnStatusChange` 工作流物化)、`ParticipantController`、`ParticipantBackfillService`(ApplicationReadyEvent 启动回填,仿 `PatPlaintextMigrator`);`AttributeService` 支持 `kind=role` + `ensureDefaultRoles` + `roles(projectKey)`;`AttributeController` 新增 `GET /api/projects/{key}/roles`;`AuthService.bootstrap` 补种默认角色;`ItemService`/`GithubSyncService`/`propagateActiveToAncestors` 三处状态入口接物化(均在本次 history 落库前判定首次 ACTIVE);`ItemDetailService` include 增 `participants`;`AbstractApiTest.cleanDatabase` 加新表。
+- **前端**:`ParticipantsSection.tsx`(只读 chip + 来源 + 编辑态 Dropdown 行/移出);`ItemSidebar` 报告人下接入;`page.tsx` `DETAIL_INCLUDE` 加 participants 并加载 `/roles`;`types.ts` 补 Participant/RoleLite/ItemDetail.participants 与 activityLabel 两个新 kind;`texts.ts` 加参与人文案与 `roleLabel()`(内置 6 角色映射,未命中回退 key)。
+- **契约与文档**:`backend/script/api.http` 追加 roles/participants 端点断言;`docs/architecture/entities.puml` 加 `ItemParticipant`;`docs/architecture/events-item-activity.md` 加两个 kind 事件行;手测档 `docs/testing/manual-cases/2026-12-27-YPJ-657.md`;e2e `web/e2e/item-participants.spec.ts`(开工物化 + 手动增删,归 QA 跑)。
+- **验证**:`gradle build` 绿(含 jacoco 覆盖率门禁);`gradle :api:integrationTest` 全量绿(12m15s,含新增 `ParticipantApiTest` 6 例;既有 `AttributesApiTest` 因 bootstrap 补种角色改为过滤 kind!=role);`gradle :api:bootRun`(test profile,随机端口)启动成功;web `npx tsc --noEmit` / `npm run format:check` / `npm test`(139 文件 1590 用例) / `node --test scripts/visual-lint.test.mjs` 全绿;`npm run ratio` 14.21≥8 PASS。
+- **§9 决策落地**:R1 取 name 为 role key(补种遇同名词表跳过并 warn);R2 活动显示名按 workspace 内 `display_name` 唯一匹配,解析不了跳过(skip);R3 角色被引用由既有 FK 拦 409(未做 0422 §6.8 删除保留快照);R4 沿用 `GlobalExceptionHandler` 通用 code;R5 后端 `RoleDto` 只回 `{roleId,key}`,中文显示在前端 `t.roles`;R6 启动 `ApplicationReadyEvent` 幂等回填;R7 自动路径无 actor 不记 qa。
+- **未做/缺口**:无反向探针(Jacoco 门禁沿用既有;未临时改阈值);e2e 未在开发阶段跑(归 QA Runner);仅手工测试后验收。

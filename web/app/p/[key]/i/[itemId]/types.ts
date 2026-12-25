@@ -288,6 +288,11 @@ export const activityLabel: Record<string, string> = {
 
   auto_rescheduled: "依赖联动平移", // YPJ-212(spec 0416):old/new = 平移前后日期区间
 
+  // spec 0424(YPJ-657):参与者增删(old/new = 成员显示名(roleKey))
+  participant_added: "参与者新增",
+
+  participant_removed: "参与者移出",
+
   dependency_removed: "依赖移除", // old = 对方编号 YPJ-N
 
   // spec 0274(YPJ-419):里程碑/发布挂摘,old/new = 名称
@@ -334,6 +339,21 @@ export type AttachmentDto = {
 export type AttachmentUploaded = AttachmentDto & { uploadUrl: string };
 
 /** YPJ-580 S3(spec 0344):详情页首屏聚合响应(`include` 未请求的段缺省不出现) */
+export type Participant = {
+  participantId: string;
+  memberId: string;
+  memberName: string;
+  roleId: string;
+  roleKey: string;
+  source: string;
+  addedAt: string;
+};
+
+export type RoleLite = {
+  roleId: string;
+  key: string;
+};
+
 export type ItemDetail = {
   item: Item;
   comments?: CommentDto[];
@@ -351,6 +371,7 @@ export type ItemDetail = {
     items: Item[];
     groupId?: string | null;
   };
+  participants?: Participant[];
 };
 
 /** YPJ-580 S3(spec 0344):聚合里的子条目段 = 项目全量票的 6 字段投影(客户端筛直接子/编号直达/子树处置) */

@@ -444,6 +444,20 @@ data class ItemRelation(
     val createdAt: Instant = Instant.now(),
 )
 
+/** spec 0424(YPJ-657):票参与者(人 × 工作角色);软移出保留历史,owner 仍在 item.assignee。 */
+@Table("item_participant")
+data class ItemParticipant(
+    @Id val id: Long? = null,
+    val objectId: UUID = UUID.randomUUID(),
+    val itemObjectId: UUID,
+    val memberObjectId: UUID,
+    val roleObjectId: UUID,
+    val source: String,
+    val addedAt: Instant = Instant.now(),
+    val removedAt: Instant? = null,
+    val createdByObjectId: UUID? = null,
+)
+
 /** V9:成员收藏的项目(跨浏览器/重装持久)。 */
 @Table("favorite")
 data class Favorite(

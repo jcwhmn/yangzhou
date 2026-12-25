@@ -88,6 +88,8 @@ import {
   type AttrRow,
   type SearchHit,
   type ItemDetail,
+  type Participant,
+  type RoleLite,
   UUID_RE,
 } from "./types";
 import { RequirementsDialog } from "./components/RequirementsDialog";
@@ -125,7 +127,7 @@ function fmtOffsetMin(m: number): string {
 
 /** YPJ-580 S3(spec 0344):首屏一次带回的段——~item 本体 + 8 段,页面自己的 4 条请求里的第一条 */
 const DETAIL_INCLUDE =
-  "comments,attachments,checklist,dependencies,time,release,subitems,nav";
+  "comments,attachments,checklist,dependencies,time,release,subitems,nav,participants";
 
 export default function ItemDetailPage() {
   const { key, itemId: paramId } = useParams<{ key: string; itemId: string }>();
@@ -188,6 +190,8 @@ export default function ItemDetailPage() {
   const [statuses, setStatuses] = useState<Status[]>([]);
 
   const [attributes, setAttributes] = useState<Attribute[]>([]);
+
+  const [roles, setRoles] = useState<RoleLite[]>([]);
 
   // YPJ-322(spec 0269 b):项目级在用标签计数，下拉在用优先排序
   const [labelUsage, setLabelUsage] = useState<Record<string, number>>({});
@@ -375,7 +379,7 @@ export default function ItemDetailPage() {
   const load = useCallback(async () => {
     if (!itemId) return;
 
-    const [detailRes, feas, acts, meta] = await Promise.all([
+    const [detailRes, feas, acts, meta, roleList] = await Promise.all([
       api<ItemDetail>(`/api/items/${itemId}/detail?include=${DETAIL_INCLUDE}`),
 
       api<Feasibility>(`/api/items/${itemId}/feasibility`),
@@ -389,6 +393,7 @@ export default function ItemDetailPage() {
             setTimeout(() => res(getProjectMeta(key, { fresh: true })), 1000),
           ),
       ), // CI 冷 JVM 偶发连接重置(status -1),延迟重试,否则落成空项目级数据
+      api<RoleLite[]>(`/api/projects/${key}/roles`).catch(() => []),
     ]);
 
     const project = meta.project;
@@ -429,6 +434,7 @@ export default function ItemDetailPage() {
     );
     setStartOffsetMin(project.defaultStartOffsetMinutes ?? 0);
     setAttributes(meta.attributes);
+    setRoles(roleList);
     setLabelUsage(
       Object.fromEntries(meta.labels.map((l) => [l.name, l.count])),
     );
@@ -444,6 +450,22 @@ export default function ItemDetailPage() {
   useEffect(() => {
     load().catch((e) => setError(e.message));
   }, [load]);
+
+  const saveParticipants = useCallback(
+    async (entries: { memberId: string; roleKey: string }[]) => {
+      const fresh = await api<Participant[]>(
+        `/api/items/${itemId}/participants`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ participants: entries }),
+        },
+      );
+      setDetail((prev) =>
+        prev ? { ...prev, data: { ...prev.data, participants: fresh } } : prev,
+      );
+    },
+    [itemId],
+  );
 
   // YPJ-488(spec 0341):活动日志刷新——整页 re-fetch,失败走既有 error 通道
   const reloadActivity = useCallback(async () => {
@@ -1414,6 +1436,17 @@ export default function ItemDetailPage() {
             labelUsage,
           )}
           onSaveLabels={saveLabels}
+          participants={
+            detail?.forItem === itemId ? (detail.data.participants ?? []) : []
+          }
+          roles={roles}
+          members={[...memberNames.entries()].map(
+            ([memberId, displayName]) => ({
+              memberId,
+              displayName,
+            }),
+          )}
+          onSaveParticipants={saveParticipants}
           depCount={deps?.length ?? null}
           depBlockedCount={deps?.filter((d) => !d.final).length ?? null}
           onGoDependencies={() =>
