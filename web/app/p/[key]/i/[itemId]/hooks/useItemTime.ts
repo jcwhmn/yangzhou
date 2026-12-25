@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 
 import { t } from "@/lib/texts";
 
-import type { TimeEntry, SuggestedEntry } from "../types";
+import type { ItemPhaseDurations, SuggestedEntry, TimeLog } from "../types";
 
 import { PREFETCH_WAIT } from "./prefetch";
 
@@ -14,13 +14,16 @@ export function useItemTime(
   setError: (msg: string) => void,
   reloadItem: () => Promise<void>,
   /** YPJ-580 S3(spec 0344):聚合首屏带入的工时(未到传 PREFETCH_WAIT,undefined = 自己拉) */
-  initial?:
-    { entries: TimeEntry[]; totalMinutes: number } | typeof PREFETCH_WAIT,
+  initial?: TimeLog | typeof PREFETCH_WAIT,
+  /** YPJ-661(spec 0423):票状态变化时重拉阶段历时 */
+  statusKey?: string,
 ) {
-  const [timeLog, setTimeLog] = useState<{
-    entries: TimeEntry[];
-    totalMinutes: number;
-  } | null>(null);
+  const [timeLog, setTimeLog] = useState<TimeLog | null>(null);
+
+  const [phaseDurations, setPhaseDurations] =
+    useState<ItemPhaseDurations | null>(null);
+
+  const [phaseError, setPhaseError] = useState(false);
 
   const [manualMinutes, setManualMinutes] = useState("");
 
@@ -32,12 +35,27 @@ export function useItemTime(
 
   const reloadTimeLog = useCallback(async () => {
     if (!itemId) return;
-    await api<{ entries: TimeEntry[]; totalMinutes: number }>(
-      `/api/items/${itemId}/time-entries`,
-    )
+    await api<TimeLog>(`/api/items/${itemId}/time-entries`)
       .then(setTimeLog)
       .catch(() => {});
   }, [itemId]);
+
+  const reloadPhaseDurations = useCallback(async () => {
+    if (!itemId) return;
+    try {
+      setPhaseDurations(
+        await api<ItemPhaseDurations>(`/api/items/${itemId}/phase-durations`),
+      );
+      setPhaseError(false);
+    } catch {
+      setPhaseError(true);
+    }
+  }, [itemId]);
+
+  useEffect(() => {
+    if (!itemId) return;
+    void reloadPhaseDurations();
+  }, [itemId, statusKey, reloadPhaseDurations]);
 
   useEffect(() => {
     if (initial === PREFETCH_WAIT) return;
@@ -46,9 +64,7 @@ export function useItemTime(
       return;
     }
     if (!itemId) return;
-    api<{ entries: TimeEntry[]; totalMinutes: number }>(
-      `/api/items/${itemId}/time-entries`,
-    )
+    api<TimeLog>(`/api/items/${itemId}/time-entries`)
       .then(setTimeLog)
       .catch(() => {});
   }, [itemId, initial]);
@@ -194,7 +210,10 @@ export function useItemTime(
 
   return {
     timeLog,
+    phaseDurations,
+    phaseError,
     reloadTimeLog,
+    reloadPhaseDurations,
     manualMinutes,
     setManualMinutes,
     manualNote,

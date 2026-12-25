@@ -229,6 +229,48 @@ export type SuggestedEntry = {
   note: string;
 };
 
+/** YPJ-661(spec 0423):工时三口径(分支跨度/人时/阶段历时)。 */
+export type TimeLog = {
+  entries: TimeEntry[];
+  totalMinutes: number;
+  humanMinutes: number;
+  branchSpanMinutes: number;
+};
+
+export type PhaseSegment = {
+  statusId: string;
+  statusName: string;
+  statusType: string;
+  enteredAt: string;
+  exitedAt: string | null;
+  durationSeconds: number;
+  ongoing: boolean;
+};
+
+export type StatusDuration = {
+  statusId: string;
+  statusName: string;
+  statusType: string;
+  totalSeconds: number;
+  visitCount: number;
+  openCount: number;
+  avgSeconds: number;
+};
+
+export type ItemPhaseDurations = {
+  itemId: string;
+  asOf: string;
+  totalSeconds: number;
+  phases: PhaseSegment[];
+  byStatus: StatusDuration[];
+};
+
+export type ProjectPhaseDurations = {
+  projectKey: string;
+  asOf: string;
+  statuses: StatusDuration[];
+};
+
 export const activityLabel: Record<string, string> = {
   created: "创建",
 
@@ -340,7 +382,7 @@ export type ItemDetail = {
   attachments?: AttachmentDto[];
   checklist?: Checklist;
   dependencies?: { dependencies: Dep[]; blocked: boolean };
-  time?: { entries: TimeEntry[]; totalMinutes: number };
+  time?: TimeLog;
   release?: {
     releaseId: string | null;
     releases: { releaseId: string; name: string; status: string }[];
