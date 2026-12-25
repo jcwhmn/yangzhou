@@ -24,8 +24,8 @@ class AttributesApiTest : AbstractApiTest() {
                 .expectBody(String::class.java)
                 .returnResult()
                 .responseBody!!
-        val attrs = json.readTree(list)
-        assertEquals(2, attrs.size())
+        val attrs = json.readTree(list).filter { it["kind"].asText() != "role" } // spec 0424:bootstrap 补种 6 默认工作角色
+        assertEquals(2, attrs.size)
         assertTrue(attrs.any { it["name"].asText() == "Java" && it["kind"].asText() == "skill" && it["leveled"].asBoolean() })
         assertTrue(attrs.any { it["name"].asText() == "后端" && !it["leveled"].asBoolean() })
     }
@@ -80,6 +80,6 @@ class AttributesApiTest : AbstractApiTest() {
                     .returnResult()
                     .responseBody!!,
             )
-        assertEquals(true, list[0]["leveled"].asBoolean())
+        assertEquals(true, list.first { it["name"].asText() == "前端" }["leveled"].asBoolean())
     }
 }

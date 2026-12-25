@@ -39,8 +39,9 @@ class AuthServiceUnitTest {
     private val projects = mockk<yangzhou.persistence.repository.ProjectRepository>(relaxed = true)
     private val projectMembers = mockk<yangzhou.persistence.repository.ProjectMemberRepository>(relaxed = true)
     private val rateLimiter = mockk<RateLimiter>(relaxed = true)
+    private val attributeService = mockk<yangzhou.api.business.attribute.AttributeService>(relaxed = true)
     private val service =
-        AuthService(members, workspaces, workspaceService, encoder, jwt, memberRoles, memberTokens, invites, projects, projectMembers, rateLimiter, java.time.Clock.systemUTC())
+        AuthService(members, workspaces, workspaceService, encoder, jwt, memberRoles, memberTokens, invites, projects, projectMembers, rateLimiter, java.time.Clock.systemUTC(), attributeService)
 
     private val me =
         Member(

@@ -6,6 +6,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import yangzhou.api.business.attribute.AttributeService
 import yangzhou.api.business.workspace.WorkspaceService
 import yangzhou.api.error.ConflictException
 import yangzhou.api.error.GoneException
@@ -38,6 +39,7 @@ class AuthService(
     private val projectMembers: yangzhou.persistence.repository.ProjectMemberRepository,
     private val rateLimiter: RateLimiter,
     private val clock: java.time.Clock,
+    private val attributeService: AttributeService,
 ) {
     companion object {
         /** YPJ-450(spec 0284 §3.5):用户名不存在时对固定 dummy hash 跑一次 BCrypt 消除时序差;强度与 SecurityConfig bean 同为默认 10。 */
@@ -61,6 +63,7 @@ class AuthService(
         workspaces.lockBootstrap()
         if (members.count() > 0) throw ConflictException("已初始化,请直接登录")
         val workspace = workspaceService.ensureDefault()
+        attributeService.ensureDefaultRoles(workspace.objectId!!) // spec 0424:新 workspace 补种默认工作角色
         val member =
             members.save(
                 Member(

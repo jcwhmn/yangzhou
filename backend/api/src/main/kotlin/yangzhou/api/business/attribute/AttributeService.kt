@@ -10,6 +10,7 @@ import yangzhou.api.error.ConflictException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.AttributeDefinition
 import yangzhou.persistence.repository.AttributeDefinitionRepository
+import yangzhou.persistence.repository.ProjectRepository
 import java.util.UUID
 
 /** 属性词表(kind × leveled,workspace 级;ADR-0003)。 */
@@ -18,6 +19,7 @@ class AttributeService(
     private val definitions: AttributeDefinitionRepository,
     private val workspaceService: WorkspaceService,
     private val itemLabels: yangzhou.persistence.repository.ItemLabelRepository,
+    private val projects: ProjectRepository,
 ) {
     data class AttributeDto(
         val attributeId: UUID,
@@ -28,6 +30,40 @@ class AttributeService(
         val categoryName: String? = null,
         val usageCount: Long? = null, // YPJ-322(spec 0269):仅 kind=label 填(item_label 计数);其余恒 null
     )
+
+    /** spec 0424(YPJ-657):工作角色词表项。 */
+    data class RoleDto(
+        val roleId: UUID,
+        val key: String,
+    )
+
+    companion object {
+        private val log = org.slf4j.LoggerFactory.getLogger(AttributeService::class.java)
+        val DEFAULT_ROLES = listOf("developer", "frontend", "backend", "qa", "reviewer", "po")
+    }
+
+    /** spec 0424:幂等补种 6 个默认角色(同名非 role 属性存在时跳过,不覆盖既有词表)。 */
+    @Transactional
+    fun ensureDefaultRoles(workspaceObjectId: UUID) {
+        val existing = definitions.findByWorkspaceObjectId(workspaceObjectId).associateBy { it.name }
+        DEFAULT_ROLES.forEach { name ->
+            val found = existing[name]
+            when {
+                found == null -> definitions.save(AttributeDefinition(workspaceObjectId = workspaceObjectId, name = name, kind = "role", leveled = false))
+                found.kind != "role" -> log.warn("默认角色 {} 与既有属性 kind={} 同名,跳过补种", name, found.kind)
+            }
+        }
+    }
+
+    /** spec 0424:项目所属 workspace 的工作角色词表(id 序 = 补种顺序在前)。 */
+    @Transactional
+    fun roles(projectKey: String): List<RoleDto> {
+        val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
+        ensureDefaultRoles(project.workspaceObjectId)
+        return definitions.findByWorkspaceObjectIdAndKind(project.workspaceObjectId, "role")
+            .sortedBy { it.id }
+            .map { RoleDto(it.objectId, it.name) }
+    }
 
     @Transactional
     fun create(
@@ -126,8 +162,8 @@ class AttributeService(
     }
 
     private fun validateKind(kind: String) {
-        if (kind !in setOf("skill", "label", "category", "custom")) {
-            throw BadRequestException("kind 只能是 skill、label、category 或 custom")
+        if (kind !in setOf("skill", "label", "category", "custom", "role")) {
+            throw BadRequestException("kind 只能是 skill、label、category、custom 或 role")
         }
     }
 

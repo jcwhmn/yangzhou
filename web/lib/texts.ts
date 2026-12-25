@@ -499,6 +499,26 @@ export const t = {
     // spec 0280(YPJ-425):右栏依赖摘要行(点击跳依赖+清单 tab)
     dependencies: "依赖",
     depSummary: (n: number, m: number) => `依赖 ${n}${m > 0 ? `(⛔${m})` : ""}`,
+    // spec 0424(YPJ-657):票详情参与人区
+    participants: "参与人",
+    participantsEdit: "编辑",
+    participantsSave: "保存",
+    participantsCancel: "取消",
+    participantsEmpty: "暂无参与人",
+    participantAdd: "+ 添加",
+    participantRemove: "移出",
+    participantMember: "成员",
+    participantMemberPlaceholder: "选择成员",
+    participantRole: "角色",
+    participantRolePlaceholder: "选择角色",
+    participantIncomplete: "请选择成员和角色",
+    participantDuplicate: "参与者重复",
+    participantSaveFailed: "保存失败",
+    participantSource: {
+      manual: "手动",
+      workflow: "工作流",
+      derived: "派生",
+    } as Record<string, string>,
   },
   groupTypes: {
     title: "分组类型管理",
@@ -1151,6 +1171,14 @@ export const t = {
   },
 
   // YPJ-648(spec 0394):模板管理 UI + Slash 模板命令
+  roles: {
+    developer: "开发",
+    frontend: "前端",
+    backend: "后端",
+    qa: "QA",
+    reviewer: "评审",
+    po: "产品",
+  } as Record<string, string>,
   templates: {
     commandPrefix: "模板:",
     title: "内容模板",
@@ -1170,3 +1198,8 @@ export const t = {
     loadFailed: "模板加载失败",
   },
 };
+
+/** spec 0424(YPJ-657):工作角色显示名(内置映射,未命中回退 key 原文)。 */
+export function roleLabel(key: string): string {
+  return t.roles[key] ?? key;
+}

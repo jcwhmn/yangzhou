@@ -28,6 +28,7 @@ import yangzhou.persistence.ItemGroupMember
 import yangzhou.persistence.ItemGroupMemberHistory
 import yangzhou.persistence.ItemGroupType
 import yangzhou.persistence.ItemLabel
+import yangzhou.persistence.ItemParticipant
 import yangzhou.persistence.ItemRelation
 import yangzhou.persistence.ItemStatusHistory
 import yangzhou.persistence.ItemType
@@ -124,6 +125,9 @@ interface ItemStatusHistoryRepository : CrudRepository<ItemStatusHistory, Long> 
     /** YPJ-132(spec 0171):批量取生命周期派生用迁移行;created_at+id 排序与 forProject 同序(序即破并列序)。 */
     fun findByItemObjectIdInOrderByCreatedAtAscIdAsc(item_object_ids: Collection<UUID>): List<ItemStatusHistory>
 
+    /** spec 0424(YPJ-657):该票是否曾进入过指定状态集合(首次进 ACTIVE 判定)。 */
+    fun existsByItemObjectIdAndToStatusObjectIdIn(itemObjectId: UUID, toStatusObjectIds: Collection<UUID>): Boolean
+
     /** YPJ-575(spec 0339):completedAt 下推;0377(YPJ-635)当前轮口径——仅当**末条迁移**(任意目标)就是迁入 FINAL 才返回,与 LifecycleTimes.completedAt 逐字等价。 */
     @Query(
         """SELECT h.item_object_id AS item_object_id, h.created_at AS completed_at
@@ -204,6 +208,73 @@ interface AttributeDefinitionRepository : CrudRepository<AttributeDefinition, Lo
     ): Boolean
 
     fun findByWorkspaceObjectIdAndParentObjectIdIsNullOrderByKindAscIdAsc(workspaceObjectId: UUID): List<AttributeDefinition>
+
+    fun findByWorkspaceObjectIdAndKind(workspaceObjectId: UUID, kind: String): List<AttributeDefinition>
+
+    fun findByWorkspaceObjectIdAndKindAndName(workspaceObjectId: UUID, kind: String, name: String): AttributeDefinition?
+}
+
+/** spec 0424(YPJ-657):票参与者。回填查询为幂等 INSERT ... WHERE NOT EXISTS(含软移出)。 */
+interface ItemParticipantRepository : CrudRepository<ItemParticipant, Long> {
+    fun findByItemObjectIdAndRemovedAtIsNullOrderByAddedAtAscIdAsc(itemObjectId: UUID): List<ItemParticipant>
+
+    fun existsByItemObjectIdAndMemberObjectIdAndRoleObjectIdAndRemovedAtIsNull(
+        itemObjectId: UUID,
+        memberObjectId: UUID,
+        roleObjectId: UUID,
+    ): Boolean
+
+    @Modifying
+    @Query(
+        """INSERT INTO item_participant (object_id, item_object_id, member_object_id, role_object_id, source, added_at, removed_at, created_by_object_id)
+            SELECT gen_random_uuid(), i.object_id, i.assignee_object_id, r.object_id, 'derived', now(), null, null
+            FROM item i
+            JOIN project p ON p.object_id = i.project_object_id
+            JOIN attribute_definition r ON r.workspace_object_id = p.workspace_object_id AND r.kind = 'role' AND r.name = 'developer'
+            WHERE i.assignee_object_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM item_participant ip
+                              WHERE ip.item_object_id = i.object_id AND ip.member_object_id = i.assignee_object_id AND ip.role_object_id = r.object_id)""",
+    )
+    fun backfillFromAssignee(): Int
+
+    @Modifying
+    @Query(
+        """WITH dedup AS (
+            SELECT DISTINCT i.object_id AS item_oid, m.object_id AS member_oid, r.object_id AS role_oid
+            FROM item_activity a
+            JOIN item i ON i.object_id = a.item_object_id
+            JOIN project p ON p.object_id = i.project_object_id
+            JOIN attribute_definition r ON r.workspace_object_id = p.workspace_object_id AND r.kind = 'role' AND r.name = 'developer'
+            JOIN member m ON m.workspace_object_id = p.workspace_object_id
+             AND ((a.kind = 'claimed' AND m.object_id = a.actor_member_object_id)
+               OR (a.kind IN ('assigned', 'reassigned') AND m.display_name = a.new_value
+                   AND (SELECT COUNT(*) FROM member m2 WHERE m2.workspace_object_id = p.workspace_object_id AND m2.display_name = a.new_value) = 1))
+            WHERE a.kind IN ('assigned', 'reassigned', 'claimed')
+        )
+        INSERT INTO item_participant (object_id, item_object_id, member_object_id, role_object_id, source, added_at, removed_at, created_by_object_id)
+        SELECT gen_random_uuid(), d.item_oid, d.member_oid, d.role_oid, 'derived', now(), null, null
+        FROM dedup d
+        WHERE NOT EXISTS (SELECT 1 FROM item_participant ip
+                          WHERE ip.item_object_id = d.item_oid AND ip.member_object_id = d.member_oid AND ip.role_object_id = d.role_oid)""",
+    )
+    fun backfillFromActivity(): Int
+
+    @Modifying
+    @Query(
+        """WITH dedup AS (
+            SELECT DISTINCT i.object_id AS item_oid, t.member_object_id AS member_oid, r.object_id AS role_oid
+            FROM time_entry t
+            JOIN item i ON i.object_id = t.item_object_id
+            JOIN project p ON p.object_id = i.project_object_id
+            JOIN attribute_definition r ON r.workspace_object_id = p.workspace_object_id AND r.kind = 'role' AND r.name = 'developer'
+        )
+        INSERT INTO item_participant (object_id, item_object_id, member_object_id, role_object_id, source, added_at, removed_at, created_by_object_id)
+        SELECT gen_random_uuid(), d.item_oid, d.member_oid, d.role_oid, 'derived', now(), null, null
+        FROM dedup d
+        WHERE NOT EXISTS (SELECT 1 FROM item_participant ip
+                          WHERE ip.item_object_id = d.item_oid AND ip.member_object_id = d.member_oid AND ip.role_object_id = d.role_oid)""",
+    )
+    fun backfillFromTimeEntries(): Int
 }
 
 interface CapabilityRepository : CrudRepository<Capability, Long> {

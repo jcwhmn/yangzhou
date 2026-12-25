@@ -8818,3 +8818,50 @@ Authorization: Bearer {{token}}
 > {%
     client.assert(response.status === 200 || response.status === 204, "预期 2xx,实际 " + response.status);
 %}
+
+### 工作角色词表(YPJ-657/spec 0424;默认 6 角色)
+GET {{host}}/api/projects/{{pkey}}/roles
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    const keys = response.body.map(r => r.key);
+    ["developer","frontend","backend","qa","reviewer","po"].forEach(k =>
+      client.assert(keys.includes(k), "角色缺省应含 " + k));
+%}
+
+### 替换参与者(全集;memberId1 均已在项目池)
+PUT {{host}}/api/items/{{itemId}}/participants
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "participants": [ { "memberId": "{{memberId1}}", "roleKey": "developer" } ]
+}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.length === 1, "参与者应为 1");
+    client.assert(response.body[0].roleKey === "developer", "roleKey 应为 developer");
+%}
+
+### 读取参与者(active 列表)
+GET {{host}}/api/items/{{itemId}}/participants
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.length === 1, "应为 1 行 active 参与者");
+%}
+
+### 清空参与者(全部软移出)
+PUT {{host}}/api/items/{{itemId}}/participants
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "participants": [] }
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.length === 0, "清空后应为空");
+%}

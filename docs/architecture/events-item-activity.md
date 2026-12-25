@@ -6,7 +6,7 @@
 
 ## 一、现状机制(勘察实据,2026-12-06)
 
-- 表:`item_activity`(V9 建,V13/V14/V16/V40/V71/V76/V78/V81/V83/V91 扩 kind 白名单)。
+- 表:`item_activity`(V9 建,V13/V14/V16/V40/V71/V76/V78/V81/V83/V91 扩 kind 白名单;V117 增 participant_added/participant_removed)。
 - 列:`item_object_id` · `kind`(CHECK 白名单)· `old_value` / `new_value`(**纯字符串**,语义按 kind 各自约定)· `actor_member_object_id`(空 = 系统)· `created_at`。
 - 端点:`GET /api/items/{itemId}/activity` → `List<{objectId,kind,oldValue,newValue,actorMemberId,createdAt}>`(DESC)。
 - 渲染:`ActivityTab.tsx` → `时间 · 操作人 · activityLabel[kind] · old → new`;kind 中文标签表在 `web/app/p/[key]/i/[itemId]/types.ts` §`activityLabel`。
@@ -56,6 +56,8 @@
 | `dependency_removed` | 依赖移除 | `DependencyService.remove` | 对方编号 `KEY-N` → null | 删依赖(同上;编号解析不了则跳过留痕) |
 | `milestone_changed` | 里程碑变更 | `MilestoneService.setGateItems` | 里程碑名(移出)→ null / null → 里程碑名(加入) | 里程碑全量替换按差集逐 item 留痕,同集合重放零行(spec 0274) |
 | `release_changed` | 发布变更 | `ReleaseService.setMembership` | 原 release 名 → null(摘)/ null → 新 release 名(挂) | item 挂/摘 release;幂等与 409 路径零行(spec 0274) |
+| `participant_added` | 参与者新增 | `ParticipantService.replace` / `materializeOnStatusChange` | null → `成员显示名(roleKey)` | 人工 PUT 新增或工作流物化(首次进 ACTIVE→developer;进 QA→qa);幂等零行(spec 0424) |
+| `participant_removed` | 参与者移出 | `ParticipantService.replace` | `成员显示名(roleKey)` → null | 人工 PUT 全集缺省 → 软移出(removed_at 非空,行保留)(spec 0424) |
 
 ## 四、缺口目录(该记而没记)
 
