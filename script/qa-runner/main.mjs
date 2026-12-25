@@ -13,6 +13,7 @@ import { waitUnlocked } from "./lock.mjs";
 import { notify } from "./notify.mjs";
 import { run } from "./proc.mjs";
 import { alreadyDone, buildQueue, pickRunnable, recordEnvFailure } from "./queue.mjs";
+import { appendRecord, failureList, newRecord } from "./record.mjs";
 import { acquireLock, releaseLock } from "./singleton.mjs";
 import { bumpAnomaly, cachedSteps, loadState, markDone, markStep, saveState } from "./state.mjs";
 import { resetTestDb, runApiHttp, runE2e } from "./verify.mjs";
@@ -137,8 +138,24 @@ async function pickNext(api, cfg, state, selfName, attempted) {
   return pickRunnable(rows, state, attempted);
 }
 
-async function runOne({ api, cfg, state, row, me, statusId }) {
-  const runDir = path.join(cfg.runsDir, `${stamp()}-${row.number}`);
+async function runOne(args) {
+  const rec = newRecord({ ticket: args.row.number, run: stamp(), rework: args.row.rework });
+  try {
+    return await runOneInner({ ...args, rec });
+  } catch (e) {
+    rec.failures.push(`error: ${String(e?.message ?? e).slice(0, 200)}`);
+    throw e;
+  } finally {
+    try {
+      appendRecord(args.cfg.runsDir, rec);
+    } catch (e) {
+      qerr(`${args.row.number} 留痕写入失败:${e.message ?? e}`);
+    }
+  }
+}
+
+async function runOneInner({ api, cfg, state, row, me, statusId, rec }) {
+  const runDir = path.join(cfg.runsDir, `${rec.run}-${row.number}`);
   mkdirSync(runDir, { recursive: true });
   const relDir = path.relative(cfg.repoRoot, runDir).replace(/\\/g, "/");
   const log = (msg) => {
@@ -146,11 +163,12 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
     appendFileSync(path.join(runDir, "run.log"), `${new Date().toISOString()} ${msg}\n`);
   };
   const done = (action) => {
+    rec.verdict = action;
     markDone(state, { itemId: row.itemId, entryAt: row.entryAt, runDir: relDir, action });
     saveState(cfg.runsDir, state);
   };
   // YPJ-547(spec 0318):主循环 catch 需要日志出口与标记 —— 异常可能发生在本函数内部任意处
-  Object.assign(row, { log, relDir, done });
+  Object.assign(row, { log, relDir, done, rec });
 
   log(`开始(返工=${row.rework} branch=${row.branch ?? "无"})`);
 
@@ -176,6 +194,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   if (fresh.status !== QA) {
     await api.comment(row.itemId, `[QA Runner] 票已离开 QA(${fresh.status}),运行中止。`);
     log("票已离开 QA,中止");
+    rec.verdict = "aborted";
     return;
   }
 
@@ -196,9 +215,11 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
     return;
   }
   const sha = await headSha(cfg.repoRoot);
+  rec.headSha = sha;
   log(`分支就绪 ${row.branch}@${sha}`);
   // YPJ-530(spec 0317):同 headSha 已绿阶段不重跑(rework 从失败点续跑;sha 变自动作废)
   const steps = cachedSteps(state, row.itemId, sha);
+  const buildStart = Date.now();
   const stepLog = (name) => log(`${name} 同 sha 已绿,跳过`);
   const mark = (step, value) => {
     markStep(state, row.itemId, sha, step, value);
@@ -232,6 +253,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
           number: row.number, branch: row.branch, sha, verdict: "return-dev", e2e: null, apiHttp: null,
           runRelDir: relDir, extra: build.detail,
         }));
+        rec.failures.push("build: 编译/构建错");
         await sendBack(api, cfg, row, IN_PROGRESS, "编译/构建错");
         return done("build-fault");
       }
@@ -241,6 +263,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
     mark("build", true);
   }
   writeFileSync(path.join(runDir, "build.log"), "ok");
+  rec.buildMs = Date.now() - buildStart;
 
   // D:验证清单
   const plan = parseChecklist(fresh.description);
@@ -249,6 +272,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
     await sendBack(api, cfg, row, IN_PROGRESS, "缺「## 验证清单」段落");
     return done("anomaly-noplan");
   }
+  rec.checklist = { e2e: plan.e2e ?? null, apiHttp: Boolean(plan.apiHttp) };
   log(`清单 ${JSON.stringify(plan)}`);
 
   // E:执行(e2e 与 api.http 独立,任红仍跑另一项以聚合信息)
@@ -261,10 +285,12 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   if (apiHttp) stepLog("api.http");
   if (plan.e2e && !e2e) {
     log(`跑 e2e(${plan.e2e})`);
+    const e2eStart = Date.now();
     e2e = await runE2e({
       repoRoot: cfg.repoRoot, spec: plan.e2e, frontPort: cfg.e2eFrontPort,
       outDir: runDir, timeoutMs: cfg.timeouts.e2e, workers: cfg.e2eWorkers,
     });
+    rec.e2eMs = Date.now() - e2eStart;
     writeFileSync(path.join(runDir, "e2e.stdout.log"), e2e.raw + "\n" + e2e.stderr);
     if (e2e.lockConflict) {
       await alertEnv(api, cfg, row, me, "e2e 抢锁冲突", e2e.stderr || e2e.raw);
@@ -311,6 +337,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
   log(`判定 ${action}`);
 
   if (action === ACTION.returnDev) {
+    rec.failures = failureList({ e2e, apiHttp });
     await api.comment(row.itemId, failureComment({
       number: row.number, branch: row.branch, sha, verdict: "return-dev", e2e, apiHttp, runRelDir: relDir,
       extra: e2e?.ok === false ? e2e.stderr || e2e.raw : apiHttp?.ok === false ? apiHttp.stderr : null,
@@ -371,6 +398,7 @@ async function runOne({ api, cfg, state, row, me, statusId }) {
  * 同一票同类连续达 ANOMALY_LIMIT → 回派 In Progress(不继续循环)。
  */
 async function recordAnomaly({ api, cfg, state, row, log, relDir, done }, { step, detail }) {
+  row.rec?.failures.push(`anomaly: ${step}: ${String(detail ?? "").slice(0, 200)}`);
   log(`动作失败:${step} ${detail}`);
   try {
     await api.comment(row.itemId, anomalyComment({ number: row.number, step, detail, runRelDir: relDir }));
@@ -430,6 +458,11 @@ async function assignTo(api, cfg, row, target, label) {
 
 /** F5:环境故障——comment + 不改状态不改指派 + 通知用户;并记入 attempted 退避(YPJ-528:1/3/9 分钟,耗尽才拉黑)。 */
 async function alertEnv(api, cfg, row, me, title, detail) {
+  if (row.rec) {
+    row.rec.env = true;
+    row.rec.verdict = "alert-env";
+    row.rec.failures.push(`env: ${title}`);
+  }
   const rec = recordEnvFailure(attempted, row.itemId); // spec 0299/0315:全部环境故障出口记账
   const retry = rec.nextAt === null
     ? `重试耗尽(${rec.attempts} 次),本进程不再跑该票`
