@@ -499,6 +499,26 @@ export const t = {
     // spec 0280(YPJ-425):右栏依赖摘要行(点击跳依赖+清单 tab)
     dependencies: "依赖",
     depSummary: (n: number, m: number) => `依赖 ${n}${m > 0 ? `(⛔${m})` : ""}`,
+    // spec 0424(YPJ-657):票详情参与人区
+    participants: "参与人",
+    participantsEdit: "编辑",
+    participantsSave: "保存",
+    participantsCancel: "取消",
+    participantsEmpty: "暂无参与人",
+    participantAdd: "+ 添加",
+    participantRemove: "移出",
+    participantMember: "成员",
+    participantMemberPlaceholder: "选择成员",
+    participantRole: "角色",
+    participantRolePlaceholder: "选择角色",
+    participantIncomplete: "请选择成员和角色",
+    participantDuplicate: "参与者重复",
+    participantSaveFailed: "保存失败",
+    participantSource: {
+      manual: "手动",
+      workflow: "工作流",
+      derived: "派生",
+    } as Record<string, string>,
   },
   groupTypes: {
     title: "分组类型管理",
@@ -643,10 +663,25 @@ export const t = {
     minutes: "总时长",
     entries: "条目数",
     section: "工时",
+    human: "人时",
+    branchSpan: "分支跨度",
+    humanHint: "手动计时/补录 · 归记录人",
+    branchSpanHint: "分支自动段 · 单段封顶 120min",
+    phaseDuration: "阶段历时",
+    phaseCurrent: "当前",
+    phaseFailure: "阶段历时加载失败",
+    phaseEmpty: "暂无阶段历时",
+    phaseStatusCol: "状态",
+    phaseTotalCol: "累计",
+    phaseCountCol: "次数",
+    phaseAvgCol: "平均",
+    phaseOpenCol: "进行中",
+    humanTotal: "人时合计",
+    branchSpanTotal: "分支跨度合计",
     running: "计时中…",
     start: "开始计时",
     stop: "停止",
-    addManual: "补录",
+    addManual: "补录人时",
     minutesLabel: "分钟",
     noteLabel: "备注(可选)",
     save: "保存",
@@ -672,6 +707,16 @@ export const t = {
     logSuggestion: "落账",
     fmt: (m: number) =>
       m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`,
+    fmtDur: (seconds: number) => {
+      const totalMin = Math.floor(seconds / 60);
+      if (totalMin < 60) return `${totalMin}m`;
+      const hours = Math.floor(totalMin / 60);
+      const mins = totalMin % 60;
+      if (hours < 24) return mins ? `${hours}h ${mins}m` : `${hours}h`;
+      const days = Math.floor(hours / 24);
+      const restHours = hours % 24;
+      return restHours ? `${days}d ${restHours}h` : `${days}d`;
+    },
   },
   activity: {
     /** YPJ-653(spec 0410):描述历史恢复的入口文案——恢复的是「这次修改之前」的内容(oldValue),故不写「版本」 */
@@ -1126,6 +1171,14 @@ export const t = {
   },
 
   // YPJ-648(spec 0394):模板管理 UI + Slash 模板命令
+  roles: {
+    developer: "开发",
+    frontend: "前端",
+    backend: "后端",
+    qa: "QA",
+    reviewer: "评审",
+    po: "产品",
+  } as Record<string, string>,
   templates: {
     commandPrefix: "模板:",
     title: "内容模板",
@@ -1145,3 +1198,8 @@ export const t = {
     loadFailed: "模板加载失败",
   },
 };
+
+/** spec 0424(YPJ-657):工作角色显示名(内置映射,未命中回退 key 原文)。 */
+export function roleLabel(key: string): string {
+  return t.roles[key] ?? key;
+}

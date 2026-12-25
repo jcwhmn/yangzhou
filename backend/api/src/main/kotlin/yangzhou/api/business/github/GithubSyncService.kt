@@ -38,6 +38,7 @@ class GithubSyncService(
     private val projectMembers: yangzhou.api.business.projectmember.ProjectMemberService,
     private val notificationService: yangzhou.api.business.notification.NotificationService,
     private val itemService: yangzhou.api.business.item.ItemService, // YPJ-553:转 ACTIVE 联动祖先(单一实现在 ItemService)
+    private val participantService: yangzhou.api.business.participant.ParticipantService, // spec 0424
     private val gateway: VcsGateway,
     private val activityEvents: yangzhou.api.business.time.WorkActivityEventService,
 ) {
@@ -252,6 +253,7 @@ class GithubSyncService(
             return
         }
         val saved = items.save(item.copy(statusObjectId = target.objectId, closeReason = closeReason, closeNote = null))
+        participantService.materializeOnStatusChange(itemObjectId, projectObjectId, saved.assigneeObjectId, current?.objectId, target, null)
         logActivity(itemObjectId, current?.name, "${target.name}($event $detail)")
         historyRepo.save(
             ItemStatusHistory(

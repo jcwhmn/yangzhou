@@ -64,6 +64,10 @@ function setup(over: Partial<Props> = {}) {
     onEditCloseReason: vi.fn(),
     labelVocab: [],
     onSaveLabels: vi.fn(async () => {}),
+    participants: [],
+    roles: [],
+    members: [],
+    onSaveParticipants: vi.fn(async () => {}),
     depCount: 0,
     depBlockedCount: 0,
     onGoDependencies: vi.fn(),
@@ -100,7 +104,12 @@ function setup(over: Partial<Props> = {}) {
     saving: false,
     sprintHint: "",
     feasibility: feasibility(),
-    timeLog: { entries: [], totalMinutes: 0 },
+    timeLog: {
+      entries: [],
+      totalMinutes: 0,
+      humanMinutes: 0,
+      branchSpanMinutes: 0,
+    },
     onGoTimelog: vi.fn(),
     ...over,
   };
@@ -311,9 +320,11 @@ describe("ItemSidebar", () => {
           entry({ timeEntryId: "te2", minutes: 30 }),
         ],
         totalMinutes: 42,
+        humanMinutes: 42,
+        branchSpanMinutes: 0,
       },
     });
-    expect(screen.getByText("42m")).toBeTruthy();
+    expect(screen.getByText(`人时 42m · 分支跨度 0m`)).toBeTruthy();
     expect(screen.getByText(`${t.time.running} 12m`)).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", { name: t.sidebar.timelogDetail }),

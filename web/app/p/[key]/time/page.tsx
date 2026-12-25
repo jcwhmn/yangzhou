@@ -8,6 +8,11 @@ import {
   CardHeader,
   Skeleton,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
   Typography,
 } from "@mui/material";
 import dynamic from "next/dynamic";
@@ -33,6 +38,8 @@ type MemberSummary = {
   displayName: string;
   totalMinutes: number;
   entryCount: number;
+  humanMinutes: number;
+  branchSpanMinutes: number;
 };
 
 type TypeMinutes = {
@@ -40,11 +47,15 @@ type TypeMinutes = {
   typeName: string;
   minutes: number;
   entryCount: number;
+  humanMinutes: number;
+  branchSpanMinutes: number;
 };
 
 type DayMinutes = {
   date: string;
   minutes: number;
+  humanMinutes: number;
+  branchSpanMinutes: number;
 };
 
 type TimeReport = {
@@ -53,10 +64,28 @@ type TimeReport = {
   byDay: DayMinutes[];
 };
 
-/** V8-S4 项目工时按人聚合 + YPJ-179(spec 0124)报表三图;录入入口在 item 详情。 */
+type StatusDuration = {
+  statusId: string;
+  statusName: string;
+  statusType: string;
+  totalSeconds: number;
+  visitCount: number;
+  openCount: number;
+  avgSeconds: number;
+};
+
+type ProjectPhaseDurations = {
+  projectKey: string;
+  asOf: string;
+  statuses: StatusDuration[];
+};
+
+/** V8-S4 项目工时按人聚合 + YPJ-179(spec 0124)报表三图;YPJ-661(spec 0423)三口径分列。 */
 export default function TimeSummaryPage() {
   const { key } = useParams<{ key: string }>();
   const [report, setReport] = useState<TimeReport | null>(null);
+  const [phase, setPhase] = useState<ProjectPhaseDurations | null>(null);
+  const [phaseError, setPhaseError] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -64,6 +93,16 @@ export default function TimeSummaryPage() {
       setReport(await api<TimeReport>(`/api/projects/${key}/time-report`));
     } catch (e) {
       setError(e instanceof Error ? e.message : t.time.failed);
+    }
+    try {
+      setPhase(
+        await api<ProjectPhaseDurations>(
+          `/api/projects/${key}/phase-durations`,
+        ),
+      );
+      setPhaseError(false);
+    } catch {
+      setPhaseError(true);
     }
   }, [key]);
 
@@ -74,10 +113,15 @@ export default function TimeSummaryPage() {
   }, [load]);
 
   const summary = report?.byMember ?? null;
-  const projectTotal = (summary ?? []).reduce(
-    (acc, m) => acc + m.totalMinutes,
+  const humanTotal = (summary ?? []).reduce(
+    (acc, m) => acc + m.humanMinutes,
     0,
   );
+  const branchTotal = (summary ?? []).reduce(
+    (acc, m) => acc + m.branchSpanMinutes,
+    0,
+  );
+  const hasMinutes = humanTotal > 0 || branchTotal > 0;
 
   return (
     <PageShell>
@@ -91,12 +135,20 @@ export default function TimeSummaryPage() {
           ← 看板
         </Button>
         <Typography variant="h5">{t.time.title(String(key))}</Typography>
-        {projectTotal > 0 && (
+        {humanTotal > 0 && (
           <Typography
             variant="h6"
             sx={{ color: "text.primary", fontWeight: 600 }}
           >
-            {t.time.total}:{t.time.fmt(projectTotal)}
+            {t.time.humanTotal}:{t.time.fmt(humanTotal)}
+          </Typography>
+        )}
+        {branchTotal > 0 && (
+          <Typography
+            variant="h6"
+            sx={{ color: "text.primary", fontWeight: 600 }}
+          >
+            {t.time.branchSpanTotal}:{t.time.fmt(branchTotal)}
           </Typography>
         )}
       </Stack>
@@ -108,7 +160,8 @@ export default function TimeSummaryPage() {
       {report !== null &&
         report.byMember.length === 0 &&
         report.byType.length === 0 &&
-        report.byDay.length === 0 && (
+        report.byDay.length === 0 &&
+        (phase?.statuses.length ?? 0) === 0 && (
           <Typography color="text.secondary">{t.time.empty}</Typography>
         )}
       <Stack spacing={1}>
@@ -122,7 +175,9 @@ export default function TimeSummaryPage() {
                   color="text.secondary"
                   sx={{ ml: "auto" }}
                 >
-                  {t.time.fmt(m.totalMinutes)} · {t.time.entries} {m.entryCount}
+                  {t.time.human} {t.time.fmt(m.humanMinutes)} ·{" "}
+                  {t.time.branchSpan} {t.time.fmt(m.branchSpanMinutes)} ·{" "}
+                  {t.time.entries} {m.entryCount}
                 </Typography>
               </Stack>
               <Box
@@ -133,12 +188,12 @@ export default function TimeSummaryPage() {
                   bgcolor: "action.hover",
                 }}
               >
-                {projectTotal > 0 && m.totalMinutes > 0 && (
+                {humanTotal > 0 && m.humanMinutes > 0 && (
                   <Box
                     sx={{
                       height: 6,
                       borderRadius: 1,
-                      width: `${Math.round((m.totalMinutes / projectTotal) * 100)}%`,
+                      width: `${Math.round((m.humanMinutes / humanTotal) * 100)}%`,
                       bgcolor: "primary.main",
                     }}
                   />
@@ -148,7 +203,7 @@ export default function TimeSummaryPage() {
           </Card>
         ))}
       </Stack>
-      {report !== null && projectTotal > 0 && (
+      {report !== null && hasMinutes && (
         <Box
           sx={{
             display: "grid",
@@ -168,8 +223,12 @@ export default function TimeSummaryPage() {
               ]}
               series={[
                 {
-                  label: t.time.minutesLabel,
-                  data: report.byMember.map((m) => m.totalMinutes),
+                  label: t.time.human,
+                  data: report.byMember.map((m) => m.humanMinutes),
+                },
+                {
+                  label: t.time.branchSpan,
+                  data: report.byMember.map((m) => m.branchSpanMinutes),
                 },
               ]}
             />
@@ -185,8 +244,12 @@ export default function TimeSummaryPage() {
               ]}
               series={[
                 {
-                  label: t.time.minutesLabel,
-                  data: report.byType.map((x) => x.minutes),
+                  label: t.time.human,
+                  data: report.byType.map((x) => x.humanMinutes),
+                },
+                {
+                  label: t.time.branchSpan,
+                  data: report.byType.map((x) => x.branchSpanMinutes),
                 },
               ]}
             />
@@ -202,8 +265,13 @@ export default function TimeSummaryPage() {
               ]}
               series={[
                 {
-                  label: t.time.minutesLabel,
-                  data: report.byDay.map((d) => d.minutes),
+                  label: t.time.human,
+                  data: report.byDay.map((d) => d.humanMinutes),
+                  showMark: false,
+                },
+                {
+                  label: t.time.branchSpan,
+                  data: report.byDay.map((d) => d.branchSpanMinutes),
                   showMark: false,
                 },
               ]}
@@ -211,6 +279,43 @@ export default function TimeSummaryPage() {
           </ChartCard>
         </Box>
       )}
+      <Card variant="outlined" sx={{ mt: 2 }}>
+        <CardHeader
+          title={
+            <Typography variant="subtitle2">{t.time.phaseDuration}</Typography>
+          }
+        />
+        <CardContent sx={{ pt: 0 }}>
+          {phaseError ? (
+            <Typography color="error">{t.time.phaseFailure}</Typography>
+          ) : !phase || phase.statuses.length === 0 ? (
+            <Typography color="text.secondary">{t.time.phaseEmpty}</Typography>
+          ) : (
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>{t.time.phaseStatusCol}</TableCell>
+                  <TableCell>{t.time.phaseTotalCol}</TableCell>
+                  <TableCell>{t.time.phaseCountCol}</TableCell>
+                  <TableCell>{t.time.phaseAvgCol}</TableCell>
+                  <TableCell>{t.time.phaseOpenCol}</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {phase.statuses.map((s) => (
+                  <TableRow key={s.statusId}>
+                    <TableCell>{s.statusName}</TableCell>
+                    <TableCell>{t.time.fmtDur(s.totalSeconds)}</TableCell>
+                    <TableCell>{s.visitCount}</TableCell>
+                    <TableCell>{t.time.fmtDur(s.avgSeconds)}</TableCell>
+                    <TableCell>{s.openCount}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </PageShell>
   );
 }

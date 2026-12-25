@@ -68,6 +68,8 @@ class TimeEntryService(
     data class ItemTimeLog(
         val entries: List<TimeEntryDto>,
         val totalMinutes: Long,
+        val humanMinutes: Long,
+        val branchSpanMinutes: Long,
     )
 
     data class MemberSummary(
@@ -75,6 +77,8 @@ class TimeEntryService(
         val displayName: String,
         val totalMinutes: Long,
         val entryCount: Int,
+        val humanMinutes: Long,
+        val branchSpanMinutes: Long,
     )
 
     /** minutes 空 = 开计时(自动停旧);minutes 非空 = 补录(不得再带 startedAt/endedAt)。 */
@@ -239,8 +243,15 @@ class TimeEntryService(
         projectGuard.requireMember(item.projectObjectId) // 行 12:工时项目内成员可作业
         val rows = timeEntries.findByItemObjectIdOrderByStartedAtDesc(item.objectId!!)
         val memberMap = members.findAllByObjectIdIn(rows.map { it.memberObjectId }.toSet()).associateBy { it.objectId }
-        val entries = rows.map { toDto(it, memberMap[it.memberObjectId]?.displayName ?: "?") }
-        return ItemTimeLog(entries = entries, totalMinutes = entries.sumOf { it.minutes })
+        val now = Instant.now()
+        val entries = rows.map { toDto(it, memberMap[it.memberObjectId]?.displayName ?: "?", now) }
+        val (human, branch) = splitMinutes(rows, now)
+        return ItemTimeLog(
+            entries = entries,
+            totalMinutes = entries.sumOf { it.minutes },
+            humanMinutes = human,
+            branchSpanMinutes = branch,
+        )
     }
 
     fun summary(projectKey: String): List<MemberSummary> {
@@ -248,14 +259,18 @@ class TimeEntryService(
         val projectItems = items.findByProjectObjectIdAndDeletedAtIsNullOrderByNumber(project.objectId!!)
         val rows = timeEntries.findByItemObjectIdIn(projectItems.mapNotNull { it.objectId })
         val memberMap = members.findAllByObjectIdIn(rows.map { it.memberObjectId }.toSet()).associateBy { it.objectId }
+        val now = Instant.now()
         return rows
             .groupBy { it.memberObjectId }
             .map { (memberId, list) ->
+                val (human, branch) = splitMinutes(list, now)
                 MemberSummary(
                     memberId = memberMap[memberId]?.objectId ?: UUID(0, 0),
                     displayName = memberMap[memberId]?.displayName ?: "?",
-                    totalMinutes = list.sumOf { minutesOf(it) },
+                    totalMinutes = list.sumOf { minutesOf(it, now) },
                     entryCount = list.size,
+                    humanMinutes = human,
+                    branchSpanMinutes = branch,
                 )
             }.sortedByDescending { it.totalMinutes }
     }
@@ -281,22 +296,26 @@ class TimeEntryService(
         val itemIds = rows.mapNotNull { it.objectId }
         val entries = if (itemIds.isEmpty()) emptyList() else timeEntries.findByItemObjectIdInAndStartedAtRange(itemIds, from, to)
         val memberMap = members.findAllByObjectIdIn(entries.map { it.memberObjectId }.toSet()).associateBy { it.objectId }
+        val now = Instant.now()
         val byMember =
             entries
                 .groupBy { it.memberObjectId }
                 .map { (memberId, list) ->
+                    val (human, branch) = splitMinutes(list, now)
                     MemberSummary(
                         memberId = memberId,
                         displayName = memberMap[memberId]?.displayName ?: "?",
-                        totalMinutes = list.sumOf { minutesOf(it) },
+                        totalMinutes = list.sumOf { minutesOf(it, now) },
                         entryCount = list.size,
+                        humanMinutes = human,
+                        branchSpanMinutes = branch,
                     )
                 }.sortedByDescending { it.totalMinutes }
         val typeNames = itemTypes.findByProjectObjectIdOrderByCreatedAt(project.objectId).associateBy({ it.typeKey }, { it.name })
         return TimeReportDto(
             byMember = byMember,
-            byType = typeBuckets(entries, rows.associate { it.objectId!! to it.type }, typeNames, Instant.now()),
-            byDay = dayBuckets(entries, Instant.now()),
+            byType = typeBuckets(entries, rows.associate { it.objectId!! to it.type }, typeNames, now),
+            byDay = dayBuckets(entries, now),
         )
     }
 
@@ -357,21 +376,45 @@ class TimeEntryService(
             now: Instant,
         ): Long = e.minutes?.toLong() ?: Duration.between(e.startedAt, e.endedAt ?: now).toMinutes()
 
+        /** spec 0423 §3.3:auto 段及其冻结副本(source_key 保留)归分支跨度,其余归人时。 */
+        fun isBranchSpan(e: TimeEntry): Boolean = e.source == "auto" || e.sourceKey != null
+
+        fun splitMinutes(
+            rows: List<TimeEntry>,
+            now: Instant,
+        ): Pair<Long, Long> {
+            var human = 0L
+            var branch = 0L
+            for (e in rows) {
+                val m = minutesOf(e, now)
+                if (isBranchSpan(e)) branch += m else human += m
+            }
+            return human to branch
+        }
+
         /** 纯映射:按 UTC startedAt 所在天聚合;首末日之间补零桶(图表连线连续)。 */
         fun dayBuckets(
             rows: List<TimeEntry>,
             now: Instant,
         ): List<DayMinutesDto> {
-            val totals = TreeMap<LocalDate, Long>()
+            val totals = TreeMap<LocalDate, DayMinutesDto>()
             for (e in rows) {
                 val day = e.startedAt.atZone(ZoneOffset.UTC).toLocalDate()
-                totals[day] = (totals[day] ?: 0L) + minutesOf(e, now)
+                val m = minutesOf(e, now)
+                val cur = totals[day] ?: DayMinutesDto(day.toString(), 0, 0, 0)
+                totals[day] =
+                    DayMinutesDto(
+                        date = cur.date,
+                        minutes = cur.minutes + m,
+                        humanMinutes = cur.humanMinutes + if (isBranchSpan(e)) 0 else m,
+                        branchSpanMinutes = cur.branchSpanMinutes + if (isBranchSpan(e)) m else 0,
+                    )
             }
             if (totals.isEmpty()) return emptyList()
             val out = mutableListOf<DayMinutesDto>()
             var d = totals.firstKey()
             while (!d.isAfter(totals.lastKey())) {
-                out += DayMinutesDto(d.toString(), totals[d] ?: 0L)
+                out += totals[d] ?: DayMinutesDto(d.toString(), 0, 0, 0)
                 d = d.plusDays(1)
             }
             return out
@@ -387,7 +430,16 @@ class TimeEntryService(
             .mapNotNull { e -> itemTypeByObjectId[e.itemObjectId]?.let { it to e } }
             .groupBy { it.first }
             .map { (typeKey, pairs) ->
-                TypeMinutesDto(typeKey, typeNames[typeKey] ?: typeKey, pairs.sumOf { minutesOf(it.second, now) }, pairs.size)
+                val list = pairs.map { it.second }
+                val (human, branch) = splitMinutes(list, now)
+                TypeMinutesDto(
+                    typeKey = typeKey,
+                    typeName = typeNames[typeKey] ?: typeKey,
+                    minutes = list.sumOf { minutesOf(it, now) },
+                    entryCount = list.size,
+                    humanMinutes = human,
+                    branchSpanMinutes = branch,
+                )
             }.sortedBy { it.typeKey }
 
         /** 纯映射:≥2 个带时间戳的 commit 才成段(单 commit 无从定义收工);无日期 commit 忽略。 */
@@ -450,18 +502,17 @@ class TimeEntryService(
     private fun toDto(
         e: TimeEntry,
         memberName: String,
+        now: Instant = Instant.now(),
     ) = TimeEntryDto(
         timeEntryId = e.objectId,
         itemId = items.findByObjectId(e.itemObjectId)?.objectId ?: UUID(0, 0),
         member = memberName,
         startedAt = e.startedAt.toString(),
         endedAt = e.endedAt?.toString(),
-        minutes = minutesOf(e),
+        minutes = minutesOf(e, now),
         note = e.note,
         source = e.source,
     )
-
-    private fun minutesOf(e: TimeEntry): Long = minutesOf(e, Instant.now())
 }
 
 data class CreateTimeEntryRequest(
@@ -482,11 +533,15 @@ data class TypeMinutesDto(
     val typeName: String,
     val minutes: Long,
     val entryCount: Int,
+    val humanMinutes: Long,
+    val branchSpanMinutes: Long,
 )
 
 data class DayMinutesDto(
     val date: String,
     val minutes: Long,
+    val humanMinutes: Long,
+    val branchSpanMinutes: Long,
 )
 
 data class TimeReportDto(

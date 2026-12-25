@@ -18,13 +18,15 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** YPJ-86 单测补齐:AttributeService 全分支(nested class 按方法分组)。 */
 class AttributeServiceUnitTest {
     private val definitions = mockk<AttributeDefinitionRepository>(relaxed = true)
     private val workspaceService = mockk<WorkspaceService>(relaxed = true)
     private val itemLabels = mockk<yangzhou.persistence.repository.ItemLabelRepository>(relaxed = true)
-    private val service = AttributeService(definitions, workspaceService, itemLabels)
+    private val projects = mockk<yangzhou.persistence.repository.ProjectRepository>(relaxed = true)
+    private val service = AttributeService(definitions, workspaceService, itemLabels, projects)
 
     private val wsId = UUID(0, 7)
 
@@ -40,6 +42,42 @@ class AttributeServiceUnitTest {
     fun setup() {
         clearMocks(definitions, workspaceService)
         every { workspaceService.required() } returns Workspace(id = 1, objectId = wsId, name = "ws")
+    }
+
+    @Nested
+    inner class Roles {
+        @Test
+        fun `ensureDefaultRoles seeds missing and skips existing role or colliding name`() {
+            val existingRole = def(1L, "developer", kind = "role")
+            val existingSkill = def(2L, "qa", kind = "skill")
+            every { definitions.findByWorkspaceObjectId(wsId) } returns listOf(existingRole, existingSkill)
+            val saved = mutableListOf<AttributeDefinition>()
+            every { definitions.save(any()) } answers {
+                saved.add(firstArg())
+                firstArg()
+            }
+            service.ensureDefaultRoles(wsId)
+            assertEquals(listOf("frontend", "backend", "reviewer", "po"), saved.map { it.name })
+            assertTrue(saved.all { it.kind == "role" && !it.leveled })
+        }
+
+        @Test
+        fun `roles endpoint lists workspace roles ordered by id`() {
+            every { projects.findByKey("CHE") } returns yangzhou.persistence.Project(id = 1, workspaceObjectId = wsId, key = "CHE", name = "CHE")
+            every { definitions.findByWorkspaceObjectId(wsId) } returns emptyList()
+            every { definitions.save(any()) } answers { firstArg() }
+            val r2 = def(20L, "qa", kind = "role")
+            val r1 = def(10L, "developer", kind = "role")
+            every { definitions.findByWorkspaceObjectIdAndKind(wsId, "role") } returns listOf(r2, r1)
+            val roles = service.roles("CHE")
+            assertEquals(listOf("developer", "qa"), roles.map { it.key })
+        }
+
+        @Test
+        fun `roles endpoint missing project 404`() {
+            every { projects.findByKey("NOPE") } returns null
+            assertFailsWith<NotFoundException> { service.roles("NOPE") }
+        }
     }
 
     @Nested

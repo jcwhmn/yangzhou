@@ -18,7 +18,17 @@ import java.util.UUID
 class AttributeController(
     private val service: AttributeService,
     private val adminGuard: yangzhou.api.guard.AdminGuard,
+    private val projectGuard: yangzhou.api.guard.ProjectGuard,
 ) {
+    /** spec 0424(YPJ-657):项目所属 workspace 的工作角色词表。 */
+    @GetMapping("/projects/{key}/roles")
+    fun roles(
+        @PathVariable key: String,
+    ): List<AttributeService.RoleDto> {
+        projectGuard.requireMember(key)
+        return service.roles(key)
+    }
+
     /** S3(YPJ-299)矩阵行 31/Q15:属性词表管理 admin only(GET 保持登录即可)。 */
     @PostMapping("/attributes")
     @ResponseStatus(HttpStatus.CREATED)

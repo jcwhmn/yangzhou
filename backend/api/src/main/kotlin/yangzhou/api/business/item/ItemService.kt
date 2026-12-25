@@ -86,6 +86,7 @@ class ItemService(
     private val groupWorkflow: yangzhou.api.business.itemgroup.GroupWorkflowService,
     private val projectGuard: yangzhou.api.guard.ProjectGuard,
     private val rescheduleService: yangzhou.api.business.dependency.RescheduleService, // YPJ-212(spec 0416)
+    private val participantService: yangzhou.api.business.participant.ParticipantService, // spec 0424
     private val clock: Clock,
 ) {
     companion object {
@@ -876,6 +877,8 @@ class ItemService(
                 }
             effects.activity(current.objectId!!, "status_changed", oldStatus?.name, status.name + reasonLabel, actorId)
             if (status.objectId != oldStatus?.objectId) {
+                // spec 0424:工作流物化(必须在本次 history 落库前判定「首次进 ACTIVE」)
+                participantService.materializeOnStatusChange(current.objectId!!, projectObjectId, current.assigneeObjectId, oldStatus?.objectId, status, actorId)
                 // YPJ-238:迁移有序行 → 新列末尾 max+1
                 repositionAtEnd(projectObjectId, current.objectId!!, status.objectId)
                 historyRepo.save(
@@ -1608,6 +1611,7 @@ class ItemService(
             val parentStatus = statuses.findByProjectObjectIdAndObjectId(projectObjectId, parent.statusObjectId)
             if (parentStatus?.statusType == StatusType.START) {
                 val saved = itemRepo.save(parent.copy(statusObjectId = activeStatus.objectId))
+                participantService.materializeOnStatusChange(saved.objectId!!, projectObjectId, saved.assigneeObjectId, parentStatus.objectId, activeStatus, actorId)
                 repositionAtEnd(projectObjectId, saved.objectId!!, activeStatus.objectId!!)
                 historyRepo.save(
                     ItemStatusHistory(

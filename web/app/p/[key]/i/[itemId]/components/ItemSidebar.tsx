@@ -20,18 +20,21 @@ import { BlockedChip } from "@/components/BlockedChip";
 import { MarkdownBody } from "@/components/MarkdownBody";
 import { SignalChip } from "@/components/Verdict";
 import { LabelsSection } from "./LabelsSection";
+import { ParticipantsSection } from "./ParticipantsSection";
 import { RelationsSection } from "./RelationsSection";
 import type { CloseReason } from "@/lib/closeReason";
 import type { EstimateScale } from "@/lib/estimate";
 import { t } from "@/lib/texts";
 import type {
   Item,
+  Participant,
+  RoleLite,
   Status,
   SprintLite,
   MilestoneLite,
   ItemTypeLite,
   Feasibility,
-  TimeEntry,
+  TimeLog,
 } from "../types";
 
 export function ItemSidebar({
@@ -77,6 +80,10 @@ export function ItemSidebar({
   feasibility,
   labelVocab,
   onSaveLabels,
+  participants,
+  roles,
+  members,
+  onSaveParticipants,
   depCount,
   depBlockedCount,
   onGoDependencies,
@@ -93,6 +100,12 @@ export function ItemSidebar({
   onEditCloseReason: () => void;
   labelVocab: string[]; // YPJ-320(spec 0197):kind=label 词表
   onSaveLabels: (names: string[]) => Promise<void>;
+  participants: Participant[];
+  roles: RoleLite[];
+  members: { memberId: string; displayName: string }[];
+  onSaveParticipants: (
+    entries: { memberId: string; roleKey: string }[],
+  ) => Promise<void>;
   /** spec 0280(YPJ-425):依赖计数摘要行;null = 加载中(显示 —) */
   depCount: number | null;
   depBlockedCount: number | null;
@@ -130,7 +143,7 @@ export function ItemSidebar({
   saving: boolean;
   sprintHint: string;
   feasibility: Feasibility | null;
-  timeLog: { entries: TimeEntry[]; totalMinutes: number } | null;
+  timeLog: TimeLog | null;
   onGoTimelog: () => void;
 }) {
   const isFinal =
@@ -244,6 +257,14 @@ export function ItemSidebar({
           )}
         </ReporterPopover>
       </Stack>
+
+      {/* spec 0424(YPJ-657):参与人(人 × 工作角色;owner 仍在负责人行) */}
+      <ParticipantsSection
+        participants={participants}
+        roles={roles}
+        members={members}
+        onSave={onSaveParticipants}
+      />
 
       {/* 计划起止(YPJ-218:父持子时间线 → 四框禁用;DateInput 段宽固定+双图标≥188px,280 栏内竖排各占满宽) */}
       <Stack spacing={1} sx={{ mt: 2 }}>
@@ -522,8 +543,8 @@ export function ItemSidebar({
       </Typography>
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
         <Typography variant="body2">
-          {timeLog && timeLog.totalMinutes > 0
-            ? t.time.fmt(timeLog.totalMinutes)
+          {timeLog
+            ? `${t.time.human} ${t.time.fmt(timeLog.humanMinutes)} · ${t.time.branchSpan} ${t.time.fmt(timeLog.branchSpanMinutes)}`
             : "—"}
         </Typography>
         {runningEntry && timeLog && (

@@ -30,7 +30,8 @@ class ItemDetailServiceUnitTest {
     private val releases = mockk<ReleaseService>(relaxed = true)
     private val groups = mockk<ItemGroupService>(relaxed = true)
 
-    private val service = ItemDetailService(items, comments, attachments, checklists, dependencies, time, releases, groups)
+    private val participants = mockk<yangzhou.api.business.participant.ParticipantService>(relaxed = true)
+    private val service = ItemDetailService(items, comments, attachments, checklists, dependencies, time, releases, groups, participants)
 
     private val key = "P"
     private val me = itemDto(UUID(0, 1), "#1", "我")

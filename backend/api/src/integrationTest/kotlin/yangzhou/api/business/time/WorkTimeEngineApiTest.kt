@@ -82,6 +82,39 @@ class WorkTimeEngineApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `工时三口径拆分 - 手动计时补录只进人时 auto 段只进分支跨度`() {
+        val itemId = setup()
+        seedBranchRef(itemId)
+        authed
+            .post()
+            .uri("/api/items/$itemId/time-entries")
+            .body(mapOf("minutes" to 60))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+        workTime.reconcileItem(java.util.UUID.fromString(itemId))
+        val log =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/items/$itemId/time-entries")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        val total = log["totalMinutes"].asLong()
+        val human = log["humanMinutes"].asLong()
+        val branch = log["branchSpanMinutes"].asLong()
+        assertEquals(60L, human)
+        assertTrue(branch > 0, "auto 段应计入分支跨度")
+        assertEquals(total, human + branch)
+        assertTrue(log["entries"].any { it["source"].asText() == "auto" })
+    }
+
+    @Test
     fun `item 进 Done 时分支区间立即收口`() {
         val itemId = setup()
         seedBranchRef(itemId)

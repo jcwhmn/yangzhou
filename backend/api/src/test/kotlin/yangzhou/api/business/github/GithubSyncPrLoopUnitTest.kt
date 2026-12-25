@@ -71,6 +71,7 @@ class GithubSyncPrLoopUnitTest {
             projectMembers,
             notificationService,
             itemService,
+            mockk<yangzhou.api.business.participant.ParticipantService>(relaxed = true),
             gateway,
             activityEvents,
         )
