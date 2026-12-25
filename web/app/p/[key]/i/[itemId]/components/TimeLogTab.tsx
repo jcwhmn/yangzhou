@@ -3,6 +3,8 @@
 import {
   Box,
   Button,
+  Card,
+  CardContent,
   Chip,
   Dialog,
   DialogActions,
@@ -16,7 +18,12 @@ import { useState } from "react";
 
 import { t } from "@/lib/texts";
 import { disputedIds } from "./timeRows";
-import { type SuggestedEntry, type TimeEntry } from "../types";
+import {
+  type ItemPhaseDurations,
+  type SuggestedEntry,
+  type TimeEntry,
+  type TimeLog,
+} from "../types";
 
 /** TimeLogTab(YPJ-251 自 page.tsx 搬出;timeLog/suggestions 群态留 page(首屏加载/跨页签存活),动作回调上行,runningEntry 派生内置) */
 export function TimeLogTab({
@@ -51,8 +58,16 @@ export function TimeLogTab({
   statusType,
 
   onActivateAndStart,
+
+  phaseDurations,
+
+  phaseError = false,
 }: {
-  timeLog: { entries: TimeEntry[]; totalMinutes: number } | null;
+  timeLog: TimeLog | null;
+
+  phaseDurations?: ItemPhaseDurations | null;
+
+  phaseError?: boolean;
 
   manualMinutes: string;
 
@@ -140,28 +155,143 @@ export function TimeLogTab({
     onStartTimer();
   };
 
+  const ongoingPhase = phaseDurations?.phases.find((p) => p.ongoing) ?? null;
+
   return (
     <Box>
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
-        <Typography variant="h6">{t.time.section}</Typography>
+      <Typography variant="h6" sx={{ mb: 1 }}>
+        {t.time.section}
+      </Typography>
 
-        {timeLog && timeLog.totalMinutes > 0 && (
-          <Typography variant="body2" color="text.secondary">
-            {t.time.fmt(timeLog.totalMinutes)}
-          </Typography>
-        )}
-
-        {runningEntry ? (
-          <Chip
-            size="small"
-            color="warning"
-            label={`${t.time.running} ${t.time.fmt(timeLog!.entries.find((e) => e.endedAt === null)!.minutes)}`}
-          />
-        ) : (
-          <Button size="small" variant="outlined" onClick={handleStart}>
-            {t.time.start}
-          </Button>
-        )}
+      <Stack
+        direction={{ xs: "column", md: "row" }}
+        spacing={1}
+        sx={{ mb: 1.5 }}
+      >
+        <Card variant="outlined" sx={{ flex: 1 }}>
+          <CardContent sx={{ py: 1.5, "&:last-child": { pb: 1.5 } }}>
+            <Typography variant="caption" color="text.secondary">
+              {t.time.human}
+            </Typography>
+            <Typography variant="h6">
+              {t.time.fmt(timeLog?.humanMinutes ?? 0)}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {t.time.humanHint}
+            </Typography>
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              sx={{ mt: 1, flexWrap: "wrap" }}
+            >
+              {runningEntry ? (
+                <Chip
+                  size="small"
+                  color="warning"
+                  label={`${t.time.running} ${t.time.fmt(runningEntry.minutes)}`}
+                />
+              ) : (
+                <Button size="small" variant="outlined" onClick={handleStart}>
+                  {t.time.start}
+                </Button>
+              )}
+              {runningEntry && (
+                <Button
+                  size="small"
+                  color="error"
+                  variant="contained"
+                  onClick={() => onStopTimer(runningEntry.timeEntryId)}
+                >
+                  {t.time.stop}
+                </Button>
+              )}
+            </Stack>
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              sx={{ mt: 1, flexWrap: "wrap" }}
+            >
+              <TextField
+                size="small"
+                label={t.time.minutesLabel}
+                type="number"
+                value={manualMinutes}
+                onChange={(e) => onManualMinutesChange(e.target.value)}
+                sx={{ width: 100 }}
+              />
+              <TextField
+                size="small"
+                label={t.time.noteLabel}
+                value={manualNote}
+                onChange={(e) => onManualNoteChange(e.target.value)}
+                sx={{ width: 180 }}
+              />
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={onAddManual}
+                disabled={!manualMinutes}
+              >
+                {t.time.addManual}
+              </Button>
+            </Stack>
+          </CardContent>
+        </Card>
+        <Card variant="outlined" sx={{ flex: 1 }}>
+          <CardContent sx={{ py: 1.5, "&:last-child": { pb: 1.5 } }}>
+            <Typography variant="caption" color="text.secondary">
+              {t.time.branchSpan}
+            </Typography>
+            <Typography variant="h6">
+              {t.time.fmt(timeLog?.branchSpanMinutes ?? 0)}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {t.time.branchSpanHint}
+            </Typography>
+          </CardContent>
+        </Card>
+        <Card variant="outlined" sx={{ flex: 1 }}>
+          <CardContent sx={{ py: 1.5, "&:last-child": { pb: 1.5 } }}>
+            <Typography variant="caption" color="text.secondary">
+              {t.time.phaseDuration}
+            </Typography>
+            {phaseError ? (
+              <Typography variant="body2" color="error">
+                {t.time.phaseFailure}
+              </Typography>
+            ) : phaseDurations ? (
+              <>
+                <Typography variant="h6">
+                  {t.time.fmtDur(phaseDurations.totalSeconds)}
+                </Typography>
+                {ongoingPhase && (
+                  <Typography variant="caption" color="text.secondary">
+                    {t.time.phaseCurrent} {ongoingPhase.statusName}{" "}
+                    {t.time.fmtDur(ongoingPhase.durationSeconds)}
+                  </Typography>
+                )}
+                <Stack spacing={0.25} sx={{ mt: 0.5 }}>
+                  {phaseDurations.byStatus.map((s) => (
+                    <Typography
+                      key={s.statusId}
+                      variant="caption"
+                      color="text.secondary"
+                    >
+                      {s.statusName} {t.time.fmtDur(s.totalSeconds)} ·{" "}
+                      {s.visitCount} {t.time.phaseCountCol}
+                    </Typography>
+                  ))}
+                </Stack>
+              </>
+            ) : (
+              <Typography variant="body2" color="text.secondary">
+                {t.time.phaseEmpty}
+              </Typography>
+            )}
+          </CardContent>
+        </Card>
       </Stack>
 
       {/* YPJ-396:非 ACTIVE 票开计时先确认迁状态 */}
@@ -189,18 +319,6 @@ export function TimeLogTab({
           </Button>
         </DialogActions>
       </Dialog>
-
-      {runningEntry && (
-        <Button
-          size="small"
-          color="error"
-          variant="contained"
-          onClick={() => onStopTimer(runningEntry.timeEntryId)}
-          sx={{ mb: 1 }}
-        >
-          {t.time.stop}
-        </Button>
-      )}
 
       {timeLog && timeLog.entries.length > 0 && (
         <Stack spacing={0.5} sx={{ mb: 1 }}>
@@ -342,43 +460,6 @@ export function TimeLogTab({
           </Button>
         </DialogActions>
       </Dialog>
-
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
-        <TextField
-          size="small"
-
-          label={t.time.minutesLabel}
-
-          type="number"
-
-          value={manualMinutes}
-
-          onChange={(e) => onManualMinutesChange(e.target.value)}
-
-          sx={{ width: 140 }}
-        />
-
-        <TextField
-          size="small"
-
-          label={t.time.noteLabel}
-
-          value={manualNote}
-
-          onChange={(e) => onManualNoteChange(e.target.value)}
-
-          sx={{ width: 220 }}
-        />
-
-        <Button
-          size="small"
-          variant="outlined"
-          onClick={onAddManual}
-          disabled={!manualMinutes}
-        >
-          {t.time.addManual}
-        </Button>
-      </Stack>
 
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
         <Button

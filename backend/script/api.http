@@ -2256,6 +2256,20 @@ Authorization: Bearer {{token}}
 
 > {% client.assert(response.status === 404, "预期 404,实际 " + response.status); %}
 
+### 阶段历时(YPJ-661/spec 0423:单票阶段段 + 按状态聚合,数据来自 status_history)
+GET {{host}}/api/items/{{itemId}}/phase-durations
+Authorization: Bearer {{token}}
+
+### 项目阶段历时(按状态聚合,排除软删票)
+GET {{host}}/api/projects/{{pkey}}/phase-durations
+Authorization: Bearer {{token}}
+
+### [预期 404] 未知项目阶段历时
+GET {{host}}/api/projects/NOPE/phase-durations
+Authorization: Bearer {{token}}
+
+> {% client.assert(response.status === 404, "预期 404,实际 " + response.status); %}
+
 ### 工时建议(V16-3:分支 commit 时间轴 → 草稿;人确认后走上方起止补录)
 GET {{host}}/api/items/{{itemId}}/time-entry-suggestions
 Authorization: Bearer {{token}}

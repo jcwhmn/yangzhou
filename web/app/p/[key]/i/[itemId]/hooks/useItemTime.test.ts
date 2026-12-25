@@ -38,7 +38,23 @@ const setup = () => {
 
 beforeEach(() => {
   apiMock.mockReset();
-  apiMock.mockResolvedValue({ entries: [entry("E1")], totalMinutes: 30 });
+  apiMock.mockImplementation(async (url) => {
+    if (String(url).endsWith("/phase-durations")) {
+      return {
+        itemId: "I1",
+        asOf: "2026-12-27T10:00:00Z",
+        totalSeconds: 0,
+        phases: [],
+        byStatus: [],
+      };
+    }
+    return {
+      entries: [entry("E1")],
+      totalMinutes: 30,
+      humanMinutes: 30,
+      branchSpanMinutes: 0,
+    };
+  });
 });
 
 describe("useItemTime", () => {
@@ -165,7 +181,23 @@ describe("useItemTime", () => {
     await waitFor(() => expect(result.current.timeLog).not.toBeNull());
 
     apiMock.mockClear();
-    apiMock.mockResolvedValue({ entries: [entry("E1")], totalMinutes: 30 });
+    apiMock.mockImplementation(async (url) => {
+      if (String(url).endsWith("/phase-durations")) {
+        return {
+          itemId: "I1",
+          asOf: "2026-12-27T10:00:00Z",
+          totalSeconds: 0,
+          phases: [],
+          byStatus: [],
+        };
+      }
+      return {
+        entries: [entry("E1")],
+        totalMinutes: 30,
+        humanMinutes: 30,
+        branchSpanMinutes: 0,
+      };
+    });
 
     await result.current.stopTimer("E1");
     await result.current.startTimer();
@@ -264,7 +296,12 @@ describe("useItemTime", () => {
 
     apiMock.mockImplementation(async (url, init) => {
       if (init?.method === "POST") return undefined;
-      return { entries: [entry("E1")], totalMinutes: 30 };
+      return {
+        entries: [entry("E1")],
+        totalMinutes: 30,
+        humanMinutes: 30,
+        branchSpanMinutes: 0,
+      };
     });
     await result.current.logSuggestion(suggestion("r1"));
 
@@ -293,5 +330,63 @@ describe("useItemTime", () => {
     await waitFor(() => expect(result.current.timeLog).not.toBeNull());
     await result.current.logSuggestion(suggestion("rx"));
     await waitFor(() => expect(result.current.suggestions).toEqual([]));
+  });
+
+  it("阶段历时:首拉落 phaseDurations,失败置 phaseError 不走全局 setError", async () => {
+    const phase = {
+      itemId: "I1",
+      asOf: "2026-12-27T10:00:00Z",
+      totalSeconds: 3600,
+      phases: [],
+      byStatus: [],
+    };
+    apiMock.mockImplementation(async (url) => {
+      if (String(url).endsWith("/phase-durations")) return phase;
+      return {
+        entries: [entry("E1")],
+        totalMinutes: 30,
+        humanMinutes: 30,
+        branchSpanMinutes: 0,
+      };
+    });
+    const ok = setup();
+    await waitFor(() =>
+      expect(ok.result.current.phaseDurations?.totalSeconds).toBe(3600),
+    );
+    expect(ok.result.current.phaseError).toBe(false);
+
+    apiMock.mockImplementation(async (url) => {
+      if (String(url).endsWith("/phase-durations")) throw new Error("炸");
+      return {
+        entries: [entry("E1")],
+        totalMinutes: 30,
+        humanMinutes: 30,
+        branchSpanMinutes: 0,
+      };
+    });
+    const bad = setup();
+    await waitFor(() => expect(bad.result.current.phaseError).toBe(true));
+    expect(bad.setError).not.toHaveBeenCalled();
+  });
+
+  it("阶段历时:票状态变化重拉", async () => {
+    const setError = vi.fn();
+    const noop = vi.fn(async () => {});
+    const hook = renderHook(
+      ({ status }) => useItemTime("I1", setError, noop, undefined, status),
+      { initialProps: { status: "To Do" } },
+    );
+    await waitFor(() => expect(hook.result.current.timeLog).not.toBeNull());
+    const before = apiMock.mock.calls.filter(([u]) =>
+      String(u).endsWith("/phase-durations"),
+    ).length;
+    hook.rerender({ status: "QA" });
+    await waitFor(() =>
+      expect(
+        apiMock.mock.calls.filter(([u]) =>
+          String(u).endsWith("/phase-durations"),
+        ).length,
+      ).toBe(before + 1),
+    );
   });
 });

@@ -89,6 +89,8 @@ describe("TimeLogTab", () => {
           }),
         ],
         totalMinutes: 75,
+        humanMinutes: 75,
+        branchSpanMinutes: 0,
       },
     });
     expect(screen.getByText("1h 15m")).toBeTruthy();
@@ -102,6 +104,8 @@ describe("TimeLogTab", () => {
       timeLog: {
         entries: [entry({ endedAt: null, minutes: 12 })],
         totalMinutes: 12,
+        humanMinutes: 12,
+        branchSpanMinutes: 0,
       },
     });
     expect(screen.getByText(`${t.time.running} 12m`)).toBeTruthy();
@@ -204,6 +208,8 @@ describe("TimeLogTab", () => {
       timeLog: {
         entries: [entry({ source: "auto" }), entry({ timeEntryId: "te2" })],
         totalMinutes: 60,
+        humanMinutes: 30,
+        branchSpanMinutes: 30,
       },
     });
     expect(screen.getByText(t.time.sourceAuto)).toBeTruthy();
@@ -215,6 +221,8 @@ describe("TimeLogTab", () => {
       timeLog: {
         entries: [entry({ source: "auto" }), entry({ timeEntryId: "te2" })],
         totalMinutes: 60,
+        humanMinutes: 30,
+        branchSpanMinutes: 30,
       },
     });
     const confirms = screen.getAllByRole("button", { name: t.time.confirm });
@@ -230,11 +238,13 @@ describe("TimeLogTab", () => {
       timeLog: {
         entries: [entry({ note: "评审" })],
         totalMinutes: 30,
+        humanMinutes: 30,
+        branchSpanMinutes: 0,
       },
     });
     fireEvent.click(screen.getByRole("button", { name: t.time.edit }));
-    // 页面有两个"分钟"输入(行内编辑在前,补录在后),取行内那个
-    const minutes = screen.getAllByLabelText(t.time.minutesLabel)[0];
+    // 页面有两个"分钟"输入(补录在人时卡片在前,行内编辑在后),取行内那个
+    const minutes = screen.getAllByLabelText(t.time.minutesLabel)[1];
     expect((minutes as HTMLInputElement).value).toBe("30");
     fireEvent.change(minutes, { target: { value: "45" } });
     fireEvent.click(screen.getByRole("button", { name: t.time.save }));
@@ -246,10 +256,15 @@ describe("TimeLogTab", () => {
 
   it("TL14:修正非法分钟(0)——就地报错不回调", () => {
     const { props } = setup({
-      timeLog: { entries: [entry()], totalMinutes: 30 },
+      timeLog: {
+        entries: [entry()],
+        totalMinutes: 30,
+        humanMinutes: 30,
+        branchSpanMinutes: 0,
+      },
     });
     fireEvent.click(screen.getByRole("button", { name: t.time.edit }));
-    fireEvent.change(screen.getAllByLabelText(t.time.minutesLabel)[0], {
+    fireEvent.change(screen.getAllByLabelText(t.time.minutesLabel)[1], {
       target: { value: "0" },
     });
     fireEvent.click(screen.getByRole("button", { name: t.time.save }));
@@ -259,7 +274,12 @@ describe("TimeLogTab", () => {
 
   it("TL15:删除——弹窗取消零回调,确认回调 onDeleteEntry", async () => {
     const { props } = setup({
-      timeLog: { entries: [entry()], totalMinutes: 30 },
+      timeLog: {
+        entries: [entry()],
+        totalMinutes: 30,
+        humanMinutes: 30,
+        branchSpanMinutes: 0,
+      },
     });
     const dialogBtn = (name: string) =>
       within(screen.getByRole("dialog")).getByRole("button", { name });
@@ -284,17 +304,124 @@ describe("TimeLogTab", () => {
         endedAt: "2026-11-20T11:15:00",
       }),
     ];
-    setup({ timeLog: { entries, totalMinutes: 90 } });
+    setup({
+      timeLog: {
+        entries,
+        totalMinutes: 90,
+        humanMinutes: 60,
+        branchSpanMinutes: 30,
+      },
+    });
     expect(screen.getByText(t.time.disputed)).toBeTruthy();
     expect(screen.getByText(`ⓘ ${t.time.disputedTip}`)).toBeTruthy();
   });
 
   it("TL17:running 行——只有停止,无确认/修正/删除", () => {
     setup({
-      timeLog: { entries: [entry({ endedAt: null })], totalMinutes: 12 },
+      timeLog: {
+        entries: [entry({ endedAt: null })],
+        totalMinutes: 12,
+        humanMinutes: 12,
+        branchSpanMinutes: 0,
+      },
     });
     expect(screen.queryByRole("button", { name: t.time.confirm })).toBeNull();
     expect(screen.queryByRole("button", { name: t.time.edit })).toBeNull();
     expect(screen.queryByRole("button", { name: t.time.delete })).toBeNull();
+  });
+
+  // YPJ-661(spec 0423):三口径分列 + 阶段历时 + 局部失败
+  it("TL18:三口径分列——人时/分支跨度各自显示,不出现混合合计", () => {
+    setup({
+      timeLog: {
+        entries: [
+          entry({ minutes: 30 }),
+          entry({
+            timeEntryId: "te2",
+            source: "auto",
+            minutes: 120,
+            startedAt: "2026-11-20T12:00:00",
+            endedAt: "2026-11-20T14:00:00",
+          }),
+        ],
+        totalMinutes: 150,
+        humanMinutes: 30,
+        branchSpanMinutes: 120,
+      },
+    });
+    expect(screen.getByText(t.time.human)).toBeTruthy();
+    expect(screen.getByText(t.time.branchSpan)).toBeTruthy();
+    expect(screen.getByText(t.time.phaseDuration)).toBeTruthy();
+    expect(screen.getAllByText("30m").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("2h 0m").length).toBeGreaterThan(0);
+    expect(screen.queryByText("2h 30m")).toBeNull();
+  });
+
+  it("TL19:阶段历时——总时长/当前开放段/按状态小表", () => {
+    setup({
+      phaseDurations: {
+        itemId: "I1",
+        asOf: "2026-12-27T10:00:00Z",
+        totalSeconds: 8100,
+        phases: [
+          {
+            statusId: "s1",
+            statusName: "To Do",
+            statusType: "START",
+            enteredAt: "2026-12-27T07:00:00Z",
+            exitedAt: "2026-12-27T08:00:00Z",
+            durationSeconds: 3600,
+            ongoing: false,
+          },
+          {
+            statusId: "s2",
+            statusName: "QA",
+            statusType: "ACTIVE",
+            enteredAt: "2026-12-27T08:00:00Z",
+            exitedAt: null,
+            durationSeconds: 4500,
+            ongoing: true,
+          },
+        ],
+        byStatus: [
+          {
+            statusId: "s1",
+            statusName: "To Do",
+            statusType: "START",
+            totalSeconds: 3600,
+            visitCount: 1,
+            openCount: 0,
+            avgSeconds: 3600,
+          },
+          {
+            statusId: "s2",
+            statusName: "QA",
+            statusType: "ACTIVE",
+            totalSeconds: 4500,
+            visitCount: 2,
+            openCount: 1,
+            avgSeconds: 2250,
+          },
+        ],
+      },
+    });
+    expect(screen.getByText("2h 15m")).toBeTruthy();
+    expect(screen.getByText(/当前 QA 1h 15m/)).toBeTruthy();
+    expect(screen.getByText(/QA 1h 15m · 2 次数/)).toBeTruthy();
+  });
+
+  it("TL20:阶段加载失败——局部提示,人时/分支跨度仍显示", () => {
+    setup({
+      timeLog: {
+        entries: [entry()],
+        totalMinutes: 30,
+        humanMinutes: 30,
+        branchSpanMinutes: 0,
+      },
+      phaseError: true,
+    });
+    expect(screen.getByText(t.time.phaseFailure)).toBeTruthy();
+    expect(screen.getAllByText("30m").length).toBeGreaterThan(0);
+    expect(screen.getByText(t.time.human)).toBeTruthy();
   });
 });

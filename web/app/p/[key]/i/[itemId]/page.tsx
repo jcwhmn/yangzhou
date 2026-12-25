@@ -504,6 +504,8 @@ export default function ItemDetailPage() {
 
   const {
     timeLog,
+    phaseDurations,
+    phaseError,
     manualMinutes,
     setManualMinutes,
     manualNote,
@@ -517,7 +519,13 @@ export default function ItemDetailPage() {
     deleteEntry,
     loadSuggestions,
     logSuggestion,
-  } = useItemTime(itemId, setError, flushAndLoad, d?.time ?? PREFETCH_WAIT);
+  } = useItemTime(
+    itemId,
+    setError,
+    flushAndLoad,
+    d?.time ?? PREFETCH_WAIT,
+    item?.status,
+  );
 
   // YPJ-396:计时只允许 In Progress 票——非 ACTIVE 确认后迁 ACTIVE(position 最小)再开计时
   const itemStatusType = item
@@ -1370,6 +1378,8 @@ export default function ItemDetailPage() {
               onLogSuggestion={logSuggestion}
               statusType={itemStatusType}
               onActivateAndStart={activateAndStartTimer}
+              phaseDurations={phaseDurations}
+              phaseError={phaseError}
             />
           )}
 

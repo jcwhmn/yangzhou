@@ -31,7 +31,7 @@ import type {
   MilestoneLite,
   ItemTypeLite,
   Feasibility,
-  TimeEntry,
+  TimeLog,
 } from "../types";
 
 export function ItemSidebar({
@@ -130,7 +130,7 @@ export function ItemSidebar({
   saving: boolean;
   sprintHint: string;
   feasibility: Feasibility | null;
-  timeLog: { entries: TimeEntry[]; totalMinutes: number } | null;
+  timeLog: TimeLog | null;
   onGoTimelog: () => void;
 }) {
   const isFinal =
@@ -522,8 +522,8 @@ export function ItemSidebar({
       </Typography>
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
         <Typography variant="body2">
-          {timeLog && timeLog.totalMinutes > 0
-            ? t.time.fmt(timeLog.totalMinutes)
+          {timeLog
+            ? `${t.time.human} ${t.time.fmt(timeLog.humanMinutes)} · ${t.time.branchSpan} ${t.time.fmt(timeLog.branchSpanMinutes)}`
             : "—"}
         </Typography>
         {runningEntry && timeLog && (

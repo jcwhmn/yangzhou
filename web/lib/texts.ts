@@ -643,10 +643,25 @@ export const t = {
     minutes: "总时长",
     entries: "条目数",
     section: "工时",
+    human: "人时",
+    branchSpan: "分支跨度",
+    humanHint: "手动计时/补录 · 归记录人",
+    branchSpanHint: "分支自动段 · 单段封顶 120min",
+    phaseDuration: "阶段历时",
+    phaseCurrent: "当前",
+    phaseFailure: "阶段历时加载失败",
+    phaseEmpty: "暂无阶段历时",
+    phaseStatusCol: "状态",
+    phaseTotalCol: "累计",
+    phaseCountCol: "次数",
+    phaseAvgCol: "平均",
+    phaseOpenCol: "进行中",
+    humanTotal: "人时合计",
+    branchSpanTotal: "分支跨度合计",
     running: "计时中…",
     start: "开始计时",
     stop: "停止",
-    addManual: "补录",
+    addManual: "补录人时",
     minutesLabel: "分钟",
     noteLabel: "备注(可选)",
     save: "保存",
@@ -672,6 +687,16 @@ export const t = {
     logSuggestion: "落账",
     fmt: (m: number) =>
       m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`,
+    fmtDur: (seconds: number) => {
+      const totalMin = Math.floor(seconds / 60);
+      if (totalMin < 60) return `${totalMin}m`;
+      const hours = Math.floor(totalMin / 60);
+      const mins = totalMin % 60;
+      if (hours < 24) return mins ? `${hours}h ${mins}m` : `${hours}h`;
+      const days = Math.floor(hours / 24);
+      const restHours = hours % 24;
+      return restHours ? `${days}d ${restHours}h` : `${days}d`;
+    },
   },
   activity: {
     /** YPJ-653(spec 0410):描述历史恢复的入口文案——恢复的是「这次修改之前」的内容(oldValue),故不写「版本」 */

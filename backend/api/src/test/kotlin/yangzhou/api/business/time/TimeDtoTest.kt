@@ -40,9 +40,13 @@ class TimeDtoTest {
         val x = TimeEntryService.ItemTimeLog(
             entries = emptyList(),
             totalMinutes = 7L,
+            humanMinutes = 5L,
+            branchSpanMinutes = 2L,
         )
         assertEquals(0, x.entries.size)
         assertEquals(7L, x.totalMinutes)
+        assertEquals(5L, x.humanMinutes)
+        assertEquals(2L, x.branchSpanMinutes)
     }
 
     @Test
@@ -52,11 +56,15 @@ class TimeDtoTest {
             displayName = "s",
             totalMinutes = 7L,
             entryCount = 7,
+            humanMinutes = 5L,
+            branchSpanMinutes = 2L,
         )
         assertEquals(sampleId, x.memberId)
         assertEquals("s", x.displayName)
         assertEquals(7L, x.totalMinutes)
         assertEquals(7, x.entryCount)
+        assertEquals(5L, x.humanMinutes)
+        assertEquals(2L, x.branchSpanMinutes)
     }
 
     @Test
@@ -137,11 +145,15 @@ class TimeDtoTest {
             typeName = "s",
             minutes = 7L,
             entryCount = 7,
+            humanMinutes = 5L,
+            branchSpanMinutes = 2L,
         )
         assertEquals("s", x.typeKey)
         assertEquals("s", x.typeName)
         assertEquals(7L, x.minutes)
         assertEquals(7, x.entryCount)
+        assertEquals(5L, x.humanMinutes)
+        assertEquals(2L, x.branchSpanMinutes)
     }
 
     @Test
@@ -149,9 +161,13 @@ class TimeDtoTest {
         val x = DayMinutesDto(
             date = "s",
             minutes = 7L,
+            humanMinutes = 5L,
+            branchSpanMinutes = 2L,
         )
         assertEquals("s", x.date)
         assertEquals(7L, x.minutes)
+        assertEquals(5L, x.humanMinutes)
+        assertEquals(2L, x.branchSpanMinutes)
     }
 
     @Test

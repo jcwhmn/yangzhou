@@ -51,12 +51,17 @@ describe("聚合首屏 initial", () => {
   });
 
   it("useItemTime:initial 种入且零请求", async () => {
-    const time = { entries: [], totalMinutes: 42 };
+    const time = {
+      entries: [],
+      totalMinutes: 42,
+      humanMinutes: 42,
+      branchSpanMinutes: 0,
+    };
     const { result } = renderHook(() =>
       useItemTime("I1", setError, noop, time),
     );
     await waitFor(() => expect(result.current.timeLog?.totalMinutes).toBe(42));
-    expect(apiMock).not.toHaveBeenCalled();
+    expect(apiMock).not.toHaveBeenCalledWith("/api/items/I1/time-entries");
   });
 
   it("useItemDependencies:initial 种入(含 blocked)且零请求", async () => {
