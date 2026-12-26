@@ -1,0 +1,116 @@
+// spec 0422(YPJ-658):提名闭环三条主路径——提名→接受 / 提名→拒绝 / 提名→认领作废。
+// 被提名者用独立浏览器会话(邀请注册即登录,invite-register.spec 同款);数据准备全走 API。
+import { expect, test, type Page } from "@playwright/test";
+import { apiCall, apiCreateItem, patchContext } from "./support/helpers";
+import { test as projectTest } from "./support/fixtures";
+
+type Invite = { inviteId: string; url: string };
+
+/** 邀请注册一个项目内成员,返回其已登录页面(独立会话)。 */
+async function newNomineeSession(
+  browser: import("@playwright/test").Browser,
+  projectKey: string,
+  displayName: string,
+): Promise<Page> {
+  const invite = await apiCall<Invite>(
+    "POST",
+    `/api/projects/${projectKey}/invites`,
+    {},
+  );
+  const ctx = await browser.newContext();
+  await patchContext(ctx);
+  const nominee = await ctx.newPage();
+  await nominee.goto(`/register#token=${invite.url.split("token=")[1]}`);
+  await nominee.getByLabel(/用户名/).fill(`nom-${displayName}`);
+  await nominee.getByLabel(/密码/).fill("secret123");
+  await nominee.getByLabel("显示名").fill(displayName);
+  await nominee.getByRole("button", { name: "注册并加入项目" }).click();
+  await expect(nominee).toHaveURL(/\/$|\/p\//);
+  return nominee;
+}
+
+async function nominateFromDetail(
+  page: Page,
+  projectKey: string,
+  itemId: string,
+  displayName: string,
+  roleLabel: string,
+) {
+  await page.goto(`/p/${projectKey}/i/${itemId}`);
+  const section = page.getByTestId("nomination-section");
+  await section.getByRole("button", { name: "提名" }).click();
+  await section.getByRole("combobox", { name: "被提名人" }).click();
+  await section.getByRole("option", { name: displayName }).click();
+  await section.getByRole("combobox", { name: "角色" }).click();
+  await section.getByRole("option", { name: roleLabel }).click();
+  await section.getByRole("button", { name: "发送提名" }).click();
+  await expect(section.getByText(`等待 ${displayName} 回复`)).toBeVisible();
+}
+
+projectTest("提名→接受:被提名者通知中心接受,提名行消失", async ({
+  page,
+  browser,
+  projectKey,
+}) => {
+  const itemId = await apiCreateItem(projectKey, "提名接受票");
+  const nominee = await newNomineeSession(browser, projectKey, "被提人甲");
+  await nominateFromDetail(page, projectKey, itemId, "被提人甲", "QA");
+
+  // 被提名者通知中心:提名邀请卡片 + 接受
+  await nominee.goto("/notifications");
+  await expect(nominee.getByText("提名邀请").first()).toBeVisible();
+  await nominee.getByTestId("nomination-accept").click();
+  // 接受后回执:卡片按钮消失(标记已读/刷新)
+  await expect(nominee.getByTestId("nomination-accept")).toHaveCount(0);
+
+  // 提名者视角:pending 行消失
+  await page.reload();
+  await expect(
+    page.getByTestId("nomination-section").getByText("等待 被提人甲 回复"),
+  ).toHaveCount(0);
+  await nominee.context().close();
+});
+
+projectTest("提名→拒绝:被提名者拒绝,票面提名行消失", async ({
+  page,
+  browser,
+  projectKey,
+}) => {
+  const itemId = await apiCreateItem(projectKey, "提名拒绝票");
+  const nominee = await newNomineeSession(browser, projectKey, "被提人乙");
+  await nominateFromDetail(page, projectKey, itemId, "被提人乙", "QA");
+
+  await nominee.goto("/notifications");
+  await expect(nominee.getByText("提名邀请").first()).toBeVisible();
+  await nominee.getByTestId("nomination-decline").click();
+  await expect(nominee.getByTestId("nomination-decline")).toHaveCount(0);
+
+  await page.reload();
+  await expect(
+    page.getByTestId("nomination-section").getByText("等待 被提人乙 回复"),
+  ).toHaveCount(0);
+  await nominee.context().close();
+});
+
+projectTest("提名→认领作废:他人认领后 pending 提名自动作废", async ({
+  page,
+  browser,
+  projectKey,
+}) => {
+  const itemId = await apiCreateItem(projectKey, "认领作废票");
+  const nominee = await newNomineeSession(browser, projectKey, "认领人丙");
+  await nominateFromDetail(page, projectKey, itemId, "认领人丙", "QA");
+
+  // 被提名者自己认领(空票 assign 自己 = 认领)→ pending 提名 cancelled(reason=claimed)
+  await nominee.goto(`/p/${projectKey}/i/${itemId}`);
+  await nominee.getByText("分配", { exact: true }).click();
+  await nominee.getByRole("button", { name: "分配给我" }).click();
+  await expect(nominee.getByText("👤 认领人丙")).toBeVisible();
+
+  // 提名者视角:pending 行消失
+  await page.reload();
+  await expect(
+    page.getByTestId("nomination-section").getByText("等待 认领人丙 回复"),
+  ).toHaveCount(0);
+  await nominee.context().close();
+});

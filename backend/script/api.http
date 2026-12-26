@@ -8865,3 +8865,185 @@ Content-Type: application/json
     client.assert(response.status === 200, "预期 200,实际 " + response.status);
     client.assert(response.body.length === 0, "清空后应为空");
 %}
+
+### ============================ YPJ-658 提名闭环(spec 0422) ============================
+
+### 建提名(target=participant,默认 48h 过期)
+POST {{host}}/api/items/{{itemId}}/nominations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nomineeMemberId": "{{memberId1}}", "roleKey": "qa", "target": "participant", "message": "这批 e2e 需要人看" }
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.status === "pending", "应为 pending");
+    client.assert(response.body.roleKey === "qa", "roleKey 应为 qa");
+    client.global.set("nominationId", response.body.nominationId);
+%}
+
+### 重复提名幂等(同 item+nominee+role 返回原提名)
+POST {{host}}/api/items/{{itemId}}/nominations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nomineeMemberId": "{{memberId1}}", "roleKey": "qa", "target": "participant" }
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.nominationId === client.global.get("nominationId"), "应返回原提名 id");
+%}
+
+### 票面 pending 列表(徽标用)
+GET {{host}}/api/items/{{itemId}}/nominations?status=pending
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.length >= 1, "应至少一条 pending");
+%}
+
+### 项目级 pending 列表(看板徽标用)
+GET {{host}}/api/projects/{{pkey}}/nominations?status=pending
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.some(n => n.nominationId === client.global.get("nominationId")), "应含刚建的提名");
+%}
+
+### 我的 pending(nominee 视角)
+GET {{host}}/api/nominations?mine=nominee&status=pending
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+%}
+
+### 接受提名(target=participant → upsert 参与者;owner 目标 → 写 assignee)
+POST {{host}}/api/nominations/{{nominationId}}/accept
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "note": "接过来了" }
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.status === "accepted", "应为 accepted");
+%}
+
+### 重复接受幂等(并发双 accept,败者 200 幂等返回)
+POST {{host}}/api/nominations/{{nominationId}}/accept
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+> {%
+    client.assert(response.status === 200, "幂等预期 200,实际 " + response.status);
+%}
+
+### 建提名 → 拒绝
+POST {{host}}/api/items/{{itemId}}/nominations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nomineeMemberId": "{{memberId1}}", "roleKey": "reviewer", "target": "participant" }
+
+> {%
+    client.global.set("nominationId2", response.body.nominationId);
+%}
+
+### 拒绝提名(附言)
+POST {{host}}/api/nominations/{{nominationId2}}/decline
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "note": "这周排不开" }
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.status === "declined", "应为 declined");
+%}
+
+### 非 pending 再动 → 409 NOMINATION_NOT_PENDING
+POST {{host}}/api/nominations/{{nominationId2}}/accept
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+> {%
+    client.assert(response.status === 409, "预期 409,实际 " + response.status);
+    client.assert(response.body.message.includes("NOMINATION_NOT_PENDING"), "应含 NOMINATION_NOT_PENDING");
+%}
+
+### 建提名 → 撤回
+POST {{host}}/api/items/{{itemId}}/nominations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nomineeMemberId": "{{memberId1}}", "roleKey": "po", "target": "participant" }
+
+> {%
+    client.global.set("nominationId3", response.body.nominationId);
+%}
+
+### 撤回提名
+POST {{host}}/api/nominations/{{nominationId3}}/cancel
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "note": "不提了" }
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    client.assert(response.body.status === "cancelled", "应为 cancelled");
+%}
+
+### 边界:未知角色 → 400 ROLE_NOT_FOUND
+POST {{host}}/api/items/{{itemId}}/nominations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nomineeMemberId": "{{memberId1}}", "roleKey": "nope", "target": "participant" }
+
+> {%
+    client.assert(response.status === 400, "预期 400,实际 " + response.status);
+    client.assert(response.body.message.includes("ROLE_NOT_FOUND"), "应含 ROLE_NOT_FOUND");
+%}
+
+### 边界:提名 owner 到已有主的票(不声明改派)→ 409 OWNER_EXISTS
+POST {{host}}/api/items/{{itemId}}/nominations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nomineeMemberId": "{{memberId1}}", "roleKey": "developer", "target": "owner" }
+
+> {%
+    client.assert(response.status === 409, "预期 409,实际 " + response.status);
+    client.assert(response.body.message.includes("OWNER_EXISTS"), "应含 OWNER_EXISTS");
+%}
+
+### 建提名(短 TTL)→ 过期后接受 → 409 NOMINATION_EXPIRED 且状态 expired
+POST {{host}}/api/items/{{itemId}}/nominations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nomineeMemberId": "{{memberId1}}", "roleKey": "backend", "target": "participant", "expiresInHours": -1 }
+
+> {%
+    client.global.set("nominationId4", response.body.nominationId);
+%}
+
+### 过期接受
+POST {{host}}/api/nominations/{{nominationId4}}/accept
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+> {%
+    client.assert(response.status === 409, "预期 409,实际 " + response.status);
+    client.assert(response.body.message.includes("NOMINATION_EXPIRED"), "应含 NOMINATION_EXPIRED");
+%}

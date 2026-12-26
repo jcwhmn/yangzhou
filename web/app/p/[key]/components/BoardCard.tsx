@@ -88,6 +88,7 @@ function BoardCard({
   removable,
   onRemoved,
   onAssigneeChanged,
+  nominationPending,
   onUp,
   onDown,
 }: {
@@ -96,6 +97,8 @@ function BoardCard({
   removable: boolean;
   onRemoved: () => void | Promise<void>;
   onAssigneeChanged: () => void | Promise<void>;
+  /** spec 0422(YPJ-658):无主且同票有 pending 提名 → 「提名中」徽标。 */
+  nominationPending?: boolean;
   onUp?: () => void; // YPJ-238:排序模式箭头(undefined=不显示;列首无上/列尾无下)
   onDown?: () => void;
 }) {
@@ -281,6 +284,7 @@ function BoardCard({
             {(it.dueDate ||
               it.estimateValue != null ||
               it.blocked ||
+              (!it.assignee && nominationPending) ||
               (it.feasSignal && it.feasSignal !== "GREEN") ||
               reqs.length > 0 ||
               labels.length > 0 ||
@@ -376,6 +380,14 @@ function BoardCard({
                     )}
                     color="warning.main"
                     testId="card-blocked"
+                  />
+                )}
+                {!it.assignee && nominationPending && (
+                  <Tag
+                    label={t.board.cardNomination}
+                    tooltip={t.board.cardNomination}
+                    color="info.main"
+                    testId="card-nomination"
                   />
                 )}
                 {reqs.length > 0 && (

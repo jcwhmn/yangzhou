@@ -61,6 +61,19 @@ export default function BoardPage() {
         /* 池列表失败不阻断建票(缺省=自己,服务端兜底) */
       });
   }, [key]);
+  // spec 0422(YPJ-658):看板「提名中」徽标——项目级 pending 提名(无主票才显示,不占 WIP)
+  const [nominationItemIds, setNominationItemIds] = useState<Set<string>>(
+    new Set(),
+  );
+  useEffect(() => {
+    api<{ nominationId: string; itemId: string }[]>(
+      `/api/projects/${key}/nominations?status=pending`,
+    )
+      .then((rows) => setNominationItemIds(new Set(rows.map((n) => n.itemId))))
+      .catch(() => {
+        /* 徽标失败不阻断看板 */
+      });
+  }, [key, load]);
   useEffect(() => {
     if (!reporter && me?.memberId) setReporter(me.memberId);
   }, [me, reporter]);
@@ -589,6 +602,7 @@ export default function BoardPage() {
                 projectKey={key}
                 onRemoved={load}
                 onAssigneeChanged={load}
+                nominationItemIds={nominationItemIds}
                 sorting={sortingCol === s.name}
                 onToggleSort={() =>
                   setSortingCol(sortingCol === s.name ? null : s.name)

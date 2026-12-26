@@ -83,6 +83,33 @@ export default function NotificationsPage() {
     }
   }
 
+  // spec 0422(YPJ-658):提名通知 → 接受/拒绝(回执调 nomination 端点,返回后标已读)
+  async function actNomination(
+    n: NotificationRow,
+    action: "accept" | "decline",
+  ) {
+    if (!n.newValue) return;
+    setError("");
+    setAdvancing(n.notificationId);
+    try {
+      await api(`/api/nominations/${n.newValue}/${action}`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      await markRead(n.notificationId);
+      bumpUnread();
+      await load();
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? `${t.notif.nominationActFailed}:${e.message}`
+          : t.notif.nominationActFailed,
+      );
+    } finally {
+      setAdvancing(null);
+    }
+  }
+
   return (
     <PageShell>
       <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
@@ -146,28 +173,61 @@ export default function NotificationsPage() {
                 {new Date(n.createdAt).toLocaleString("zh-CN")}
               </Typography>
             </Stack>
-            {(n.oldValue || n.newValue) && (
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                display="block"
-              >
-                {n.oldValue ?? ""} → {n.newValue ?? ""}
-              </Typography>
-            )}
-            {n.action && (
-              <Button
-                size="small"
-                variant="contained"
-                sx={{ mt: 1 }}
-                disabled={advancing === n.notificationId}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  advance(n);
-                }}
-              >
-                {t.notif.advanceTo(n.action.statusName)}
-              </Button>
+            {n.kind === "nomination" ? (
+              n.newValue && (
+                <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    data-testid="nomination-accept"
+                    disabled={advancing === n.notificationId}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void actNomination(n, "accept");
+                    }}
+                  >
+                    {t.notif.nominationAccept}
+                  </Button>
+                  <Button
+                    size="small"
+                    color="secondary"
+                    data-testid="nomination-decline"
+                    disabled={advancing === n.notificationId}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void actNomination(n, "decline");
+                    }}
+                  >
+                    {t.notif.nominationDecline}
+                  </Button>
+                </Stack>
+              )
+            ) : (
+              <>
+                {(n.oldValue || n.newValue) && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    display="block"
+                  >
+                    {n.oldValue ?? ""} → {n.newValue ?? ""}
+                  </Typography>
+                )}
+                {n.action && (
+                  <Button
+                    size="small"
+                    variant="contained"
+                    sx={{ mt: 1 }}
+                    disabled={advancing === n.notificationId}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      advance(n);
+                    }}
+                  >
+                    {t.notif.advanceTo(n.action.statusName)}
+                  </Button>
+                )}
+              </>
             )}
           </Box>
         ))}
