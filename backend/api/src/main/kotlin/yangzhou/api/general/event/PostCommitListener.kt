@@ -67,6 +67,16 @@ class PostCommitListener(
                     effect.oldAssigneeName,
                     effect.newAssigneeName,
                 )
+            is PostCommitEffect.NominationCreated ->
+                notifications.notifyNomination(effect.item, effect.nomineeId, effect.actorId, effect.roleLabel, effect.nominationId)
+            is PostCommitEffect.NominationAccepted ->
+                notifications.notifyNomination(effect.item, effect.nominatorId, effect.actorId, effect.roleLabel, effect.nominationId)
+            is PostCommitEffect.NominationDeclined ->
+                notifications.notifyNomination(effect.item, effect.nominatorId, effect.actorId, effect.roleLabel, effect.nominationId)
+            is PostCommitEffect.NominationCancelled ->
+                notifications.notifyNomination(effect.item, effect.recipientId, effect.actorId, effect.roleLabel, effect.nominationId)
+            is PostCommitEffect.NominationExpired ->
+                notifications.notifyNomination(effect.item, effect.nominatorId, effect.actorId, effect.roleLabel, effect.nominationId)
         }
     }
 }

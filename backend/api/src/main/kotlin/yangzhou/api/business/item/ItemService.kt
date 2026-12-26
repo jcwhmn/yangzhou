@@ -72,6 +72,7 @@ class ItemService(
     private val lookupCache: yangzhou.api.cache.LookupCache, // YPJ-586:sprint 归属与状态读走 574 缓存
     private val memberships: ItemGroupMemberRepository,
     private val notificationService: yangzhou.api.business.notification.NotificationService,
+    private val nominationService: yangzhou.api.business.nomination.NominationService, // YPJ-658:认领/改派作废 pending 提名
     // YPJ-612(spec 0373):内容规范校验(纯 Kotlin 模块,零 Spring)
     private val contentValidator: MarkdownContentValidator,
     // YPJ-595(spec 0356):assign/update 的通知与活动行改为提交后执行(AFTER_COMMIT)
@@ -803,6 +804,7 @@ class ItemService(
                 current = itemRepo.save(current.copy(assigneeObjectId = actorId))
                 effects.activity(current.objectId!!, "claimed", null, actor.displayName, actorId)
                 effects.claimed(current, actorId, actor.displayName)
+                nominationService.cancelPendingForItem(current, "claimed", actorId)
             }
             // YPJ-311(spec 0191):负责人停用禁启动(→ACTIVE 拒;回起点/终态不限,复职即解)
             val assigneeObjectId = current.assigneeObjectId
@@ -1299,12 +1301,14 @@ class ItemService(
                     effects.activity(item.objectId!!, "reassigned", oldName, actor.displayName, actorId)
                     effects.reassigned(item, actorId, oldAssigneeId, oldName, actor.displayName)
                     effects.claimed(item, actorId, actor.displayName)
+                    nominationService.cancelPendingForItem(item, "reassigned", actorId)
                     return getSlim(item.objectId)
                 }
             }
             itemRepo.save(item.copy(assigneeObjectId = actorId))
             effects.activity(item.objectId!!, "claimed", oldName, actor.displayName, actorId)
             effects.claimed(item, actorId, actor.displayName)
+            nominationService.cancelPendingForItem(item, "claimed", actorId)
         } else {
             itemRepo.save(item.copy(assigneeObjectId = assigneeItemObjectId))
             val verb = if (oldAssigneeId == null) "assigned" else "reassigned"
@@ -1314,6 +1318,7 @@ class ItemService(
             if (oldAssigneeId != null && oldAssigneeId != actorId && onDuty(project, oldAssigneeId)) {
                 effects.reassigned(item, actorId, oldAssigneeId, oldName, target.displayName)
             }
+            nominationService.cancelPendingForItem(item, "reassigned", actorId)
         }
         return getSlim(item.objectId)
     }

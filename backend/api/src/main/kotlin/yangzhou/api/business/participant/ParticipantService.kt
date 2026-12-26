@@ -156,6 +156,19 @@ class ParticipantService(
         }
     }
 
+    /** spec 0422(YPJ-658):提名接受落位用——按角色 key 物化参与者(workflow 源);owner 换主时旧 owner 降参与者也走这里。 */
+    @Transactional
+    fun materializeMember(
+        itemObjectId: UUID,
+        projectObjectId: UUID,
+        memberId: UUID,
+        roleKey: String,
+        actorId: UUID?,
+    ) {
+        val project = projects.findByObjectId(projectObjectId) ?: return
+        addWorkflowParticipant(itemObjectId, project.workspaceObjectId, projectObjectId, memberId, roleKey, actorId)
+    }
+
     private fun addWorkflowParticipant(
         itemObjectId: UUID,
         workspaceId: UUID,

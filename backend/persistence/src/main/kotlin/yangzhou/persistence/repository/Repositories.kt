@@ -38,6 +38,7 @@ import yangzhou.persistence.MemberRole
 import yangzhou.persistence.MemberToken
 import yangzhou.persistence.Milestone
 import yangzhou.persistence.MilestoneItem
+import yangzhou.persistence.Nomination
 import yangzhou.persistence.Notification
 import yangzhou.persistence.Project
 import yangzhou.persistence.ProjectMember
@@ -212,6 +213,60 @@ interface AttributeDefinitionRepository : CrudRepository<AttributeDefinition, Lo
     fun findByWorkspaceObjectIdAndKind(workspaceObjectId: UUID, kind: String): List<AttributeDefinition>
 
     fun findByWorkspaceObjectIdAndKindAndName(workspaceObjectId: UUID, kind: String, name: String): AttributeDefinition?
+}
+
+/** spec 0422(YPJ-658):提名。transition*IfPending 为原子条件迁移(并发双 accept 只有一个命中)。 */
+interface NominationRepository : CrudRepository<Nomination, Long> {
+    fun findByObjectId(objectId: UUID): Nomination?
+
+    fun findByItemObjectIdAndStatus(itemObjectId: UUID, status: String): List<Nomination>
+
+    fun findByItemObjectIdOrderByCreatedAtDescIdDesc(itemObjectId: UUID): List<Nomination>
+
+    fun findByNomineeMemberObjectIdAndStatusOrderByCreatedAtDescIdDesc(nomineeMemberObjectId: UUID, status: String): List<Nomination>
+
+    fun findByNomineeMemberObjectIdOrderByCreatedAtDescIdDesc(nomineeMemberObjectId: UUID): List<Nomination>
+
+    fun findByNominatorMemberObjectIdAndStatusOrderByCreatedAtDescIdDesc(nominatorMemberObjectId: UUID, status: String): List<Nomination>
+
+    fun findByNominatorMemberObjectIdOrderByCreatedAtDescIdDesc(nominatorMemberObjectId: UUID): List<Nomination>
+
+    /** 看板徽标:按项目拉 pending(跨 item,一次查询防 N+1)。 */
+    @Query(
+        """select n.* from nomination n
+            join item i on i.object_id = n.item_object_id
+            where i.project_object_id = :projectObjectId and n.status = :status""",
+    )
+    fun findByProjectObjectIdAndStatus(projectObjectId: UUID, status: String): List<Nomination>
+
+    @Modifying
+    @Query(
+        """update nomination set status = :to, note = :note, responded_at = :now
+            where object_id = :objectId and status = 'pending'""",
+    )
+    fun transitionIfPending(
+        objectId: UUID,
+        to: String,
+        note: String?,
+        now: Instant,
+    ): Int
+
+    @Modifying
+    @Query(
+        """update nomination set status = 'cancelled', reason = :reason, responded_at = :now
+            where item_object_id = :itemObjectId and status = 'pending'""",
+    )
+    fun cancelAllPendingByItem(
+        itemObjectId: UUID,
+        reason: String,
+        now: Instant,
+    ): Int
+
+    /** 接受后作废同票其它 pending(不含刚接受这条);返回被作废行集供逐条通知提名者。 */
+    @Query(
+        """select * from nomination where item_object_id = :itemObjectId and status = 'pending'""",
+    )
+    fun findPendingByItem(itemObjectId: UUID): List<Nomination>
 }
 
 /** spec 0424(YPJ-657):票参与者。回填查询为幂等 INSERT ... WHERE NOT EXISTS(含软移出)。 */

@@ -23,6 +23,7 @@ const val KIND_COMMENTED = "commented"
 const val KIND_PARENT_PROMOTED = "parent_promoted" // spec 0247(YPJ-161):随父完成升为顶层
 const val KIND_MENTIONED = "mentioned" // spec 0335(YPJ-546):comment 里 @<精确显示名>
 const val KIND_AUTO_RESCHEDULED = "auto_rescheduled" // YPJ-212(spec 0416):依赖联动平移
+const val KIND_NOMINATION = "nomination" // spec 0422(YPJ-658):提名闭环;newValue=提名 objectId 指针
 
 /**
  * V7-S1:站内通知。触发方(ItemService/CommentService/GithubSyncService)只管喊,
@@ -128,6 +129,18 @@ class NotificationService(
         val assignee = item.assigneeObjectId ?: return
         if (actorMemberObjectId != null && actorMemberObjectId == assignee) return
         save(assignee, item, KIND_AUTO_RESCHEDULED, actorMemberObjectId, oldRange, newRange)
+    }
+
+    /** spec 0422(YPJ-658):提名事件统一一条通知管道;oldValue=角色文案,newValue=提名 objectId(通知中心据此渲染接受/拒绝)。 */
+    fun notifyNomination(
+        item: Item,
+        recipientMemberObjectId: UUID,
+        actorMemberObjectId: UUID,
+        roleLabel: String,
+        nominationId: UUID,
+    ) {
+        if (recipientMemberObjectId == actorMemberObjectId) return
+        save(recipientMemberObjectId, item, KIND_NOMINATION, actorMemberObjectId, roleLabel, nominationId.toString())
     }
 
     private fun notify(

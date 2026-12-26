@@ -404,6 +404,26 @@ data class Notification(
     val createdAt: Instant = Instant.now(),
 )
 
+/** spec 0422(YPJ-658):提名(人 × 工作角色 × target);流程状态只存本表,通知只是指针(spec §5.3)。 */
+@Table("nomination")
+data class Nomination(
+    @Id val id: Long? = null,
+    val objectId: UUID = UUID.randomUUID(),
+    val itemObjectId: UUID,
+    val nomineeMemberObjectId: UUID,
+    val nominatorMemberObjectId: UUID,
+    val roleObjectId: UUID,
+    val target: String,
+    val status: String = "pending",
+    val reason: String? = null,
+    val message: String? = null,
+    val note: String? = null,
+    val expiresAt: Instant? = null,
+    val respondedAt: Instant? = null,
+    val createdAt: Instant = Instant.now(),
+    val createdByObjectId: UUID? = null,
+)
+
 /** V9:item 检查清单条目(text + done,随 item 级联)。 */
 @Table("checklist_item")
 data class ChecklistItem(

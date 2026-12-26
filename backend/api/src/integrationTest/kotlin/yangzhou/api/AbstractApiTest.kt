@@ -121,6 +121,7 @@ abstract class AbstractApiTest {
             "item_dependency",
             "item_relation",
             "item_participant",
+            "nomination",
             "board_item_order",
             "work_activity_event",
             "work_time_dismissal",
