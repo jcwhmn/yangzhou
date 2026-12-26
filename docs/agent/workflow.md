@@ -24,6 +24,7 @@
 | **老大 / 老二**(每个 agent 都一样) | **每票一个 worktree `D:\code\yangzhou-wt-<票号>`**(2026-12-21 用户定,此后一切功能票在 worktree 做) | 认领 item,实现到「build + integrationTest + test 全绿」,移 QA;PR 由开发者(过手测后)或 QA Runner 建 |
 | **主 checkout** | `D:\code\yangzhou`(常驻 **main**,不切功能分支) | 管理面:文档/台账/handoff、worktree 的建立与清理;**不在这里实现功能票**;接班前先 `git fetch origin main` |
 | **QA Runner** | `script/qa-runner/`(主仓代码;运行时克隆 `D:\code\yangzhou-qa`) | 唯一消耗串行资源(e2e / api.http / 8082)的角色;**单实例**(`qa-runner.lock` 守卫,双开直接拒绝) |
+| **boss(调度/审计线)** | 主 checkout 管理面 + `next-work.mjs` 七源 | **只做**:看板核对、派活/唤醒、环境指路、收尾链审计、台账、把用户拍板转达。**不写码、不跑验证、不 commit/push、不替开发改票面状态**(2026-12-27 定)。越界即「自己实现自己验」,审计不成立 |
 | **唤醒 watcher** | `script/wake-watcher.mjs` | 轮询通知未读 + PR 冲突 → 写 ping → 节流/退避/单飞 → 冷启 `pi --print` 叫醒 agent |
 | **用户** | — | 手工测试执行与结果回填;PR 审阅合并;全部不可逆决策 |
 
@@ -180,6 +181,8 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
    - 用户回「失败 + 复现步骤」→ 修复,**搬回 In Progress 并置顶**,回 §4;
    - 无 comment / 只有 Runner 那条「转人工」→ **不动票**,票面记「等用户手测」,**继续 §9.1**。
 2. **In Progress 列里指派给自己的票**:核是否 **QA 打回的返工票**(最近 comment 有 `[QA Runner] 验证失败` 且刚迁回)——是则**最高优先级**,就地复用热上下文;否则继续推进。
+   - **返工在该票原 worktree 续做**(§4 第 0 步同样适用):不回主 checkout 做;原 worktree 已清则按 §4.1 重建后 `git switch <原分支>`。主 checkout 停在功能分支 = 事故(2026-12-27 补,YPJ-658 实锤)。
+   - **跨 agent 的打回由 boss 派活**:自己扫只覆盖本人名下(唤醒通道 §10 只配了老大);老二名下的返工由 boss 每轮扫出后派开发会话。
 3. **In Review 列里指派给自己的票**:查 PR CI(`gh pr checks <PR号>` / `gh run view <run> --log-failed`),**红即修**(推同分支,票停留 In Review)。四类常见根因:
    ① **jacoco 分支覆盖率门禁**(service 新分支只有集成测试 → 必须补 `src/test` 单测,集成测试不计入);
    ② **`next build` 的 tsc**(改了测试文件也要重跑);
@@ -265,6 +268,8 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 **明确不做**:不按事件分派动作;不续 TUI 已开 session(并发写同一 JSONL);不自动取新票/合并 PR;`To Do 新票`与`PR 待合并审阅`**不产 ping**(人的决策)。
 
 **运维**:`node script/wake-watcher.mjs`;`WAKE_DRY=1` 只决策不 spawn;`WAKE_PI_CMD` 替换唤醒命令(演练用替身,避免拉起第二个自主 agent)。现有配置只有 `老大`(老二无独立凭据 → 读不到它的通知)。
+
+**老二的处理(2026-12-27 定)**:接入独立凭据前,`老二` 名下的打回/返工由 **boss 每轮 `node script/next-work.mjs --as 老二` 扫出后派开发会话**(派到该票 worktree,不是主 checkout)。这是已知缺口,不是常态;补法是给 watcher 加「本人名下票最近被 QA 打回」的 activity 轮询源,或给老二一份 yz session(归人拍板)。
 
 ## 11. 票卡排期纪律(2026-11-17 用户拍板)
 

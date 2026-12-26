@@ -20,7 +20,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 
 1. **看票**:`yz items show YPJ-N` —— 回读 状态/指派/sprint;**看板 To Do 序为准**,不信 handoff 快照。自检:票挂在当前 sprint(悬空票 = 违规)。
 2. **指派自己**:`yz assign YPJ-N 老大|老二`(**这是顶层命令**;`yz items assign` 是挂 sprint,同名陷阱);建票时**不 assign**,**永不用 `me`**。自检:`items show` 的指派 = 你的 agent 名。
-3. **分支经 yz 建**:`yz items branch YPJ-N <branch> --base main` → `git fetch origin <branch> && git switch <branch>`。**禁 `git checkout -b`**(票面 `gitRefs` 会空、`yz items log` 断链 = 事故)。
+3. **分支经 yz 建(在该票 worktree 里)**:`yz items branch YPJ-N <branch> --base main` → `git fetch origin <branch> && git switch <branch>`。**功能票一律在 `D:/code/yangzhou-wt-<票号>` 里做,主 checkout 必须停在 main**(2026-12-27 补:YPJ-658 整条线在主 checkout 做,并行线被绑死);打回返工也在原 worktree 续做。**禁 `git checkout -b`**(票面 `gitRefs` 会空、`yz items log` 断链 = 事故)。
    **合并/推送 main 前必查祖先链**:`git log --oneline main..<要合的分支>` 只允许本票 commit;`--ff-only` 只保证「无分叉」,**不保证「只带自己的 commit」**——2026-12-21 实锤:docs 提交从功能分支切出,`merge --ff-only` 把该票两个 commit 一起快进进 main,导致该票 PR 永久报 `No commits between main and branch`(台账 A118)。杂项 docs 直接在 main 上 commit+push,不借道功能分支。
 4. **spec 先于代码**:功能/行为票先立 `docs/spec/00NN`(三件套 + 用户过目);**spec commit 必须是本分支第一个 commit**。编号用 `node script/spec-next.mjs` 取(扫全目录,分目录后 `ls | tail` 已失效;不写死数字于任何笔记);**新 spec 放 `docs/spec/` 根(当前 sprint),sprint 换季后搬进 `docs/spec/<代号>/`**(规矩见 `docs/spec/README.md`)。
 5. **验证 → commit → push → 才 move QA**:验证绿 → `commit` → `git push` → `git ls-remote origin <branch>` 回读 sha == 本地 HEAD → 才 `move QA`。**顺序不可换**:Runner 入库瞬间 `fetch` + `detach origin/<branch>`,push 晚一步它测的就是旧 commit(535 实锤)。
@@ -79,6 +79,7 @@ docs/      adr/ · spec/ · architecture/ · requirement/ · planning/ · agent/
 
 ## 开发与交付原则(默认,细则见 `docs/agent/development.md`)
 
+- **实现归开发会话,调度/审计归 boss**:boss 只做看板核对/派活/唤醒/环境指路/收尾链审计/台账,**不写码、不跑验证、不 commit/push、不替开发改票面状态**(细则 `workflow.md` §1);越界 = 自己实现自己验,审计不成立
 - 票即计划;无 spec 不开工;外科手术式改动,不顺手重构无关代码
 - 最简可行实现,不加投机抽象;非平凡行为变更必须带测试
 - 格式化走工具链(backend `gradle ktlintFormat`、web `pnpm run format`;CI 有 format check)
