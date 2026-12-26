@@ -82,7 +82,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
    - 生命周期与清理纪律见 §4.1。
 
 1. **看票** `yz items show YPJ-N` —— 回读状态/指派/sprint;**看板 To Do 序为准**,不信 handoff 快照。
-2. **指派自己** `yz assign YPJ-N 老大|老二` —— 这是**顶层命令**;`yz items assign` 是挂 sprint(同名陷阱);建票时不 assign,永不用 `me`。
+2. **指派自己** `yz assign YPJ-N 老大|老二` —— 这是**顶层命令**;`yz items assign` 是挂 sprint(同名陷阱);建票时不 assign,永不用 `me`。指派后随即 `yz items move YPJ-N In Progress`(2026-12-25 用户定:开工三步 = ① assign 自己 → ② 建分支 + 转 In Progress → ③ worktree 里写码/写文档;开工即转,不等写完)。
 3. **分支经 yz 建** `yz items branch YPJ-N <branch> --base main`
    - **(守卫,541)**:命令建完远端后自动 `git fetch` + `git switch` 跟踪;**工作区脏或 fetch 失败只降级为提示**——看到「工作区脏未切换」必须手动切,**并 `git branch --show-current` 回读**。
    - **禁 `git checkout -b`**(票面 `gitRefs` 会空、`yz items log` 断链;542 守卫也会因「票无 branch gitRef」拦下 move QA)。
