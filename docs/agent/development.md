@@ -41,8 +41,8 @@ backend `gradle ktlintFormat`、web `pnpm run format`;CI 有 format check,格式
 
 - **agent 编码阶段验证 = 代码自证**:tsc/单测/format/相关 gradle 验证,就地 commit 绿点
 - **QA 阶段 = 环境验证**:e2e / api.http(只打 8082)+ manual test——agent 本地绿不能替代
-- 开发验证绿 → 票面追加 `## 验证清单` → `yz items move N "QA"` + assign QA Agent,**到此停手**(不建 PR、不跑 e2e/api.http,workflow.md §5)
-- 手工测试结果由用户写票 comment,原开发者验证后建 PR → 用户审阅合并 → agent 走合并回合(workflow.md §7–10)
+- 开发验证绿 → 票面追加 `## 验证清单` → `yz items move N "QA"` + assign QA Agent,**到此停手**(不建 PR、不跑 e2e/api.http,workflow.md §7)
+- 手工测试结果由用户写票 comment,原开发者验证后建 PR → 用户审阅合并 → agent 走合并回合(workflow.md §9–12)
 - 后端「验证绿」定义:`gradle build` + `integrationTest` 绿 + bootRun 能启动(临时端口验证,起后即停;integrationTest 需 Docker,CI 兕底 nightly)
 - 编码完成后**停**:功能代码+测试代码写完即停,交 QA(不直接交用户、不自行 PR)
 - **交付前自检 = 只信跑过的检查**(2026-11-28,YPJ-299):停之前跑完廉价项——backend `gradle ktlintFormat` + `compileTestKotlin`、web `pnpm run format`;没跑的检查必然把红漏到 QA 端(ktlint 格式错实锤一次)

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// 取活扫描(2026-12-19 用户拍板落地)—— 一次拿全 workflow.md §9 三表 + §9.1 七源,按优先级给出下一步动作。
-// 设计真相源:docs/agent/workflow.md §9/§9.1/§9.2;只读,不碰票、不碰 git(动作以可复制命令形式给出)。
+// 取活扫描(2026-12-19 用户拍板落地)—— 一次拿全 workflow.md §11 三表 + §11.1 七源,按优先级给出下一步动作。
+// 设计真相源:docs/agent/workflow.md §11/§11.1/§11.2;只读,不碰票、不碰 git(动作以可复制命令形式给出)。
 // 数据源:REST(yz 后端)+ `gh`(PR 冲突/CI/已合)+ `git ls-remote`(远端分支是否已删)。
 import { execFile } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
@@ -195,7 +195,7 @@ export function buildFindings(input) {
           itemId: it.itemId,
           status: it.status,
           owner: member,
-          action: "按用户复现步骤修 → 搬回 In Progress 并置顶 → 回 §4",
+          action: "按用户复现步骤修 → 搬回 In Progress 并置顶 → 回 §6",
           detail: String(v.comment?.body ?? "").split("\n")[0].slice(0, 120),
           cmd: `yz items move ${it.number} "In Progress"`,
         });
@@ -251,7 +251,7 @@ export function buildFindings(input) {
       itemId: it.itemId,
       status: it.status,
       owner: member,
-      action: "继续推进(§4 五步),或交付:验证绿 → commit → push → 票面清单 → move QA",
+      action: "继续推进(§6 五步),或交付:验证绿 → commit → push → 票面清单 → move QA",
       detail: runnerFailed ? "Runner comment: 验证失败(但未回 In Progress?)" : "自家在飞",
       cmd: `yz items show ${it.number}`,
     });
@@ -274,7 +274,7 @@ export function buildFindings(input) {
       itemId: it?.itemId ?? null,
       status: it?.status ?? null,
       owner: ownerOf(ticket),
-      action: `§8 收尾四步:main 拉取 → 删远端分支 → 等 webhook 推 Done(否则兜底 move)→ 扫父票`,
+      action: `§10 收尾四步:main 拉取 → 删远端分支 → 等 webhook 推 Done(否则兜底 move)→ 扫父票`,
       detail: `PR #${pr.number} 已合(${String(pr.mergedAt).slice(0, 10)});${why}`,
       cmd: `git switch main && git pull --ff-only && git push origin --delete ${pr.headRefName}`,
     });
@@ -310,7 +310,7 @@ export function buildFindings(input) {
       itemId: it.itemId,
       status: it.status,
       owner: member,
-      action: idx === 0 ? "取活开工(§4:分支经 yz 建、spec 先行)" : "排队中的自己的 To Do(不跳序)",
+      action: idx === 0 ? "取活开工(§6:分支经 yz 建、spec 先行)" : "排队中的自己的 To Do(不跳序)",
       detail: `${it.sprintName ?? "无 sprint"} · 预估 ${estText(it)}`,
       cmd: `yz items branch ${it.number} feat/${it.number}-… --base main`,
     });
@@ -347,7 +347,7 @@ export function buildFindings(input) {
     }
   }
 
-  // 9. 本地 main 落后(§8 收尾第 1 步;也会让「祖先链检查」失真,属可自主的维护项)
+  // 9. 本地 main 落后(§10 收尾第 1 步;也会让「祖先链检查」失真,属可自主的维护项)
   if (mainBehind > 0) {
     push({
       source: "main-behind",
@@ -356,7 +356,7 @@ export function buildFindings(input) {
       itemId: null,
       status: null,
       owner: null,
-      action: `拉 main(§8 收尾第 1 步);main 的检出目录${mainWorktree ? `是 ${mainWorktree}` : "需 git worktree list 自查"}`,
+      action: `拉 main(§10 收尾第 1 步);main 的检出目录${mainWorktree ? `是 ${mainWorktree}` : "需 git worktree list 自查"}`,
       detail: `本地 main 落后 origin/main ${mainBehind} 个 commit`,
       cmd: mainWorktree ? `git -C "${mainWorktree}" pull --ff-only` : "git switch main && git pull --ff-only",
     });
@@ -401,7 +401,7 @@ export function formatReport(findings, meta) {
   lines.push(
     `等用户手测 ${waiting.length} 张${waiting.length ? `(${waiting.join(", ")})` : ""} · QA 列 ${meta.qaCount} 张(归 Runner)· In Review ${meta.inReview ?? 0} 张(CI 绿即等合并)· open PR ${meta.openPrCount} 个 · 本地 main 落后 ${meta.mainBehind ?? "?"} 个 commit · 通知未读 ${meta.unread ?? "?"}`,
   );
-  lines.push("维护项(§9.1 第 7 源,可自主):PR 巡检 / 台账补录 / 下票预研 —— 上面没有其它活时做这个,别空转");
+  lines.push("维护项(§11.1 第 7 源,可自主):PR 巡检 / 台账补录 / 下票预研 —— 上面没有其它活时做这个,别空转");
   return lines.join("\n");
 }
 
@@ -540,7 +540,7 @@ async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
     console.log(`用法: node script/next-work.mjs --as <老大|老二> [--server http://localhost:8081] [--json] [--limit 3] [--repo owner/name]
-  只读扫描 workflow §9 三表 + §9.1 七源,按优先级输出「下一动作」;不自动改票/改 git。`);
+  只读扫描 workflow §11 三表 + §11.1 七源,按优先级输出「下一动作」;不自动改票/改 git。`);
     return;
   }
   const api = makeApi(loadCred(opts.server));

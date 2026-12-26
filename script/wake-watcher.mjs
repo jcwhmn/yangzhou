@@ -102,7 +102,7 @@ export function shouldWake({ pendingCount, lastWakeAt, backoffUntilAt, dead }, n
 }
 
 /** 恒定唤醒语(设计 §5,摘要行注入;禁区写死,勿改语义)。
- *  nextLines = 唤醒前跑 script/next-work.mjs 拿到的现成取活清单(见 workflow §9.1);空数组时退化为旧文案。 */
+ *  nextLines = 唤醒前跑 script/next-work.mjs 拿到的现成取活清单(见 workflow §11.1);空数组时退化为旧文案。 */
 export function wakeText(summary, nextLines = []) {
   const scan = nextLines.length
     ? `已扫好的取活清单(node script/next-work.mjs 现出炉,别自己再拼一遍):\n${nextLines.map((l) => `  - ${l}`).join("\n")}\n`

@@ -38,7 +38,7 @@
 
 | 脚本 | 一句话 | 用法 | 要点 |
 |---|---|---|---|
-| `next-work.mjs` | 取活扫描器（2026-12-19 拍板落地） | `node script/next-work.mjs --as <agent名>` | 一次扫全 workflow §9 三表 + §9.1 七源，按优先级输出下一步动作。只读无副作用。配对测试 `next-work.test.mjs` |
+| `next-work.mjs` | 取活扫描器（2026-12-19 拍板落地） | `node script/next-work.mjs --as <agent名>` | 一次扫全 workflow §11 三表 + §11.1 七源，按优先级输出下一步动作。只读无副作用。配对测试 `next-work.test.mjs` |
 | `spec-next.mjs` | spec 取号器 | `node script/spec-next.mjs` → 4 位号 | 扫全 `docs/spec/`（含子目录），一文件一号；两线并发**两边都跑，撞号后者让号**（A119 撞号两次实锤）。配对测试在旁 |
 | `m1-measure.mjs` | API 延迟探针（M1 体检口径） | `node script/m1-measure.mjs <baseURL> <token> [project]` | board/items/groups 等 9 端点各 8 次，输出 p50/p95 + 响应体大小；token 取自 `~/.yangzhou/sessions/<host>.json`。性能票（593/600/608 一族）复测用 |
 | `prod-switch.ps1` | 主线复验/发布切换（main 远端最新 → rebuild prod） | `.\script\prod-switch.ps1` | 脏工作区拒切；fetch origin main → detached checkout → `app-infra.ps1 rebuild prod`（3000+8080,PM 真实数据） |
