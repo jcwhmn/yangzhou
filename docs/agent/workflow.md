@@ -22,117 +22,146 @@
 
 | 节点 | 编号 | 子状态 | 触发 | 动作 | 执行者 | 档位 | 脚本 |
 |---|---|---|---|---|---|---|---|
-| 跨节点 | N1 | `qa-stalled` | Runner 停滞 | restart-qa | 引擎 | auto | A1 A7 |
-| 全局 | N2 | `pipeline-idle` | 6h 无迁移 / commit / 动作 | alert | boss | auto | A1 A7 |
-| | | `degraded` | 采集 warnings 非空 | alert | boss | auto | A1 A7 |
-| | | `zero-tickets` | 连续 3 轮 0 票 | alert | boss | auto | A1 A7 |
-| | | `action-failed` / `action-recovered` / `action-stuck` | `state.failed` / `stuckKeys` | alert | boss | auto | A1 A7 |
-| To Do | N3 | `ready` | 看板序冠军 + WIP 有余量 | dispatch(建分支 + worktree + 指派 + In Progress + 起 `dev-<票>`) | boss | auto | A1 A2 |
-| | | `unassigned` | 无指派 | proposal(每日一票一卡) | boss | auto | A1 A7 |
-| | | `no-sprint` | 无 sprint | schedule-proposal | boss | ask | **❌** A1 |
-| | | `blocked` / `overdue` | 依赖阻塞 / 超期 | digest(日桶合并) | boss | auto | A1 A7 |
-| | | `wip-full` | WIP 满 | report-wip | boss | ask | **❌** A1 |
-| In Progress | N4 | `spec-draft` | 有 worktree + 分支、无 spec | wake-dev | developer | auto | A1 A3 |
-| | | `spec-pending-review` | spec 待过目 | spec-card(只发卡) | me | ask | A1 A7 |
-| | | `spec-revising` | 收到「spec 打回:」 | wake-dev | developer | auto | A1 A3 |
-| | | `stale` | 票久无 activity | nudge(日桶) | boss | auto | A1 A7 |
-| QA | N5 | `qa-queued` | 进 QA 列 | qa-run(Runner 轮询取票) | QA | auto | L4 A8 |
-| | | `qa-rework` | QA 打回 | wake-dev(幂等 `rework:<票>:<runId>`) | developer | auto | A1 A3 |
-| | | `env-fault` | 环境故障 | alert-env | boss | ask | **❌** A1 |
-| Manual Test | N6 | `mt-triage` | 待准备 | mt-prep-request | boss | auto | A1 A7 |
-| | | `mt-pending` | 等手测 | mt-exec(代做手测并自回「通过」) | boss | auto | A1 A7 |
-| | | `mt-stale-env` | 手测环境陈旧 | mt-prep-request | boss | auto | A1 A7 A9 |
-| | | `mt-pass` | 手测通过 | create-pr + mt-clean | aux | auto | A1 A4 |
-| | | `mt-reback` | 回派错了 | mt-reback | developer | auto | A1 A7 |
-| | | `mt-notify` | 纯通知 | mt-notice | me | auto | A1 A7 |
-| In Review | N7 | `no-pr` | 有验证、无 PR | create-pr | aux | auto | A1 A4(A8 也建,取其一) |
-| | | `conflict` | PR 与 main 冲突 | wake-dev(修法见 §12) | developer | auto | A1 A3 |
-| | | `ci-running` | CI 在跑 | observe-ci | boss | ask | **❌** A1 |
-| | | `ci-flake` | 同 sha 结果不一致 | rerun-ci | boss | ask | **❌** A1 |
-| | | `ci-red` | CI 红 | wake-dev | developer | auto | A1 A3 |
+| 跨节点 | N1 | `qa-stalled` | Runner 停滞 | restart-qa | 引擎 | auto | 3.1 3.13 |
+| 全局 | N2 | `pipeline-idle` | 6h 无迁移 / commit / 动作 | alert | boss | auto | 3.1 3.12 |
+| | | `degraded` | 采集 warnings 非空 | alert | boss | auto | 3.1 3.12 |
+| | | `zero-tickets` | 连续 3 轮 0 票 | alert | boss | auto | 3.1 3.12 |
+| | | `action-failed` / `action-recovered` / `action-stuck` | `state.failed` / `stuckKeys` | alert | boss | auto | 3.1 3.12 |
+| To Do | N3 | `ready` | 看板序冠军 + WIP 有余量 | dispatch(建分支 + worktree + 指派 + In Progress + 起 `dev-<票>`) | boss | auto | 3.1 3.3 3.4 |
+| | | `unassigned` | 无指派 | proposal(每日一票一卡) | boss | auto | 3.1 3.11 |
+| | | `no-sprint` | 无 sprint | schedule-proposal | boss | ask | **❌** 3.1 |
+| | | `blocked` / `overdue` | 依赖阻塞 / 超期 | digest(日桶合并) | boss | auto | 3.1 3.11 |
+| | | `wip-full` | WIP 满 | report-wip | boss | ask | **❌** 3.1 |
+| In Progress | N4 | `spec-draft` | 有 worktree + 分支、无 spec | wake-dev | developer | auto | 3.1 3.4 |
+| | | `spec-pending-review` | spec 待过目 | spec-card(只发卡) | me | ask | 3.1 3.14 |
+| | | `spec-revising` | 收到「spec 打回:」 | wake-dev | developer | auto | 3.1 3.4 |
+| | | `stale` | 票久无 activity | nudge(日桶) | boss | auto | 3.1 3.11 |
+| QA | N5 | `qa-queued` | 进 QA 列 | qa-run(Runner 轮询取票) | QA | auto | 1.8 3.24 |
+| | | `qa-rework` | QA 打回 | wake-dev(幂等 `rework:<票>:<runId>`) | developer | auto | 3.1 3.4 |
+| | | `env-fault` | 环境故障 | alert-env | boss | ask | **❌** 3.1 |
+| Manual Test | N6 | `mt-triage` | 待准备 | mt-prep-request | boss | auto | 3.1 3.5 |
+| | | `mt-pending` | 等手测 | mt-exec(代做手测并自回「通过」) | boss | auto | 3.1 3.5 |
+| | | `mt-stale-env` | 手测环境陈旧 | mt-prep-request | boss | auto | 3.1 3.5 3.26 |
+| | | `mt-pass` | 手测通过 | create-pr + mt-clean | aux | auto | 3.1 3.8 3.10 |
+| | | `mt-reback` | 回派错了 | mt-reback | developer | auto | 3.1 3.16 |
+| | | `mt-notify` | 纯通知 | mt-notice | me | auto | 3.1 3.15 |
+| In Review | N7 | `no-pr` | 有验证、无 PR | create-pr | aux | auto | 3.1 3.8(3.24 也建,取其一) |
+| | | `conflict` | PR 与 main 冲突 | wake-dev(修法见 §12) | developer | auto | 3.1 3.4 |
+| | | `ci-running` | CI 在跑 | observe-ci | boss | ask | **❌** 3.1 |
+| | | `ci-flake` | 同 sha 结果不一致 | rerun-ci | boss | ask | **❌** 3.1 |
+| | | `ci-red` | CI 红 | wake-dev | developer | auto | 3.1 3.4 |
 | | | `changes-requested` | 审阅要求改 | — | developer | 提示态 | — |
-| | | `behind` | 分支落后 main | notify-behind | boss | ask | **❌** A1 |
-| | | `green-ready` | PR 全绿 | merge-pr(never,人)+ merge-reminder | me | never + auto | A1 A7 |
+| | | `behind` | 分支落后 main | notify-behind | boss | ask | **❌** 3.1 |
+| | | `green-ready` | PR 全绿 | merge-pr(never,人)+ merge-reminder | me | never + auto | 3.1 3.11 |
 | | | `draft` | 草稿 PR | — | boss | 提示态 | — |
-| | | `pr-closed` | PR 被关 | pr-closed-card | me | ask | **❌** A1 |
-| | | `fallback-done` | webhook 未推 Done | fallback-done | me | ask | A1 A7 |
-| | | `dual-truth` | 票状态与 PR 不一致 | cross-line-status | boss | ask | A1 A7 |
-| | | `session-lost` | dev 会话丢失 | wake-dev + session-escalate(3 次后升级告警) | developer | auto | A1 A6 |
-| Merged | N8 | `merged-close` | PR 已合 | close-chain(六步,含消解 ping) | aux | auto | A1 A5 |
-| | | `worktree-clean` | Done 且 worktree 残留 | worktree-clean | aux | auto | A1 A5 |
+| | | `pr-closed` | PR 被关 | pr-closed-card | me | ask | **❌** 3.1 |
+| | | `fallback-done` | webhook 未推 Done | fallback-done | me | ask | 3.1 3.18 |
+| | | `dual-truth` | 票状态与 PR 不一致 | cross-line-status | boss | ask | 3.1 3.17 |
+| | | `session-lost` | dev 会话丢失 | wake-dev + session-escalate(3 次后升级告警) | developer | auto | 3.1 3.6 3.7 |
+| Merged | N8 | `merged-close` | PR 已合 | close-chain(六步,含消解 ping) | aux | auto | 3.1 3.9 |
+| | | `worktree-clean` | Done 且 worktree 残留 | worktree-clean | aux | auto | 3.1 3.10 |
 
 维护规则:改 `judge.mjs` / `ACTION_MAP` / `policy` 后**必须同步本表**;新增机械动作先查是否已有实现,禁止造第二套。
 
-## 2. 脚本清单(分类:① 常驻主控 ② 状态检查 ③ 动手执行)
+## 2. 脚本清单(分类顺序:① 主控常驻 → ② 状态检查 → ③ 动手执行)
 
-### 2.1 主控流程类(常驻 loop,永不下线)
+> **归属:机械脚本统一维护在 mianyang `flow-engine/`(仓库 `D:/code/mianyang`)。「维护地」列标 `yangzhou(待迁)` 的,迁完即删本仓副本;`yangzhou(不迁)` 属产品资产(Java CLI / 后端服务),只由 mianyang 调用。**
 
-| 编号 | 脚本 | 干什么 | 谁跑 |
-|---|---|---|---|
-| **L1** | mianyang `flow-engine/main.mjs` | 引擎主循环:采集快照 → judge → policy → 执行 / 发卡;`cycle.jsonl` 心跳;`boss.lock` 单实例 | 内置态,由 L2 守护 |
-| **L2** | mianyang `flow-engine/supervise.mjs` | 进程守护:pid 判活 → 崩溃重启(3 次 / 小时上限)→ 心跳停滞告警(60s 一轮、15–30min 阈值);守护 L1 与 L4 | 常驻 |
-| **L3** | mianyang `flow-engine/script/stack-up.ps1` + 计划任务 `MianyangStackUp-*` | 开机 / 定时拉起 L2(整栈自启) | Windows 计划任务 |
-| **L4** | `script/qa-runner/main.mjs` | QA 主循环:轮询 QA 列取票 → 构建 → e2e / api.http → 判定 → 回写;`qa-runner.lock` 单实例;空转 5min 一行 `idle poll…` | 常驻,由 L2 守护 |
-| **L5** | `script/wake-watcher.mjs` | 30s 轮询:未读通知 / PR 冲突 / @mention → mailbox → 节流退避 → 冷启 `pi --print` | 常驻 |
-| **L6** | `script/slack-socket.mjs` | Slack 入站常驻(socket mode):白名单命令 → 派活 / 提问 | 常驻 |
+### 2.1 ① 主控流程类(常驻 loop,永不下线)
 
-> 事件入口(非 loop,常驻服务):`backend/api` 的 `GithubWebhookController`(8080)。收 GitHub webhook 推票状态,见 A14。
+| 编号 | 脚本 | 干什么 | 谁跑 | 维护地 |
+|---|---|---|---|---|
+| **1.1** | `flow-engine/main.mjs` | 引擎主循环:采集快照 → judge → policy → 执行 / 发卡;`cycle.jsonl` 心跳;`boss.lock` 单实例 | 常驻,由 1.2 守护 | mianyang |
+| **1.2** | `flow-engine/supervise.mjs` | 进程守护:pid 判活 → 崩溃重启(3 次 / 小时)→ 心跳停滞告警(60s 一轮);守护 1.1 与 1.8 | 常驻 | mianyang |
+| **1.3** | `flow-engine/script/supervise-wrap.cmd` | 守护包装(日志追加 + 参数 `boss` / `qa`),计划任务入口 | Windows 计划任务 | mianyang |
+| **1.4** | `flow-engine/script/stack-up.ps1` | 整栈自启(依赖容器 → 引擎 → QA) | 计划任务 / 手工 | mianyang |
+| **1.5** | `flow-engine/script/stack-up-hidden.vbs` | 静默启动 1.4(计划任务跑它,不弹控制台) | Windows 计划任务 | mianyang |
+| **1.6** | `flow-engine/cli.mjs` | 一次性命令面(**非常驻**):`status` / `asks` 只读巡检,`dispatch` / `run` / `ok` / `skip` / `reset` 触发执行 | 人 / boss | mianyang |
+| **1.7** | `flow-engine/pidlock.mjs`、`flow-engine/filelock.mjs` | 进程身份判活(1.1 / 1.2 / 1.8 共用)+ `state.json` 读改写并发锁 | 1.1 / 1.2 | mianyang |
+| **1.8** | `script/qa-runner/main.mjs` | QA 主循环:轮询 QA 列取票 → 构建 → e2e / api.http → 判定 → 回写;`qa-runner.lock` 单实例;空转 5min 一行 `idle poll…` | 常驻,由 1.2 守护 | yangzhou(待迁) |
+| **1.9** | `script/wake-watcher.mjs` | 30s 轮询:未读通知 / PR 冲突 / @mention → mailbox → 节流退避 → 冷启 `pi --print` | 常驻 | yangzhou(待迁,与 3.4 `wake-dev` 归一后删) |
+| **1.10** | `script/slack-socket.mjs` | Slack 入站常驻(socket mode):白名单命令 → 派活 / 提问 | 常驻 | yangzhou(待迁) |
 
-### 2.2 状态检查类(只读探测,不改任何东西)
+> 事件入口(非 loop,常驻服务):后端 `GithubWebhookController`(8080),见 3.30。
 
-| 编号 | 脚本 | 检查什么 | 谁跑 |
-|---|---|---|---|
-| **C1** | mianyang `flow-engine/judge.mjs` | 票 + PR + QA 快照 → 子状态 finding 列表(纯函数,不 IO) | L1 |
-| **C2** | mianyang `flow-engine/signals.mjs` | 票面 comment + Slack thread → `state.signals`(审批 / 打回信号) | L1 |
-| **C3** | mianyang `flow-engine/policy.mjs` | finding → 档位 auto / ask / never(缺省全 ask) | L1 |
-| **C4** | mianyang `flow-engine/stats.mjs` | 读 QA `index.jsonl` 出统计(日报) | L1 |
-| **C5** | mianyang `flow-engine/adapters/{tracker-yz,vcs-github,runner-qa}` | 只读采集:票字段 / PR 与 CI 状态 / QA 队列 | L1 |
-| **C6** | mianyang `flow-engine/actions/qa-run.mjs` | QA 队列有票? Runner 活着?(判定,不动手) | L1 |
-| **C7** | mianyang `flow-engine/cli.mjs status` / `asks` | 人工只读巡检:非 Done 票 + 子状态 / 待拍板卡片 | 人 / boss |
-| **C8** | `script/next-work.mjs` | 三表 + 七源取活扫描(§11),只读票与 git | 全员 |
-| **C9** | `script/qa-runner/{api,git,state,queue,checklist,verdict}.mjs` | 读票 REST;分支 / 远端 sha;runs 状态;队列排序(返工优先);验证清单解析;绿 / 红判定 | L4 |
-| **C10** | `script/spec-next.mjs` | 扫 `docs/spec/` 全目录取下一个号 | 开发 |
-| **C11** | `script/m1-measure.mjs` | M1 接口只读复测(8 次取 p50 / p95 + 响应体大小) | 开发 / 审计 |
-| — | `gh`、`git ls-remote`、`yz items show` | PR / CI / 冲突 / 远端 sha / 票面读取 | 全员 |
+### 2.2 ② 状态检查类(只读探测,不改任何东西)
 
-### 2.3 执行动作类(动手:改票面 / 改 git / 改环境 / 起会话)
+| 编号 | 脚本 | 检查什么 | 谁跑 | 维护地 |
+|---|---|---|---|---|
+| **2.1** | `flow-engine/judge.mjs` | 票 + PR + QA 快照 → 子状态 finding 列表(纯函数,不 IO) | 1.1 | mianyang |
+| **2.2** | `flow-engine/policy.mjs` | finding → 档位 auto / ask / never(缺省全 ask) | 1.1 | mianyang |
+| **2.3** | `flow-engine/signals.mjs` | 票面 comment + Slack thread → `state.signals`(审批 / 打回 / 静默) | 1.1 | mianyang |
+| **2.4** | `flow-engine/stats.mjs` | 读 QA `index.jsonl` 出统计(日报) | 1.1 | mianyang |
+| **2.5** | `flow-engine/ask-cards.mjs` | 决策卡格式 + 回执解析(纯函数;缺 revert 命令自动升 never) | 1.1 | mianyang |
+| **2.6** | `flow-engine/adapters/tracker-yz.mjs` | 只读采集:票字段 / 状态 / 指派 / 看板序 | 1.1 | mianyang |
+| **2.7** | `flow-engine/adapters/vcs-github.mjs` | 只读采集:PR / CI check / 冲突 / 远端 sha | 1.1 | mianyang |
+| **2.8** | `flow-engine/adapters/runner-qa.mjs` | 只读采集:QA 队列 / 在跑 run / verdict | 1.1 | mianyang |
+| **2.9** | `flow-engine/actions/qa-run.mjs` | QA 队列有票? Runner 活着?(判定,不动手) | 1.1 | mianyang |
+| **2.10** | `flow-engine/script/health-check.ps1` | 存活探针:boss.lock pid 活 + cycle 新鲜(<15min)+ 守护活 + QA 活;失败才写日志 / 告警,exit 1 | 计划任务 / 手工 | mianyang |
+| **2.11** | `flow-engine/script/check-silent.mjs` | 静态扫描 spawn / execFile / execSync / Start-Process 是否带 `windowsHide`(纪律 lint) | 手工 / CI | mianyang |
+| **2.12** | `flow-engine/script/catch-window.ps1` | 窗口捕获自检工具(判断子进程是否弹窗) | 手工 | mianyang |
+| **2.13** | `script/next-work.mjs` | 三表 + 七源取活扫描(§11),只读票与 git | 全员 | yangzhou(待迁) |
+| **2.14** | `script/qa-runner/{api,git,state,queue,checklist,verdict}.mjs` | 读票 REST;分支 / 远端 sha;runs 状态;队列排序(返工优先);验证清单解析;绿 / 红判定 | 1.8 | yangzhou(待迁) |
+| **2.15** | `script/spec-next.mjs` | 扫 `docs/spec/` 全目录取下一个号 | 开发 | yangzhou(待迁) |
+| **2.16** | `script/m1-measure.mjs` | M1 接口只读复测(8 次取 p50 / p95 + 响应体大小) | 开发 / 审计 | yangzhou(待迁) |
+| — | `gh`、`git ls-remote`、`yz items show` | PR / CI / 冲突 / 远端 sha / 票面读取 | 全员 | 外部工具 |
 
-| 编号 | 脚本 | 干什么 | 谁跑 |
-|---|---|---|---|
-| **A1** | mianyang `flow-engine/actions/index.mjs` | ACTION_MAP 执行器:auto 执行、ask 发决策卡、审批后执行;幂等键 + 台账 | L1 |
-| **A2** | mianyang `flow-engine/actions/dispatch.mjs` | 挑票 → 建分支 → worktree → 指派 → In Progress(只由 CLI / judge 触发) | L1 / boss |
-| **A3** | mianyang `flow-engine/actions/wake-dev.mjs` | 冷启 `pi --session-id dev-<票> / mt-<票>`(cwd = worktree) | L1 |
-| **A4** | mianyang `flow-engine/actions/create-pr.mjs` | 建 PR(`--head` 必带,幂等 `pr:<票>:<headSha>`) | L1 |
-| **A5** | mianyang `flow-engine/actions/close-chain.mjs` | PR merged 后收口六步(删远端分支 / 推 Done 兜底 / 扫父票 / 清 worktree / 消解 ping) | L1 |
-| **A6** | mianyang `flow-engine/actions/session-watch.mjs`、`session-escalate.mjs` | 会话存活看护 → 死亡 / 停滞重派(限流)→ 3 次后升级告警 | L1 |
-| **A7** | mianyang `flow-engine/actions/{mt-notice,mt-reback,spec-card,notify-cards,fallback-done,cross-line,alert,restart-qa}.mjs` | 卡片 / 告警 / 纯通知 / 回落补 Done / 重启 QA | L1 |
-| **A8** | `script/qa-runner/{build,verify,writeback,notify,proc,lock,singleton,log}.mjs` | 构建、跑 e2e / api.http、回写票面 / 建 PR、Slack + toast、子进程、单实例锁、日志 | L4 |
-| **A9** | `script/app-infra.ps1` | 容器 build / rebuild / up / down / status(prod / dev / test);`rebuild` 只烤当前检出 | 全员 |
-| **A10** | `script/dev-switch.ps1`、`script/prod-switch.ps1` | 切到「某票检出 / main」并 rebuild 对应环境(脏工作区拒切) | 手测 / 复验 |
-| **A11** | `script/dev-infra.ps1` | 依赖容器(postgres / rustfs)up / down / status | 全员 |
-| **A12** | `yz` CLI(`backend/cli`,jar `backend/cli/build/libs/yz-0.1.0.jar`) | 票 CRUD / 指派 / 挂 sprint / 排期 / 评论 / 看板序 / 人员;`items branch` 建分支守卫;`move QA` 守卫(清单 + branch gitRef + 远端 sha) | 全员 |
-| **A13** | `script/slack-notify.mjs` | 单向 Slack 通知(零依赖兜底,消息首行 = 票号 + 结论) | Runner / boss |
-| **A14** | 后端 `GithubWebhookController` / `GithubSyncService`(8080) | `pr_opened` → In Review;`pr_merged` → Done;`check_suite` 失败 → 票面 comment + assign 回原开发(状态不动) | GitHub |
+### 2.3 ③ 执行动作类(动手:改票面 / 改 git / 改环境 / 起会话)
 
-**已知重叠(待归一,先按现行为跑)**:L5 ↔ A3 `wake-dev`;C8 ↔ C1+C3;C9 建 PR ↔ A4;§10 五步 ↔ A5;§8 人工起停 ↔ L2。
+| 编号 | 脚本 | 干什么 | 谁跑 | 维护地 |
+|---|---|---|---|---|
+| **3.1** | `flow-engine/actions/index.mjs` | ACTION_MAP 执行器:auto 执行、ask 发决策卡、审批后执行 | 1.1 | mianyang |
+| **3.2** | `flow-engine/actions/step.mjs` | 动作步骤统一外壳:幂等键 / airborne / 台账 | 3.1 | mianyang |
+| **3.3** | `flow-engine/actions/dispatch.mjs` | 挑票 → 建分支 → worktree → 指派 → In Progress(只由 1.6 / judge 触发) | 1.1 / 1.6 | mianyang |
+| **3.4** | `flow-engine/actions/wake-dev.mjs` | 冷启 `pi --session-id dev-<票>`(cwd = worktree) | 1.1 | mianyang |
+| **3.5** | `flow-engine/actions/wake-mt.mjs` | 手测准备 / 清理会话 `mt-<票>`(机械部分:切分支 + rebuild dev) | 1.1 | mianyang |
+| **3.6** | `flow-engine/actions/session-watch.mjs` | 会话存活看护:身份判活 → 死亡 / 停滞重派(限流) | 1.1 | mianyang |
+| **3.7** | `flow-engine/actions/session-escalate.mjs` | 重派用尽升级(告警 + 票面) | 1.1 | mianyang |
+| **3.8** | `flow-engine/actions/create-pr.mjs` | 建 PR(`--head` 必带,幂等 `pr:<票>:<headSha>`) | 1.1 | mianyang |
+| **3.9** | `flow-engine/actions/close-chain.mjs` | PR merged 后收口六步(删远端分支 / 推 Done 兜底 / 扫父票 / 清 worktree / 消解 ping) | 1.1 | mianyang |
+| **3.10** | `flow-engine/actions/worktree-clean.mjs` | Done 票残留 worktree 清理(走 3.9 幂等键) | 1.1 | mianyang |
+| **3.11** | `flow-engine/actions/notify-cards.mjs` | 纯通知:proposal / digest / nudge / merge-reminder(不改任何状态) | 1.1 | mianyang |
+| **3.12** | `flow-engine/actions/alert.mjs` | 全局告警 → Slack ops 频道(幂等键防重发) | 1.1 | mianyang |
+| **3.13** | `flow-engine/actions/restart-qa.mjs` | Runner 停滞 / 死 → 重启 1.8 | 1.1 | mianyang |
+| **3.14** | `flow-engine/actions/spec-card.mjs` | spec 待过目 → 发卡(只发,永不自动批) | 1.1 | mianyang |
+| **3.15** | `flow-engine/actions/mt-notice.mjs` | 手测纯通知 | 1.1 | mianyang |
+| **3.16** | `flow-engine/actions/mt-reback.mjs` | 手测回派错了 → 回原开发者 | 1.1 | mianyang |
+| **3.17** | `flow-engine/actions/cross-line.mjs` | Done 回灌复核(票状态与 PR 不一致) | 1.1 | mianyang |
+| **3.18** | `flow-engine/actions/fallback-done.mjs` | webhook 未推 Done → 兜底补 | 1.1 | mianyang |
+| **3.19** | `flow-engine/adapters/agent-pi.mjs` | 起 pi 会话的适配器(构造命令 + 注入 spawn) | 1.1 | mianyang |
+| **3.20** | `flow-engine/adapters/notify-slack.mjs`、`notify-toast.mjs` | 出站通知:Slack bot / 本机 toast | 1.1 | mianyang |
+| **3.21** | `flow-engine/state.mjs` | 幂等键 / 持久状态 / 台账(`state.json`、`actions.jsonl`)/ 崩溃一致性 | 1.1 / 3.1 | mianyang |
+| **3.22** | `flow-engine/record.mjs` | QA 留痕:每轮向 `.qa-runs/index.jsonl` 追加一行(单一写入者) | 1.1 | mianyang |
+| **3.23** | `tools/slack-notify.mjs` | 通用 Slack 单向通知(零依赖) | 手工 / 动作 | mianyang |
+| **3.24** | `script/qa-runner/{build,verify,writeback,notify,proc,lock,singleton,log}.mjs` | 构构建、跑 e2e / api.http、回写票面 / 建 PR、Slack + toast、子进程、单实例锁、日志 | 1.8 | yangzhou(待迁) |
+| **3.25** | `script/app-infra.ps1` | 容器 build / rebuild / up / down / status(prod / dev / test);`rebuild` 只烤当前检出 | 全员 | yangzhou(待迁) |
+| **3.26** | `script/dev-switch.ps1`、`script/prod-switch.ps1` | 切到「某票检出 / main」并 rebuild 对应环境(脏工作区拒切) | 手测 / 复验 | yangzhou(待迁) |
+| **3.27** | `script/dev-infra.ps1` | 依赖容器(postgres / rustfs)up / down / status | 全员 | yangzhou(待迁) |
+| **3.28** | `yz` CLI(`backend/cli`,jar `backend/cli/build/libs/yz-0.1.0.jar`) | 票 CRUD / 指派 / 挂 sprint / 排期 / 评论 / 看板序 / 人员;`items branch` 建分支守卫;`move QA` 守卫(清单 + branch gitRef + 远端 sha) | 全员 | yangzhou(不迁) |
+| **3.29** | `script/slack-notify.mjs` | 单向 Slack 通知(与 3.23 重复,保留 3.23) | Runner / boss | yangzhou(待迁,并入 3.23) |
+| **3.30** | 后端 `GithubWebhookController` / `GithubSyncService`(8080) | `pr_opened` → In Review;`pr_merged` → Done;`check_suite` 失败 → 票面 comment + assign 回原开发(状态不动) | GitHub | yangzhou(不迁) |
+
+> 不纳入本清单(测试资产,归 yangzhou):`backend/script/{run-api-http,api-http-lint,api-http-report,api-http-coverage,dev-seed-acme}.mjs`、`web/scripts/*`。
+
+**已知重叠(待归一)**:1.9 ↔ 3.4 `wake-dev`;2.13 ↔ 2.1+2.2;2.14 建 PR ↔ 3.8;§10 五步 ↔ 3.9;§8 人工起停 ↔ 1.2;3.29 ↔ 3.23。
 
 ## 3. 角色与职责
 
 | 角色 | 载体 | 节点 | 脚本 | 职责边界 |
 |---|---|---|---|---|
-| **老大 / 老二**(开发 agent) | 每票一个 worktree `D:\code\yangzhou-wt-<票号>` | N3 N4 N5(交付侧) N7(修 CI / 冲突) | A12 A9 C8 C10 | 认领 → 实现 → 自测全绿 → `move QA`;**不跑 e2e / api.http、不建 PR** |
-| **主 checkout** | `D:\code\yangzhou`(常驻 main) | N2 | A12 A9 C8 | 文档 / 台账 / handoff、worktree 建与清;**不实现功能票**;接班前 `git fetch origin main` |
-| **QA Runner** | `script/qa-runner/`(运行时克隆 `D:\code\yangzhou-qa`) | N5 | L4 C9 A8 | 唯一消耗串行资源(e2e / api.http / 8082),**单实例**;代码改动走主仓分支 |
-| **boss**(调度 / 审计) | 主 checkout 管理面 | N1–N8 | L1 L2 C1–C8 A1–A7 | 只做:看板核对、派活 / 唤醒、环境指路、收尾链审计、台账;**不写码、不跑验证、不 commit / push、不改开发票面状态** |
-| **唤醒 watcher** | `script/wake-watcher.mjs` | N2 | L5 | 轮询 → mailbox → 冷启唤醒 |
-| **用户** | — | N6 N7 | A10 | 手测执行与结果回填、PR 审阅合并、全部不可逆决策 |
+| **老大 / 老二**(开发 agent) | 每票一个 worktree `D:\code\yangzhou-wt-<票号>` | N3 N4 N5(交付侧) N7(修 CI / 冲突) | 3.28 3.25 2.13 2.15 | 认领 → 实现 → 自测全绿 → `move QA`;**不跑 e2e / api.http、不建 PR** |
+| **主 checkout** | `D:\code\yangzhou`(常驻 main) | N2 | 3.28 3.25 2.13 | 文档 / 台账 / handoff、worktree 建与清;**不实现功能票**;接班前 `git fetch origin main` |
+| **QA Runner** | `script/qa-runner/`(运行时克隆 `D:\code\yangzhou-qa`) | N5 | 1.8 2.14 3.24 | 唯一消耗串行资源(e2e / api.http / 8082),**单实例**;代码改动走主仓分支 |
+| **boss**(调度 / 审计) | 主 checkout 管理面 | N1–N8 | 1.1 1.2 1.6 2.1–2.9 3.1–3.22 | 只做:看板核对、派活 / 唤醒、环境指路、收尾链审计、台账;**不写码、不跑验证、不 commit / push、不改开发票面状态** |
+| **唤醒 watcher** | `script/wake-watcher.mjs` | N2 | 1.9 | 轮询 → mailbox → 冷启唤醒 |
+| **用户** | — | N6 N7 | 3.26 | 手测执行与结果回填、PR 审阅合并、全部不可逆决策 |
 
 **派活规约**
 - 首选引擎派活:`node cli.mjs dispatch [--only <票>]` —— 引擎完成「建分支 + worktree + 指派 + In Progress」后拉起 `pi --print --session-id dev-<票>`(cwd = 该票 worktree)。会话只在 worktree 已存在时启动。
 - 引擎不可用时手工兜底:`pi -p "<指令>"`(cwd = 主 checkout),**由该开发会话按 §6 第 0 步自己建 worktree**。派活**必离屏**(`start /b`、`Start-Process -WindowStyle Hidden`),挂在一次性工具调用下的子进程会随调用结束被杀。
 - 手工指令必含:票号 / 目标分支 / 已推 sha / 验收清单 / 禁区(不跑 e2e、不建 PR、不动别人的票)。
 - 派完回读三样:派活日志有内容、票 worktree 已出现、新会话 jsonl 在增长;任一没有 = 派活失败,重派。
-- 机械活不派人:引擎已实现的 auto 动作(`close-chain` / `create-pr` / `worktree-clean` / `wake-dev` / `mt-*`)交引擎,不手做、不自造脚本;需要判断的(冲突、CI 红、返工)才派会话。
+- 机械活不派人:引擎已实现的 auto 动作(3.9 `close-chain` / 3.8 `create-pr` / 3.10 `worktree-clean` / 3.4 `wake-dev` / 3.5 `wake-mt`)交引擎,不手做、不自造脚本;需要判断的(冲突、CI 红、返工)才派会话。
 - 老二无独立凭据期间,`老二` 名下的打回由 boss 用 `next-work.mjs --as 老二` 扫出后 `pi -p` 派会话。
 
 ## 4. 建票与指派规约
@@ -264,7 +293,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
   3. 等 webhook 推 Done → 约 1 分钟后 `yz items show` 核对;**webhook 未推才手工兜底** `yz items move YPJ-N "Done"`,并查 `gh api repos/jcwhmn/yangzhou/hooks/<id>/deliveries`;
   4. 扫父票:子票全 Done → 父票 Done,否则 In Progress;
   5. 清 worktree:`git worktree remove D:/code/yangzhou-wt-<票号>`(票已 Done)→ `git worktree prune`。
-- **收口执行**:上述五步不在本仓手做 —— 引擎 `close-chain` 已按 `close:<PR>:1..6` 实现(A5);需判断的(冲突、CI 红、webhook 未推排查)交 `wake-dev` / 人工。本仓只管入 PR 前的状态与票面。
+- **收口执行**:上述五步不在本仓手做 —— 引擎 `close-chain` 已按 `close:<PR>:1..6` 实现(3.9);需判断的(冲突、CI 红、webhook 未推排查)交 `wake-dev` / 人工。本仓只管入 PR 前的状态与票面。
 
 ## 11. 接班 / 停手前自检:先扫自己的三张表
 
