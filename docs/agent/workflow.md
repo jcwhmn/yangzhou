@@ -4,6 +4,11 @@
 > **真相源声明(2026-12-19 用户拍板「新流程全面取代旧流程」):本文档 = 唯一流程真相源;`docs/agent/archive/`、各 worktree/checkout 本地笔记与 handoff 副本一律不算数。handoff 只在主 checkout(`D:\code\yangzhou`)`.scratch/handoff/CURRENT.md` 维护一份;worktree 线接班前必须先 `git fetch origin main` 并同步最新 main,再读主 checkout 的 handoff。发现手头流程口径与本文冲突 → 以本文为准并向用户报告差异。**
 > **v2.0(2026-12-18)**:把「靠记忆的纪律」换成「机械守卫」。v1 的六段流程仍在,但其中四道门已由工具强制执行(CLI 守卫 + QA Runner + 唤醒通道),本文按**现在实际怎么跑**重写;被守卫取代的手工步骤标注「(守卫)」。
 > 流程图 = `docs/agent/workflow-flow.puml`(PlantUML;**改了流程必须同步**;v2.0 版含唤醒通道与守卫)。
+> **流程分层(2026-12-27 补,事故 A197 起因:两层互不引用,下层被重新发明)**
+> 1. **交付规则**(票怎么走):本文 + `AGENTS.md` + `.agents/skills/*`。
+> 2. **编排/执行真相**(谁驱动、哪些机械、哪些会话):Obsidian `D:\obsidian\projects\mianyang\` 下的 `flow-engine-流程.md`(as-built 真相,优先于所有 spec)、`flow-engine-Vision.md`(原则)、`flow-engine-目标与验证.md`(G1–G17 台账)、`使用手册.md`(人只做 3 件)、`flow-engine-S1..S11-*.md`(历史 spec,口径可能已漂移)。
+> 3. **实现落点**:mianyang `flow-engine/`(boss/supervise/actions)+ yangzhou `script/{qa-runner,next-work,wake-watcher,spec-next}`。
+> 冲突优先序:`flow-engine-流程.md`(as-built)> 设计文档 > 历史 spec;**本文件不得自造引擎已有的阈值/动作**,只指过去。
 
 ## 0. 一句话总览
 
@@ -30,12 +35,12 @@
 
 将来可能加 **Reviewer** agent 专做 PR review,届时插在 QA 与 In Review 之间。
 
-**派活规约(2026-12-27 用户口述,applic 于所有 agent)**
-- 派活 = `pi -p "<指令>"`,**必须离屏/脱离父进程**(`start /b`、`Start-Process -WindowStyle Hidden`,或 watcher 的 spawn)。挂在一次性工具调用下的子进程会随调用结束被杀(2026-12-27 实锤:两次派活日志 0 字节、会话秒死)。
-- **cwd = 主 checkout(停 main)**;指令里让开发会话**自己按 §4 第 0 步建 worktree** 并在其中干活 —— **派活时该票还没有 worktree**,不要提前建、也不要替它建。
-- 指令必含:票号 / 目标分支 / 已推 sha / 验收清单 / 禁区(不跑 e2e、不建 PR、不动别人的票)。
+**派活规约(2026-12-27 定;口径以 `flow-engine-流程.md` §4 / `actions/dispatch.mjs` 为准)**
+- **首选引擎派活**:`node cli.mjs dispatch [--only <票>]` —— 引擎机械完成「建分支 + worktree + 指派 + In Progress」后拉起 `pi --print --session-id dev-<票>`(cwd = 该票 worktree)。会话只在 worktree 已存在时启动(`wake-dev` 遇无 worktree 返回 `skipped:no-worktree`,不猜路径)。
+- **引擎不可用时的手工兵底**:`pi -p "<指令>"` 派一次性会话,cwd = 主 checkout;此时**由该开发会话自己按 §4 第 0 步建 worktree 再干活**(不预建、不替它建)。派活**必离屏**(`start /b`、`Start-Process -WindowStyle Hidden`);挂在一次性工具调用下的子进程会随调用结束被杀(2026-12-27 实锤:日志 0 字节、会话秒死)。
+- 手工指令必含:票号 / 目标分支 / 已推 sha / 验收清单 / 禁区(不跑 e2e、不建 PR、不动别人的票)。
 - 派完回读三样:派活日志有内容、该票 worktree 已出现、新会话 jsonl 在增长;任一没有 = 派活失败,重派。
-- **机械活不派人**:确定性步骤(收口 §8 的拉 main / 删远程分支 / 核 webhook / 扫父票 / 清 worktree 等)→ **脚本**;需要判断的(冲突、CI 红、返工)→ `pi -p` 派会话。
+- **机械活不派人**:引擎已实现的 auto 动作(`close-chain`/`create-pr`/`worktree-clean`/`wake-dev`/`mt-*` 等)一律交引擎,不手做、不自造脚本;需要判断的(冲突、CI 红、返工)才派会话。
 
 ## 2. 建票与指派规约(2026-12-17/18 用户拍板)
 
@@ -156,7 +161,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 | 全绿 + 有 manual test | `move Manual Test` + **assign 用户** | Slack 待手工测试 |
 | 全绿 + 无 manual test | `gh pr create --base main --head <分支> --title "YPJ-N: …" --body-file` | Slack PR 已建 |
 
-**打回后谁接、多久接(2026-12-27 补)**:退回即**保持原开发者指派** + 置顶;唯一合法接手人 = 原开发者(§7)。触发链 = 票面/通知 → `wake-watcher` → `pi -p` 唤醒(§10);**没被唤醒 = 流程事故,不是「它在忙」**。SLA:退回后 2h 票无新 activity 且已在 In Progress 但无人动 → 告警升级给 boss(阈值待拍板)。老二无通道期间由 boss 每轮扫出即派(§10),不得指望「它自己醒」。
+**打回后谁接(2026-12-27 补)**:退回即**保持原开发者指派** + 置顶;唯一合法接手人 = 原开发者(§7)。引擎侧已有触发:`qa-rework` → `wake-dev`(rework 阶段,幂等键 `rework:<票>:<runId>`);逾时/停滞告警已有三档(`stale → nudge` 日桶、`pipeline-idle` 6h、`action-stuck` P0),**不自造新阈值**。已知缺口:手工起的 dev 会话不在 `state.sessions` 台账 → `session-watch` 看不见(G4);老二无 session/凭据 → 引擎不派它(§10)。
 
 - **幂等与韧性**:同 `headSha` 已绿的不重复构建(530);fetch 抖动只记日志进下一轮,`exit(1)` 杀进程已修(558);动作失败必须落 run.log/票面,**静默失败 = 无限重跑**(547)。
 - **PR 必带 `--head`**(2026-12-17 事故:漏了曾把 A 票 PR 建在 B 票分支上);建完 `gh pr view <号> --json headRefName` 回读。
@@ -177,7 +182,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
   3. 等 webhook 推 Done(秒级)→ 约 1 分钟后 `yz items show` 核对;**webhook 未推才手动兜底** `yz items move YPJ-N "Done"`,并查 `gh api repos/jcwhmn/yangzhou/hooks/<id>/deliveries`;
   4. 扫父票:子票全 Done → 父票 Done,否则 In Progress;
   5. 清 worktree:`git worktree remove D:/code/yangzhou-wt-<票号>`(票已 Done)→ `git worktree prune`。
-- **收口执行(2026-12-27 定)**:上述 5 步是确定性动作 → **脚本执行**,不派人手做;其中需判断的(冲突、CI 红、webhook 未推的排查)= `pi -p` 派会话。boss/人只审结果,不收工。
+- **收口执行(2026-12-27 定)**:上述五步 **不在本仓手做**——引擎 `close-chain` 已按 `close:<PR>:1..6` 实现(幂等 + revert + 台账);需判断的(冲突、CI 红、webhook 未推的排查)交引擎 `wake-dev`/人工排查。本仓只管入 PR 前的状态与票面,引擎只管 merged 之后(归属划分见 §1 流程分层)。
 
 ## 9. 接班/停手前自检:先扫自己的三张表(2026-12-17 定;2026-12-19 修订:三表≠停手点)
 
