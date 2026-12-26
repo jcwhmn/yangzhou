@@ -317,3 +317,87 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 - git-bash 下 `cmd //c ...`(否则 `/c` 被当路径)。
 - worktree:`git worktree add --detach D:/code/yangzhou-wt-<票号> origin/main` → 进目录跑 `yz items branch`;`git worktree list`;票 Done 后 `git worktree remove <目录>` + `git worktree prune`。
 - 多行正文/长文本用 `--desc-file`(或 `--n`);`head -N` 会截断 `yz` 列表输出,查多票逐张 `items show`。
+## 16. 节点 × 动作总表(流程归一,2026-12-27 按代码核对)
+
+> **归一口径**(用户 2026-12-27 定):
+> - **本文件 = 执行规则唯一真相**(节点、动作、执行者、档位、落空)。
+> - **Obsidian `D:\obsidian\projects\mianyang\` = 开发日志**(Vision/设计/演进/为什么这么设计),不再充当执行真相;其 `flow-engine-流程.md` 仅作为「当时快照」参考。
+> - **脚本/引擎 = 唯一实现**:机械动作一律由 `flow-engine/actions/*` 与 `script/*` 执行,规则只指过去,不重复描述算法。
+> 下表「实现」列按代码核对:`judge.mjs`(判定)、`actions/index.mjs`(ACTION_MAP)、`project.yangzhou.yaml`(档位)。
+
+### 16.1 引擎侧(节点 → 动作 → 谁执行)
+
+| 节点 | 子状态 | 触发 | 动作 | 执行者 | 档位 | 实现 |
+|---|---|---|---|---|---|---|
+| 跨节点 | `qa-stalled` | Runner 停滞 | restart-qa | 引擎 | auto | ✅ |
+| 全局 | `pipeline-idle` | 6h 无迁移/commit/动作 | alert | boss | auto | ✅ |
+| | `degraded` | 采集 warnings 非空 | alert | boss | auto | ✅ |
+| | `zero-tickets` | 连续 3 轮 0 票 | alert | boss | auto | ✅ |
+| | `action-failed`/`action-recovered`/`action-stuck` | `state.failed`/`stuckKeys` | alert | boss | auto | ✅ |
+| To Do | `ready` | 看板序冠军 + WIP 有余量 | dispatch | boss | auto | ✅ 每轮最多 1 张(建分支+worktree+指派+In Progress+起 `dev-<票>`) |
+| | `unassigned` | 无指派 | proposal | boss | auto | ✅ 每日一票一卡 |
+| | `no-sprint` | 无 sprint | schedule-proposal | boss | ask | ❌ **落空** |
+| | `blocked`/`overdue` | 依赖阻塞/超期 | digest | boss | auto | ✅ 日桶合并 |
+| | `wip-full` | WIP 满 | report-wip | boss | ask | ❌ **落空** |
+| In Progress | `spec-draft` | 有 worktree+分支、无 spec | wake-dev | developer | auto | ✅ |
+| | `spec-pending-review` | spec 待过目 | spec-card | me | ask | ✅ 只发卡,永不自动 |
+| | `spec-revising` | 收到「spec 打回:」 | wake-dev | developer | auto | ✅ |
+| | `stale` | 票久无 activity | nudge | boss | auto | ✅ 日桶 |
+| QA | `qa-queued` | 进 QA 列 | qa-run | QA | auto | ✅ Runner 轮询取票 |
+| | `qa-rework` | QA 打回 | wake-dev | developer | auto | ✅ **打回即唤醒原开发者**(幂等 `rework:<票>:<runId>`) |
+| | `env-fault` | 环境故障 | alert-env | boss | ask | ❌ **落空** |
+| Manual Test | `mt-triage` | 待准备 | mt-prep-request | boss | auto | ✅ |
+| | `mt-pending` | 等手测 | mt-exec | boss | auto | ✅ 代做手测并自回「通过」 |
+| | `mt-stale-env` | 手测环境陈旧 | mt-prep-request | boss | auto | ✅ |
+| | `mt-pass` | 手测通过 | create-pr + mt-clean | aux | auto | ✅ |
+| | `mt-reback` | 回派错了 | mt-reback | developer | auto | ✅ |
+| | `mt-notify` | 纯通知 | mt-notice | me | auto | ✅ |
+| In Review | `no-pr` | 有验证、无 PR | create-pr | aux | auto | ✅(与 QA Runner 建 PR 重复,见 16.3) |
+| | `conflict` | PR 与 main 冲突 | wake-dev | developer | auto | ✅ |
+| | `ci-running` | CI 在跑 | observe-ci | boss | ask | ❌ **落空** |
+| | `ci-flake` | 同 sha 结果不一致 | rerun-ci | boss | ask | ❌ **落空** |
+| | `ci-red` | CI 红 | wake-dev | developer | auto | ✅ |
+| | `changes-requested` | 审阅要求改 | —(无 action) | developer | — | 提示态 |
+| | `behind` | 分支落后 main | notify-behind | boss | ask | ❌ **落空** |
+| | `green-ready` | PR 全绿 | merge-pr(never,人)+ merge-reminder(auto) | me | never+auto | ✅ 合并不自动 |
+| | `draft` | 草稿 PR | —(无 action) | boss | — | 提示态 |
+| | `pr-closed` | PR 被关 | pr-closed-card | me | ask | ❌ **落空** |
+| | `fallback-done` | webhook 未推 Done | fallback-done | me | ask | ✅ |
+| | `dual-truth` | 票状态与 PR 不一致 | cross-line-status | boss | ask | ✅ |
+| | `session-lost` | dev 会话丢失 | wake-dev + session-escalate | developer | auto | ✅ 3 次后升级告警 |
+| Merged | `merged-close` | PR 已合 | close-chain | aux | auto | ✅ 六步(含 ⑥消解 ping) |
+| | `worktree-clean` | Done 且 worktree 残留 | worktree-clean | aux | auto | ✅ |
+
+### 16.2 yangzhou 侧机械件(脚本 = 唯一实现)
+
+| 动作 | 实现 | 性质 |
+|---|---|---|
+| 票 CRUD / 指派 / 排期 / 评论 / 看板序 / 人员 | `yz` CLI(java jar) | 机械 |
+| 分支创建守卫(541)、move QA 守卫(spec 0322:验证清单+分支+远端 sha) | `yz` CLI | 机械 |
+| spec 取号 | `script/spec-next.mjs` | 机械 |
+| 七源取活扫描 | `script/next-work.mjs` | 机械(与 judge 语义重叠,见 16.3) |
+| 通知→唤醒 | `script/wake-watcher.mjs`(mailbox + `pi --print`) | 机械(与 `wake-dev` 重叠,见 16.3) |
+| QA 执行(取票→构建→e2e/api.http→判定→回写/建 PR) | `script/qa-runner/*` | 机械 |
+| 环境(prod/dev/test 容器、开关) | `script/app-infra.ps1`、`dev-switch.ps1`、`prod-switch.ps1` | 机械 |
+| 守护与自启(boss、QA Runner) | mianyang `flow-engine/supervise.mjs` + 计划任务 `MianyangStackUp-*` | 机械 |
+
+### 16.3 落空与重复(必须二选一,不能两套)
+
+**A. 判定出来但没实现(7 个,「知道出事了却什么也不做」)**:`schedule-proposal`、`report-wip`、`alert-env`、`observe-ci`、`rerun-ci`、`notify-behind`、`pr-closed-card`。
+
+**B. 同一动作两套实现(双真相源,必撞车)**:
+| 动作 | 实现甲 | 实现乙 | 归谁 |
+|---|---|---|---|
+| 唤醒 dev | `script/wake-watcher.mjs`(未读通知→`pi --print`,无 session id) | `flow-engine` `wake-dev`(`--session-id dev-<票>`,cwd=worktree) | 引擎(§10 需改口径) |
+| 取活/派活 | `script/next-work.mjs` 七源 | `judge`(ready→dispatch / proposal / digest) | 引擎判定,next-work 降级为「只读巡检」 |
+| 建 PR | `script/qa-runner/writeback.mjs`(`gh pr create`) | `flow-engine` `create-pr`(幂等 `pr:<票>:<headSha>`) | 引擎 |
+| QA 守护 | `workflow` §6 人工起停 | `supervise`(不带 --name)守护 + 计划任务自启 | supervise |
+| 收口步数 | §8 五步 | `close-chain` 六步(多 ⑥消解 ping) | 引擎六步 |
+| 建 worktree | `dispatch` 动作建(引擎口径) | 手工 `pi -p` 兜底时会话自建 | 引擎优先;兜底自建 |
+
+**C. 提示态(无 action,不算落空)**:`ready`(另有 dispatch)、`changes-requested`、`draft`、`mt-pending`(另有 mt-exec)。
+
+### 16.4 本表的维护规则
+- 改 `judge.mjs`/`ACTION_MAP`/`policy` 后**必须同步本表**(否则本文立即过期);
+- 新增机械动作先查 16.3B 是否已有实现,禁止再造第二套;
+- 本表与 Obsidian 文档冲突时**以本表 + 代码为准**,Obsidian 只作开发日志存档。
