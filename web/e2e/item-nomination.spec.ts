@@ -21,14 +21,15 @@ async function newNomineeSession(
   await patchContext(ctx);
   const nominee = await ctx.newPage();
   await nominee.goto(`/register#token=${invite.url.split("token=")[1]}`);
-  // 用户名只收 ASCII(3–32 位字母/数字/_/-),显示名才用中文
+  // 用户名只收 ASCII(3–32 位字母/数字/_/-);显示名工作区内唯一,retry 不清库 → 带随机后缀防撞
   const username = `nom-${Math.random().toString(36).slice(2, 10)}`;
+  const uniqueName = `${displayName}-${Math.random().toString(36).slice(2, 6)}`;
   await nominee.getByLabel(/用户名/).fill(username);
   await nominee.getByLabel(/密码/).fill("secret123");
-  await nominee.getByLabel("显示名").fill(displayName);
+  await nominee.getByLabel("显示名").fill(uniqueName);
   await nominee.getByRole("button", { name: "注册并加入项目" }).click();
   await expect(nominee).toHaveURL(/\/$|\/p\//);
-  return nominee;
+  return { page: nominee, displayName: uniqueName };
 }
 
 async function nominateFromDetail(
@@ -42,9 +43,10 @@ async function nominateFromDetail(
   const section = page.getByTestId("nomination-section");
   await section.getByRole("button", { name: "提名" }).click();
   await section.getByRole("combobox", { name: "被提名人" }).click();
-  await section.getByRole("option", { name: displayName }).click();
+  // MUI Select 的 option 渲染在 body 门户,不在提名段容器内 → 用 page 级查找
+  await page.getByRole("option", { name: displayName }).click();
   await section.getByRole("combobox", { name: "角色" }).click();
-  await section.getByRole("option", { name: roleLabel }).click();
+  await page.getByRole("option", { name: roleLabel }).click();
   await section.getByRole("button", { name: "发送提名" }).click();
   await expect(section.getByText(`等待 ${displayName} 回复`)).toBeVisible();
 }
@@ -55,8 +57,12 @@ projectTest("提名→接受:被提名者通知中心接受,提名行消失", as
   projectKey,
 }) => {
   const itemId = await apiCreateItem(projectKey, "提名接受票");
-  const nominee = await newNomineeSession(browser, projectKey, "被提人甲");
-  await nominateFromDetail(page, projectKey, itemId, "被提人甲", "QA");
+  const { page: nominee, displayName } = await newNomineeSession(
+    browser,
+    projectKey,
+    "被提人甲",
+  );
+  await nominateFromDetail(page, projectKey, itemId, displayName, "QA");
 
   // 被提名者通知中心:提名邀请卡片 + 接受
   await nominee.goto("/notifications");
@@ -68,7 +74,7 @@ projectTest("提名→接受:被提名者通知中心接受,提名行消失", as
   // 提名者视角:pending 行消失
   await page.reload();
   await expect(
-    page.getByTestId("nomination-section").getByText("等待 被提人甲 回复"),
+    page.getByTestId("nomination-section").getByText(`等待 ${displayName} 回复`),
   ).toHaveCount(0);
   await nominee.context().close();
 });
@@ -79,8 +85,12 @@ projectTest("提名→拒绝:被提名者拒绝,票面提名行消失", async ({
   projectKey,
 }) => {
   const itemId = await apiCreateItem(projectKey, "提名拒绝票");
-  const nominee = await newNomineeSession(browser, projectKey, "被提人乙");
-  await nominateFromDetail(page, projectKey, itemId, "被提人乙", "QA");
+  const { page: nominee, displayName } = await newNomineeSession(
+    browser,
+    projectKey,
+    "被提人乙",
+  );
+  await nominateFromDetail(page, projectKey, itemId, displayName, "QA");
 
   await nominee.goto("/notifications");
   await expect(nominee.getByText("提名邀请").first()).toBeVisible();
@@ -89,7 +99,7 @@ projectTest("提名→拒绝:被提名者拒绝,票面提名行消失", async ({
 
   await page.reload();
   await expect(
-    page.getByTestId("nomination-section").getByText("等待 被提人乙 回复"),
+    page.getByTestId("nomination-section").getByText(`等待 ${displayName} 回复`),
   ).toHaveCount(0);
   await nominee.context().close();
 });
@@ -100,19 +110,23 @@ projectTest("提名→认领作废:他人认领后 pending 提名自动作废", 
   projectKey,
 }) => {
   const itemId = await apiCreateItem(projectKey, "认领作废票");
-  const nominee = await newNomineeSession(browser, projectKey, "认领人丙");
-  await nominateFromDetail(page, projectKey, itemId, "认领人丙", "QA");
+  const { page: nominee, displayName } = await newNomineeSession(
+    browser,
+    projectKey,
+    "认领人丙",
+  );
+  await nominateFromDetail(page, projectKey, itemId, displayName, "QA");
 
   // 被提名者自己认领(空票 assign 自己 = 认领)→ pending 提名 cancelled(reason=claimed)
   await nominee.goto(`/p/${projectKey}/i/${itemId}`);
   await nominee.getByText("分配", { exact: true }).click();
   await nominee.getByRole("button", { name: "分配给我" }).click();
-  await expect(nominee.getByText("👤 认领人丙")).toBeVisible();
+  await expect(nominee.getByText(`👤 ${displayName}`)).toBeVisible();
 
   // 提名者视角:pending 行消失
   await page.reload();
   await expect(
-    page.getByTestId("nomination-section").getByText("等待 认领人丙 回复"),
+    page.getByTestId("nomination-section").getByText(`等待 ${displayName} 回复`),
   ).toHaveCount(0);
   await nominee.context().close();
 });

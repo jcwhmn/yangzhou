@@ -9050,6 +9050,17 @@ Content-Type: application/json
     client.assert(response.body.message.includes("ROLE_NOT_FOUND"), "应含 ROLE_NOT_FOUND");
 %}
 
+### 前置:先给票上主(本文件早前节已取消指派;无主时提 owner 不会 409)
+PUT {{host}}/api/items/{{itemId}}/assignee
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assigneeItemId": "{{meMemberId}}"
+}
+
+> {% client.assert(response.status === 200, "预期 200,实际 " + response.status); %}
+
 ### 边界:提名 owner 到已有主的票(不声明改派)→ 409 OWNER_EXISTS
 POST {{host}}/api/items/{{itemId}}/nominations
 Authorization: Bearer {{token}}
