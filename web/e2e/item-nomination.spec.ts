@@ -11,7 +11,7 @@ async function newNomineeSession(
   browser: import("@playwright/test").Browser,
   projectKey: string,
   displayName: string,
-): Promise<Page> {
+): Promise<{ page: Page; displayName: string }> {
   const invite = await apiCall<Invite>(
     "POST",
     `/api/projects/${projectKey}/invites`,
@@ -51,82 +51,85 @@ async function nominateFromDetail(
   await expect(section.getByText(`等待 ${displayName} 回复`)).toBeVisible();
 }
 
-projectTest("提名→接受:被提名者通知中心接受,提名行消失", async ({
-  page,
-  browser,
-  projectKey,
-}) => {
-  const itemId = await apiCreateItem(projectKey, "提名接受票");
-  const { page: nominee, displayName } = await newNomineeSession(
-    browser,
-    projectKey,
-    "被提人甲",
-  );
-  await nominateFromDetail(page, projectKey, itemId, displayName, "QA");
+projectTest(
+  "提名→接受:被提名者通知中心接受,提名行消失",
+  async ({ page, browser, projectKey }) => {
+    const itemId = await apiCreateItem(projectKey, "提名接受票");
+    const { page: nominee, displayName } = await newNomineeSession(
+      browser,
+      projectKey,
+      "被提人甲",
+    );
+    await nominateFromDetail(page, projectKey, itemId, displayName, "QA");
 
-  // 被提名者通知中心:提名邀请卡片 + 接受
-  await nominee.goto("/notifications");
-  await expect(nominee.getByText("提名邀请").first()).toBeVisible();
-  await nominee.getByTestId("nomination-accept").click();
-  // 接受后回执:卡片按钮消失(标记已读/刷新)
-  await expect(nominee.getByTestId("nomination-accept")).toHaveCount(0);
+    // 被提名者通知中心:提名邀请卡片 + 接受
+    await nominee.goto("/notifications");
+    await expect(nominee.getByText("提名邀请").first()).toBeVisible();
+    await nominee.getByTestId("nomination-accept").click();
+    // 接受后回执:卡片按钮消失(标记已读/刷新)
+    await expect(nominee.getByTestId("nomination-accept")).toHaveCount(0);
 
-  // 提名者视角:pending 行消失
-  await page.reload();
-  await expect(
-    page.getByTestId("nomination-section").getByText(`等待 ${displayName} 回复`),
-  ).toHaveCount(0);
-  await nominee.context().close();
-});
+    // 提名者视角:pending 行消失
+    await page.reload();
+    await expect(
+      page
+        .getByTestId("nomination-section")
+        .getByText(`等待 ${displayName} 回复`),
+    ).toHaveCount(0);
+    await nominee.context().close();
+  },
+);
 
-projectTest("提名→拒绝:被提名者拒绝,票面提名行消失", async ({
-  page,
-  browser,
-  projectKey,
-}) => {
-  const itemId = await apiCreateItem(projectKey, "提名拒绝票");
-  const { page: nominee, displayName } = await newNomineeSession(
-    browser,
-    projectKey,
-    "被提人乙",
-  );
-  await nominateFromDetail(page, projectKey, itemId, displayName, "QA");
+projectTest(
+  "提名→拒绝:被提名者拒绝,票面提名行消失",
+  async ({ page, browser, projectKey }) => {
+    const itemId = await apiCreateItem(projectKey, "提名拒绝票");
+    const { page: nominee, displayName } = await newNomineeSession(
+      browser,
+      projectKey,
+      "被提人乙",
+    );
+    await nominateFromDetail(page, projectKey, itemId, displayName, "QA");
 
-  await nominee.goto("/notifications");
-  await expect(nominee.getByText("提名邀请").first()).toBeVisible();
-  await nominee.getByTestId("nomination-decline").click();
-  await expect(nominee.getByTestId("nomination-decline")).toHaveCount(0);
+    await nominee.goto("/notifications");
+    await expect(nominee.getByText("提名邀请").first()).toBeVisible();
+    await nominee.getByTestId("nomination-decline").click();
+    await expect(nominee.getByTestId("nomination-decline")).toHaveCount(0);
 
-  await page.reload();
-  await expect(
-    page.getByTestId("nomination-section").getByText(`等待 ${displayName} 回复`),
-  ).toHaveCount(0);
-  await nominee.context().close();
-});
+    await page.reload();
+    await expect(
+      page
+        .getByTestId("nomination-section")
+        .getByText(`等待 ${displayName} 回复`),
+    ).toHaveCount(0);
+    await nominee.context().close();
+  },
+);
 
-projectTest("提名→认领作废:他人认领后 pending 提名自动作废", async ({
-  page,
-  browser,
-  projectKey,
-}) => {
-  const itemId = await apiCreateItem(projectKey, "认领作废票");
-  const { page: nominee, displayName } = await newNomineeSession(
-    browser,
-    projectKey,
-    "认领人丙",
-  );
-  await nominateFromDetail(page, projectKey, itemId, displayName, "QA");
+projectTest(
+  "提名→认领作废:他人认领后 pending 提名自动作废",
+  async ({ page, browser, projectKey }) => {
+    const itemId = await apiCreateItem(projectKey, "认领作废票");
+    const { page: nominee, displayName } = await newNomineeSession(
+      browser,
+      projectKey,
+      "认领人丙",
+    );
+    await nominateFromDetail(page, projectKey, itemId, displayName, "QA");
 
-  // 被提名者自己认领(空票 assign 自己 = 认领)→ pending 提名 cancelled(reason=claimed)
-  await nominee.goto(`/p/${projectKey}/i/${itemId}`);
-  await nominee.getByText("分配", { exact: true }).click();
-  await nominee.getByRole("button", { name: "分配给我" }).click();
-  await expect(nominee.getByText(`👤 ${displayName}`)).toBeVisible();
+    // 被提名者自己认领(空票 assign 自己 = 认领)→ pending 提名 cancelled(reason=claimed)
+    await nominee.goto(`/p/${projectKey}/i/${itemId}`);
+    await nominee.getByText("分配", { exact: true }).click();
+    await nominee.getByRole("button", { name: "分配给我" }).click();
+    await expect(nominee.getByText(`👤 ${displayName}`)).toBeVisible();
 
-  // 提名者视角:pending 行消失
-  await page.reload();
-  await expect(
-    page.getByTestId("nomination-section").getByText(`等待 ${displayName} 回复`),
-  ).toHaveCount(0);
-  await nominee.context().close();
-});
+    // 提名者视角:pending 行消失
+    await page.reload();
+    await expect(
+      page
+        .getByTestId("nomination-section")
+        .getByText(`等待 ${displayName} 回复`),
+    ).toHaveCount(0);
+    await nominee.context().close();
+  },
+);
