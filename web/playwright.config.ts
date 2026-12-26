@@ -29,7 +29,7 @@ if (!process.env.YZ_E2E_OUTPUT_DIR) {
 
 /**
  * E2E:并行、按用例隔离(project fixture 唯一 key,数据走 API 预置)。
- * 前置:本机 Postgres(共享 compose)+ test 容器(YPJ-118):script/app-infra.ps1 up test
+ * 前置:本机 Postgres(共享 compose)+ test 容器(YPJ-118):D:/code/mianyang/flow-engine/script/app-infra.ps1 up test
  *   (api http://localhost:8082;调试也可 bootRun test profile,须 --server.port=8082)
  * 前端 prod server(next build && next start)由 webServer 拉起(已在跑则复用);
  * 构建走独立目录 .next-e2e(NEXT_DIST_DIR),不踩常驻 dev 的 .next。

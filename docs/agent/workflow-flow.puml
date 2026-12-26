@@ -46,7 +46,7 @@ note right of QA
   · 活进程持有 → 「拒绝双开」exit
   · 死 PID → 覆写自愈
   · 空转每 5min 打 idle poll… 心跳
-  起法:cd yangzhou-qa && node <主仓>/script/qa-runner/main.mjs
+  起法:cd yangzhou-qa && node D:/code/mianyang/flow-engine/qa-runner/main.mjs
 end note
 
 note bottom of InProgress
@@ -152,7 +152,7 @@ title 唤醒通道(workflow v2.0:S2 通知 / S3 PR 冲突 / S4 @mention)
 actor "人" as Human
 participant "通知源\n/api/notifications" as Notif
 participant "PR(GitHub)" as GH
-participant "watcher\nscript/wake-watcher.mjs" as Watcher
+participant "watcher\nmianyang flow-engine/wake-watcher.mjs" as Watcher
 database "mailbox\n.scratch/mailbox/<agent>.jsonl" as Box
 participant "冷启 session\npi --print" as Pi
 actor "agent" as Agent

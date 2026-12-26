@@ -4,11 +4,11 @@
 
 ## 三 profile 与端口格局(2026-10-30 重排,YPJ-118 容器化)
 
-**3000(web)+8080 = prod / PM 日常**(default profile,库 `yangzhou`,dogfood 项目 YPJ,真实数据);**3001(web)+8081 = dev**(dev profile,库 `yangzhou_dev`,**仅手工 UI 测试**:含准真实数据,禁止自动清库,自动化测试不得指 dev;空库首启用 `POST /api/auth/bootstrap` 引导);**8082 = test**(test profile,库 `yangzhou_test`,**唯一自动化主场——e2e 与 api.http 都只在这里跑**,globalSetup 会清库属预期;无前端,E2E 前端由 Playwright 拉起;2026-11-08 用户拍板)。常驻起停 `script/app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>`;CLI `yz` 的 session 指向谁就写谁的库——动 PM 数据前确认 server 指向 prod(api 8080)。手测/QA 镜像由 detached worktree(`D:\code\yangzhou-mt`/`-qa`)构建:`app-infra.ps1 rebuild` 只烤**当前检出**,不 fetch 不 checkout——复验某分支前先在该 worktree `git fetch` + `git checkout --detach origin/<branch>` 再 rebuild,否则镜像里是旧码(2026-12-16 YPJ-507 实锤:漏 checkout → 修复未生效,复验白跑)。
+**3000(web)+8080 = prod / PM 日常**(default profile,库 `yangzhou`,dogfood 项目 YPJ,真实数据);**3001(web)+8081 = dev**(dev profile,库 `yangzhou_dev`,**仅手工 UI 测试**:含准真实数据,禁止自动清库,自动化测试不得指 dev;空库首启用 `POST /api/auth/bootstrap` 引导);**8082 = test**(test profile,库 `yangzhou_test`,**唯一自动化主场——e2e 与 api.http 都只在这里跑**,globalSetup 会清库属预期;无前端,E2E 前端由 Playwright 拉起;2026-11-08 用户拍板)。常驻起停 `D:/code/mianyang/flow-engine/script/app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>`;CLI `yz` 的 session 指向谁就写谁的库——动 PM 数据前确认 server 指向 prod(api 8080)。手测/QA 镜像由 detached worktree(`D:\code\yangzhou-mt`/`-qa`)构建:`app-infra.ps1 rebuild` 只烤**当前检出**,不 fetch 不 checkout——复验某分支前先在该 worktree `git fetch` + `git checkout --detach origin/<branch>` 再 rebuild,否则镜像里是旧码(2026-12-16 YPJ-507 实锤:漏 checkout → 修复未生效,复验白跑)。
 
 ## 本机开发库
 
-`yangzhou`/`yangzhou_dev`/`yangzhou_test`(外部共享 postgres,已建)。镜像 2 个(api/web),build 先宿主 `bootJar` 再 docker build。rustfs 起停走 `script/dev-infra.ps1`。调试改码走 IDE/gradle bootRun,但 test profile 须 `--server.port=8082` 且 test 容器已停(8080/8081 归容器)。
+`yangzhou`/`yangzhou_dev`/`yangzhou_test`(外部共享 postgres,已建)。镜像 2 个(api/web),build 先宿主 `bootJar` 再 docker build。rustfs 起停走 `D:/code/mianyang/flow-engine/script/dev-infra.ps1`。调试改码走 IDE/gradle bootRun,但 test profile 须 `--server.port=8082` 且 test 容器已停(8080/8081 归容器)。
 
 **数据库凭据(YPJ-391,2026-12-06)**:`application.yml` **不再带任何默认凭据**,按 profile 分层:
 
@@ -18,7 +18,7 @@
 
 ## 基础设施两分法(2026-10-24 拍板,废除旧「不建项目本地 compose」约定)
 
-**postgres = 外部共享实例**(提供方 `F:/code/docker-compose/postgresql`,localhost:5432 不变,库 `yangzhou`/`yangzhou_dev`/`yangzhou_test`)——多项目共用,**不在本项目 compose 定义**;**项目独用服务**(rustfs,及后续 redis/prometheus/grafana)定义进 `infra/compose/docker-compose.yaml`,起停用 `script/dev-infra.ps1`(up/down/status,postgres 不归它管)。
+**postgres = 外部共享实例**(提供方 `F:/code/docker-compose/postgresql`,localhost:5432 不变,库 `yangzhou`/`yangzhou_dev`/`yangzhou_test`)——多项目共用,**不在本项目 compose 定义**;**项目独用服务**(rustfs,及后续 redis/prometheus/grafana)定义进 `infra/compose/docker-compose.yaml`,起停用 `D:/code/mianyang/flow-engine/script/dev-infra.ps1`(up/down/status,postgres 不归它管)。
 
 ## 构建与运行
 
@@ -69,7 +69,7 @@ actuator 独立管理端口(spec 0342 §4.6 端口表),不经 JWT,宿主只绑 `
 
 ### Prometheus 与 Grafana 在哪看(YPJ-431;指标端点本体是 YPJ-430,端口表 spec 0342 §4.6)
 
-`script/dev-infra.ps1 up` 把两者与 rustfs 一起拉起(同一 compose 文件,同一 project):
+`D:/code/mianyang/flow-engine/script/dev-infra.ps1 up` 把两者与 rustfs 一起拉起(同一 compose 文件,同一 project):
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
@@ -77,8 +77,8 @@ actuator 独立管理端口(spec 0342 §4.6 端口表),不经 JWT,宿主只绑 `
 | Grafana | `http://localhost:3030` | `admin`/`admin`(可经 `GRAFANA_ADMIN_PASSWORD` 覆盖);数据源已预配,看板在 folder **yangzhou** |
 
 - 两个宿主端口只绑 `127.0.0.1`(局域网不可访),与 actuator 9090-9092 同属「监控段」。
-- 状态/日志:`docker ps --filter name=prometheus --filter name=grafana`、`docker logs -f prometheus`、`docker logs -f grafana`;`script/dev-infra.ps1 status` 会一起列。
-- `targets` 显示 DOWN/抓不到:先确认被抽的实例真的在跑(`script/app-infra.ps1 status prod|dev|test`)且已重建出 430 的 actuator(`curl -s http://127.0.0.1:909X/actuator/prometheus | head`);仍不通看 spec 0347 §3.4 的三条退路,**退路②③要改 430 的绑定口径,先问用户**。
+- 状态/日志:`docker ps --filter name=prometheus --filter name=grafana`、`docker logs -f prometheus`、`docker logs -f grafana`;`D:/code/mianyang/flow-engine/script/dev-infra.ps1 status` 会一起列。
+- `targets` 显示 DOWN/抓不到:先确认被抽的实例真的在跑(`D:/code/mianyang/flow-engine/script/app-infra.ps1 status prod|dev|test`)且已重建出 430 的 actuator(`curl -s http://127.0.0.1:909X/actuator/prometheus | head`);仍不通看 spec 0347 §3.4 的三条退路,**退路②③要改 430 的绑定口径,先问用户**。
 - 数据保留:卷 `prometheus_data`(15 天)/`grafana_data`;`dev-infra.ps1 down` 不带 `-v`,所以停服务不丢历史与看板改动。
 
 ## 进程管理(本机实操)

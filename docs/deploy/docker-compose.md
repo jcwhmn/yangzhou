@@ -1,6 +1,6 @@
 # Docker Compose 运行指南(三 profile 常驻容器)
 
-> YPJ-118(spec 0087)落地形态。真相源:`script/app-infra.ps1` + `infra/compose/docker-compose.{prod,dev,test}.yaml`;本文是操作手册,与其不一致时以脚本/compose 注释为准。
+> YPJ-118(spec 0087)落地形态。真相源:`D:/code/mianyang/flow-engine/script/app-infra.ps1` + `infra/compose/docker-compose.{prod,dev,test}.yaml`;本文是操作手册,与其不一致时以脚本/compose 注释为准。
 
 ## 一、总体格局
 
@@ -15,20 +15,20 @@
 **外部共享依赖,不在本项目 compose 定义**(刻意,定义重复即双真相源):
 
 - **postgres**:多项目共享实例,提供方 `F:/code/docker-compose/postgresql`,localhost:5432。容器内经 `host.docker.internal` 访问(compose 里 `extra_hosts: host-gateway`)。
-- **rustfs**(S3 兼容,附件存储):项目独用,定义在 `infra/compose/docker-compose.yaml`(9000/9001),由 `script/dev-infra.ps1` 管理——它不属于任何 app profile,但 api 三环境都依赖它的 9000。
+- **rustfs**(S3 兼容,附件存储):项目独用,定义在 `infra/compose/docker-compose.yaml`(9000/9001),由 `D:/code/mianyang/flow-engine/script/dev-infra.ps1` 管理——它不属于任何 app profile,但 api 三环境都依赖它的 9000。
 
 compose 文件顶部 `name:` 三文件互异——同名 project 会互相顶替容器(实测踩坑),新增环境时勿复制忘改。
 
 ## 二、前置(一次性)
 
 1. **postgres**:启动外部共享实例(`F:/code/docker-compose/postgresql`),确认库 `yangzhou` / `yangzhou_dev` / `yangzhou_test` 已建。
-2. **rustfs**:`.\script\dev-infra.ps1 up`(rustfs 起 9000/9001;`status`/`down` 同理)。
+2. **rustfs**:`D:\code\mianyang\flow-engine\script\dev-infra.ps1 up`(rustfs 起 9000/9001;`status`/`down` 同理)。
 3. **prod 专用密钥**:`infra/compose/prod.env`(gitignored)写入 `YANGZHOU_JWT_SECRET=...`——护栏拒绝默认密钥,缺文件 prod 起不来。dev/test 无需。
 
 ## 三、日常命令(app-infra)
 
 ```powershell
-.\script\app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>
+D:\code\mianyang\flow-engine\script\app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>
 ```
 
 - **build**:① 宿主 `gradle :api:bootJar`(容器内不跑 gradle,快)→ ② 产物复制为 `backend/app.jar` → ③ `docker compose build`(web 在镜像内两阶段 `next build`)。
@@ -41,10 +41,10 @@ compose 文件顶部 `name:` 三文件互异——同名 project 会互相顶替
 
 ```powershell
 # 改了后端代码,重建 dev(3001/8081)
-.\script\app-infra.ps1 rebuild dev
+D:\code\mianyang\flow-engine\script\app-infra.ps1 rebuild dev
 
 # 只重启 test(镜像已有切片更新时)
-.\script\app-infra.ps1 up test
+D:\code\mianyang\flow-engine\script\app-infra.ps1 up test
 ```
 
 **注意**:三环境共用同一对镜像 tag。`build` 会覆盖 `yangzhou-api:local`/`yangzhou-web:local`——已在跑的环境不受影响(容器用旧镜像),但下次 `up/rebuild` 该环境会用新镜像。哪个环境要吃到新代码就 rebuild 哪个。
@@ -54,7 +54,7 @@ compose 文件顶部 `name:` 三文件互异——同名 project 会互相顶替
 - **e2e**(web/ 下,test 容器 + Playwright 自拉前端):
 
   ```powershell
-  .\script\app-infra.ps1 rebuild test   # 有后端改动时先重建
+  D:\code\mianyang\flow-engine\script\app-infra.ps1 rebuild test   # 有后端改动时先重建
   cd web
   E2E_FRONT_PORT=3002 E2E_BASE_URL=http://localhost:3002 E2E_API_URL=http://127.0.0.1:8082 BACKEND_URL=http://127.0.0.1:8082 npx playwright test
   ```

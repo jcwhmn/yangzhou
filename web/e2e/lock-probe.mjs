@@ -1,5 +1,5 @@
 ﻿// 探针(spec 0235):真实 globalSetup 连跑两条,第二条必须显式红(清库互踩防护)。
-// 前提:test 容器在跑(script/app-infra.ps1 up test);清库只打 yangzhou_test,测试纪律允许。
+// 前提:test 容器在跑(D:/code/mianyang/flow-engine/script/app-infra.ps1 up test);清库只打 yangzhou_test,测试纪律允许。
 // 用法:node web/e2e/lock-probe.mjs(探针自清理锁)
 import { execFileSync } from "node:child_process";
 import { unlinkSync } from "node:fs";

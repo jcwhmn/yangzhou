@@ -102,7 +102,7 @@ On Windows, run the CLI with `backend/script/yz.cmd` (auto-builds the jar when m
 **Attachments (optional)**: uploading attachments needs S3-compatible storage; everything else works without it:
 
 ```powershell
-.\script\dev-infra.ps1 up      # rustfs 9000/9001; status / down similar
+D:\code\mianyang\flow-engine\script\dev-infra.ps1 up      # rustfs 9000/9001; status / down similar
 ```
 
 ### Common startup issues
@@ -116,7 +116,7 @@ On Windows, run the CLI with `backend/script/yz.cmd` (auto-builds the jar when m
 
 ## Deployment
 
-Three always-on container profiles (prod 3000+8080 / dev 3001+8081 / test 8082 API-only), with postgres as an external shared instance. Operations manual: `docs/deploy/docker-compose.md`; start/stop via `script/app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>`.
+Three always-on container profiles (prod 3000+8080 / dev 3001+8081 / test 8082 API-only), with postgres as an external shared instance. Operations manual: `docs/deploy/docker-compose.md`; start/stop via `D:/code/mianyang/flow-engine/script/app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>`.
 
 The prod (default profile) **ships without default database credentials** — you must provide `YANGZHOU_DB_USERNAME` / `YANGZHOU_DB_PASSWORD` (injected into the container via `infra/compose/prod.env`; see `prod.env.example` for a sample).
 

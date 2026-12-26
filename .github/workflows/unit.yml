@@ -73,9 +73,7 @@ jobs:
         working-directory: .
       # YPJ-434:视觉令牌守卫(裸色值/裸字号);测试内含「真实代码库 0 违规」基线断言
       - run: node --test scripts/visual-lint.test.mjs
-      # YPJ-481(spec 0292):QA Runner 纯函数单测(取票/清单/判定/结果解析;不需 8082)
-      - run: node --test script/qa-runner/*.test.mjs
-        working-directory: .
+      # QA Runner 单测随脚本迁入 mianyang flow-engine/qa-runner(2026-12-27),本仓不再跑
       - if: always()
         uses: actions/upload-artifact@v7
         with:

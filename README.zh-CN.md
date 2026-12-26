@@ -102,7 +102,7 @@ Windows 控制台跑 CLI 用 `backend/script/yz.cmd`(jar 缺失时自动构建)�
 **附件(可选)**:上传附件要 S3 兼容存储,缺它其余功能照常:
 
 ```powershell
-.\script\dev-infra.ps1 up      # rustfs 9000/9001;status / down 同理
+D:\code\mianyang\flow-engine\script\dev-infra.ps1 up      # rustfs 9000/9001;status / down 同理
 ```
 
 ### 常见起步问题
@@ -116,7 +116,7 @@ Windows 控制台跑 CLI 用 `backend/script/yz.cmd`(jar 缺失时自动构建)�
 
 ## 部署
 
-三套 profile 常驻容器(prod 3000+8080 / dev 3001+8081 / test 8082 仅 API),postgres 为外部共享实例。操作手册:`docs/deploy/docker-compose.md`;起停用 `script/app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>`。
+三套 profile 常驻容器(prod 3000+8080 / dev 3001+8081 / test 8082 仅 API),postgres 为外部共享实例。操作手册:`docs/deploy/docker-compose.md`;起停用 `D:/code/mianyang/flow-engine/script/app-infra.ps1 <build|rebuild|up|down|status> <prod|dev|test>`。
 
 prod(default profile)**不带默认库凭据**,必须提供 `YANGZHOU_DB_USERNAME` / `YANGZHOU_DB_PASSWORD`(容器经 `infra/compose/prod.env` 注入,样例见 `prod.env.example`)。
 

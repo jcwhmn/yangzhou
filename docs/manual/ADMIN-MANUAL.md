@@ -32,11 +32,11 @@ createdb yangzhou            # 若还要 dev/test 环境,再建 yangzhou_dev / y
 #    缺任一项 prod 起不来(fail-fast,不静默)
 
 # ③(可选)附件存储:要上传附件才需要 rustfs(S3 兼容,9000/9001)
-.\script\dev-infra.ps1 up
+D:\code\mianyang\flow-engine\script\dev-infra.ps1 up
 
 # ④ 起服务(web :3000,api :8080)
-.\script\app-infra.ps1 build prod
-.\script\app-infra.ps1 up prod      # 或一条 .\script\app-infra.ps1 rebuild prod
+D:\code\mianyang\flow-engine\script\app-infra.ps1 build prod
+D:\code\mianyang\flow-engine\script\app-infra.ps1 up prod      # 或一条 D:\code\mianyang\flow-engine\script\app-infra.ps1 rebuild prod
 
 # ⑤ 验证
 #    打开 http://localhost:3000 → 登录页 → 用你想要的用户名/密码(≥8 位)登录
@@ -61,7 +61,7 @@ createdb yangzhou            # 若还要 dev/test 环境,再建 yangzhou_dev / y
 三环境共用同一对镜像(`yangzhou-api:local` / `yangzhou-web:local`)。`build` 会覆盖镜像;已在跑的容器不受影响,**哪个环境要吃到新代码就 rebuild 哪个**:
 
 ```powershell
-.\script\app-infra.ps1 rebuild prod
+D:\code\mianyang\flow-engine\script\app-infra.ps1 rebuild prod
 ```
 
 容器编排细节(端口预检、compose 结构、调试改码不走容器的路数)见 [`docs/deploy/docker-compose.md`](../deploy/docker-compose.md)。
@@ -127,9 +127,9 @@ docker logs yz-prod-web-1 --tail 100   # 前端
 ### 3.3 日常命令速查
 
 ```powershell
-.\script\app-infra.ps1 status prod     # 在不在跑
-.\script\app-infra.ps1 rebuild prod    # 改码/升级后重建 = build + up
-.\script\app-infra.ps1 down prod       # 停(数据在外部库,不丢)
+D:\code\mianyang\flow-engine\script\app-infra.ps1 status prod     # 在不在跑
+D:\code\mianyang\flow-engine\script\app-infra.ps1 rebuild prod    # 改码/升级后重建 = build + up
+D:\code\mianyang\flow-engine\script\app-infra.ps1 down prod       # 停(数据在外部库,不丢)
 ```
 
 ### 3.4 常见坑速查

@@ -2,7 +2,7 @@
 
 > **规矩(AGENTS.md 同款)**:除一眼可见的冒烟验证,每个任务(票)的手工测试用例必须落档并维护——开工时立文件,交付用户时给勾选清单,验收时逐条勾,As-built 时同步结果。历史用例不删,留作回归参考。
 >
-> **环境**:dev 3001(手工 UI 专用,准真实数据,**禁止自动清库/自动化测试指 dev**)。镜像落后先 `script/app-infra.ps1 rebuild dev`。
+> **环境**:dev 3001(手工 UI 专用,准真实数据,**禁止自动清库/自动化测试指 dev**)。镜像落后先 `D:/code/mianyang/flow-engine/script/app-infra.ps1 rebuild dev`。
 > **标记**:`[ ]` 未验 / `[x]` 过 / `[!]` 红未解(红例必须记台账)。
 > **注意**:验收前确认 dev 容器跑的是含目标票代码的镜像(`docker inspect yz-dev-web-1 --format {{.Image}}` 对比 `docker images` 最新 sha;2026-11-20 曾实锤容器跑旧镜像导致用户看到旧版行为)。
 
