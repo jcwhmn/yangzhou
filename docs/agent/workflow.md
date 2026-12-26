@@ -66,27 +66,28 @@
 ## 2. 脚本清单(分类顺序:① 主控常驻 → ② 状态检查 → ③ 动手执行)
 
 > **归属:机械脚本统一维护在 mianyang `flow-engine/`(仓库 `D:/code/mianyang`)。「维护地」列标 `yangzhou(待迁)` 的,迁完即删本仓副本;`yangzhou(不迁)` 属产品资产(Java CLI / 后端服务),只由 mianyang 调用。**
+> **caller = 谁调用它。`me` = 人(含 agent 会话)手工执行 / 系统计划任务直接触发;数字 = 调用它的脚本编号(见本表)。**
 
 ### 2.1 ① 主控流程类(常驻 loop,永不下线)
 
-| 编号 | 脚本 | 干什么 | 谁跑 | 维护地 |
+| 编号 | 脚本 | 干什么 | caller | 维护地 |
 |---|---|---|---|---|
-| **1.1** | `flow-engine/main.mjs` | 引擎主循环:采集快照 → judge → policy → 执行 / 发卡;`cycle.jsonl` 心跳;`boss.lock` 单实例 | 常驻,由 1.2 守护 | mianyang |
-| **1.2** | `flow-engine/supervise.mjs` | 进程守护:pid 判活 → 崩溃重启(3 次 / 小时)→ 心跳停滞告警(60s 一轮);守护 1.1 与 1.8 | 常驻 | mianyang |
-| **1.3** | `flow-engine/script/supervise-wrap.cmd` | 守护包装(日志追加 + 参数 `boss` / `qa`),计划任务入口 | Windows 计划任务 | mianyang |
-| **1.4** | `flow-engine/script/stack-up.ps1` | 整栈自启(依赖容器 → 引擎 → QA) | 计划任务 / 手工 | mianyang |
-| **1.5** | `flow-engine/script/stack-up-hidden.vbs` | 静默启动 1.4(计划任务跑它,不弹控制台) | Windows 计划任务 | mianyang |
-| **1.6** | `flow-engine/cli.mjs` | 一次性命令面(**非常驻**):`status` / `asks` 只读巡检,`dispatch` / `run` / `ok` / `skip` / `reset` 触发执行 | 人 / boss | mianyang |
-| **1.7** | `flow-engine/pidlock.mjs`、`flow-engine/filelock.mjs` | 进程身份判活(1.1 / 1.2 / 1.8 共用)+ `state.json` 读改写并发锁 | 1.1 / 1.2 | mianyang |
-| **1.8** | `script/qa-runner/main.mjs` | QA 主循环:轮询 QA 列取票 → 构建 → e2e / api.http → 判定 → 回写;`qa-runner.lock` 单实例;空转 5min 一行 `idle poll…` | 常驻,由 1.2 守护 | yangzhou(待迁) |
-| **1.9** | `script/wake-watcher.mjs` | 30s 轮询:未读通知 / PR 冲突 / @mention → mailbox → 节流退避 → 冷启 `pi --print` | 常驻 | yangzhou(待迁,与 3.4 `wake-dev` 归一后删) |
-| **1.10** | `script/slack-socket.mjs` | Slack 入站常驻(socket mode):白名单命令 → 派活 / 提问 | 常驻 | yangzhou(待迁) |
+| **1.1** | `flow-engine/main.mjs` | 引擎主循环:采集快照 → judge → policy → 执行 / 发卡;`cycle.jsonl` 心跳;`boss.lock` 单实例 | 1.2 | mianyang |
+| **1.2** | `flow-engine/supervise.mjs` | 进程守护:pid 判活 → 崩溃重启(3 次 / 小时)→ 心跳停滞告警(60s 一轮);守护 1.1 与 1.8 | 1.3 | mianyang |
+| **1.3** | `flow-engine/script/supervise-wrap.cmd` | 守护包装(日志追加 + 参数 `boss` / `qa`),计划任务入口 | 1.4 | mianyang |
+| **1.4** | `flow-engine/script/stack-up.ps1` | 整栈自启(依赖容器 → 引擎 → QA) | 1.5 | mianyang |
+| **1.5** | `flow-engine/script/stack-up-hidden.vbs` | 静默启动 1.4(计划任务跑它,不弹控制台) | me(计划任务) | mianyang |
+| **1.6** | `flow-engine/cli.mjs` | 一次性命令面(**非常驻**):`status` / `asks` 只读巡检,`dispatch` / `run` / `ok` / `skip` / `reset` 触发执行 | me | mianyang |
+| **1.7** | `flow-engine/pidlock.mjs`、`flow-engine/filelock.mjs` | 进程身份判活(1.1 / 1.2 / 1.8 共用)+ `state.json` 读改写并发锁 | 1.1 | mianyang |
+| **1.8** | `script/qa-runner/main.mjs` | QA 主循环:轮询 QA 列取票 → 构建 → e2e / api.http → 判定 → 回写;`qa-runner.lock` 单实例;空转 5min 一行 `idle poll…` | 1.2 | yangzhou(待迁) |
+| **1.9** | `script/wake-watcher.mjs` | 30s 轮询:未读通知 / PR 冲突 / @mention → mailbox → 节流退避 → 冷启 `pi --print` | me | yangzhou(待迁,与 3.4 `wake-dev` 归一后删) |
+| **1.10** | `script/slack-socket.mjs` | Slack 入站常驻(socket mode):白名单命令 → 派活 / 提问 | me | yangzhou(待迁) |
 
 > 事件入口(非 loop,常驻服务):后端 `GithubWebhookController`(8080),见 3.30。
 
 ### 2.2 ② 状态检查类(只读探测,不改任何东西)
 
-| 编号 | 脚本 | 检查什么 | 谁跑 | 维护地 |
+| 编号 | 脚本 | 检查什么 | caller | 维护地 |
 |---|---|---|---|---|
 | **2.1** | `flow-engine/judge.mjs` | 票 + PR + QA 快照 → 子状态 finding 列表(纯函数,不 IO) | 1.1 | mianyang |
 | **2.2** | `flow-engine/policy.mjs` | finding → 档位 auto / ask / never(缺省全 ask) | 1.1 | mianyang |
@@ -97,26 +98,26 @@
 | **2.7** | `flow-engine/adapters/vcs-github.mjs` | 只读采集:PR / CI check / 冲突 / 远端 sha | 1.1 | mianyang |
 | **2.8** | `flow-engine/adapters/runner-qa.mjs` | 只读采集:QA 队列 / 在跑 run / verdict | 1.1 | mianyang |
 | **2.9** | `flow-engine/actions/qa-run.mjs` | QA 队列有票? Runner 活着?(判定,不动手) | 1.1 | mianyang |
-| **2.10** | `flow-engine/script/health-check.ps1` | 存活探针:boss.lock pid 活 + cycle 新鲜(<15min)+ 守护活 + QA 活;失败才写日志 / 告警,exit 1 | 计划任务 / 手工 | mianyang |
-| **2.11** | `flow-engine/script/check-silent.mjs` | 静态扫描 spawn / execFile / execSync / Start-Process 是否带 `windowsHide`(纪律 lint) | 手工 / CI | mianyang |
-| **2.12** | `flow-engine/script/catch-window.ps1` | 窗口捕获自检工具(判断子进程是否弹窗) | 手工 | mianyang |
-| **2.13** | `script/next-work.mjs` | 三表 + 七源取活扫描(§11),只读票与 git | 全员 | yangzhou(待迁) |
+| **2.10** | `flow-engine/script/health-check.ps1` | 存活探针:boss.lock pid 活 + cycle 新鲜(<15min)+ 守护活 + QA 活;失败才写日志 / 告警,exit 1 | me(计划任务) | mianyang |
+| **2.11** | `flow-engine/script/check-silent.mjs` | 静态扫描 spawn / execFile / execSync / Start-Process 是否带 `windowsHide`(纪律 lint) | me | mianyang |
+| **2.12** | `flow-engine/script/catch-window.ps1` | 窗口捕获自检工具(判断子进程是否弹窗) | me | mianyang |
+| **2.13** | `script/next-work.mjs` | 三表 + 七源取活扫描(§11),只读票与 git | me | yangzhou(待迁) |
 | **2.14** | `script/qa-runner/{api,git,state,queue,checklist,verdict}.mjs` | 读票 REST;分支 / 远端 sha;runs 状态;队列排序(返工优先);验证清单解析;绿 / 红判定 | 1.8 | yangzhou(待迁) |
-| **2.15** | `script/spec-next.mjs` | 扫 `docs/spec/` 全目录取下一个号 | 开发 | yangzhou(待迁) |
-| **2.16** | `script/m1-measure.mjs` | M1 接口只读复测(8 次取 p50 / p95 + 响应体大小) | 开发 / 审计 | yangzhou(待迁) |
-| — | `gh`、`git ls-remote`、`yz items show` | PR / CI / 冲突 / 远端 sha / 票面读取 | 全员 | 外部工具 |
+| **2.15** | `script/spec-next.mjs` | 扫 `docs/spec/` 全目录取下一个号 | me | yangzhou(待迁) |
+| **2.16** | `script/m1-measure.mjs` | M1 接口只读复测(8 次取 p50 / p95 + 响应体大小) | me | yangzhou(待迁) |
+| — | `gh`、`git ls-remote`、`yz items show` | PR / CI / 冲突 / 远端 sha / 票面读取 | me | 外部工具 |
 
 ### 2.3 ③ 执行动作类(动手:改票面 / 改 git / 改环境 / 起会话)
 
-| 编号 | 脚本 | 干什么 | 谁跑 | 维护地 |
+| 编号 | 脚本 | 干什么 | caller | 维护地 |
 |---|---|---|---|---|
 | **3.1** | `flow-engine/actions/index.mjs` | ACTION_MAP 执行器:auto 执行、ask 发决策卡、审批后执行 | 1.1 | mianyang |
 | **3.2** | `flow-engine/actions/step.mjs` | 动作步骤统一外壳:幂等键 / airborne / 台账 | 3.1 | mianyang |
-| **3.3** | `flow-engine/actions/dispatch.mjs` | 挑票 → 建分支 → worktree → 指派 → In Progress(只由 1.6 / judge 触发) | 1.1 / 1.6 | mianyang |
+| **3.3** | `flow-engine/actions/dispatch.mjs` | 挑票 → 建分支 → worktree → 指派 → In Progress | 1.1 1.6 | mianyang |
 | **3.4** | `flow-engine/actions/wake-dev.mjs` | 冷启 `pi --session-id dev-<票>`(cwd = worktree) | 1.1 | mianyang |
 | **3.5** | `flow-engine/actions/wake-mt.mjs` | 手测准备 / 清理会话 `mt-<票>`(机械部分:切分支 + rebuild dev) | 1.1 | mianyang |
 | **3.6** | `flow-engine/actions/session-watch.mjs` | 会话存活看护:身份判活 → 死亡 / 停滞重派(限流) | 1.1 | mianyang |
-| **3.7** | `flow-engine/actions/session-escalate.mjs` | 重派用尽升级(告警 + 票面) | 1.1 | mianyang |
+| **3.7** | `flow-engine/actions/session-escalate.mjs` | 重派用尽升级(告警 + 票面) | 3.6 | mianyang |
 | **3.8** | `flow-engine/actions/create-pr.mjs` | 建 PR(`--head` 必带,幂等 `pr:<票>:<headSha>`) | 1.1 | mianyang |
 | **3.9** | `flow-engine/actions/close-chain.mjs` | PR merged 后收口六步(删远端分支 / 推 Done 兜底 / 扫父票 / 清 worktree / 消解 ping) | 1.1 | mianyang |
 | **3.10** | `flow-engine/actions/worktree-clean.mjs` | Done 票残留 worktree 清理(走 3.9 幂等键) | 1.1 | mianyang |
@@ -128,18 +129,18 @@
 | **3.16** | `flow-engine/actions/mt-reback.mjs` | 手测回派错了 → 回原开发者 | 1.1 | mianyang |
 | **3.17** | `flow-engine/actions/cross-line.mjs` | Done 回灌复核(票状态与 PR 不一致) | 1.1 | mianyang |
 | **3.18** | `flow-engine/actions/fallback-done.mjs` | webhook 未推 Done → 兜底补 | 1.1 | mianyang |
-| **3.19** | `flow-engine/adapters/agent-pi.mjs` | 起 pi 会话的适配器(构造命令 + 注入 spawn) | 1.1 | mianyang |
+| **3.19** | `flow-engine/adapters/agent-pi.mjs` | 起 pi 会话的适配器(构造命令 + 注入 spawn) | 3.4 3.5 | mianyang |
 | **3.20** | `flow-engine/adapters/notify-slack.mjs`、`notify-toast.mjs` | 出站通知:Slack bot / 本机 toast | 1.1 | mianyang |
-| **3.21** | `flow-engine/state.mjs` | 幂等键 / 持久状态 / 台账(`state.json`、`actions.jsonl`)/ 崩溃一致性 | 1.1 / 3.1 | mianyang |
+| **3.21** | `flow-engine/state.mjs` | 幂等键 / 持久状态 / 台账(`state.json`、`actions.jsonl`)/ 崩溃一致性 | 1.1 3.1 | mianyang |
 | **3.22** | `flow-engine/record.mjs` | QA 留痕:每轮向 `.qa-runs/index.jsonl` 追加一行(单一写入者) | 1.1 | mianyang |
-| **3.23** | `tools/slack-notify.mjs` | 通用 Slack 单向通知(零依赖) | 手工 / 动作 | mianyang |
-| **3.24** | `script/qa-runner/{build,verify,writeback,notify,proc,lock,singleton,log}.mjs` | 构构建、跑 e2e / api.http、回写票面 / 建 PR、Slack + toast、子进程、单实例锁、日志 | 1.8 | yangzhou(待迁) |
-| **3.25** | `script/app-infra.ps1` | 容器 build / rebuild / up / down / status(prod / dev / test);`rebuild` 只烤当前检出 | 全员 | yangzhou(待迁) |
-| **3.26** | `script/dev-switch.ps1`、`script/prod-switch.ps1` | 切到「某票检出 / main」并 rebuild 对应环境(脏工作区拒切) | 手测 / 复验 | yangzhou(待迁) |
-| **3.27** | `script/dev-infra.ps1` | 依赖容器(postgres / rustfs)up / down / status | 全员 | yangzhou(待迁) |
-| **3.28** | `yz` CLI(`backend/cli`,jar `backend/cli/build/libs/yz-0.1.0.jar`) | 票 CRUD / 指派 / 挂 sprint / 排期 / 评论 / 看板序 / 人员;`items branch` 建分支守卫;`move QA` 守卫(清单 + branch gitRef + 远端 sha) | 全员 | yangzhou(不迁) |
-| **3.29** | `script/slack-notify.mjs` | 单向 Slack 通知(与 3.23 重复,保留 3.23) | Runner / boss | yangzhou(待迁,并入 3.23) |
-| **3.30** | 后端 `GithubWebhookController` / `GithubSyncService`(8080) | `pr_opened` → In Review;`pr_merged` → Done;`check_suite` 失败 → 票面 comment + assign 回原开发(状态不动) | GitHub | yangzhou(不迁) |
+| **3.23** | `tools/slack-notify.mjs` | 通用 Slack 单向通知(零依赖) | me | mianyang |
+| **3.24** | `script/qa-runner/{build,verify,writeback,notify,proc,lock,singleton,log}.mjs` | 构建、跑 e2e / api.http、回写票面 / 建 PR、Slack + toast、子进程、单实例锁、日志 | 1.8 | yangzhou(待迁) |
+| **3.25** | `script/app-infra.ps1` | 容器 build / rebuild / up / down / status(prod / dev / test);`rebuild` 只烤当前检出 | 1.8 me | yangzhou(待迁) |
+| **3.26** | `script/dev-switch.ps1`、`script/prod-switch.ps1` | 切到「某票检出 / main」并 rebuild 对应环境(脏工作区拒切) | me | yangzhou(待迁) |
+| **3.27** | `script/dev-infra.ps1` | 依赖容器(postgres / rustfs)up / down / status | me | yangzhou(待迁) |
+| **3.28** | `yz` CLI(`backend/cli`,jar `backend/cli/build/libs/yz-0.1.0.jar`) | 票 CRUD / 指派 / 挂 sprint / 排期 / 评论 / 看板序 / 人员;`items branch` 建分支守卫;`move QA` 守卫(清单 + branch gitRef + 远端 sha) | me 3.3 | yangzhou(不迁) |
+| **3.29** | `script/slack-notify.mjs` | 单向 Slack 通知(与 3.23 重复,保留 3.23) | 3.24 me | yangzhou(待迁,并入 3.23) |
+| **3.30** | 后端 `GithubWebhookController` / `GithubSyncService`(8080) | `pr_opened` → In Review;`pr_merged` → Done;`check_suite` 失败 → 票面 comment + assign 回原开发(状态不动) | GitHub(外部) | yangzhou(不迁) |
 
 > 不纳入本清单(测试资产,归 yangzhou):`backend/script/{run-api-http,api-http-lint,api-http-report,api-http-coverage,dev-seed-acme}.mjs`、`web/scripts/*`。
 
