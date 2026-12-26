@@ -1182,6 +1182,16 @@ class ItemServiceUnitTest {
         }
 
         @Test
+        fun `终态票只改 note——落 note 但不记 close_reason_changed`() {
+            row = row.copy(statusObjectId = doneStatus.objectId, closeReason = "done", closeNote = "旧备注")
+            every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, doneStatus.objectId) } returns doneStatus
+            service.update(itemOid, title = null, description = null, type = null, statusItemId = null, parentItemId = null, closeReason = "done", closeNote = "新备注")
+            assertEquals("新备注", row.closeNote)
+            // spec 0425:同一理由重复/只改 note = 已是目标状态,不留 close_reason_changed(完成→完成 噪音)
+            verify(exactly = 0) { activityRepo.save(match { it.kind == "close_reason_changed" }) }
+        }
+
+        @Test
         fun `终态票只改理由——记 close_reason_changed 且改回 done 清 note`() {
             row = row.copy(statusObjectId = doneStatus.objectId, closeReason = "wontfix", closeNote = "x")
             every { statuses.findByProjectObjectIdAndObjectId(projectObjectId, doneStatus.objectId) } returns doneStatus

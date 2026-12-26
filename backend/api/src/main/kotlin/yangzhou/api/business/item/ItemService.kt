@@ -935,7 +935,10 @@ class ItemService(
         } else if (closeReason != null && (closeReason != current.closeReason || (closeNote != null && closeNote != current.closeNote))) {
             // YPJ-274(spec 0167):终态票事后改理由(不动状态)
             // spec 0425(YPJ-663):done 也落 closeNote(不带 note 时置 null,与「改回 done 清 note」一致)
-            logActivity(current.objectId!!, "close_reason_changed", CLOSE_REASON_LABELS[current.closeReason] ?: current.closeReason, CLOSE_REASON_LABELS[closeReason] ?: closeReason, actorId)
+            // spec 0425:只改 note 不算理由变更——重复/纯 note 调用不留 close_reason_changed(否则完成→完成 噪音,幂等语义自相矛盾)
+            if (closeReason != current.closeReason) {
+                logActivity(current.objectId!!, "close_reason_changed", CLOSE_REASON_LABELS[current.closeReason] ?: current.closeReason, CLOSE_REASON_LABELS[closeReason] ?: closeReason, actorId)
+            }
             current = itemRepo.save(current.copy(closeReason = closeReason, closeNote = closeNote))
         }
 
