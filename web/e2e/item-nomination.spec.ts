@@ -21,7 +21,9 @@ async function newNomineeSession(
   await patchContext(ctx);
   const nominee = await ctx.newPage();
   await nominee.goto(`/register#token=${invite.url.split("token=")[1]}`);
-  await nominee.getByLabel(/用户名/).fill(`nom-${displayName}`);
+  // 用户名只收 ASCII(3–32 位字母/数字/_/-),显示名才用中文
+  const username = `nom-${Math.random().toString(36).slice(2, 10)}`;
+  await nominee.getByLabel(/用户名/).fill(username);
   await nominee.getByLabel(/密码/).fill("secret123");
   await nominee.getByLabel("显示名").fill(displayName);
   await nominee.getByRole("button", { name: "注册并加入项目" }).click();
