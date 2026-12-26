@@ -83,6 +83,9 @@ class CloseReasonApiTest : AbstractApiTest() {
         // 只改理由 → close_reason_changed;改回 done 清 note
         assertTrue(patch(authed, id, mapOf("closeReason" to "done"))["closeNote"].isNull)
         assertEquals("完成", lastActivity(authed, id, "close_reason_changed"))
+
+        // spec 0425(YPJ-663):终态票改理由为 done 且带 note → note 也写入(不静默丢弃)
+        assertEquals("完成补记", patch(authed, id, mapOf("closeReason" to "done", "closeNote" to "完成补记"))["closeNote"].asText())
     }
 
     @Test

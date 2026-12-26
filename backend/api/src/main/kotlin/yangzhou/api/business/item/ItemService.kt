@@ -932,10 +932,11 @@ class ItemService(
             if (status.statusType == StatusType.FINAL && oldStatus?.statusType != StatusType.FINAL) {
                 itemFinalize.onFinalized(current.objectId!!)
             }
-        } else if (closeReason != null && closeReason != current.closeReason) {
-            // YPJ-274(spec 0167):终态票事后改理由(不动状态);改回 done 清 note。前置校验已确保当前为终态
+        } else if (closeReason != null && (closeReason != current.closeReason || (closeNote != null && closeNote != current.closeNote))) {
+            // YPJ-274(spec 0167):终态票事后改理由(不动状态)
+            // spec 0425(YPJ-663):done 也落 closeNote(不带 note 时置 null,与「改回 done 清 note」一致)
             logActivity(current.objectId!!, "close_reason_changed", CLOSE_REASON_LABELS[current.closeReason] ?: current.closeReason, CLOSE_REASON_LABELS[closeReason] ?: closeReason, actorId)
-            current = itemRepo.save(current.copy(closeReason = closeReason, closeNote = closeNote?.takeIf { closeReason != "done" }))
+            current = itemRepo.save(current.copy(closeReason = closeReason, closeNote = closeNote))
         }
 
         if (parentItemId != null) {
