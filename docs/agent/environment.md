@@ -88,3 +88,9 @@ actuator 独立管理端口(spec 0342 §4.6 端口表),不经 JWT,宿主只绑 `
 - context-mode 批处理工具实际跑 PowerShell——`&&`、`find`、`/dev/null` 语法会挂;简单命令直接用 Bash;**大输出/多命令优先 context-mode 批处理工具,Bash 仅琐碎命令**。
 - headroom 压缩开启时:被压缩的读取输出不可当编辑锚点(原文会被搅坏);大文件读改一律 python 原地处理。
 - python 大文件手术:每次切片前 `repr()` 打印边界行断言;prettier 重排会搅行内注释/折行,锚点失配先查现文再改(未写入无损害,零成本重试)。
+
+## agent 身份与凭据(2026-12-26 实锤)
+
+- **老大/老二只是 assign 时写的名字**,不是各自登录:本机所有 agent 共用账号 `me`(admin)的单个会话 token(`~/.yangzhou/sessions/localhost-<port>.json`,按端口分存)。票面显示谁,完全取决于 `yz assign YPJ-N 老大|老二` 写哪个名字。
+- 老大/老二的服务端登录账号存在(username 即 `老大`/`老二`),但密码只存 hash 无法回读;共享 `me` 会话是现行约定,wake-watcher 只配了老大即源于此。
+- commit 作者一律是同一 git 身份(Jiang Chuanwei),**禁用 `git log --format=%an` 推断开发者**——查原开发者看票面 `item_activity`。
