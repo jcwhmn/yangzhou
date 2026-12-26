@@ -20,7 +20,7 @@ description: 唤醒空闲 agent 并按取活扫描自动干活。当用户说「
 |---|---|
 | ci-red | `gh run view --log-failed` 定位 → 修 → 本地复验 → 推**同分支**,票留 In Review |
 | pr-conflict | `git worktree add`(或复用)`yangzhou-<票号>` → `merge origin/main` → 解冲突 → **重跑受影响验证**(合并不是零风险)→ push → 回读 ls-remote == HEAD |
-| pr-merged(票 In Review 但 PR 已合) | **收口回合**:本地 main 拉取(checkout 在分支则 fetch main:main 或切回)→ 远程分支删(合并自动化已删则跳过)→ 票 move Done → 父票核对(workflow §168)→ worktree 回收(分支保留)→ handoff 更新 |
+| pr-merged(票 In Review 但 PR 已合) | **收口回合**:本地 main 拉取(checkout 在分支则 fetch main:main 或切回)→ 远程分支删(合并自动化已删则跳过)→ 票 move Done → 父票核对(workflow §8)→ worktree 回收(分支保留)→ handoff 更新 |
 | mine-todo | 六步硬门取票:看票(sprint 归属)→ 指派已对 → `yz items branch` → **spec 先行**(0391 起号用 `node script/spec-next.mjs`)→ 实现+验证绿 → push → 票面 `## 验证清单` → move QA |
 | failed-check / failed-QA | 票搬回 In Progress 置顶返工;先读 troubleshooting/台账再动手 |
 | manual-passed(agent 代手测) | 验收纪律三条:单发「通过」comment(REST `--data-binary`,token 取 `~/.yangzhou/sessions/localhost-8080.json`)→ 完整结果另发 → assign 回原开发者 → 建 PR |
