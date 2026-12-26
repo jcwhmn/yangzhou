@@ -60,6 +60,8 @@ class GithubBranchServiceTest {
         every { gitRefs.save(any()) } answers { firstArg<ItemGitRef>().copy(id = 1L) }
         every { activityRepo.save(any()) } answers { firstArg<ItemActivity>() }
         every { gateway.createBranch(any(), any(), any(), any()) } just Runs
+        // spec 0425:幂等查询默认无命中(relaxed mock 会给非空默认值,导致全走幂等路径)
+        every { gitRefs.findByItemObjectIdAndRepoAndKindAndRef(any(), any(), any(), any()) } returns null
     }
 
     // ---------- createBranch ----------
@@ -81,6 +83,20 @@ class GithubBranchServiceTest {
         assertEquals("github_branch_created", act.captured.kind)
         verify { gateway.createBranch("o/r", "feat/x", "main", "tok") }
         verify { syncService.applyEvent(project, itemObjectId, "branch_created", "branch feat/x") }
+    }
+
+    @Test
+    fun `幂等命中——同 ref 已挂返回既有行不走 gateway 不留痕`() {
+        every { gitRefs.findByItemObjectIdAndRepoAndKindAndRef(itemObjectId, "o/r", "branch", "feat/x") } returns
+            ItemGitRef(itemObjectId = itemObjectId, kind = "branch", repo = "o/r", ref = "feat/x", url = "https://github.com/o/r/tree/feat/x")
+
+        val res = service.createBranch(itemObjectId, repoId, "main", "feat/x")
+
+        assertEquals(false, res.created)
+        assertEquals("feat/x", res.branch)
+        verify(exactly = 0) { gateway.createBranch(any(), any(), any(), any()) }
+        verify(exactly = 0) { activityRepo.save(any()) }
+        verify(exactly = 0) { gitRefs.save(any()) }
     }
 
     @Test

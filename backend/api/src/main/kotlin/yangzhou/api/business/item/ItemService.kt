@@ -859,8 +859,9 @@ class ItemService(
             }
             current = itemRepo.save(current.copy(statusObjectId = status.objectId))
             // YPJ-274(spec 0167):转终态写理由(不带=done);reopen 清空。终态票恒非空
+            // spec 0425(YPJ-663):done 也落 closeNote(此前 takeIf 静默丢弃;reopen 清空不变)
             if (reasonForTransition != null) {
-                current = itemRepo.save(current.copy(closeReason = reasonForTransition, closeNote = closeNote?.takeIf { reasonForTransition != "done" }))
+                current = itemRepo.save(current.copy(closeReason = reasonForTransition, closeNote = closeNote))
             } else if (oldStatus?.statusType == StatusType.FINAL && status.statusType != StatusType.FINAL) {
                 current = itemRepo.save(current.copy(closeReason = null, closeNote = null))
             }

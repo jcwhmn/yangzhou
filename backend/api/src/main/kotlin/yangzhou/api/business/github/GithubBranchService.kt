@@ -35,6 +35,8 @@ class GithubBranchService(
         val repo: String,
         val branch: String,
         val url: String,
+        /** spec 0425(YPJ-663):true=本次新建;false=幂等命中(同 ref 已挂)。 */
+        val created: Boolean = true,
     )
 
     @Transactional
@@ -57,10 +59,16 @@ class GithubBranchService(
         val branch = requireValidBranch(name, "分支名")
         val base = requireValidBranch(baseBranch, "基线分支名")
 
+        // spec 0425(YPJ-663):同票同 ref 已挂 = 已是目标状态,幂等放行(不调 gateway、不新建、不改 base、不留痕)
+        gitRefs.findByItemObjectIdAndRepoAndKindAndRef(item.objectId!!, mount.repo, "branch", branch)?.let {
+            return BranchDto(mount.repo, branch, it.url.orEmpty(), created = false)
+        }
+
         try {
             gateway.createBranch(mount.repo, branch, base, token)
         } catch (e: VcsApiException) {
-            if (e.status == 422) throw ConflictException("分支已存在")
+            // spec 0425:远端已存在但未挂本票——base 不可考,不冒认幂等,让人补挂
+            if (e.status == 422) throw ConflictException("分支已存在,基线冲突:$branch(远端已有该分支,但未挂到本票;用 git-refs 补挂或换名)")
             if (e.status == 404) throw BadRequestException("基线分支不存在")
             throw BadRequestException("GitHub API 错误(${e.status}):检查 PAT/仓库名/网络")
         }

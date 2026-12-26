@@ -2084,6 +2084,22 @@ Content-Type: application/json
     client.global.set("attachRef", response.body.branch);
 %}
 
+### spec 0425(YPJ-663) 幂等:同 ref 二次调用 → 200 created=false(不重建不改 base;换 base 也不报错)
+POST {{host}}/api/items/{{itemId}}/branches
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "repoId": "{{repoId}}",
+  "baseBranch": "main",
+  "name": "ypj-27-scratch"
+}
+
+> {%
+    client.assert(response.status === 200, "幂等命中应 200,实际 " + response.status);
+    client.assert(response.body.created === false, "幂等命中应 created=false");
+%}
+
 
 ### YPJ-85 webhook(匿名;签名 = sha256=hex(HMAC-SHA256(secret, rawBody)),secret 启动时 env 注入;实现:secret 未配置一律 403 全拒)
 # test 容器已在 compose 配 YANGZHOU_GITHUB_WEBHOOK_SECRET=test-webhook-secret;body 与 secret 均固定 → 签名可预计算硬编码
@@ -4364,6 +4380,18 @@ Content-Type: application/json
 > {%
     if (response.body.closeReason !== "done" || response.body.closeNote !== null) throw new Error("改回 done 应清 note");
     client.log("改回 done 清 note ✓");
+%}
+
+### [正例⑤ spec 0425/YPJ-663] done 也落备注:closeReason=done + closeNote → 均写入
+PATCH {{host}}/api/items/{{item274a}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "closeReason": "done", "closeNote": "完成,备注留档" }
+
+> {%
+    if (response.body.closeReason !== "done" || response.body.closeNote !== "完成,备注留档") throw new Error("done 应落 closeNote,实际 " + JSON.stringify(response.body));
+    client.log("done 落备注 ✓");
 %}
 
 
