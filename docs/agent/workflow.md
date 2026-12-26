@@ -24,11 +24,18 @@
 | **老大 / 老二**(每个 agent 都一样) | **每票一个 worktree `D:\code\yangzhou-wt-<票号>`**(2026-12-21 用户定,此后一切功能票在 worktree 做) | 认领 item,实现到「build + integrationTest + test 全绿」,移 QA;PR 由开发者(过手测后)或 QA Runner 建 |
 | **主 checkout** | `D:\code\yangzhou`(常驻 **main**,不切功能分支) | 管理面:文档/台账/handoff、worktree 的建立与清理;**不在这里实现功能票**;接班前先 `git fetch origin main` |
 | **QA Runner** | `script/qa-runner/`(主仓代码;运行时克隆 `D:\code\yangzhou-qa`) | 唯一消耗串行资源(e2e / api.http / 8082)的角色;**单实例**(`qa-runner.lock` 守卫,双开直接拒绝) |
-| **boss(调度/审计线)** | 主 checkout 管理面 + `next-work.mjs` 七源 | **只做**:看板核对、派活/唤醒、环境指路、收尾链审计、台账、把用户拍板转达。**不写码、不跑验证、不 commit/push、不替开发改票面状态**(2026-12-27 定)。越界即「自己实现自己验」,审计不成立 |
+| **boss(调度/审计线)** | 主 checkout 管理面 + `next-work.mjs` 七源 | **只做**:看板核对、派活/唤醒、环境指路、收尾链审计、台账、把用户拍板转达。**不写码、不跑验证、不 commit/push、不替开发改票面状态**;确定性动作交脚本、需判断的交 `pi -p`(2026-12-27 定)。越界即「自己实现自己验」,审计不成立 |
 | **唤醒 watcher** | `script/wake-watcher.mjs` | 轮询通知未读 + PR 冲突 → 写 ping → 节流/退避/单飞 → 冷启 `pi --print` 叫醒 agent |
 | **用户** | — | 手工测试执行与结果回填;PR 审阅合并;全部不可逆决策 |
 
 将来可能加 **Reviewer** agent 专做 PR review,届时插在 QA 与 In Review 之间。
+
+**派活规约(2026-12-27 用户口述,applic 于所有 agent)**
+- 派活 = `pi -p "<指令>"`,**必须离屏/脱离父进程**(`start /b`、`Start-Process -WindowStyle Hidden`,或 watcher 的 spawn)。挂在一次性工具调用下的子进程会随调用结束被杀(2026-12-27 实锤:两次派活日志 0 字节、会话秒死)。
+- **cwd = 主 checkout(停 main)**;指令里让开发会话**自己按 §4 第 0 步建 worktree** 并在其中干活 —— **派活时该票还没有 worktree**,不要提前建、也不要替它建。
+- 指令必含:票号 / 目标分支 / 已推 sha / 验收清单 / 禁区(不跑 e2e、不建 PR、不动别人的票)。
+- 派完回读三样:派活日志有内容、该票 worktree 已出现、新会话 jsonl 在增长;任一没有 = 派活失败,重派。
+- **机械活不派人**:确定性步骤(收口 §8 的拉 main / 删远程分支 / 核 webhook / 扫父票 / 清 worktree 等)→ **脚本**;需要判断的(冲突、CI 红、返工)→ `pi -p` 派会话。
 
 ## 2. 建票与指派规约(2026-12-17/18 用户拍板)
 
@@ -149,6 +156,8 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 | 全绿 + 有 manual test | `move Manual Test` + **assign 用户** | Slack 待手工测试 |
 | 全绿 + 无 manual test | `gh pr create --base main --head <分支> --title "YPJ-N: …" --body-file` | Slack PR 已建 |
 
+**打回后谁接、多久接(2026-12-27 补)**:退回即**保持原开发者指派** + 置顶;唯一合法接手人 = 原开发者(§7)。触发链 = 票面/通知 → `wake-watcher` → `pi -p` 唤醒(§10);**没被唤醒 = 流程事故,不是「它在忙」**。SLA:退回后 2h 票无新 activity 且已在 In Progress 但无人动 → 告警升级给 boss(阈值待拍板)。老二无通道期间由 boss 每轮扫出即派(§10),不得指望「它自己醒」。
+
 - **幂等与韧性**:同 `headSha` 已绿的不重复构建(530);fetch 抖动只记日志进下一轮,`exit(1)` 杀进程已修(558);动作失败必须落 run.log/票面,**静默失败 = 无限重跑**(547)。
 - **PR 必带 `--head`**(2026-12-17 事故:漏了曾把 A 票 PR 建在 B 票分支上);建完 `gh pr view <号> --json headRefName` 回读。
 
@@ -168,6 +177,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
   3. 等 webhook 推 Done(秒级)→ 约 1 分钟后 `yz items show` 核对;**webhook 未推才手动兜底** `yz items move YPJ-N "Done"`,并查 `gh api repos/jcwhmn/yangzhou/hooks/<id>/deliveries`;
   4. 扫父票:子票全 Done → 父票 Done,否则 In Progress;
   5. 清 worktree:`git worktree remove D:/code/yangzhou-wt-<票号>`(票已 Done)→ `git worktree prune`。
+- **收口执行(2026-12-27 定)**:上述 5 步是确定性动作 → **脚本执行**,不派人手做;其中需判断的(冲突、CI 红、webhook 未推的排查)= `pi -p` 派会话。boss/人只审结果,不收工。
 
 ## 9. 接班/停手前自检:先扫自己的三张表(2026-12-17 定;2026-12-19 修订:三表≠停手点)
 
@@ -269,7 +279,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 
 **运维**:`node script/wake-watcher.mjs`;`WAKE_DRY=1` 只决策不 spawn;`WAKE_PI_CMD` 替换唤醒命令(演练用替身,避免拉起第二个自主 agent)。现有配置只有 `老大`(老二无独立凭据 → 读不到它的通知)。
 
-**老二的处理(2026-12-27 定)**:接入独立凭据前,`老二` 名下的打回/返工由 **boss 每轮 `node script/next-work.mjs --as 老二` 扫出后派开发会话**(派到该票 worktree,不是主 checkout)。这是已知缺口,不是常态;补法是给 watcher 加「本人名下票最近被 QA 打回」的 activity 轮询源,或给老二一份 yz session(归人拍板)。
+**老二的处理(2026-12-27 定)**:接入独立凭据前,`老二` 名下的打回/返工由 **boss 每轮 `node script/next-work.mjs --as 老二` 扫出后用 `pi -p` 派开发会话**(指令里让会话自己建该票 worktree,见 §1 派活规约)。这是已知缺口,不是常态;补法是给 watcher 加「本人名下票最近被 QA 打回」的 activity 轮询源,或给老二一份 yz session(归人拍板)。
 
 ## 11. 票卡排期纪律(2026-11-17 用户拍板)
 
