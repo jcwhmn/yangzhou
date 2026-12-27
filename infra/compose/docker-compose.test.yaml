@@ -11,7 +11,7 @@ services:
         # YPJ-601(spec 0359):镜像 label(org.opencontainers.image.revision)自证 commit
         APP_COMMIT: ${APP_COMMIT:-unknown}
         APP_BUILT_AT: ${APP_BUILT_AT:-unknown}
-    image: yangzhou-api:local
+    image: yangzhou-api:local-test
     environment:
       SPRING_PROFILES_ACTIVE: test
       SPRING_DATASOURCE_URL: jdbc:postgresql://host.docker.internal:5432/yangzhou_test
