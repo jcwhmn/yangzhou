@@ -146,6 +146,49 @@ class GithubBranchApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `spec 0425 幂等——同 ref 二次调用返回既有行 created=false 且 gitRefs 行数不变`() {
+        val (authed, repoId, itemId) = setupProject()
+
+        create(authed, itemId, repoId, "CHE-1-feat")
+            .expectStatus()
+            .isCreated()
+            .expectBody(String::class.java)
+            .returnResult()
+            .responseBody!!
+            .let { assertEquals("true", json.readTree(it)["created"].asText()) }
+
+        // 幂等命中:200、created=false、不再走 gateway
+        val second =
+            create(authed, itemId, repoId, "CHE-1-feat", base = "not-main")
+                .expectStatus()
+                .isOk()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!
+        val dto = json.readTree(second)
+        assertEquals("false", dto["created"].asText())
+        assertEquals("octo/r", dto["repo"].asText())
+        assertEquals("CHE-1-feat", dto["branch"].asText())
+        // gateway 只被调了一次(幂等命中不重建、不改 base)
+        assertEquals(1, fake.created.size)
+
+        // 库内行数不变
+        val detail =
+            json.readTree(
+                authed
+                    .get()
+                    .uri("/api/items/$itemId")
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String::class.java)
+                    .returnResult()
+                    .responseBody!!,
+            )
+        assertEquals(1, detail["gitRefs"].size())
+    }
+
+    @Test
     fun `重复分支 422 映射 409——repo 不属于该项目 400——PAT 缺失 400——分支名非法 400`() {
         val (authed, repoId, itemId) = setupProject()
 

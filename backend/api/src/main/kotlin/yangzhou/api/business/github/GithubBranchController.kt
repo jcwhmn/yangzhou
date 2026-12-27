@@ -2,11 +2,11 @@ package yangzhou.api.business.github
 
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
-import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
@@ -22,9 +22,13 @@ class GithubBranchController(
     ): GithubBranchService.BranchDto = service.attach(itemId, request.repo, request.ref)
 
     @PostMapping("/items/{itemId}/branches")
-    @ResponseStatus(HttpStatus.CREATED)
     fun createBranch(
         @PathVariable itemId: UUID,
         @Valid @RequestBody request: CreateBranchRequest,
-    ): GithubBranchService.BranchDto = service.createBranch(itemId, request.repoId!!, request.baseBranch, request.name)
+    ): ResponseEntity<GithubBranchService.BranchDto> {
+        val dto = service.createBranch(itemId, request.repoId!!, request.baseBranch, request.name)
+        // spec 0425(YPJ-663):首次建 201,幂等命中 200
+        val status = if (dto.created) HttpStatus.CREATED else HttpStatus.OK
+        return ResponseEntity.status(status).body(dto)
+    }
 }

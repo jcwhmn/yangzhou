@@ -493,6 +493,14 @@ interface ItemGitRefRepository : CrudRepository<ItemGitRef, Long> {
         ref: String,
     ): List<ItemGitRef>
 
+    /** spec 0425(YPJ-663):branch 幂等命中判定——同票同 ref 已挂即放行。 */
+    fun findByItemObjectIdAndRepoAndKindAndRef(
+        itemObjectId: UUID,
+        repo: String,
+        kind: String,
+        ref: String,
+    ): ItemGitRef?
+
     /** YPJ-39:补挂行继承锚点行的入册时刻(@CreatedDate 审计会覆盖实体显式值,落库后校正)。 */
     @Modifying
     @Query("update item_git_ref set created_at = :createdAt where id = :id")

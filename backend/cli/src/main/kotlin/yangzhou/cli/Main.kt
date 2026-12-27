@@ -697,11 +697,11 @@ private fun run(args: List<String>) {
         "items move" -> {
             val itemId = resolveItemId(api, rest.getOrNull(0) ?: error("缺少 item ID(支持 YPJ-58 或 UUID)"))
             val statusName = rest.getOrNull(1) ?: error("缺少目标状态名")
-            // YPJ-274(spec 0167):关闭理由随转终态;--note 依赖非 done 的 --reason。枚举与 ck_item_close_reason 一致(CLI 不依赖 api 模块)
+            // YPJ-274(spec 0167):关闭理由随转终态;spec 0425(YPJ-663):--note 也允许搭配 done(后端同步落 closeNote)
             val reason = flags["reason"]
             val note = flags["note"]
             require(reason == null || reason in CLOSE_REASONS) { "--reason 须为 ${CLOSE_REASONS.joinToString("/")}" }
-            require(note == null || reason != null && reason != "done") { "--note 需搭配非 done 的 --reason" }
+            require(note == null || reason != null) { "--note 需搭配 --reason" }
             // 状态名 → statusId:从 item 所属项目取状态表
             val item = api.json("GET", "/api/items/$itemId")
             val project = api.json("GET", "/api/projects/${item["number"].asString().substringBefore("-")}")
@@ -772,7 +772,9 @@ private fun run(args: List<String>) {
             val repoId = repos[0]?.get("repoId")?.asString()
                 ?: error("项目未挂载仓库(先在 web 或 API 挂 repo)")
             val body = api.json("POST", "/api/items/$itemId/branches", mapOf("repoId" to repoId, "baseBranch" to base, "name" to name))
-            println("分支已建:${body["branch"].asString()}(${body["repo"].asString()})")
+            val created = body["created"]?.takeUnless { it.isNull }?.asBoolean() ?: true
+            val label = if (created) "分支已建" else "分支已存在(幂等)"
+            println("$label:${body["branch"].asString()}(${body["repo"].asString()})")
             checkoutLocalBranch(body["branch"].asString())
             for (extra in alsoItems) {
                 val extraId = resolveItemId(api, extra)

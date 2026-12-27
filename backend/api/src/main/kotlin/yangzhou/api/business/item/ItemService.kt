@@ -859,8 +859,9 @@ class ItemService(
             }
             current = itemRepo.save(current.copy(statusObjectId = status.objectId))
             // YPJ-274(spec 0167):转终态写理由(不带=done);reopen 清空。终态票恒非空
+            // spec 0425(YPJ-663):done 也落 closeNote(此前 takeIf 静默丢弃;reopen 清空不变)
             if (reasonForTransition != null) {
-                current = itemRepo.save(current.copy(closeReason = reasonForTransition, closeNote = closeNote?.takeIf { reasonForTransition != "done" }))
+                current = itemRepo.save(current.copy(closeReason = reasonForTransition, closeNote = closeNote))
             } else if (oldStatus?.statusType == StatusType.FINAL && status.statusType != StatusType.FINAL) {
                 current = itemRepo.save(current.copy(closeReason = null, closeNote = null))
             }
@@ -931,10 +932,14 @@ class ItemService(
             if (status.statusType == StatusType.FINAL && oldStatus?.statusType != StatusType.FINAL) {
                 itemFinalize.onFinalized(current.objectId!!)
             }
-        } else if (closeReason != null && closeReason != current.closeReason) {
-            // YPJ-274(spec 0167):终态票事后改理由(不动状态);改回 done 清 note。前置校验已确保当前为终态
-            logActivity(current.objectId!!, "close_reason_changed", CLOSE_REASON_LABELS[current.closeReason] ?: current.closeReason, CLOSE_REASON_LABELS[closeReason] ?: closeReason, actorId)
-            current = itemRepo.save(current.copy(closeReason = closeReason, closeNote = closeNote?.takeIf { closeReason != "done" }))
+        } else if (closeReason != null && (closeReason != current.closeReason || (closeNote != null && closeNote != current.closeNote))) {
+            // YPJ-274(spec 0167):终态票事后改理由(不动状态)
+            // spec 0425(YPJ-663):done 也落 closeNote(不带 note 时置 null,与「改回 done 清 note」一致)
+            // spec 0425:只改 note 不算理由变更——重复/纯 note 调用不留 close_reason_changed(否则完成→完成 噪音,幂等语义自相矛盾)
+            if (closeReason != current.closeReason) {
+                logActivity(current.objectId!!, "close_reason_changed", CLOSE_REASON_LABELS[current.closeReason] ?: current.closeReason, CLOSE_REASON_LABELS[closeReason] ?: closeReason, actorId)
+            }
+            current = itemRepo.save(current.copy(closeReason = closeReason, closeNote = closeNote))
         }
 
         if (parentItemId != null) {
