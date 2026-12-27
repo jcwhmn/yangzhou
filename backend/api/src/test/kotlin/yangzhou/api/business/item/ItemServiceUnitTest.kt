@@ -175,6 +175,7 @@ class ItemServiceUnitTest {
             projects = projects,
             itemRepo = itemRepo,
             statuses = statuses,
+            wipCounter = yangzhou.api.business.item.PersonWipCounter(itemRepo, statuses),
             requirementRepo = requirementRepo,
             definitions = definitions,
             itemAttributes = itemAttributes,

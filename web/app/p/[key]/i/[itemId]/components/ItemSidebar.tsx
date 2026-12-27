@@ -29,6 +29,7 @@ import { t } from "@/lib/texts";
 import type {
   Item,
   Participant,
+  NomineeRow,
   RoleLite,
   Status,
   SprintLite,
@@ -86,6 +87,7 @@ export function ItemSidebar({
   members,
   onSaveParticipants,
   nominations,
+  onLoadNominees,
   onNominate,
   onWithdrawNomination,
   depCount,
@@ -112,6 +114,7 @@ export function ItemSidebar({
   ) => Promise<void>;
   /** spec 0422(YPJ-658):提名段。 */
   nominations: NominationRow[];
+  onLoadNominees: (roleKey: string) => Promise<NomineeRow[]>;
   onNominate: (payload: {
     nomineeMemberId: string;
     roleKey: string;
@@ -284,8 +287,8 @@ export function ItemSidebar({
       <NominationSection
         nominations={nominations}
         roles={roles}
-        members={members}
         hasAssignee={!!item.assignee}
+        onLoadNominees={onLoadNominees}
         onNominate={onNominate}
         onWithdraw={onWithdrawNomination}
       />

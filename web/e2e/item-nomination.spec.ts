@@ -42,11 +42,14 @@ async function nominateFromDetail(
   await page.goto(`/p/${projectKey}/i/${itemId}`);
   const section = page.getByTestId("nomination-section");
   await section.getByRole("button", { name: "提名" }).click();
-  await section.getByRole("combobox", { name: "被提名人" }).click();
-  // MUI Select 的 option 渲染在 body 门户,不在提名段容器内 → 用 page 级查找
-  await page.getByRole("option", { name: displayName }).click();
+  // spec 0427(YPJ-659):先选角色拉候选,点候选只选中,点发送才落笔
   await section.getByRole("combobox", { name: "角色" }).click();
   await page.getByRole("option", { name: roleLabel }).click();
+  const row = section
+    .getByTestId("candidate-row")
+    .filter({ hasText: displayName });
+  await expect(row).toBeVisible();
+  await row.click();
   await section.getByRole("button", { name: "发送提名" }).click();
   await expect(section.getByText(`等待 ${displayName} 回复`)).toBeVisible();
 }

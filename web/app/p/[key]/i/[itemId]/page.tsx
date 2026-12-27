@@ -90,6 +90,7 @@ import {
   type SearchHit,
   type ItemDetail,
   type Participant,
+  type NomineeRow,
   type RoleLite,
   UUID_RE,
 } from "./types";
@@ -475,6 +476,13 @@ export default function ItemDetailPage() {
       .then(setNominations)
       .catch(() => {});
   }, [itemId]);
+  const loadNominees = useCallback(
+    (roleKey: string) =>
+      api<NomineeRow[]>(
+        `/api/items/${itemId}/nominees?role=${encodeURIComponent(roleKey)}`,
+      ),
+    [itemId],
+  );
   const nominate = useCallback(
     async (payload: {
       nomineeMemberId: string;
@@ -1495,6 +1503,7 @@ export default function ItemDetailPage() {
           )}
           onSaveParticipants={saveParticipants}
           nominations={nominations}
+          onLoadNominees={loadNominees}
           onNominate={nominate}
           onWithdrawNomination={withdrawNomination}
           depCount={deps?.length ?? null}

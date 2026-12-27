@@ -396,6 +396,20 @@ export type RoleLite = {
   key: string;
 };
 
+/** spec 0427(YPJ-659):提名候选行(排序与 /candidates 同源 + WIP/已提名上下文)。 */
+export type NomineeRow = {
+  rank: number;
+  memberId: string;
+  displayName: string;
+  virtual: boolean;
+  signal: string;
+  missingCount: number;
+  totalDelta: number;
+  wipCount: number;
+  wipWarning: boolean;
+  alreadyNominated: boolean;
+};
+
 export type ItemDetail = {
   item: Item;
   comments?: CommentDto[];

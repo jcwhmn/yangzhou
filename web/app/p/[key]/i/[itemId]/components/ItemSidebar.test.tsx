@@ -69,6 +69,7 @@ function setup(over: Partial<Props> = {}) {
     members: [],
     onSaveParticipants: vi.fn(async () => {}),
     nominations: [],
+    onLoadNominees: vi.fn(async () => []),
     onNominate: vi.fn(async () => {}),
     onWithdrawNomination: vi.fn(async () => {}),
     depCount: 0,

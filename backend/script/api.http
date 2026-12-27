@@ -9123,3 +9123,31 @@ Content-Type: application/json
     client.assert(response.status === 409, "预期 409,实际 " + response.status);
     client.assert(response.body.message.includes("NOMINATION_EXPIRED"), "应含 NOMINATION_EXPIRED");
 %}
+
+### 提名候选(只读):按缺门数→总差距升序,含 WIP/已提名字段
+GET {{host}}/api/items/{{itemId}}/nominees?role=developer
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    const rows = response.body;
+    for (let i = 1; i < rows.length; i++) {
+        client.assert(
+            rows[i - 1].missingCount < rows[i].missingCount ||
+                (rows[i - 1].missingCount === rows[i].missingCount && rows[i - 1].totalDelta <= rows[i].totalDelta),
+            "候选应按缺门数/总差距升序"
+        );
+    }
+    client.assert(
+        rows.every(r => typeof r.wipCount === "number" && typeof r.wipWarning === "boolean" && typeof r.alreadyNominated === "boolean"),
+        "候选应含 WIP 与已提名字段"
+    );
+%}
+
+### 再查一次确认只读零写入
+GET {{host}}/api/items/{{itemId}}/nominees?role=developer
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+%}
