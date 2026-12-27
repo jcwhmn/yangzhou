@@ -166,6 +166,8 @@ projectTest(
     patchContext(ctx);
     const nominee = await ctx.newPage();
     await uiLoginAs(nominee, username, "secret123");
+    // uiLoginAs 只点登录不等待:立刻 goto 会打断登录请求,落在 /login
+    await expect(nominee).toHaveURL(/\/$|\/p\//, { timeout: 15000 });
     await nominee.goto("/notifications");
     await expect(nominee.getByText("提名邀请").first()).toBeVisible();
     await expect(nominee.getByTestId("nomination-accept")).toHaveCount(0);
