@@ -205,7 +205,8 @@ class NominationService(
         if (nominations.transitionIfPending(nominationId, "accepted", note, clock.instant()) == 0) {
             val current = nominations.findByObjectId(nominationId)!!
             if (current.status == "accepted") return toDto(current) // 幂等
-            if (current.status == "pending") throw ConflictException(NominationStateMachine.ERR_EXPIRED) // 竞态下过期
+            // 竞态下过期 / 已被读路径惰性落 expired:回执一律报「过期」,提示重提(spec 0428 §2 / 票面验收)
+            if (current.status == "pending" || current.status == "expired") throw ConflictException(NominationStateMachine.ERR_EXPIRED)
             throw ConflictException(NominationStateMachine.ERR_NOT_PENDING)
         }
         val accepted = nominations.findByObjectId(nominationId)!!
@@ -251,6 +252,8 @@ class NominationService(
         if (nominations.transitionIfPending(nominationId, "declined", note, clock.instant()) == 0) {
             val current = nominations.findByObjectId(nominationId)!!
             if (current.status == "declined") return toDto(current)
+            // 同 accept:已被读路径惰性落 expired → 报「过期」而非「已结束」
+            if (current.status == "pending" || current.status == "expired") throw ConflictException(NominationStateMachine.ERR_EXPIRED)
             throw ConflictException(NominationStateMachine.ERR_NOT_PENDING)
         }
         effects.activity(item.objectId!!, "nomination_declined", null, memberName(n.nomineeMemberObjectId), actorId)

@@ -345,6 +345,25 @@ class NominationApiTest : AbstractApiTest() {
         }
 
         @Test
+        fun `accept after the read path lazily expired reports NOMINATION_EXPIRED`() {
+            // 真实主路径:通知中心先轮询(行落 expired),用户再从旧卡片点接受
+            val lead = bootstrapAndAuth()
+            createProject(lead, "EXP3")
+            val itemId = createItem(lead, "EXP3", "读过期票")["itemId"].asText()
+            val (bobClient, bobId) = memberClient(lead, "EXP3", "bob3")
+            val nominationId =
+                json.readTree(
+                    nominate(lead, itemId, bobId, extra = mapOf("expiresInHours" to -1)).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!,
+                )["nominationId"].asText()
+
+            assertEquals(0, getJson(bobClient, "/api/nominations?mine=nominee&status=pending").size())
+            val e =
+                act(bobClient, nominationId, "accept").expectStatus().isEqualTo(409).expectBody(String::class.java).returnResult().responseBody!!
+            assertTrue(e.contains("NOMINATION_EXPIRED"))
+            assertEquals("expired", nominationStatus(nominationId))
+        }
+
+        @Test
         fun `pending list lazily expires and the ticket can be nominated again`() {
             val lead = bootstrapAndAuth()
             createProject(lead, "EXP2")

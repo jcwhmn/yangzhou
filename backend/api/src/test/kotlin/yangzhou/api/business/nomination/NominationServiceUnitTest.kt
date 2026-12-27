@@ -199,6 +199,17 @@ class NominationServiceUnitTest {
     @Nested
     inner class accept {
         @Test
+        fun `accepting a nomination already lazily expired reports NOMINATION_EXPIRED`() {
+            // 读路径已把行落 expired(用户随后从旧卡片点接受)→ 报过期而不是「已结束」,让前端给重提提示
+            every { memberService.current() } returns nominee
+            val n = aNomination(status = "expired", expiresAt = now.minusSeconds(60))
+            every { nominations.findByObjectId(n.objectId) } returns n
+            every { nominations.transitionIfPending(n.objectId, "accepted", null, now) } returns 0
+            val e = assertFailsWith<ConflictException> { service().accept(n.objectId, null) }
+            assertEquals("NOMINATION_EXPIRED", e.message)
+        }
+
+        @Test
         fun `owner target writes assignee, demotes old owner to developer participant and notifies`() {
             every { memberService.current() } returns nominee
             val oldOwnerId = UUID(0, 99)
@@ -288,6 +299,16 @@ class NominationServiceUnitTest {
 
     @Nested
     inner class declineAndCancel {
+        @Test
+        fun `declining an already lazily expired nomination reports NOMINATION_EXPIRED`() {
+            every { memberService.current() } returns nominee
+            val n = aNomination(status = "expired", expiresAt = now.minusSeconds(60))
+            every { nominations.findByObjectId(n.objectId) } returns n
+            every { nominations.transitionIfPending(n.objectId, "declined", null, now) } returns 0
+            val e = assertFailsWith<ConflictException> { service().decline(n.objectId, null) }
+            assertEquals("NOMINATION_EXPIRED", e.message)
+        }
+
         @Test
         fun `decline by nominee notifies nominator, by others forbidden`() {
             every { memberService.current() } returns nominee
