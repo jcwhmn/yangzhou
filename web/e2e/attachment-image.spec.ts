@@ -20,7 +20,7 @@ test("slash /图片:选文件上传 → 描述插内联引用 → 保存后渲�
   });
   // presign 直传 rustfs:CORS 白名单不含 e2e 前端口 → PUT 兑掉(200 空体,rustfs 里无对象);
   // 因此 GET(presigned,img src)也必须兑掉返回 PNG——否则 404 触发 onerror,组件会合法降级(四轮返工实锤)
-  await page.route("**/yangzhou/attachments/**", (route) => {
+  await page.route("**/yangzhou-test/attachments/**", (route) => {
     const method = route.request().method();
     if (method === "PUT") return route.fulfill({ status: 200, body: "" });
     if (method === "GET")
