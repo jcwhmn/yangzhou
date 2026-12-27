@@ -21,10 +21,10 @@ const ROW = {
   action: null,
 };
 
-function mockApi(pending: { nominationId: string }[]) {
+function mockApi(nominee: { nominationId: string; status: string }[]) {
   vi.mocked(api).mockImplementation((async (path: string) =>
     path.startsWith("/api/nominations?")
-      ? pending
+      ? nominee
       : [ROW]) as unknown as typeof api);
 }
 
@@ -34,7 +34,7 @@ afterEach(() => {
 
 describe("通知中心提名回执", () => {
   it("提名仍 pending → 显示接受/拒绝", async () => {
-    mockApi([{ nominationId: "nom-1" }]);
+    mockApi([{ nominationId: "nom-1", status: "pending" }]);
     render(<NotificationsPage />);
     await waitFor(() =>
       expect(screen.getByTestId("nomination-accept")).toBeTruthy(),
@@ -48,5 +48,14 @@ describe("通知中心提名回执", () => {
     await waitFor(() => expect(screen.getByText("示例票")).toBeTruthy());
     expect(screen.queryByTestId("nomination-accept")).toBeNull();
     expect(screen.queryByTestId("nomination-decline")).toBeNull();
+  });
+
+  it("提名已过期 → 无按钮,卡片提示到票面重提", async () => {
+    mockApi([{ nominationId: "nom-1", status: "expired" }]);
+    render(<NotificationsPage />);
+    await waitFor(() =>
+      expect(screen.getByText("提名已过期,请到票面重新提名")).toBeTruthy(),
+    );
+    expect(screen.queryByTestId("nomination-accept")).toBeNull();
   });
 });

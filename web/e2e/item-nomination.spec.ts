@@ -169,6 +169,10 @@ projectTest(
     await nominee.goto("/notifications");
     await expect(nominee.getByText("提名邀请").first()).toBeVisible();
     await expect(nominee.getByTestId("nomination-accept")).toHaveCount(0);
+    // 过期提示(卡片仍在,按钮不在,给重提路径的指引)
+    await expect(
+      nominee.getByText("提名已过期,请到票面重新提名"),
+    ).toBeVisible();
 
     // 过期后回执:端点返回 409 NOMINATION_EXPIRED(以被提名者自己的 token 直调,UI 已无按钮)
     const refused = await nominee.evaluate(async (nominationId: string) => {
