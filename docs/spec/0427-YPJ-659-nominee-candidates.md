@@ -217,4 +217,7 @@ GET /api/items/{itemId}/nominees?role={roleKey}
 
 ## 9. As-built
 
-(实现后回填)
+- 后端按 §4.1 落地:`NomineeController` + `NomineeService`(复用 `CandidateService.candidates` 与 `PersonWipCounter`,GET 只读)、`NomineeApiTest` / `NomineeServiceUnitTest` / `PersonWipCounterTest`,开工闸改调共享计数器(行为不变)。
+- 前端按 §4.2 落地:`NominationSection` 改为先选角色拉候选、点选只高亮、发送才 POST;WIP/已提名标记与错误重试、切换角色丢弃过期响应;`NomineeRow` 入 `types.ts`,文案入 `texts.ts`。
+- 测试:后端单测全绿 + `NomineeApiTest` 绿 + 全量 `integrationTest` 绿(遗留见交付说明);前端 vitest 1608 全绿;e2e 新增 `item-nominee-candidates.spec.ts` 并更新 `item-nomination.spec.ts`(归 QA 执行);`api.http` 已补。
+- 与 spec 偏差:无。

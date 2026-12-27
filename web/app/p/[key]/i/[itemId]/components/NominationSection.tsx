@@ -1,7 +1,8 @@
 "use client";
-// spec 0422(YPJ-658):票详情「提名」段——pending 提名列表(等待 X 回复)+ 提名表单(成员/角色/落位/附言)。
+// spec 0422(YPJ-658):票详情「提名」段——pending 提名列表(等待 X 回复)+ 提名表单(角色/候选/落位/附言)。
+// spec 0427(YPJ-659):先选角色拉候选排序(只读),点候选只选中、点发送才 POST。
 // 落位 owner 需 lead(服务端 403 兜底);已有主时提名 owner 即改派(服务端要求 replace=true,前端直接带上)。
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -13,7 +14,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import { Dropdown } from "@/components/Dropdown";
 import { roleLabel, t } from "@/lib/texts";
-import type { RoleLite } from "../types";
+import type { NomineeRow, RoleLite } from "../types";
 
 export type NominationRow = {
   nominationId: string;
@@ -27,15 +28,15 @@ export type NominationRow = {
 export function NominationSection({
   nominations,
   roles,
-  members,
   hasAssignee,
+  onLoadNominees,
   onNominate,
   onWithdraw,
 }: {
   nominations: NominationRow[];
   roles: RoleLite[];
-  members: { memberId: string; displayName: string }[];
   hasAssignee: boolean;
+  onLoadNominees: (roleKey: string) => Promise<NomineeRow[]>;
   onNominate: (payload: {
     nomineeMemberId: string;
     roleKey: string;
@@ -48,14 +49,64 @@ export function NominationSection({
   const [editing, setEditing] = useState(false);
   const [memberId, setMemberId] = useState("");
   const [roleKey, setRoleKey] = useState("");
+  const [nominees, setNominees] = useState<NomineeRow[]>([]);
+  const [loadingNominees, setLoadingNominees] = useState(false);
+  const [nomineesError, setNomineesError] = useState("");
   const [target, setTarget] = useState("participant");
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const reqSeq = useRef(0);
+
+  const loadNominees = async (rk: string) => {
+    const seq = ++reqSeq.current;
+    setNominees([]);
+    setNomineesError("");
+    setLoadingNominees(true);
+    try {
+      const list = await onLoadNominees(rk);
+      if (seq !== reqSeq.current) return;
+      setNominees(list);
+    } catch (e) {
+      if (seq !== reqSeq.current) return;
+      setNomineesError(
+        e instanceof Error && e.message
+          ? e.message
+          : t.nomination.candidatesFailed,
+      );
+    } finally {
+      if (seq === reqSeq.current) setLoadingNominees(false);
+    }
+  };
+
+  const changeRole = (v: string) => {
+    setRoleKey(v);
+    setMemberId("");
+    if (!v) {
+      reqSeq.current++;
+      setNominees([]);
+      setNomineesError("");
+      setLoadingNominees(false);
+      return;
+    }
+    void loadNominees(v);
+  };
+
+  const close = () => {
+    reqSeq.current++;
+    setEditing(false);
+    setMemberId("");
+    setRoleKey("");
+    setNominees([]);
+    setNomineesError("");
+    setLoadingNominees(false);
+    setTarget("participant");
+    setMessage("");
+  };
 
   const send = async () => {
     if (!memberId || !roleKey) {
-      setError(t.nomination.sendFailed);
+      setError(t.nomination.roleFirst);
       return;
     }
     setSending(true);
@@ -68,11 +119,7 @@ export function NominationSection({
         replace: target === "owner" && hasAssignee,
         message,
       });
-      setEditing(false);
-      setMemberId("");
-      setRoleKey("");
-      setTarget("participant");
-      setMessage("");
+      close();
     } catch (e) {
       setError(
         e instanceof Error && e.message ? e.message : t.nomination.sendFailed,
@@ -103,18 +150,6 @@ export function NominationSection({
         <Stack spacing={1} sx={{ mt: 1 }} data-testid="nomination-form">
           <Dropdown
             size="small"
-            ariaLabel={t.nomination.member}
-            placeholder={t.nomination.memberPlaceholder}
-            value={memberId}
-            options={members.map((m) => ({
-              value: m.memberId,
-              label: m.displayName,
-            }))}
-            onChange={(v) => setMemberId(v)}
-            disabled={sending}
-          />
-          <Dropdown
-            size="small"
             ariaLabel={t.nomination.role}
             placeholder={t.nomination.rolePlaceholder}
             value={roleKey}
@@ -122,9 +157,92 @@ export function NominationSection({
               value: r.key,
               label: roleLabel(r.key),
             }))}
-            onChange={(v) => setRoleKey(v)}
+            onChange={changeRole}
             disabled={sending}
           />
+          {!roleKey && (
+            <Typography variant="caption" color="text.secondary">
+              {t.nomination.roleFirst}
+            </Typography>
+          )}
+          {roleKey && loadingNominees && (
+            <Typography variant="caption" color="text.secondary">
+              {t.nomination.candidatesLoading}
+            </Typography>
+          )}
+          {roleKey && nomineesError && (
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Typography role="alert" variant="caption" color="error">
+                {nomineesError}
+              </Typography>
+              <Button size="small" onClick={() => void loadNominees(roleKey)}>
+                {t.nomination.retry}
+              </Button>
+            </Stack>
+          )}
+          {roleKey &&
+            !loadingNominees &&
+            !nomineesError &&
+            nominees.length === 0 && (
+              <Typography variant="caption" color="text.secondary">
+                {t.nomination.candidatesEmpty}
+              </Typography>
+            )}
+          {roleKey &&
+            !loadingNominees &&
+            !nomineesError &&
+            nominees.length > 0 && (
+              <Stack spacing={0.5}>
+                {nominees.map((n) => (
+                  <Box
+                    key={n.memberId}
+                    component="button"
+                    type="button"
+                    data-testid="candidate-row"
+                    disabled={n.alreadyNominated || sending}
+                    aria-pressed={memberId === n.memberId}
+                    onClick={() => {
+                      if (!n.alreadyNominated) setMemberId(n.memberId);
+                    }}
+                    sx={{
+                      textAlign: "left",
+                      border: 1,
+                      borderColor:
+                        memberId === n.memberId ? "primary.main" : "divider",
+                      borderRadius: 1,
+                      bgcolor: "background.paper",
+                      p: 0.75,
+                      cursor: n.alreadyNominated ? "not-allowed" : "pointer",
+                      opacity: n.alreadyNominated ? 0.6 : 1,
+                    }}
+                  >
+                    <Stack direction="row" spacing={0.5} alignItems="center">
+                      <Typography variant="body2" sx={{ flex: 1 }}>
+                        #{n.rank} {n.displayName}
+                      </Typography>
+                      {n.wipWarning && (
+                        <Chip
+                          size="small"
+                          color="warning"
+                          label={t.nomination.wipWarning}
+                        />
+                      )}
+                      {n.alreadyNominated && (
+                        <Chip
+                          size="small"
+                          label={t.nomination.alreadyNominated}
+                        />
+                      )}
+                    </Stack>
+                    <Typography variant="caption" color="text.secondary">
+                      {t.nomination.missing(n.missingCount)} ·{" "}
+                      {t.nomination.delta(n.totalDelta)} ·{" "}
+                      {t.nomination.wip(n.wipCount)}
+                    </Typography>
+                  </Box>
+                ))}
+              </Stack>
+            )}
           <Dropdown
             size="small"
             ariaLabel={t.nomination.target}
@@ -150,11 +268,7 @@ export function NominationSection({
             >
               {t.nomination.send}
             </Button>{" "}
-            <Button
-              size="small"
-              disabled={sending}
-              onClick={() => setEditing(false)}
-            >
+            <Button size="small" disabled={sending} onClick={close}>
               {t.nomination.cancelEdit}
             </Button>
           </Box>

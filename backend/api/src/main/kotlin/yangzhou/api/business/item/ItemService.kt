@@ -48,6 +48,7 @@ class ItemService(
     private val projects: ProjectRepository,
     private val itemRepo: ItemRepository,
     private val statuses: StatusRepository,
+    private val wipCounter: PersonWipCounter,
     private val requirementRepo: RequirementRepository,
     private val itemAttributes: yangzhou.persistence.repository.ItemAttributeRepository,
     private val itemLabels: yangzhou.persistence.repository.ItemLabelRepository,
@@ -90,14 +91,6 @@ class ItemService(
     private val participantService: yangzhou.api.business.participant.ParticipantService, // spec 0424
     private val clock: Clock,
 ) {
-    companion object {
-        /** YPJ-474(spec 0291):每人并行上限(v1 固定 2,项目级不可配;票面拍板)。 */
-        private const val PERSON_WIP_LIMIT = 2
-
-        /** YPJ-559(spec 0330):In Review 列不计入人 WIP(本项目三态工作流固定列名;列名可配置化另票)。 */
-        private const val IN_REVIEW_STATUS_NAME = "In Review"
-    }
-
     /** YPJ-571(spec 0336):list() 过滤范围。NON_BACKLOG = BACKLOG 谓词的补集(看板无 active 分支单次调用)。 */
     enum class ListScope { ALL, BACKLOG, NON_BACKLOG }
     data class RequirementDto(
@@ -823,22 +816,12 @@ class ItemService(
                 status.statusType == StatusType.ACTIVE &&
                 assigneeObjectId != null &&
                 oldStatus?.statusType != StatusType.ACTIVE &&
-                status.name != IN_REVIEW_STATUS_NAME &&
+                status.name != PersonWipCounter.IN_REVIEW_STATUS_NAME &&
                 !itemRepo.existsByParentObjectIdAndDeletedAtIsNull(current.objectId!!)
             ) {
-                val activeCount = itemRepo
-                    .findByAssigneeObjectIdAndDeletedAtIsNull(assigneeObjectId)
-                    .count {
-                        it.projectObjectId == projectObjectId &&
-                            it.objectId != current.objectId &&
-                            // YPJ-525(用户 2026-12-18 拍板):伞票=有未删子票的父票,自己无实现,不占额度
-                            !itemRepo.existsByParentObjectIdAndDeletedAtIsNull(it.objectId!!) &&
-                            statuses.findByProjectObjectIdOrderByPosition(projectObjectId)
-                                .find { s -> s.objectId == it.statusObjectId }
-                                ?.let { s -> s.statusType == StatusType.ACTIVE && s.name != IN_REVIEW_STATUS_NAME } == true
-                    }
-                if (activeCount >= PERSON_WIP_LIMIT) {
-                    throw ConflictException("已达每人并行上限:$PERSON_WIP_LIMIT;完成一张后可再开工")
+                val activeCount = wipCounter.countActive(projectObjectId, assigneeObjectId, current.objectId!!)
+                if (activeCount >= PersonWipCounter.PERSON_WIP_LIMIT) {
+                    throw ConflictException("已达每人并行上限:${PersonWipCounter.PERSON_WIP_LIMIT};完成一张后可再开工")
                 }
             }
             // WIP 限制:目标列已有 item 数 >= 上限 → 409(V5-W1)

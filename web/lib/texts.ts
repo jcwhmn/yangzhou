@@ -676,6 +676,17 @@ export const t = {
       `等待 ${name} 回复 · ${roleKey}`,
     sendFailed: "提名失败",
     replaceHint: "票已有负责人，提名 owner 将改派",
+    // spec 0427(YPJ-659):候选排序与负载预警
+    roleFirst: "请先选择角色",
+    candidatesLoading: "候选加载中…",
+    candidatesFailed: "候选加载失败",
+    candidatesEmpty: "暂无候选人",
+    retry: "重试",
+    missing: (n: number) => `缺门 ${n}`,
+    delta: (n: number) => `差距 ${n}`,
+    wip: (n: number) => `进行中 ${n} 张`,
+    wipWarning: "负载满",
+    alreadyNominated: "已提名",
   },
   time: {
     title: (key: string) => `${key} · 工时`,
