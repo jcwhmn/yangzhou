@@ -21,6 +21,7 @@ import { MarkdownBody } from "@/components/MarkdownBody";
 import { SignalChip } from "@/components/Verdict";
 import { LabelsSection } from "./LabelsSection";
 import { ParticipantsSection } from "./ParticipantsSection";
+import { NominationSection, type NominationRow } from "./NominationSection";
 import { RelationsSection } from "./RelationsSection";
 import type { CloseReason } from "@/lib/closeReason";
 import type { EstimateScale } from "@/lib/estimate";
@@ -84,6 +85,9 @@ export function ItemSidebar({
   roles,
   members,
   onSaveParticipants,
+  nominations,
+  onNominate,
+  onWithdrawNomination,
   depCount,
   depBlockedCount,
   onGoDependencies,
@@ -106,6 +110,16 @@ export function ItemSidebar({
   onSaveParticipants: (
     entries: { memberId: string; roleKey: string }[],
   ) => Promise<void>;
+  /** spec 0422(YPJ-658):提名段。 */
+  nominations: NominationRow[];
+  onNominate: (payload: {
+    nomineeMemberId: string;
+    roleKey: string;
+    target: string;
+    replace: boolean;
+    message: string;
+  }) => Promise<void>;
+  onWithdrawNomination: (nominationId: string) => Promise<void>;
   /** spec 0280(YPJ-425):依赖计数摘要行;null = 加载中(显示 —) */
   depCount: number | null;
   depBlockedCount: number | null;
@@ -264,6 +278,16 @@ export function ItemSidebar({
         roles={roles}
         members={members}
         onSave={onSaveParticipants}
+      />
+
+      {/* spec 0422(YPJ-658):提名(pending 列表 + 提名表单) */}
+      <NominationSection
+        nominations={nominations}
+        roles={roles}
+        members={members}
+        hasAssignee={!!item.assignee}
+        onNominate={onNominate}
+        onWithdraw={onWithdrawNomination}
       />
 
       {/* 计划起止(YPJ-218:父持子时间线 → 四框禁用;DateInput 段宽固定+双图标≥188px,280 栏内竖排各占满宽) */}

@@ -56,4 +56,45 @@ class PostCommitEffects(
         fromStatusName: String?,
         toStatusName: String,
     ) = publisher.publishEvent(PostCommitEffect.StatusChanged(item, actorId, fromStatusName, toStatusName))
+
+    fun nominationCreated(
+        item: Item,
+        actorId: UUID,
+        nomineeId: UUID,
+        roleLabel: String,
+        nominationId: UUID,
+    ) = publisher.publishEvent(PostCommitEffect.NominationCreated(item, actorId, nomineeId, roleLabel, nominationId))
+
+    fun nominationAccepted(
+        item: Item,
+        actorId: UUID,
+        nominatorId: UUID,
+        roleLabel: String,
+        nominationId: UUID,
+    ) = publisher.publishEvent(PostCommitEffect.NominationAccepted(item, actorId, nominatorId, roleLabel, nominationId))
+
+    fun nominationDeclined(
+        item: Item,
+        actorId: UUID,
+        nominatorId: UUID,
+        roleLabel: String,
+        nominationId: UUID,
+    ) = publisher.publishEvent(PostCommitEffect.NominationDeclined(item, actorId, nominatorId, roleLabel, nominationId))
+
+    fun nominationCancelled(
+        item: Item,
+        actorId: UUID,
+        recipientId: UUID,
+        roleLabel: String,
+        nominationId: UUID,
+        reason: String? = null,
+    ) = publisher.publishEvent(PostCommitEffect.NominationCancelled(item, actorId, recipientId, roleLabel, nominationId, reason))
+
+    fun nominationExpired(
+        item: Item,
+        actorId: UUID,
+        nominatorId: UUID,
+        roleLabel: String,
+        nominationId: UUID,
+    ) = publisher.publishEvent(PostCommitEffect.NominationExpired(item, actorId, nominatorId, roleLabel, nominationId))
 }

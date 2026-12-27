@@ -244,3 +244,27 @@ describe("BoardCard 伞票标记", () => {
     expect(screen.queryByTestId("card-container-tag")).toBeNull();
   });
 });
+
+/** spec 0422(YPJ-658):无主 + pending 提名 → 「提名中」徽标;有主不显示。 */
+describe("BoardCard nominationPending", () => {
+  it("N1:无主且提名中 → 徽标常显", () => {
+    setup({
+      it: { ...base, blocked: false, assignee: null },
+      nominationPending: true,
+    });
+    expect(screen.getByTestId("card-nomination").textContent).toBe("提名中");
+  });
+
+  it("N2:有主不显示徽标", () => {
+    setup({
+      it: { ...base, blocked: false, assignee: "老大" },
+      nominationPending: true,
+    });
+    expect(screen.queryByTestId("card-nomination")).toBeNull();
+  });
+
+  it("N3:无提名不显示徽标", () => {
+    setup({ it: { ...base, blocked: false, assignee: null } });
+    expect(screen.queryByTestId("card-nomination")).toBeNull();
+  });
+});

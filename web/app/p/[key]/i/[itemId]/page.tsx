@@ -39,6 +39,7 @@ import { t } from "@/lib/texts";
 import { sprintAction, assignSprint } from "@/lib/sprints";
 import { getProjectMeta, type ProjectMeta } from "@/lib/projectMeta";
 import { ItemSidebar } from "./components/ItemSidebar";
+import type { NominationRow } from "./components/NominationSection";
 
 /** YPJ-615(spec 0385):编辑器动态导入——Tiptap 包(§2.4)不进详情页首屏 */
 const DescriptionEditor = dynamic(
@@ -466,6 +467,42 @@ export default function ItemDetailPage() {
     },
     [itemId],
   );
+
+  // spec 0422(YPJ-658):提名段数据与动作
+  const [nominations, setNominations] = useState<NominationRow[]>([]);
+  useEffect(() => {
+    api<NominationRow[]>(`/api/items/${itemId}/nominations?status=pending`)
+      .then(setNominations)
+      .catch(() => {});
+  }, [itemId]);
+  const nominate = useCallback(
+    async (payload: {
+      nomineeMemberId: string;
+      roleKey: string;
+      target: string;
+      replace: boolean;
+      message: string;
+    }) => {
+      await api(`/api/items/${itemId}/nominations`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      const fresh = await api<NominationRow[]>(
+        `/api/items/${itemId}/nominations?status=pending`,
+      );
+      setNominations(fresh);
+    },
+    [itemId],
+  );
+  const withdrawNomination = useCallback(async (nominationId: string) => {
+    await api(`/api/nominations/${nominationId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    setNominations((prev) =>
+      prev.filter((n) => n.nominationId !== nominationId),
+    );
+  }, []);
 
   // YPJ-488(spec 0341):活动日志刷新——整页 re-fetch,失败走既有 error 通道
   const reloadActivity = useCallback(async () => {
@@ -1457,6 +1494,9 @@ export default function ItemDetailPage() {
             }),
           )}
           onSaveParticipants={saveParticipants}
+          nominations={nominations}
+          onNominate={nominate}
+          onWithdrawNomination={withdrawNomination}
           depCount={deps?.length ?? null}
           depBlockedCount={deps?.filter((d) => !d.final).length ?? null}
           onGoDependencies={() =>

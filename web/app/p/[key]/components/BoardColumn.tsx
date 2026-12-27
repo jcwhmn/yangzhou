@@ -16,6 +16,7 @@ export default function BoardColumn({
   projectKey,
   onRemoved,
   onAssigneeChanged,
+  nominationItemIds,
   sorting,
   onToggleSort,
   onMoveArrow,
@@ -29,6 +30,8 @@ export default function BoardColumn({
   projectKey: string;
   onRemoved: () => void | Promise<void>;
   onAssigneeChanged: () => void | Promise<void>;
+  /** spec 0422(YPJ-658):有 pending 提名的 itemId 集合。 */
+  nominationItemIds?: Set<string>;
   sorting: boolean;
   onToggleSort: () => void;
   onMoveArrow: (itemId: string, dir: -1 | 1) => void;
@@ -81,6 +84,7 @@ export default function BoardColumn({
             removable={status.statusType !== "FINAL"}
             onRemoved={onRemoved}
             onAssigneeChanged={onAssigneeChanged}
+            nominationPending={nominationItemIds?.has(it.itemId) ?? false}
             onUp={
               sorting && i > 0 ? () => onMoveArrow(it.itemId, -1) : undefined
             }

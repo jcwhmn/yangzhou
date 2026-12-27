@@ -113,6 +113,7 @@ export const t = {
     cardOverdueChip: (days: number) => `超 ${days}天`,
     cardDueSoonChip: "将至",
     cardBlockedChip: "阻塞",
+    cardNomination: "提名中", // spec 0422(YPJ-658):无主且 pending 提名徽标(不占 WIP)
     /** 阻塞源 ≤2 时并号常显(缩略号);>2 渲染层只用 cardBlockedChip */
     cardBlockedLabel: (shortNames: string[]) =>
       shortNames.length > 0 ? `阻塞 ${shortNames.join("、")}` : "阻塞",
@@ -649,7 +650,32 @@ export const t = {
       parent_promoted: "随父完成升为顶层", // spec 0247(YPJ-161)
 
       auto_rescheduled: "依赖联动平移", // YPJ-212(spec 0416)
+
+      nomination: "提名邀请", // spec 0422(YPJ-658):newValue=提名 id,带接受/拒绝按钮
     } as Record<string, string>,
+    nominationAccept: "接受",
+    nominationDecline: "拒绝",
+    nominationActFailed: "操作失败",
+  },
+  nomination: {
+    // spec 0422(YPJ-658):票详情提名段
+    nominate: "提名",
+    send: "发送提名",
+    cancelEdit: "取消",
+    withdraw: "撤回",
+    member: "被提名人",
+    memberPlaceholder: "选成员",
+    role: "角色",
+    rolePlaceholder: "选角色",
+    target: "落位",
+    targetOwner: "负责人(需 lead)",
+    targetParticipant: "参与人",
+    message: "附言(可选)",
+    empty: "暂无提名",
+    waiting: (name: string, roleKey: string) =>
+      `等待 ${name} 回复 · ${roleKey}`,
+    sendFailed: "提名失败",
+    replaceHint: "票已有负责人，提名 owner 将改派",
   },
   time: {
     title: (key: string) => `${key} · 工时`,

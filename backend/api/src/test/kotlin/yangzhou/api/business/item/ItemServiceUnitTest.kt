@@ -198,6 +198,7 @@ class ItemServiceUnitTest {
             lookupCache = lookupCache,
             memberships = memberships,
             notificationService = notificationService,
+            nominationService = mockk(relaxed = true),
             effects = effects,
             memberHistory = memberHistory,
             milestoneItems = milestoneItems,
