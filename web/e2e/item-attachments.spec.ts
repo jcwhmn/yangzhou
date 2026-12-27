@@ -11,7 +11,7 @@ const PIXEL = Buffer.from(
 );
 
 test("item 附件:上传 → 列表 → 下载 → 删除", async ({ page, projectKey }) => {
-  await page.route("**/yangzhou/attachments/**", (route) =>
+  await page.route("**/yangzhou-test/attachments/**", (route) =>
     route.request().method() === "PUT"
       ? route.fulfill({ status: 200, body: "" })
       : route.continue(),

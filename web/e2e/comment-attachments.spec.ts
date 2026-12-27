@@ -16,7 +16,7 @@ test("评论编辑器粘贴图片:草稿 chip → 上传完成可发 → 评论�
   await apiAssignMe(itemId);
   // presign PUT 直传 rustfs:rustfs 的 S3 CORS 白名单不含 e2e 前端口(3003)→ 浏览器预检 403。
   // PUT 只兜掉「存储直传」这一跳,其余全真(register/发送/缩略图 GET)。
-  await page.route("**/yangzhou/attachments/**", (route) =>
+  await page.route("**/yangzhou-test/attachments/**", (route) =>
     route.request().method() === "PUT"
       ? route.fulfill({ status: 200, body: "" })
       : route.continue(),

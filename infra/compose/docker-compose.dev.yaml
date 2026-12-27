@@ -16,6 +16,7 @@ services:
       SPRING_PROFILES_ACTIVE: dev
       SPRING_DATASOURCE_URL: jdbc:postgresql://host.docker.internal:5432/yangzhou_dev
       YANGZHOU_ATTACHMENT_ENDPOINT: http://host.docker.internal:9000
+      YANGZHOU_ATTACHMENT_BUCKET: yangzhou-dev
       # YPJ-447:rustfs 凭据轮换后 dev yml 默认(rustfsadmin)失效,经 infra/compose/.env 插值注入同源凭据
       YANGZHOU_ATTACHMENT_ACCESS_KEY: ${YANGZHOU_ATTACHMENT_ACCESS_KEY:-}
       YANGZHOU_ATTACHMENT_SECRET_KEY: ${YANGZHOU_ATTACHMENT_SECRET_KEY:-}
