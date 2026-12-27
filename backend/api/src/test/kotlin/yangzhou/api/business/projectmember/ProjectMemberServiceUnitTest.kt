@@ -35,7 +35,7 @@ class ProjectMemberServiceUnitTest {
     private val memberRoles = mockk<yangzhou.persistence.repository.MemberRoleRepository>(relaxed = true)
     private val adminGuard = mockk<AdminGuard>(relaxed = true)
     private val memberService = mockk<yangzhou.api.business.member.MemberService>(relaxed = true)
-    private val service = ProjectMemberService(projectGuard, projects, members, projectMembers, memberRoles, adminGuard, mockk<yangzhou.api.cache.LookupCache>(relaxed = true), memberService)
+    private val service = ProjectMemberService(projectGuard, projects, members, projectMembers, memberRoles, adminGuard, mockk<yangzhou.api.cache.LookupCache>(relaxed = true), memberService, mockk<yangzhou.api.business.nomination.NominationCleanup>(relaxed = true))
 
     private val project = Project(id = 1L, objectId = UUID(0, 1), workspaceObjectId = UUID(0, 9), key = "CHE", name = "CHE")
     private val member =

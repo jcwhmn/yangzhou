@@ -878,6 +878,8 @@ class ItemService(
                 )
             }
             effects.statusChanged(current, actorId, oldStatus?.name, status.name)
+            // spec 0422 §6.8(YPJ-660):票转终态 → pending 提名统一 cancelled(非终态不动)
+            if (status.statusType == StatusType.FINAL) nominationService.cancelPendingForItems(listOf(current.objectId!!), "item_closed", actorId)
             // YPJ-242(spec 0162):FINAL 冻结/rollup 排除靠迁移后重算生效;批量后亚秒级
             feasibilityService.recomputeProjectSignal(projectObjectId)
             // YPJ-120(spec 0089):开始动作自动入当前 sprint——离开 start 态、目标为进行态、且无 sprint 时,
@@ -1400,6 +1402,8 @@ class ItemService(
         softDeleteSubtree(item.id!!, at) // 触碰即迁移:原裸 Instant.now() 历史债(spec 0049)
         // spec 0271(YPJ-388):子树只在根条目留一行汇总,子条目不留行(台账 §二.6)
         logActivity(item.objectId!!, "deleted", null, subtreeSummary(item.id!!), actorId())
+        // spec 0422 §6.8(YPJ-660):软删整棵子树 → 各自 pending 提名 cancelled(留不存在的提名不干扰票面)
+        nominationService.cancelPendingForItems(itemTree.subtreeObjectIds(item.id!!), "item_deleted", actorId())
         feasibilityService.recomputeProjectSignal(item.projectObjectId) // V9-S1
     }
 

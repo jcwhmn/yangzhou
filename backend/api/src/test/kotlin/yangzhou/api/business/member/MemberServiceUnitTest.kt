@@ -64,6 +64,7 @@ class MemberServiceUnitTest {
     private val projectGuard = mockk<yangzhou.api.guard.ProjectGuard>(relaxed = true)
     private val rateLimiter = mockk<yangzhou.api.business.auth.RateLimiter>(relaxed = true)
     private val lookupCache = mockk<yangzhou.api.cache.LookupCache>(relaxed = true)
+    private val nominationCleanup = mockk<yangzhou.api.business.nomination.NominationCleanup>(relaxed = true)
     private val service =
         MemberService(
             members,
@@ -86,6 +87,7 @@ class MemberServiceUnitTest {
             projectGuard,
             rateLimiter,
             lookupCache,
+            nominationCleanup,
         )
 
     private val wsId = UUID(0, 9)

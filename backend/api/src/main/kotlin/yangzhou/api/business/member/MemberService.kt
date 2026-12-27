@@ -58,6 +58,8 @@ class MemberService(
     private val projectGuard: ProjectGuard,
     private val rateLimiter: RateLimiter,
     private val lookupCache: yangzhou.api.cache.LookupCache,
+    // spec 0428 §3(YPJ-660):成员停用 → 自己的 pending 提名作废(事件点即时,不靠定时扫)
+    private val nominationCleanup: yangzhou.api.business.nomination.NominationCleanup,
 ) {
     data class MemberResponse(
         val memberId: UUID,
@@ -353,7 +355,10 @@ class MemberService(
         val saved = members.save(member.copy(status = status, updatedAt = Instant.now()))
         lookupCache.evictMember(saved.objectId)
         when (status) {
-            MemberStatus.DISABLED -> blacklist.upsert(member.id!!)
+            MemberStatus.DISABLED -> {
+                blacklist.upsert(member.id!!)
+                nominationCleanup.cancelForMember(saved.objectId!!, current().objectId)
+            }
             MemberStatus.ACTIVE -> blacklist.clear(member.id!!)
         }
         return saved.toResponse()

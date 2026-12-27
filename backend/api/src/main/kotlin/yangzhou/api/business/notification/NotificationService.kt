@@ -24,6 +24,7 @@ const val KIND_PARENT_PROMOTED = "parent_promoted" // spec 0247(YPJ-161):随父�
 const val KIND_MENTIONED = "mentioned" // spec 0335(YPJ-546):comment 里 @<精确显示名>
 const val KIND_AUTO_RESCHEDULED = "auto_rescheduled" // YPJ-212(spec 0416):依赖联动平移
 const val KIND_NOMINATION = "nomination" // spec 0422(YPJ-658):提名闭环;newValue=提名 objectId 指针
+const val KIND_NOMINATION_REMINDER = "nomination_reminder" // spec 0428 §4(YPJ-660):无 owner 超时 → 提醒 lead 去提名
 
 /**
  * V7-S1:站内通知。触发方(ItemService/CommentService/GithubSyncService)只管喊,
@@ -131,16 +132,26 @@ class NotificationService(
         save(assignee, item, KIND_AUTO_RESCHEDULED, actorMemberObjectId, oldRange, newRange)
     }
 
-    /** spec 0422(YPJ-658):提名事件统一一条通知管道;oldValue=角色文案,newValue=提名 objectId(通知中心据此渲染接受/拒绝)。 */
+    /** spec 0422(YPJ-658):提名事件统一一条通知管道;oldValue=角色文案,newValue=提名 objectId(通知中心据此渲染接受/拒绝)。
+     *  actor 可为 null(系统定时扫:过期/停用作废,无操作者)。 */
     fun notifyNomination(
         item: Item,
         recipientMemberObjectId: UUID,
-        actorMemberObjectId: UUID,
+        actorMemberObjectId: UUID?,
         roleLabel: String,
         nominationId: UUID,
     ) {
         if (recipientMemberObjectId == actorMemberObjectId) return
         save(recipientMemberObjectId, item, KIND_NOMINATION, actorMemberObjectId, roleLabel, nominationId.toString())
+    }
+
+    /** spec 0428 §4(YPJ-660):无 owner 超 N 工作时长 → 提醒项目 lead 去提名(只提醒,不自动提名)。
+     *  同票只提醒一次靠 `item_activity` kind=`nomination_reminder` 留痕去重(调用方只落一行业务行)。 */
+    fun notifyNominationReminder(
+        item: Item,
+        leadMemberObjectId: UUID,
+    ) {
+        save(leadMemberObjectId, item, KIND_NOMINATION_REMINDER, null, null, null)
     }
 
     private fun notify(

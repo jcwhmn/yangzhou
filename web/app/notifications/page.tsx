@@ -27,23 +27,24 @@ type NotificationRow = {
 /** 通知中心(V7-S2):列表 + 单条/全部已读 + 动作按钮(推进到下一列,点击调既有 move API)。 */
 export default function NotificationsPage() {
   const [rows, setRows] = useState<NotificationRow[]>([]);
-  // spec 0422 §6.6:提名按钮的可操作性只取 nomination 查询(已读但未回执仍可操作,已回执则消失)
-  const [pendingNominations, setPendingNominations] = useState<Set<string>>(
-    new Set(),
+  // spec 0422 §6.6 + 0428 §2:提名按钮/过期提示只取 nomination 查询(已读但未回执仍可操作,过期则提示重提)
+  const [nomineeStatus, setNomineeStatus] = useState<Map<string, string>>(
+    new Map(),
   );
   const [error, setError] = useState("");
   const [advancing, setAdvancing] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [list, pending] = await Promise.all([
+      const [list, nominee] = await Promise.all([
         api<NotificationRow[]>("/api/notifications"),
-        api<{ nominationId: string }[]>(
-          "/api/nominations?mine=nominee&status=pending",
+        // 不带 status:一次拿全量回执状态(读路径会顺手把过期 pending 落库,过期单则显示提示)
+        api<{ nominationId: string; status: string }[]>(
+          "/api/nominations?mine=nominee",
         ),
       ]);
       setRows(list);
-      setPendingNominations(new Set(pending.map((p) => p.nominationId)));
+      setNomineeStatus(new Map(nominee.map((n) => [n.nominationId, n.status])));
     } catch (e) {
       setError(e instanceof Error ? e.message : "加载失败");
     }
@@ -111,6 +112,12 @@ export default function NotificationsPage() {
       bumpUnread();
       await load();
     } catch (e) {
+      if (e instanceof Error && e.message.includes("NOMINATION_EXPIRED")) {
+        // spec 0422 §5.1(YPJ-660):过期回执 → 提示重提,并重拉(按钮取自 pending 查询,过期后自然消失)
+        setError(t.notif.nominationExpired);
+        await load();
+        return;
+      }
       setError(
         e instanceof Error
           ? `${t.notif.nominationActFailed}:${e.message}`
@@ -184,9 +191,20 @@ export default function NotificationsPage() {
                 {new Date(n.createdAt).toLocaleString("zh-CN")}
               </Typography>
             </Stack>
+            {n.kind === "nomination" &&
+              n.newValue &&
+              nomineeStatus.get(n.newValue) === "expired" && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ mt: 1, display: "block" }}
+                >
+                  {t.notif.nominationExpired}
+                </Typography>
+              )}
             {n.kind === "nomination" ? (
               n.newValue &&
-              pendingNominations.has(n.newValue) && (
+              nomineeStatus.get(n.newValue) === "pending" && (
                 <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
                   <Button
                     size="small"

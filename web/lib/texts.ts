@@ -652,10 +652,12 @@ export const t = {
       auto_rescheduled: "依赖联动平移", // YPJ-212(spec 0416)
 
       nomination: "提名邀请", // spec 0422(YPJ-658):newValue=提名 id,带接受/拒绝按钮
+      nomination_reminder: "待提名提醒", // spec 0428 §4(YPJ-660):无 owner 超时提醒 lead
     } as Record<string, string>,
     nominationAccept: "接受",
     nominationDecline: "拒绝",
     nominationActFailed: "操作失败",
+    nominationExpired: "提名已过期,请到票面重新提名", // spec 0422 §5.1(YPJ-660)
   },
   nomination: {
     // spec 0422(YPJ-658):票详情提名段

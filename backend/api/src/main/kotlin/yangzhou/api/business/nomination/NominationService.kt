@@ -12,14 +12,18 @@ import yangzhou.api.error.NotFoundException
 import yangzhou.api.general.event.PostCommitEffects
 import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.Nomination
+import yangzhou.persistence.Role
 import yangzhou.persistence.repository.AttributeDefinitionRepository
 import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.MemberRepository
+import yangzhou.persistence.repository.MemberRoleRepository
 import yangzhou.persistence.repository.NominationRepository
 import yangzhou.persistence.repository.ProjectMemberRepository
 import yangzhou.persistence.repository.ProjectRepository
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.UUID
 
 /**
@@ -33,12 +37,14 @@ class NominationService(
     private val projects: ProjectRepository,
     private val definitions: AttributeDefinitionRepository,
     private val members: MemberRepository,
+    private val memberRoles: MemberRoleRepository,
     private val projectMembers: ProjectMemberRepository,
     private val memberService: MemberService,
     private val projectGuard: ProjectGuard,
     private val attributeService: AttributeService,
     private val participants: ParticipantService,
     private val effects: PostCommitEffects,
+    private val cleanup: NominationCleanup,
     private val clock: Clock,
     txManager: org.springframework.transaction.PlatformTransactionManager,
 ) {
@@ -50,6 +56,7 @@ class NominationService(
         const val TARGET_OWNER = "owner"
         const val TARGET_PARTICIPANT = "participant"
         const val DEFAULT_EXPIRY_HOURS = 48L // D42:默认 48h(工作时段折算后置 S4)
+        const val REMIND_AFTER_WORK_HOURS = 24.0 // spec 0422 §5.4(YPJ-660):无 owner 兜底提醒阈值(工作时长)
     }
 
     data class NominationDto(
@@ -90,7 +97,7 @@ class NominationService(
                         nominations.findByNomineeMemberObjectIdOrderByCreatedAtDescIdDesc(meId)
                     }
             }
-        return toDtos(rows)
+        return toDtos(withLazyExpiry(rows, meId, status))
     }
 
     @Transactional(readOnly = true)
@@ -106,7 +113,7 @@ class NominationService(
             } else {
                 nominations.findByItemObjectIdOrderByCreatedAtDescIdDesc(itemId)
             }
-        return toDtos(rows)
+        return toDtos(withLazyExpiry(rows, memberService.current().objectId!!, status))
     }
 
     @Transactional(readOnly = true)
@@ -116,7 +123,7 @@ class NominationService(
     ): List<NominationDto> {
         val project = projects.findByKey(projectKey) ?: throw NotFoundException("项目不存在")
         projectGuard.requireMember(project.objectId!!)
-        return toDtos(nominations.findByProjectObjectIdAndStatus(project.objectId, status))
+        return toDtos(withLazyExpiry(nominations.findByProjectObjectIdAndStatus(project.objectId, status), memberService.current().objectId!!, status))
     }
 
     /** 提名;同 item+nominee+role 已有 pending → 幂等返回原提名(§5.1 行 1)。 */
@@ -198,7 +205,8 @@ class NominationService(
         if (nominations.transitionIfPending(nominationId, "accepted", note, clock.instant()) == 0) {
             val current = nominations.findByObjectId(nominationId)!!
             if (current.status == "accepted") return toDto(current) // 幂等
-            if (current.status == "pending") throw ConflictException(NominationStateMachine.ERR_EXPIRED) // 竞态下过期
+            // 竞态下过期 / 已被读路径惰性落 expired:回执一律报「过期」,提示重提(spec 0428 §2 / 票面验收)
+            if (current.status == "pending" || current.status == "expired") throw ConflictException(NominationStateMachine.ERR_EXPIRED)
             throw ConflictException(NominationStateMachine.ERR_NOT_PENDING)
         }
         val accepted = nominations.findByObjectId(nominationId)!!
@@ -244,6 +252,8 @@ class NominationService(
         if (nominations.transitionIfPending(nominationId, "declined", note, clock.instant()) == 0) {
             val current = nominations.findByObjectId(nominationId)!!
             if (current.status == "declined") return toDto(current)
+            // 同 accept:已被读路径惰性落 expired → 报「过期」而非「已结束」
+            if (current.status == "pending" || current.status == "expired") throw ConflictException(NominationStateMachine.ERR_EXPIRED)
             throw ConflictException(NominationStateMachine.ERR_NOT_PENDING)
         }
         effects.activity(item.objectId!!, "nomination_declined", null, memberName(n.nomineeMemberObjectId), actorId)
@@ -290,6 +300,49 @@ class NominationService(
     }
 
     // ---------- 内部 ----------
+
+    /** 票转终态/软删(子树)(spec 0422 §6.8):委托作废单点,保持对外入口不变。 */
+    @Transactional
+    fun cancelPendingForItems(
+        itemObjectIds: Collection<UUID>,
+        reason: String,
+        actorId: UUID,
+    ) = cleanup.cancelForItems(itemObjectIds, reason, actorId)
+
+    /** spec 0422 §5.4(YPJ-660):无 owner 超 N 工作时长 → 提醒项目 lead 去提名(不自动提名;同票只提醒一次)。 */
+    @Transactional
+    fun remindUnowned(hours: Double = REMIND_AFTER_WORK_HOURS) {
+        val now = clock.instant()
+        // 工作时段 ≤ 自然时段,先用自然时段粗筛(避免全表扫),再按项目工作日历精算
+        items.findUnownedForReminder(now.minusSeconds((hours * 3600).toLong())).forEach { item ->
+            val project = projects.findByObjectId(item.projectObjectId) ?: return@forEach
+            val (ws, we) = yangzhou.api.business.item.workdayBounds(project)
+            val calc = yangzhou.api.business.item.workdayCalculator(project, ws, we, project.workMode == "work")
+            val zone = ZoneId.systemDefault()
+            val worked = calc.hoursBetween(LocalDateTime.ofInstant(item.createdAt, zone), LocalDateTime.ofInstant(now, zone))
+            if (worked < hours) return@forEach
+            val leadIds = memberRoles.findByProjectIdAndRole(project.id!!, Role.LEAD.value).map { it.memberId }
+            val leads = members.findAllById(leadIds).mapNotNull { it.objectId }
+            if (leads.isEmpty()) return@forEach // 无 lead 不提醒,也不落留痕(日后补 lead 仍可提醒)
+            effects.activity(item.objectId!!, "nomination_reminder", null, null, null)
+            leads.forEach { effects.nominationReminder(item, it) }
+        }
+    }
+
+    /** 查询期惰性过期(spec 0422 §6.4):读路径把已过期 pending 落库为 expired,并按 status 过滤。 */
+    private fun withLazyExpiry(
+        rows: List<Nomination>,
+        actorId: UUID,
+        status: String?,
+    ): List<Nomination> = rows
+        .map { row ->
+            if (row.status != "pending" || row.expiresAt?.isBefore(clock.instant()) != true) return@map row
+            items.findByObjectId(row.itemObjectId)
+                ?.takeIf { it.deletedAt == null }
+                ?.let { expireLazy(row, it, actorId) }
+            row.copy(status = "expired")
+        }
+        .filter { status == null || it.status == status }
 
     /** 惰性过期写库 + 留痕 + 通知提名者;返回是否过期。 */
     private fun lazyExpired(

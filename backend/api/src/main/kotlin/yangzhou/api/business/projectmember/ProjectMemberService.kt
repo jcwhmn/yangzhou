@@ -39,6 +39,8 @@ class ProjectMemberService(
     private val lookupCache: yangzhou.api.cache.LookupCache,
     // YPJ-154(spec 0342 §4.3):写路径留痕要 actor(同请求属性复用,零额外查库)
     private val memberService: MemberService,
+    // spec 0428 §3(YPJ-660):移出项目 → 其在本项目的 pending 提名作废(reason=nominator_removed)
+    private val nominationCleanup: yangzhou.api.business.nomination.NominationCleanup,
 
 ) {
     data class MemberDto(
@@ -107,6 +109,8 @@ class ProjectMemberService(
             .filter { it.role == Role.LEAD.value }
             .forEach { memberRoles.delete(it) }
         lookupCache.evictMemberRoles(member.id!!)
+        // spec 0428 §3(YPJ-660):出池即作废其在本项目发起的 pending 提名(通知被提名者)
+        nominationCleanup.cancelForNominatorInProject(member.objectId!!, project.objectId!!, memberService.current().objectId)
         audit("remove", projectKey, member, oldRole = oldRole, newRole = null)
     }
 

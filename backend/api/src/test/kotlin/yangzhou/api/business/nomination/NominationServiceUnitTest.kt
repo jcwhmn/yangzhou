@@ -18,17 +18,20 @@ import yangzhou.api.guard.ProjectGuard
 import yangzhou.persistence.AttributeDefinition
 import yangzhou.persistence.Item
 import yangzhou.persistence.Member
+import yangzhou.persistence.MemberRole
 import yangzhou.persistence.Nomination
 import yangzhou.persistence.Project
 import yangzhou.persistence.repository.AttributeDefinitionRepository
 import yangzhou.persistence.repository.ItemRepository
 import yangzhou.persistence.repository.MemberRepository
+import yangzhou.persistence.repository.MemberRoleRepository
 import yangzhou.persistence.repository.NominationRepository
 import yangzhou.persistence.repository.ProjectMemberRepository
 import yangzhou.persistence.repository.ProjectRepository
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,6 +45,8 @@ class NominationServiceUnitTest {
     private val projects = mockk<ProjectRepository>(relaxed = true)
     private val definitions = mockk<AttributeDefinitionRepository>(relaxed = true)
     private val members = mockk<MemberRepository>(relaxed = true)
+    private val memberRoles = mockk<MemberRoleRepository>(relaxed = true)
+    private val cleanup = mockk<NominationCleanup>(relaxed = true)
     private val projectMembers = mockk<ProjectMemberRepository>(relaxed = true)
     private val memberService = mockk<MemberService>(relaxed = true)
     private val projectGuard = mockk<ProjectGuard>(relaxed = true)
@@ -85,8 +90,8 @@ class NominationServiceUnitTest {
 
     private fun service(): NominationService {
         val real = NominationService(
-            nominations, items, projects, definitions, members, projectMembers,
-            memberService, projectGuard, attributeService, participants, effects, clock,
+            nominations, items, projects, definitions, members, memberRoles, projectMembers,
+            memberService, projectGuard, attributeService, participants, effects, cleanup, clock,
             mockk(relaxed = true), // PlatformTransactionManager:TransactionTemplate 走 no-op 提交
         )
         return real
@@ -94,7 +99,7 @@ class NominationServiceUnitTest {
 
     @BeforeEach
     fun reset() {
-        clearMocks(nominations, items, projects, definitions, members, projectMembers, memberService, projectGuard, attributeService, participants, effects)
+        clearMocks(nominations, items, projects, definitions, members, memberRoles, cleanup, projectMembers, memberService, projectGuard, attributeService, participants, effects)
         every { nominations.save(any()) } answers {
             val arg: Nomination = firstArg()
             arg
@@ -194,6 +199,17 @@ class NominationServiceUnitTest {
     @Nested
     inner class accept {
         @Test
+        fun `accepting a nomination already lazily expired reports NOMINATION_EXPIRED`() {
+            // 读路径已把行落 expired(用户随后从旧卡片点接受)→ 报过期而不是「已结束」,让前端给重提提示
+            every { memberService.current() } returns nominee
+            val n = aNomination(status = "expired", expiresAt = now.minusSeconds(60))
+            every { nominations.findByObjectId(n.objectId) } returns n
+            every { nominations.transitionIfPending(n.objectId, "accepted", null, now) } returns 0
+            val e = assertFailsWith<ConflictException> { service().accept(n.objectId, null) }
+            assertEquals("NOMINATION_EXPIRED", e.message)
+        }
+
+        @Test
         fun `owner target writes assignee, demotes old owner to developer participant and notifies`() {
             every { memberService.current() } returns nominee
             val oldOwnerId = UUID(0, 99)
@@ -283,6 +299,16 @@ class NominationServiceUnitTest {
 
     @Nested
     inner class declineAndCancel {
+        @Test
+        fun `declining an already lazily expired nomination reports NOMINATION_EXPIRED`() {
+            every { memberService.current() } returns nominee
+            val n = aNomination(status = "expired", expiresAt = now.minusSeconds(60))
+            every { nominations.findByObjectId(n.objectId) } returns n
+            every { nominations.transitionIfPending(n.objectId, "declined", null, now) } returns 0
+            val e = assertFailsWith<ConflictException> { service().decline(n.objectId, null) }
+            assertEquals("NOMINATION_EXPIRED", e.message)
+        }
+
         @Test
         fun `decline by nominee notifies nominator, by others forbidden`() {
             every { memberService.current() } returns nominee
@@ -510,6 +536,98 @@ class NominationServiceUnitTest {
             every { nominations.transitionIfPending(accepted.objectId, "cancelled", null, now) } returns 0
             val e = assertFailsWith<ConflictException> { service().cancel(accepted.objectId, null) }
             assertEquals("NOMINATION_NOT_PENDING", e.message)
+        }
+    }
+
+    @Nested
+    inner class expiryAndCleanup {
+        @Test
+        fun `list lazily expires overdue pending, writes expired and drops it from pending filter`() {
+            val overdue = aNomination(expiresAt = now.minusSeconds(60))
+            every { nominations.findByItemObjectIdAndStatus(itemId, "pending") } returns listOf(overdue)
+            every { members.findByObjectId(any()) } returns nominee
+            assertTrue(service().listByItem(itemId, "pending").isEmpty())
+            verify {
+                nominations.transitionIfPending(overdue.objectId, "expired", null, now)
+                effects.nominationExpired(item, meId, meId, "qa", overdue.objectId)
+            }
+        }
+
+        @Test
+        fun `list without status returns lazily expired row as expired`() {
+            val overdue = aNomination(expiresAt = now.minusSeconds(60))
+            every { nominations.findByItemObjectIdOrderByCreatedAtDescIdDesc(itemId) } returns listOf(overdue)
+            every { members.findByObjectId(any()) } returns nominee
+            assertEquals("expired", service().listByItem(itemId, null).single().status)
+        }
+
+        @Test
+        fun `list keeps a nomination whose expiry is still in the future`() {
+            val fresh = aNomination(expiresAt = now.plusSeconds(60))
+            every { nominations.findByItemObjectIdAndStatus(itemId, "pending") } returns listOf(fresh)
+            assertEquals(listOf("pending"), service().listByItem(itemId, "pending").map { it.status })
+            verify(exactly = 0) { nominations.transitionIfPending(any(), any(), any(), any()) }
+        }
+
+        @Test
+        fun `list of mine and project also lazily expire`() {
+            val overdue = aNomination(expiresAt = now.minusSeconds(60))
+            every { nominations.findByNomineeMemberObjectIdAndStatusOrderByCreatedAtDescIdDesc(meId, "pending") } returns listOf(overdue)
+            every { nominations.findByProjectObjectIdAndStatus(projectObjectId, "pending") } returns listOf(overdue)
+            every { members.findByObjectId(any()) } returns nominee
+            assertTrue(service().list(mine = null, status = "pending").isEmpty())
+            assertTrue(service().listByProject("NOM", "pending").isEmpty())
+            verify(exactly = 2) { nominations.transitionIfPending(overdue.objectId, "expired", null, now) }
+        }
+
+        @Test
+        fun `cancelPendingForItems delegates to the cancellation single point`() {
+            service().cancelPendingForItems(listOf(itemId), "item_closed", meId)
+            verify { cleanup.cancelForItems(listOf(itemId), "item_closed", meId) }
+        }
+
+        @Test
+        fun `remindUnowned notifies project leads once past 24 work hours`() {
+            val old = item.copy(createdAt = now.minus(30, ChronoUnit.HOURS))
+            every { items.findUnownedForReminder(any()) } returns listOf(old)
+            every { memberRoles.findByProjectIdAndRole(project.id!!, "lead") } returns listOf(MemberRole(memberId = me.id!!, role = "lead", projectId = project.id))
+            every { members.findAllById(any()) } returns listOf(me)
+            service().remindUnowned()
+            verify {
+                effects.activity(old.objectId!!, "nomination_reminder", null, null, null)
+                effects.nominationReminder(old, meId)
+            }
+        }
+
+        @Test
+        fun `remindUnowned writes no reminder and no trace when the project has no lead`() {
+            val old = item.copy(createdAt = now.minus(30, ChronoUnit.HOURS))
+            every { items.findUnownedForReminder(any()) } returns listOf(old)
+            every { memberRoles.findByProjectIdAndRole(project.id!!, "lead") } returns emptyList()
+            service().remindUnowned()
+            verify(exactly = 0) {
+                effects.activity(any(), "nomination_reminder", any(), any(), any())
+                effects.nominationReminder(any(), any())
+            }
+        }
+
+        @Test
+        fun `remindUnowned skips tickets younger than the work hour threshold`() {
+            val fresh = item.copy(createdAt = now.minus(10, ChronoUnit.HOURS))
+            every { items.findUnownedForReminder(any()) } returns listOf(fresh)
+            service().remindUnowned()
+            verify(exactly = 0) { effects.nominationReminder(any(), any()) }
+        }
+
+        @Test
+        fun `remindUnowned counts work hours on the project calendar, not wall clock`() {
+            // 9-18 工作窗 + 跳周末:周五 18:00 → 周一 09:00 看墙钟 63h,工作时段 0h → 不提醒
+            every { projects.findByObjectId(projectObjectId) } returns
+                project.copy(workMode = "work", workdayStart = "09:00", workdayEnd = "18:00")
+            val weekday = item.copy(createdAt = Instant.parse("2026-12-25T18:00:00Z"))
+            every { items.findUnownedForReminder(any()) } returns listOf(weekday)
+            service().remindUnowned()
+            verify(exactly = 0) { effects.nominationReminder(any(), any()) }
         }
     }
 }

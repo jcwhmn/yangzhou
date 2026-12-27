@@ -1,6 +1,7 @@
 package yangzhou.api.business.nomination
 
 import org.junit.jupiter.api.Nested
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.client.RestTestClient
 import yangzhou.api.AbstractApiTest
 import java.util.UUID
@@ -80,6 +81,18 @@ class NominationApiTest : AbstractApiTest() {
     private fun assigneeOf(itemId: String): String? = jdbc.queryForObject("select assignee_object_id::text from item where object_id = ?::uuid", String::class.java, itemId)
 
     private fun nominationStatus(nominationId: String): String? = jdbc.queryForObject("select status from nomination where object_id = ?::uuid", String::class.java, nominationId)
+
+    private fun nominationRow(nominationId: String): Map<String, Any?> = jdbc.queryForMap("select status, reason from nomination where object_id = ?::uuid", nominationId)
+
+    /** bootstrap 用户 id(池列表无序,不能靠 first 猜 lead)。 */
+    private fun leadMemberId(): String = jdbc.queryForObject("select object_id::text from member where username = 'me'", String::class.java)!!
+
+    private fun finalStatusId(
+        client: RestTestClient,
+        projectKey: String,
+    ): String = getJson(client, "/api/projects/$projectKey")["statuses"]
+        .first { it["statusType"].asText() == "FINAL" }["statusId"]
+        .asText()
 
     @Nested
     inner class create {
@@ -329,6 +342,227 @@ class NominationApiTest : AbstractApiTest() {
                 jdbc.queryForObject("select count(*) from notification where recipient_member_object_id = ?::uuid and kind = 'nomination'", Int::class.java, leadId),
             )
             assertNotEquals(bobId, assigneeOf(itemId) ?: "")
+        }
+
+        @Test
+        fun `accept after the read path lazily expired reports NOMINATION_EXPIRED`() {
+            // 真实主路径:通知中心先轮询(行落 expired),用户再从旧卡片点接受
+            val lead = bootstrapAndAuth()
+            createProject(lead, "EXP3")
+            val itemId = createItem(lead, "EXP3", "读过期票")["itemId"].asText()
+            val (bobClient, bobId) = memberClient(lead, "EXP3", "bob3")
+            val nominationId =
+                json.readTree(
+                    nominate(lead, itemId, bobId, extra = mapOf("expiresInHours" to -1)).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!,
+                )["nominationId"].asText()
+
+            assertEquals(0, getJson(bobClient, "/api/nominations?mine=nominee&status=pending").size())
+            val e =
+                act(bobClient, nominationId, "accept").expectStatus().isEqualTo(409).expectBody(String::class.java).returnResult().responseBody!!
+            assertTrue(e.contains("NOMINATION_EXPIRED"))
+            assertEquals("expired", nominationStatus(nominationId))
+        }
+
+        @Test
+        fun `pending list lazily expires and the ticket can be nominated again`() {
+            val lead = bootstrapAndAuth()
+            createProject(lead, "EXP2")
+            val itemId = createItem(lead, "EXP2", "惰性过期票")["itemId"].asText()
+            val (bobClient, bobId) = memberClient(lead, "EXP2", "bob2")
+            json.readTree(
+                nominate(lead, itemId, bobId, extra = mapOf("expiresInHours" to -1)).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!,
+            )["nominationId"].asText()
+
+            // 读路径(通知中心轮询的那条)顺手过期:拿到空集,行落 expired
+            assertEquals(0, getJson(bobClient, "/api/nominations?mine=nominee&status=pending").size())
+            assertEquals(
+                1,
+                jdbc.queryForObject("select count(*) from nomination where item_object_id = ?::uuid and status = 'expired'", Int::class.java, itemId),
+            )
+            // 过期后不受 pending 唯一索引影响,可重提
+            val again =
+                json.readTree(nominate(lead, itemId, bobId).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!)
+            assertEquals("pending", again["status"].asText())
+        }
+    }
+
+    @Nested
+    inner class expiryAndCleanup {
+        @Autowired
+        lateinit var nominationService: NominationService
+
+        @Test
+        fun `query-time lazy expiry writes expired, hides from pending list and allows re-nomination`() {
+            val lead = bootstrapAndAuth()
+            createProject(lead, "EXPL")
+            val itemId = createItem(lead, "EXPL", "查询过期票")["itemId"].asText()
+            val (_, bobId) = memberClient(lead, "EXPL", "bob")
+            val first =
+                json.readTree(
+                    nominate(lead, itemId, bobId, extra = mapOf("expiresInHours" to -1)).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!,
+                )["nominationId"].asText()
+
+            assertEquals(0, getJson(lead, "/api/projects/EXPL/nominations?status=pending").size())
+            assertEquals("expired", nominationStatus(first))
+            // 过期后可重提(200 新提名,不是幂等命中旧行)
+            val second =
+                json.readTree(nominate(lead, itemId, bobId).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!)["nominationId"].asText()
+            assertNotEquals(first, second)
+        }
+
+        @Test
+        fun `terminal status cancels pending with reason item_closed`() {
+            val lead = bootstrapAndAuth()
+            createProject(lead, "TERM")
+            val itemId = createItem(lead, "TERM", "终态票")["itemId"].asText()
+            val (_, bobId) = memberClient(lead, "TERM", "bob")
+            val nominationId =
+                json.readTree(nominate(lead, itemId, bobId).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!)["nominationId"].asText()
+
+            lead
+                .patch()
+                .uri("/api/items/$itemId")
+                .body(mapOf("statusItemId" to finalStatusId(lead, "TERM"), "promoteOpenChildren" to true))
+                .exchange()
+                .expectStatus()
+                .isOk()
+            val row = nominationRow(nominationId)
+            assertEquals("cancelled", row["status"])
+            assertEquals("item_closed", row["reason"])
+            assertEquals(
+                1,
+                jdbc.queryForObject("select count(*) from item_activity where item_object_id = ?::uuid and kind = 'nomination_cancelled' and reason = 'item_closed'", Int::class.java, itemId),
+            )
+        }
+
+        @Test
+        fun `soft delete cancels pending in subtree with reason item_deleted`() {
+            val lead = bootstrapAndAuth()
+            createProject(lead, "DEL")
+            val parentId = createItem(lead, "DEL", "父票")["itemId"].asText()
+            val childId = createItem(lead, "DEL", "子票", parentItemId = parentId)["itemId"].asText()
+            val (_, bobId) = memberClient(lead, "DEL", "bob")
+            val childNomination =
+                json.readTree(nominate(lead, childId, bobId).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!)["nominationId"].asText()
+
+            lead.delete().uri("/api/items/$parentId").exchange().expectStatus().isNoContent()
+            val row = nominationRow(childNomination)
+            assertEquals("cancelled", row["status"])
+            assertEquals("item_deleted", row["reason"])
+        }
+
+        @Test
+        fun `accept after expiry returns NOMINATION_EXPIRED and writes expired`() {
+            val lead = bootstrapAndAuth()
+            createProject(lead, "EXPA")
+            val itemId = createItem(lead, "EXPA", "过期回执票")["itemId"].asText()
+            val (bobClient, bobId) = memberClient(lead, "EXPA", "bobx")
+            val nominationId =
+                json.readTree(
+                    nominate(lead, itemId, bobId, extra = mapOf("expiresInHours" to -1)).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!,
+                )["nominationId"].asText()
+
+            // 先不回读列表(避开惰性过期),直接回执 —— 走动作期过期分支
+            val body = bobClient.post().uri("/api/nominations/$nominationId/accept").body(mapOf("note" to null)).exchange().expectStatus().isEqualTo(409).expectBody(String::class.java).returnResult().responseBody!!
+            assertTrue(body.contains("NOMINATION_EXPIRED"))
+            assertEquals("expired", nominationStatus(nominationId))
+        }
+
+        @Test
+        fun `disabling the nominee cancels pending with reason nominee_disabled and notifies the nominator`() {
+            val lead = bootstrapAndAuth()
+            createProject(lead, "DSW")
+            val itemId = createItem(lead, "DSW", "停用票")["itemId"].asText()
+            val (carol, carolId) = memberClient(lead, "DSW", "carol")
+            val (_, bobId) = memberClient(lead, "DSW", "bob")
+            // 提名者 ≠ 停用操作者(否则「自己操作自己不通知」会抑制通知,测不到收件人)
+            val nominationId =
+                json.readTree(nominate(carol, itemId, bobId).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!)["nominationId"].asText()
+
+            lead.put().uri("/api/members/$bobId/status").body(mapOf("status" to "disabled")).exchange().expectStatus().isOk()
+            val row = nominationRow(nominationId)
+            assertEquals("cancelled", row["status"])
+            assertEquals("nominee_disabled", row["reason"])
+            assertEquals(
+                1,
+                jdbc.queryForObject("select count(*) from notification where recipient_member_object_id = ?::uuid and kind = 'nomination'", Int::class.java, carolId),
+            )
+        }
+
+        @Test
+        fun `nominator leaving the project cancels pending with reason nominator_removed and notifies the nominee`() {
+            val lead = bootstrapAndAuth()
+            createProject(lead, "PREM")
+            val itemId = createItem(lead, "PREM", "离项目票")["itemId"].asText()
+            val (carol, carolId) = memberClient(lead, "PREM", "carol")
+            val (_, bobId) = memberClient(lead, "PREM", "bob")
+            val nominationId =
+                json.readTree(nominate(carol, itemId, bobId).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!)["nominationId"].asText()
+
+            // 被提名者原本已有 1 条「提名邀请」,作废另发 1 条 → 前后差 1
+            val before = jdbc.queryForObject("select count(*) from notification where recipient_member_object_id = ?::uuid and kind = 'nomination'", Int::class.java, bobId)!!
+            lead.delete().uri("/api/projects/PREM/members/$carolId").exchange().expectStatus().isNoContent()
+            assertEquals("cancelled", nominationRow(nominationId)["status"])
+            assertEquals("nominator_removed", nominationRow(nominationId)["reason"])
+            assertEquals(
+                before + 1,
+                jdbc.queryForObject("select count(*) from notification where recipient_member_object_id = ?::uuid and kind = 'nomination'", Int::class.java, bobId),
+            )
+        }
+
+        @Test
+        fun `nominee leaving the project keeps pending (spec 0428 §7-3)`() {
+            val lead = bootstrapAndAuth()
+            createProject(lead, "PNOM")
+            val itemId = createItem(lead, "PNOM", "被提名人离项目票")["itemId"].asText()
+            val (_, bobId) = memberClient(lead, "PNOM", "bob")
+            val nominationId =
+                json.readTree(nominate(lead, itemId, bobId).expectStatus().isOk().expectBody(String::class.java).returnResult().responseBody!!)["nominationId"].asText()
+
+            lead.delete().uri("/api/projects/PNOM/members/$bobId").exchange().expectStatus().isNoContent()
+            assertEquals("pending", nominationRow(nominationId)["status"])
+        }
+
+        @Test
+        fun `unowned reminder notifies project lead once`() {
+            val lead = bootstrapAndAuth()
+            createProject(lead, "RMD")
+            val itemId = createItem(lead, "RMD", "无人认领票")["itemId"].asText()
+            // 粗算用自然时段,先落一条 30 小时前建的票、上板(候选票须「已进入工作范围」,spec 0428 §4);项目切 wall 全天窗保证工作日时长 = 自然时长
+            jdbc.update("update item set created_at = now() - interval '30 hours', on_board = true where object_id = ?::uuid", itemId)
+            jdbc.update("update project set work_mode = 'wall' where key = 'RMD'")
+
+            nominationService.remindUnowned()
+            val leadId = leadMemberId()
+            assertEquals(
+                1,
+                jdbc.queryForObject("select count(*) from notification where recipient_member_object_id = ?::uuid and kind = 'nomination_reminder'", Int::class.java, leadId),
+            )
+            assertEquals(
+                1,
+                jdbc.queryForObject("select count(*) from item_activity where item_object_id = ?::uuid and kind = 'nomination_reminder'", Int::class.java, itemId),
+            )
+            nominationService.remindUnowned() // 同票只提醒一次(靠 activity 留痕去重)
+            assertEquals(
+                1,
+                jdbc.queryForObject("select count(*) from notification where recipient_member_object_id = ?::uuid and kind = 'nomination_reminder'", Int::class.java, leadId),
+            )
+        }
+
+        @Test
+        fun `unowned reminder skips tickets younger than the working-hour threshold`() {
+            val lead = bootstrapAndAuth()
+            createProject(lead, "RMD2")
+            val itemId = createItem(lead, "RMD2", "新票")["itemId"].asText()
+            jdbc.update("update item set on_board = true where object_id = ?::uuid", itemId)
+            jdbc.update("update project set work_mode = 'wall' where key = 'RMD2'")
+
+            nominationService.remindUnowned()
+            val leadId = leadMemberId()
+            assertEquals(
+                0,
+                jdbc.queryForObject("select count(*) from notification where recipient_member_object_id = ?::uuid and kind = 'nomination_reminder'", Int::class.java, leadId),
+            )
         }
     }
 }

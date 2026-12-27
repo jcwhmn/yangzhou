@@ -1,7 +1,14 @@
 // spec 0422(YPJ-658):提名闭环三条主路径——提名→接受 / 提名→拒绝 / 提名→认领作废。
 // 被提名者用独立浏览器会话(邀请注册即登录,invite-register.spec 同款);数据准备全走 API。
 import { expect, test, type Page } from "@playwright/test";
-import { apiCall, apiCreateItem, patchContext } from "./support/helpers";
+import {
+  apiCall,
+  apiCreateAccount,
+  apiCreateItem,
+  apiProjectId,
+  patchContext,
+  uiLoginAs,
+} from "./support/helpers";
 import { test as projectTest } from "./support/fixtures";
 
 type Invite = { inviteId: string; url: string };
@@ -133,6 +140,63 @@ projectTest(
         .getByTestId("nomination-section")
         .getByText(`等待 ${displayName} 回复`),
     ).toHaveCount(0);
+    await nominee.context().close();
+  },
+);
+
+projectTest(
+  "提名过期:通知中心不再可接受,票面可重新提名",
+  async ({ page, browser, projectKey }) => {
+    const itemId = await apiCreateItem(projectKey, "提名过期票");
+    // 0 小时提名(建好即过期):UI 提名拿不到过期态,过期路径由 API 造数据
+    const username = `exp-${Math.random().toString(36).slice(2, 10)}`;
+    const nomineeId = await apiCreateAccount(username, "secret123", [
+      await apiProjectId(projectKey),
+    ]);
+    const created = await apiCall<{ nominationId: string }>(
+      "POST",
+      `/api/items/${itemId}/nominations`,
+      {
+        nomineeMemberId: nomineeId,
+        roleKey: "qa",
+        target: "participant",
+        expiresInHours: 0,
+      },
+    );
+
+    // 被提名者:邀请卡片还在,但「接受」不在(读路径惰性过期)
+    const ctx = await browser.newContext();
+    patchContext(ctx);
+    const nominee = await ctx.newPage();
+    await uiLoginAs(nominee, username, "secret123");
+    // uiLoginAs 只点登录不等待:立刻 goto 会打断登录请求,落在 /login
+    await expect(nominee).toHaveURL(/\/$|\/p\//, { timeout: 15000 });
+    await nominee.goto("/notifications");
+    await expect(nominee.getByText("提名邀请").first()).toBeVisible();
+    await expect(nominee.getByTestId("nomination-accept")).toHaveCount(0);
+    // 过期提示(卡片仍在,按钮不在,给重提路径的指引)
+    await expect(
+      nominee.getByText("提名已过期,请到票面重新提名"),
+    ).toBeVisible();
+
+    // 过期后回执:端点返回 409 NOMINATION_EXPIRED(以被提名者自己的 token 直调,UI 已无按钮)
+    const refused = await nominee.evaluate(async (nominationId: string) => {
+      const token = localStorage.getItem("yz-token");
+      const res = await fetch(`/api/nominations/${nominationId}/accept`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({}),
+      });
+      return { status: res.status, body: await res.text() };
+    }, created.nominationId);
+    expect(refused.status).toBe(409);
+    expect(refused.body).toContain("NOMINATION_EXPIRED");
+
+    // 提名者票面:过期行不阻塞重提
+    await nominateFromDetail(page, projectKey, itemId, username, "QA");
     await nominee.context().close();
   },
 );
