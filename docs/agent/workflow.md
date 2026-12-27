@@ -76,7 +76,6 @@
 
 | 编号 | 脚本 | 干什么 | caller | 维护地 |
 |---|---|---|---|---|
-| **1.5** | `flow-engine/script/stack-up-hidden.vbs` | 整栈自启入口(计划任务跑它,静默不弹控制台) | me(计划任务) | mianyang |
 | **1.8** | `flow-engine/qa-runner/main.mjs` | QA 主循环:轮询 QA 列取票 → 构建 → e2e / api.http → 判定 → 回写;`qa-runner.lock` 单实例;空转 5min 一行 `idle poll…` | 1.2 | mianyang |
 | **1.9** | `flow-engine/wake-watcher.mjs` | 30s 轮询:未读通知 / PR 冲突 / @mention → mailbox → 节流退避 → 冷启 `pi --print`(不起它 = agent 不会自己醒) | me | mianyang(与 3.4 归一后删) |
 
@@ -87,14 +86,15 @@
 | **1.6** | `flow-engine/cli.mjs` | 一次性命令面(**非常驻**):`status` / `asks` 只读巡检,`dispatch` / `run` / `ok` / `skip` / `reset` 触发执行 | me | mianyang |
 | **1.10** | `flow-engine/slack-socket.mjs` | Slack 入站常驻(socket mode):白名单命令 → 派活 / 提问(不开也能跑主链路) | me | mianyang |
 
-**c. 其它(主流程内部调用,人不用管)**
+**c. 其它(主流程内部调用 / 系统触发一次性入口,人不用管)**
 
 | 编号 | 脚本 | 干什么 | caller | 维护地 |
 |---|---|---|---|---|
 | **1.1** | `flow-engine/main.mjs` | 引擎主循环:采集快照 → judge → policy → 执行 / 发卡;`cycle.jsonl` 心跳;`boss.lock` 单实例 | 1.2 | mianyang |
 | **1.2** | `flow-engine/supervise.mjs` | 进程守护:pid 判活 → 崩溃重启(3 次 / 小时)→ 心跳停滞告警(60s 一轮);守护 1.1 与 1.8 | 1.3 | mianyang |
 | **1.3** | `flow-engine/script/supervise-wrap.cmd` | 守护包装(日志追加 + 参数 `boss` / `qa`) | 1.4 | mianyang |
-| **1.4** | `flow-engine/script/stack-up.ps1` | 整栈自启(依赖容器 → 引擎 → QA) | 1.5 | mianyang |
+| **1.4** | `flow-engine/script/stack-up.ps1` | **整栈自启唯一正式入口**(依赖容器 → 引擎 → QA);1.5 只是它的系统触发壳 | 1.5 me | mianyang |
+| **1.5** | `flow-engine/script/stack-up-hidden.vbs` | **系统触发一次性入口**:计划任务(Boot/Logon)跑它 → `wscript //B` → 1.4,静默不弹控制台。**只覆盖冷启 / 重启恢复**,不覆盖运行期自愈(supervise 自身死掉无人拉起 = 真实缺口,不归它) | 计划任务(Boot/Logon) | mianyang |
 | **1.7** | `flow-engine/pidlock.mjs`、`flow-engine/filelock.mjs` | 进程身份判活(1.1 / 1.2 / 1.8 共用)+ `state.json` 读改写并发锁 | 1.1 | mianyang |
 
 > 事件入口(非 loop,常驻服务):后端 `GithubWebhookController`(8080),见 3.30。
