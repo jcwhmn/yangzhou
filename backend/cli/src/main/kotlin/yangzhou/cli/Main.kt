@@ -59,6 +59,7 @@ private fun usage() {
           attachments download <KEY-N|itemId> <ID|文件名> [--out 路径]   下载附件
           attachments rm <KEY-N|itemId> <ID|文件名>...  删附件(行 + 存储对象)
           items assign <KEY-N|itemId> <sprint名|UUID|backlog>   挂入/移出 sprint(backlog=移出)
+          items label <KEY-N|itemId> <标签...>          打 label(可多个;如 mt:human 定手测分档)
           items branch <KEY-N> <分支名> [--base <基线>] [--items YPJ-B,YPJ-C]   # 从票走补挂(主票建分支)
           sprints create <KEY> <名称> [--theme 主题] [--capacity 120h|5d]   建 sprint(planned 起步;主题/容量可留空到开跑)
           sprints move <KEY> <名|UUID> <planned|active|completed>   改 sprint 状态
@@ -562,6 +563,15 @@ private fun run(args: List<String>) {
                 val t = c["createdAt"].asString().replace("T", " ").take(16)
                 println("[$t] ${c["author"].asString()}: " + yangzhou.markdown.MarkdownPlainText.render(c["body"].asString()))
             }
+        }
+
+        "items label" -> {
+            // MIANYANG-75:给 YPJ 票打 label(如 mt:human 定手测分档);服务端 PUT /api/items/{id}/labels 全量覆写
+            val itemId = resolveItemId(api, rest.getOrNull(0) ?: error("缺少 item ID(支持 YPJ-58 或 UUID)"))
+            val tags = rest.drop(1).filter { it.isNotBlank() }
+            if (tags.isEmpty()) error("缺少 label(可多个,空格分隔):yz items label YPJ-58 mt:human")
+            api.json("PUT", "/api/items/$itemId/labels", mapOf("labels" to tags))
+            println("已打 label:${tags.joinToString(", ")}")
         }
 
         "items open" -> {
