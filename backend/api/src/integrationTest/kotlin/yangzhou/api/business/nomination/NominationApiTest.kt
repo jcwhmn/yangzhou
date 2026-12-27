@@ -532,11 +532,7 @@ class NominationApiTest : AbstractApiTest() {
             jdbc.update("update item set created_at = now() - interval '30 hours', on_board = true where object_id = ?::uuid", itemId)
             jdbc.update("update project set work_mode = 'wall' where key = 'RMD'")
 
-            println("DEBUG query-hit=" + jdbc.queryForObject("select count(*) from item where object_id = ?::uuid and assignee_object_id is null and deleted_at is null and created_at < now() - interval '24 hours'", Int::class.java, itemId))
-            println("DEBUG leads=" + jdbc.queryForList("select member_id from member_role where project_id = (select id from project where key = 'RMD') and role = 'lead'"))
-            println("DEBUG notif-before=" + jdbc.queryForObject("select count(*) from notification where kind = 'nomination_reminder'", Int::class.java))
             nominationService.remindUnowned()
-            println("DEBUG notif-after=" + jdbc.queryForObject("select count(*) from notification where kind = 'nomination_reminder'", Int::class.java))
             val leadId = leadMemberId()
             assertEquals(
                 1,
