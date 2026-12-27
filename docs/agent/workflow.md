@@ -78,6 +78,7 @@
 |---|---|---|---|---|
 | **1.5** | `flow-engine/script/stack-up-hidden.vbs` | 整栈自启入口(计划任务跑它,静默不弹控制台) | me(计划任务) | mianyang |
 | **1.8** | `flow-engine/qa-runner/main.mjs` | QA 主循环:轮询 QA 列取票 → 构建 → e2e / api.http → 判定 → 回写;`qa-runner.lock` 单实例;空转 5min 一行 `idle poll…` | 1.2 | mianyang |
+| ~~**1.9**~~ | ~~`flow-engine/wake-watcher.mjs`~~ | **已删(MIANYANG-77)**:唯一独有能力(未读通知 → 冷启唤醒)并入 judge `notify-wake`(幂等键 notificationId);PR 冲突归 3.4 `wake-dev` | me | mianyang |
 
 **b. 可选(me 按需)**
 
@@ -167,6 +168,7 @@
 | **主 checkout** | `D:\code\yangzhou`(常驻 main) | N2 | 3.28 3.25 2.13 | 文档 / 台账 / handoff、worktree 建与清;**不实现功能票**;接班前 `git fetch origin main` |
 | **QA Runner** | `D:/code/mianyang/flow-engine/qa-runner/`(运行时克隆 `D:\code\yangzhou-qa`) | N5 | 1.8 2.14 3.24 | 唯一消耗串行资源(e2e / api.http / 8082),**单实例**;代码改动走主仓分支 |
 | **boss**(调度 / 审计) | 主 checkout 管理面 | N1–N8 | 1.1 1.2 1.6 2.1–2.9 3.1–3.22 | 只做:看板核对、派活 / 唤醒、环境指路、收尾链审计、台账;**不写码、不跑验证、不 commit / push、不改开发票面状态** |
+| **通知唤醒** | judge `notify-wake`(mianyang flow-engine) | N2 | 1.9 | 未读通知 → 冷启唤醒会话(MIANYANG-77 并入,原 wake-watcher 已删) |
 | **用户** | — | N6 N7 | 3.26 | 手测执行与结果回填、PR 审阅合并、全部不可逆决策 |
 
 **派活规约**
@@ -349,10 +351,10 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 7.c **PR 巡检**:`gh pr list --state open` 的 CI / 冲突;`gh pr checks` 单个确认。
 7.d **下一张票的预研**:读实现、找坑、起草 spec(**草案不 commit**,本票分支建了才落)。
 
-- 整张表可由 **`node D:/code/mianyang/tools/next-work.mjs --as <名>`** 一次扫完;唤醒时引擎 notify-wake 会把未读通知摘要塞进唤醒语。清单输出三段:待处理 / 提案(需人拍板)/ 无动作计数(含「等用户手测 N 张」,handoff 直接抄)。
+- 整张表可由 **`node D:/code/mianyang/tools/next-work.mjs --as <名>`** 一次扫完;唤醒会话(judge `notify-wake` 冷启)会跑 `next-work.mjs` 并把前 3 条塞进唤醒语。清单输出三段:待处理 / 提案(需人拍板)/ 无动作计数(含「等用户手测 N 张」,handoff 直接抄)。
 - 第 4 源 `move In Progress` 撞 **WIP 409** → 不硬闯,停手上报用户(额度被谁占着,让人拍板)。
 - 第 5/6 源的发问**不算停手**:提完候选,先做第 7 源里能自主做的。
-- 本条是 §6「开发到此停手」的例外来源;唤醒通道的「不自动取新票」仅限引擎自动唤醒(notify-wake)决策域,与此不冲突。
+- 本条是 §6「开发到此停手」的例外来源;唤醒通道的「不自动取新票」仅限唤醒会话决策域,与此不冲突。
 - **等待人工手测不算停手理由**:票躺在 Manual Test 只消耗「不可控等待」,不占 WIP 执行位;WIP 仍有额度就必须继续取活。
 
 ### 11.2 停手判据:五条全满足才可停
@@ -378,7 +380,7 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 
 **明确不做**:不按事件分派动作;不续 TUI 已开 session;不自动合并 PR;`To Do 新票` 与 `PR 待合并审阅`不产唤醒(人的决策)。
 
-**运维**:`node cli.mjs boss --dry-run --once` 看 notify-wake finding;档位在 `project.yangzhou.yaml` policy.auto 的 `notify-wake`,要回人工一档移出即可。
+**运维**:未读通知唤醒已并入 judge(MIANYANG-77,`flow-engine/actions/notify-wake.mjs`);`WAKE_DRY` / `WAKE_PI_CMD` 随 wake-watcher 一并废弃,改由 `policy.auto` 与 `agent.wakeSessionPrefix` 控制;`node cli.mjs boss --dry-run --once` 看 notify-wake finding。
 
 ## 13. 排期纪律
 

@@ -1,6 +1,6 @@
 ---
 name: wakeup
-description: 唤醒空闲 agent 并按取活扫描自动干活。当用户说「唤醒」「wake」「看看有没有活」,或由引擎 notify-wake 自动唤醒(pi --print 注入唤醒语,MIANYANG-77 起)时使用。执行 D:/code/mianyang/tools/next-work.mjs 扫描,按结果自动收尾(PR 合并收口/修 CI 红/解冲突)或取票开工。
+description: 唤醒空闲 agent 并按取活扫描自动干活。当用户说「唤醒」「wake」「看看有没有活」,或由 judge notify-wake 自动唤醒(pi --print 注入唤醒语;MIANYANG-77 起取代 wake-watcher)时使用。执行 D:/code/mianyang/tools/next-work.mjs 扫描,按结果自动收尾(PR 合并收口/修 CI 红/解冲突)或取票开工。
 ---
 
 # wakeup · 唤醒后自动取活

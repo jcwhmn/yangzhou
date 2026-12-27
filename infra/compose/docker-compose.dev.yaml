@@ -10,7 +10,7 @@ services:
         # YPJ-601(spec 0359):镜像 label(org.opencontainers.image.revision)自证 commit
         APP_COMMIT: ${APP_COMMIT:-unknown}
         APP_BUILT_AT: ${APP_BUILT_AT:-unknown}
-    image: yangzhou-api:local
+    image: yangzhou-api:local-dev
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: dev
@@ -44,7 +44,7 @@ services:
 
   web:
     build: ../../web
-    image: yangzhou-web:local
+    image: yangzhou-web:local-dev
     restart: unless-stopped
     environment:
       BACKEND_URL: http://api:8080
