@@ -367,43 +367,20 @@ To Do → In Progress → QA → [Manual Test] → In Review → Done
 
 **违反判据停手 = 空转事故**,与「交付未验证」「未 push 就 move QA」同级;复盘记 `docs/planning/问题处理记录.md`。
 
-## 12. 唤醒通道
+## 12. 唤醒通道(MIANYANG-77 起:引擎 notify-wake,原 wake-watcher 已删)
 
-**mailbox**:`.scratch/mailbox/<agent>.jsonl`,一行一条 ping:
-```json
-{"id":"notif:<notificationId>","at":"…","source":"notification","summary":"YPJ-544 status_changed To Do→QA"}
-{"id":"pr:482:CONFLICTING","at":"…","source":"pr-conflict","summary":"PR #482 feat/YPJ-523-x(YPJ-523) 与 main 冲突:Service.kt, ApiTest.kt"}
-```
-- **幂等键 = `id`**;消解 = 追加 `{"id":…,"resolved":true}`(处理完必须消解,**不消解 = 节流到期后再次唤醒**)。
+**机制**:flow-engine boss 每轮拉 `GET /api/notifications` 未读 → judge 产 `notify-wake` finding(幂等键 = notificationId,记 state.json actions 集合,同通知永不重复唤醒)→ 执行器冷启 `pi --print` 会话灌唤醒语(policy.auto)。
 
-**watcher 每 30s**:
-1. **通知源**:`GET /api/notifications` 未读 → ping。**首启基线**:存量未读先全标 resolved,只对之后的新通知产 ping。
-2. **PR 冲突源**:`gh pr list --state open --json number,headRefName,mergeable`;
-   - `CONFLICTING` → ping(摘要必带 PR 号 / 分支 / 票号 / 冲突文件 ≤5);
-   - `UNKNOWN` **不是冲突**(GH 重算中),不产 ping 也不消解;
-   - 消解自判:仅 `MERGEABLE` 或已不在 open 列表;
-   - `gh` 故障只跳过该源,不计 agent 失败退避。
-3. **@mention 源**:comment 里 `@<精确显示名>` → 该成员收 kind=`mentioned` 通知(进 mailbox)。
-   - 只认精确显示名;**长名优先**;围栏块与行内反引号内的 @ 不解析;@ 自己不通知;未知名字静默;同人多次 @ 只一条;
-   - **被 @ 者只收 `mentioned`,不重复收 `commented`**;其余相关人照旧收 commented。
-
-**唤醒**:有 pending 且节流 5min 到期且退避到期 → 单飞 spawn `cmd /c "pi --print"`(cwd = 该 agent 检出目录),**唤醒语走 stdin**、恒定模板;失败退避 1min→2min→**第 3 次落 `<agent>.dead.jsonl` + toast 并停止唤醒**(删死信文件即复活)。
-
-**恒定唤醒语**:
-```text
-【唤醒】<agent>,触发: <summary>
-按 docs/agent/workflow.md §接班/停手前自检 执行:
-1) 扫三张表 + 本人名下 open PR 的冲突/CI
-2) 有活 → 按 workflow 处理,做完把结果写进 .scratch/handoff/CURRENT.md 的 <线> 段
-3) 无活 → 回一句「无待办」即停(「无活」= §11.2 五条判据全满,含七源各条结论;不是「三表扫完」)
-禁区(必须人做):迁移/发布/删数据/合并 PR/改流程真相源;遇到写票面 comment 请人拍板。
-```
+- **首启基线**:存量未读全标 done 不唤醒,只对基线之后的新通知产 finding(防洪水)。
+- **PR 冲突**:不在通知通道 —— judge CONFLICTING → wake-dev 覆盖(原 watcher 该能力冗余)。
+- **@mention**:经 Slack 入站(MIANYANG-58)轮询,不再走 mailbox。
+- **mailbox(`.scratch/mailbox/`)已废弃**,历史文件留存不再读写。
 
 **PR 冲突的修法**:`git fetch origin && git rebase origin/main` → 解冲突 → 验证 → push,**不改票状态**(票仍 In Review)。
 
-**明确不做**:不按事件分派动作;不续 TUI 已开 session;不自动取新票 / 合并 PR;`To Do 新票` 与 `PR 待合并审阅`**不产 ping**(人的决策)。
+**明确不做**:不按事件分派动作;不续 TUI 已开 session;不自动合并 PR;`To Do 新票` 与 `PR 待合并审阅`不产唤醒(人的决策)。
 
-**运维**:未读通知唤醒已并入 judge(MIANYANG-77,`flow-engine/actions/notify-wake.mjs`);`WAKE_DRY` / `WAKE_PI_CMD` 随 wake-watcher 一并废弃,改由 `policy.auto` 与 `agent.wakeSessionPrefix` 控制。
+**运维**:未读通知唤醒已并入 judge(MIANYANG-77,`flow-engine/actions/notify-wake.mjs`);`WAKE_DRY` / `WAKE_PI_CMD` 随 wake-watcher 一并废弃,改由 `policy.auto` 与 `agent.wakeSessionPrefix` 控制;`node cli.mjs boss --dry-run --once` 看 notify-wake finding。
 
 ## 13. 排期纪律
 
