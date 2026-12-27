@@ -59,7 +59,7 @@ class PostCommitEffects(
 
     fun nominationCreated(
         item: Item,
-        actorId: UUID,
+        actorId: UUID?,
         nomineeId: UUID,
         roleLabel: String,
         nominationId: UUID,
@@ -67,7 +67,7 @@ class PostCommitEffects(
 
     fun nominationAccepted(
         item: Item,
-        actorId: UUID,
+        actorId: UUID?,
         nominatorId: UUID,
         roleLabel: String,
         nominationId: UUID,
@@ -75,7 +75,7 @@ class PostCommitEffects(
 
     fun nominationDeclined(
         item: Item,
-        actorId: UUID,
+        actorId: UUID?,
         nominatorId: UUID,
         roleLabel: String,
         nominationId: UUID,
@@ -83,7 +83,7 @@ class PostCommitEffects(
 
     fun nominationCancelled(
         item: Item,
-        actorId: UUID,
+        actorId: UUID?,
         recipientId: UUID,
         roleLabel: String,
         nominationId: UUID,
@@ -92,9 +92,14 @@ class PostCommitEffects(
 
     fun nominationExpired(
         item: Item,
-        actorId: UUID,
+        actorId: UUID?,
         nominatorId: UUID,
         roleLabel: String,
         nominationId: UUID,
     ) = publisher.publishEvent(PostCommitEffect.NominationExpired(item, actorId, nominatorId, roleLabel, nominationId))
+
+    fun nominationReminder(
+        item: Item,
+        leadId: UUID,
+    ) = publisher.publishEvent(PostCommitEffect.NominationReminder(item, leadId))
 }

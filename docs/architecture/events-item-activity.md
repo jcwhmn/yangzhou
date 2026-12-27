@@ -6,7 +6,7 @@
 
 ## 一、现状机制(勘察实据,2026-12-06)
 
-- 表:`item_activity`(V9 建,V13/V14/V16/V40/V71/V76/V78/V81/V83/V91 扩 kind 白名单;V117 增 participant_added/participant_removed)。
+- 表:`item_activity`(V9 建,V13/V14/V16/V40/V71/V76/V78/V81/V83/V91 扩 kind 白名单;V117 增 participant_added/participant_removed;V118 提名五事件;V119 增 nomination_reminder)。
 - 列:`item_object_id` · `kind`(CHECK 白名单)· `old_value` / `new_value`(**纯字符串**,语义按 kind 各自约定)· `actor_member_object_id`(空 = 系统)· `created_at`。
 - 端点:`GET /api/items/{itemId}/activity` → `List<{objectId,kind,oldValue,newValue,actorMemberId,createdAt}>`(DESC)。
 - 渲染:`ActivityTab.tsx` → `时间 · 操作人 · activityLabel[kind] · old → new`;kind 中文标签表在 `web/app/p/[key]/i/[itemId]/types.ts` §`activityLabel`。
@@ -58,6 +58,12 @@
 | `release_changed` | 发布变更 | `ReleaseService.setMembership` | 原 release 名 → null(摘)/ null → 新 release 名(挂) | item 挂/摘 release;幂等与 409 路径零行(spec 0274) |
 | `participant_added` | 参与者新增 | `ParticipantService.replace` / `materializeOnStatusChange` | null → `成员显示名(roleKey)` | 人工 PUT 新增或工作流物化(首次进 ACTIVE→developer;进 QA→qa);幂等零行(spec 0424) |
 | `participant_removed` | 参与者移出 | `ParticipantService.replace` | `成员显示名(roleKey)` → null | 人工 PUT 全集缺省 → 软移出(removed_at 非空,行保留)(spec 0424) |
+| `nominated` | 提名发起 | `NominationService.create` | null → `被提名人名(roleKey)` | 建 pending 提名(spec 0422) |
+| `nomination_accepted` | 提名接受 | `NominationService.accept` | null → `被提名人名` | 同回合另记 `reassigned`(换 owner 时);其余 pending 作废走 `nomination_cancelled`+reason=superseded |
+| `nomination_declined` | 提名拒绝 | `NominationService.decline` | null → `被提名人名` | 拒绝不自动连发 |
+| `nomination_cancelled` | 提名作废 | `NominationService.cancel` / `NominationCleanup` / 认领改派路径 | null → `被提名人名`,reason=claimed\|reassigned\|superseded\|item_closed\|item_deleted\|nominee_disabled\|nominator_removed | actor 可为空(系统/停用/离项目路径);条件 UPDATE 命中才落一行(spec 0428 §3) |
+| `nomination_expired` | 提名过期 | `NominationService` 惰性过期(读路径 + 回执路径) | null → `被提名人名` | 不靠常驻扫描;`expires_at` 是墙钟 TTL(spec 0428 §2) |
+| `nomination_reminder` | 待提名提醒 | `NominationService.remindUnowned`(定时 5 分钟) | null → null | 无 owner 超 N 工作小时提醒项目 lead;该行**同时用作同票只提醒一次的去重键**,actor 空(spec 0428 §4) |
 
 ## 四、缺口目录(该记而没记)
 

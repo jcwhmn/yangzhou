@@ -267,6 +267,47 @@ interface NominationRepository : CrudRepository<Nomination, Long> {
         """select * from nomination where item_object_id = :itemObjectId and status = 'pending'""",
     )
     fun findPendingByItem(itemObjectId: UUID): List<Nomination>
+
+    /** spec 0422 §6.8(YPJ-660):票转终态/软删整棵子树时一次取 pending,避免逐票查询。 */
+    @Query(
+        """select * from nomination where item_object_id in (:itemObjectIds) and status = 'pending'""",
+    )
+    fun findPendingByItemObjectIdIn(itemObjectIds: Collection<UUID>): List<Nomination>
+
+    @Modifying
+    @Query(
+        """update nomination set status = 'cancelled', reason = :reason, responded_at = :now
+            where item_object_id in (:itemObjectIds) and status = 'pending'""",
+    )
+    fun cancelAllPendingByItemObjectIdIn(
+        itemObjectIds: Collection<UUID>,
+        reason: String,
+        now: Instant,
+    ): Int
+
+    /** spec 0422 §6.4(YPJ-660):成员维度的作废走事件点(停用/移出项目),不靠定时扫。 */
+    @Query(
+        """select n.* from nomination n
+            join item i on i.object_id = n.item_object_id
+            where n.status = 'pending' and n.nominator_member_object_id = :memberObjectId
+              and i.project_object_id = :projectObjectId""",
+    )
+    fun findPendingByNominatorInProject(
+        memberObjectId: UUID,
+        projectObjectId: UUID,
+    ): List<Nomination>
+
+    /** 单行作废(成员停用/移出项目扫路):带 reason,条件 UPDATE 幂等。 */
+    @Modifying
+    @Query(
+        """update nomination set status = 'cancelled', reason = :reason, responded_at = :now
+            where object_id = :objectId and status = 'pending'""",
+    )
+    fun cancelIfPending(
+        objectId: UUID,
+        reason: String,
+        now: Instant,
+    ): Int
 }
 
 /** spec 0424(YPJ-657):票参与者。回填查询为幂等 INSERT ... WHERE NOT EXISTS(含软移出)。 */
@@ -491,6 +532,23 @@ interface ItemRepository : CrudRepository<Item, Long> {
     fun findActiveObjectIdsIn(ids: Collection<UUID>): List<UUID>
 
     fun findByObjectIdIn(objectIds: Collection<UUID>): List<Item>
+
+    /** spec 0422 §5.4(0428 §4):待提名兜底——无 owner、建票早于 cutoff(工作日时长后续精算)、未删除、非终态、
+     *  已进入工作范围(上板/有排期,backlog 未排期不算)、且该票未发过 `nomination_reminder` 留痕(同票只提醒一次)。 */
+    @Query(
+        """select i.* from item i
+            where i.assignee_object_id is null
+              and i.deleted_at is null
+              and i.created_at < :cutoff
+              and (i.on_board or i.start_date is not null or i.due_date is not null)
+              and not exists (select 1 from status s
+                              where s.object_id = i.status_object_id and s.status_type = 'FINAL')
+              and not exists (select 1 from nomination n
+                              where n.item_object_id = i.object_id and n.status = 'pending' and n.target = 'owner')
+              and not exists (select 1 from item_activity a
+                              where a.item_object_id = i.object_id and a.kind = 'nomination_reminder')""",
+    )
+    fun findUnownedForReminder(cutoff: Instant): List<Item>
 
     /** YPJ-177(spec 0123):item type 删除守卫——类型在用计数。注意方法名用实体真实属性 type(非 typeKey,派生查询按属性路径解析)。 */
     fun countByProjectObjectIdAndType(
@@ -1448,6 +1506,12 @@ interface MemberRoleRepository : CrudRepository<MemberRole, Long> {
     fun findByMemberIdInAndProjectId(
         memberIds: Collection<Long>,
         projectId: Long,
+    ): List<MemberRole>
+
+    /** spec 0422 §5.4(YPJ-660):项目 lead 名单(待提名兜底提醒的收件人)。 */
+    fun findByProjectIdAndRole(
+        projectId: Long,
+        role: String,
     ): List<MemberRole>
 }
 

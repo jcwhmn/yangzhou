@@ -68,7 +68,7 @@ sealed interface PostCommitEffect {
     /** spec 0422 §6.4(YPJ-658):提名闭环四事件;通知 kind=nomination,newValue=提名 objectId 指针。 */
     data class NominationCreated(
         val item: Item,
-        val actorId: UUID,
+        val actorId: UUID?,
         val nomineeId: UUID,
         val roleLabel: String,
         val nominationId: UUID,
@@ -78,7 +78,7 @@ sealed interface PostCommitEffect {
 
     data class NominationAccepted(
         val item: Item,
-        val actorId: UUID,
+        val actorId: UUID?,
         val nominatorId: UUID,
         val roleLabel: String,
         val nominationId: UUID,
@@ -88,7 +88,7 @@ sealed interface PostCommitEffect {
 
     data class NominationDeclined(
         val item: Item,
-        val actorId: UUID,
+        val actorId: UUID?,
         val nominatorId: UUID,
         val roleLabel: String,
         val nominationId: UUID,
@@ -99,7 +99,7 @@ sealed interface PostCommitEffect {
     /** 作废/取消通知(recipient 按场景:cancel→nominee;accept 作废其它/认领作废→各提名者)。 */
     data class NominationCancelled(
         val item: Item,
-        val actorId: UUID,
+        val actorId: UUID?,
         val recipientId: UUID,
         val roleLabel: String,
         val nominationId: UUID,
@@ -111,10 +111,18 @@ sealed interface PostCommitEffect {
     /** 惰性过期(接受时发现已过期,写库后通知提名者)。 */
     data class NominationExpired(
         val item: Item,
-        val actorId: UUID,
+        val actorId: UUID?,
         val nominatorId: UUID,
         val roleLabel: String,
         val nominationId: UUID,
+    ) : PostCommitEffect {
+        override val itemObjectId: UUID get() = item.objectId!!
+    }
+
+    /** spec 0428 §4(YPJ-660):无 owner 超时 → 提醒项目 lead 去提名(纯通知,不改任何状态)。 */
+    data class NominationReminder(
+        val item: Item,
+        val leadId: UUID,
     ) : PostCommitEffect {
         override val itemObjectId: UUID get() = item.objectId!!
     }

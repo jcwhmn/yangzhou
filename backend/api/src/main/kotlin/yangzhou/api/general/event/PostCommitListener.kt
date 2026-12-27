@@ -77,6 +77,8 @@ class PostCommitListener(
                 notifications.notifyNomination(effect.item, effect.recipientId, effect.actorId, effect.roleLabel, effect.nominationId)
             is PostCommitEffect.NominationExpired ->
                 notifications.notifyNomination(effect.item, effect.nominatorId, effect.actorId, effect.roleLabel, effect.nominationId)
+            is PostCommitEffect.NominationReminder ->
+                notifications.notifyNominationReminder(effect.item, effect.leadId)
         }
     }
 }

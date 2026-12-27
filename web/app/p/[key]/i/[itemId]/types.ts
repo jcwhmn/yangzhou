@@ -353,6 +353,14 @@ export const activityLabel: Record<string, string> = {
   time_stopped: "停止计时", // old = 开始时刻,new = 结束时刻(含开新自动停旧)
   time_edited: "工时修改", // old = 原分钟,new = 新分钟(备注更新缀注)
   time_deleted: "工时删除", // old = 被删区间·分钟
+
+  // spec 0422 / 0428(YPJ-658 / YPJ-660):提名链路留痕
+  nominated: "提名发起",
+  nomination_accepted: "提名接受",
+  nomination_declined: "提名拒绝",
+  nomination_cancelled: "提名作废", // reason 尾缀区分 claimed/reassigned/superseded/item_closed/item_deleted/nominee_disabled/nominator_removed
+  nomination_expired: "提名过期",
+  nomination_reminder: "待提名提醒", // 兜底提醒留痕兼去重(spec 0428 §4)
 };
 
 // spec 0275(YPJ-417):reason 尾缀文案(存量行 reason=null 不渲染)
@@ -361,6 +369,14 @@ export const activityReason: Record<string, string> = {
   promote_auto: "原父已完成",
   promote_restore: "恢复时原父已完成",
   attach_manual: "手动挂入",
+  // spec 0422 / 0428(YPJ-658 / YPJ-660):提名作废原因
+  claimed: "已被认领",
+  reassigned: "已被改派",
+  superseded: "已被其它提名取代",
+  item_closed: "票已完结",
+  item_deleted: "票已删除",
+  nominee_disabled: "被提名者已停用",
+  nominator_removed: "提名者已离开项目",
 };
 
 // 编号直达(YPJ-63):uuid 直通;编号经现有 /api/search 精确解析,地址栏保持编号

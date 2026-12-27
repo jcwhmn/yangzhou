@@ -111,6 +111,12 @@ export default function NotificationsPage() {
       bumpUnread();
       await load();
     } catch (e) {
+      if (e instanceof Error && e.message.includes("NOMINATION_EXPIRED")) {
+        // spec 0422 §5.1(YPJ-660):过期回执 → 提示重提,并重拉(按钮取自 pending 查询,过期后自然消失)
+        setError(t.notif.nominationExpired);
+        await load();
+        return;
+      }
       setError(
         e instanceof Error
           ? `${t.notif.nominationActFailed}:${e.message}`
