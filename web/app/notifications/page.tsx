@@ -27,12 +27,23 @@ type NotificationRow = {
 /** 通知中心(V7-S2):列表 + 单条/全部已读 + 动作按钮(推进到下一列,点击调既有 move API)。 */
 export default function NotificationsPage() {
   const [rows, setRows] = useState<NotificationRow[]>([]);
+  // spec 0422 §6.6:提名按钮的可操作性只取 nomination 查询(已读但未回执仍可操作,已回执则消失)
+  const [pendingNominations, setPendingNominations] = useState<Set<string>>(
+    new Set(),
+  );
   const [error, setError] = useState("");
   const [advancing, setAdvancing] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setRows(await api<NotificationRow[]>("/api/notifications"));
+      const [list, pending] = await Promise.all([
+        api<NotificationRow[]>("/api/notifications"),
+        api<{ nominationId: string }[]>(
+          "/api/nominations?mine=nominee&status=pending",
+        ),
+      ]);
+      setRows(list);
+      setPendingNominations(new Set(pending.map((p) => p.nominationId)));
     } catch (e) {
       setError(e instanceof Error ? e.message : "加载失败");
     }
@@ -174,7 +185,8 @@ export default function NotificationsPage() {
               </Typography>
             </Stack>
             {n.kind === "nomination" ? (
-              n.newValue && (
+              n.newValue &&
+              pendingNominations.has(n.newValue) && (
                 <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
                   <Button
                     size="small"
