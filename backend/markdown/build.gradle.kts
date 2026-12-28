@@ -16,11 +16,11 @@ dependencies {
     implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.33.0")
     implementation("org.commonmark:commonmark-ext-task-list-items:0.33.0")
     // Jackson 只做 JSON 反序列化,由宿主模块在运行期提供版本(api 走 Boot BOM 3.1.8 / cli 锁 3.2.4 —— 不在这里钉版本,免得把 api 的 Jackson 抬到 cli 版本)
-    compileOnly("tools.jackson.core:jackson-databind:3.1.8")
-    compileOnly("tools.jackson.module:jackson-module-kotlin:3.1.8")
+    compileOnly("tools.jackson.core:jackson-databind:3.3.1")
+    compileOnly("tools.jackson.module:jackson-module-kotlin:3.3.1")
     testImplementation(kotlin("test"))
-    testImplementation("tools.jackson.core:jackson-databind:3.1.8")
-    testImplementation("tools.jackson.module:jackson-module-kotlin:3.1.8")
+    testImplementation("tools.jackson.core:jackson-databind:3.3.1")
+    testImplementation("tools.jackson.module:jackson-module-kotlin:3.3.1")
 }
 
 tasks.withType<Test> {

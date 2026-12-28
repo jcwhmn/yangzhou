@@ -10,7 +10,7 @@ kotlin {
     jvmToolchain(25)
 }
 
-val jackson3 = "3.2.4"
+val jackson3 = "3.3.1"
 
 dependencies {
     implementation(project(":markdown")) // YPJ-612(spec 0373):plainText/策略共用
