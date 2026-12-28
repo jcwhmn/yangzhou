@@ -3,6 +3,7 @@ package yangzhou.api.business.notification
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import yangzhou.api.business.member.MemberService
+import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Item
 import yangzhou.persistence.Member
@@ -14,6 +15,7 @@ import yangzhou.persistence.repository.NotificationRepository
 import yangzhou.persistence.repository.ProjectRepository
 import yangzhou.persistence.repository.StatusRepository
 import java.time.Instant
+import java.time.format.DateTimeParseException
 import java.util.UUID
 
 /** 通知收件人 = assignee + 创建者 + 既有评论者(去重、排除操作者;GitHub 事件 actor null 不排除)。 */
@@ -188,6 +190,8 @@ class NotificationService(
     companion object {
         private val FENCED = Regex("```[\\s\\S]*?```")
         private val INLINE_CODE = Regex("`[^`\\n]*`")
+        private const val INCREMENTAL_DEFAULT_LIMIT = 50
+        private const val INCREMENTAL_MAX_LIMIT = 200
 
         /**
          * spec 0335(YPJ-546):comment 里 `@<精确显示名>` → 收件人。
@@ -247,7 +251,32 @@ class NotificationService(
      *  YPJ-576(spec 0341):排序 + LIMIT 50 下推到 SQL(逐字等价 YPJ-566),project 装配改批量查(原每行一次 N+1)。 */
     fun list(): List<NotificationDto> {
         val meId = memberService.current().objectId!!
-        val rows = notifications.findLatestForRecipient(meId)
+        return toDtos(notifications.findLatestForRecipient(meId))
+    }
+
+    /** YPJ-666(spec 0429):since 缺省走旧窗口(limit 仍校验但忽略);带 since 走增量事件流,created_at >= since 升序。 */
+    fun list(since: String?, limit: String?): List<NotificationDto> {
+        val sinceInstant = since?.let(::parseSince)
+        val limitValue = parseLimit(limit)
+        if (sinceInstant == null) return list()
+        val meId = memberService.current().objectId!!
+        return toDtos(notifications.findByRecipientSince(meId, sinceInstant, limitValue))
+    }
+
+    private fun parseSince(raw: String): Instant = try {
+        Instant.parse(raw)
+    } catch (e: DateTimeParseException) {
+        throw BadRequestException("since 须为 ISO-8601 Instant")
+    }
+
+    private fun parseLimit(raw: String?): Int {
+        if (raw == null) return INCREMENTAL_DEFAULT_LIMIT
+        val parsed = raw.toIntOrNull() ?: throw BadRequestException("limit 须为正整数")
+        if (parsed !in 1..INCREMENTAL_MAX_LIMIT) throw BadRequestException("limit 须在 1..200 之间")
+        return parsed
+    }
+
+    private fun toDtos(rows: List<Notification>): List<NotificationDto> {
         if (rows.isEmpty()) return emptyList()
         val itemMap = items.findAllByObjectIdIn(rows.map { it.itemObjectId }).associateBy { it.objectId }
         val actorMap = members.findAllByObjectIdIn(rows.mapNotNull { it.actorMemberObjectId }.toSet()).associateBy { it.objectId }

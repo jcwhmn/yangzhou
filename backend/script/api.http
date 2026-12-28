@@ -9151,3 +9151,46 @@ Authorization: Bearer {{token}}
 > {%
     client.assert(response.status === 200, "预期 200,实际 " + response.status);
 %}
+
+### ============ [YPJ-666/spec 0429] 通知增量拉取:since=&limit= ============
+
+### 增量拉取(ISO since + limit):200,createdAt 升序且条数 <= limit
+GET {{host}}/api/notifications?since=2020-01-01T00:00:00Z&limit=5
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    const rows = response.body;
+    client.assert(Array.isArray(rows), "应为数组");
+    client.assert(rows.length <= 5, "条数应 <= 5,实际 " + rows.length);
+    for (let i = 1; i < rows.length; i++) {
+        client.assert(rows[i - 1].createdAt <= rows[i].createdAt, "createdAt 应升序,实际 " + rows[i - 1].createdAt + " > " + rows[i].createdAt);
+    }
+%}
+
+### 无参行为不变:未读优先 + 最近 50
+GET {{host}}/api/notifications
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 200, "预期 200,实际 " + response.status);
+    const rows = response.body;
+    client.assert(Array.isArray(rows), "应为数组");
+    client.assert(rows.length <= 50, "无参最多 50 条,实际 " + rows.length);
+    for (let i = 1; i < rows.length; i++) {
+        const prev = rows[i - 1];
+        const cur = rows[i];
+        const ok =
+            (!prev.read && cur.read) || (prev.read === cur.read && prev.createdAt >= cur.createdAt);
+        client.assert(ok, "无参排序应未读优先 + createdAt 降序");
+    }
+%}
+
+### 非法 since → 400 统一错误形状
+GET {{host}}/api/notifications?since=not-a-date
+Authorization: Bearer {{token}}
+
+> {%
+    client.assert(response.status === 400, "预期 400,实际 " + response.status);
+    client.assert(response.body.code === "BAD_REQUEST", "错误形状 code 应为 BAD_REQUEST,实际 " + JSON.stringify(response.body));
+%}

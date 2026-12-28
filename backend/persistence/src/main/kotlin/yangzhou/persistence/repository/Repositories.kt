@@ -690,6 +690,20 @@ interface NotificationRepository : CrudRepository<Notification, Long> {
     )
     fun findLatestForRecipient(recipientMemberObjectId: UUID): List<Notification>
 
+    /** YPJ-666(spec 0429):增量事件流;>= 含边界(续拉取最后 createdAt 不丢同分截断行,调用方按 notificationId 去重)。 */
+    @Query(
+        """SELECT * FROM notification
+           WHERE recipient_member_object_id = :recipientMemberObjectId
+             AND created_at >= :since
+           ORDER BY created_at ASC, id ASC
+           LIMIT :limit""",
+    )
+    fun findByRecipientSince(
+        recipientMemberObjectId: UUID,
+        since: Instant,
+        limit: Int,
+    ): List<Notification>
+
     fun findByObjectId(objectId: UUID): Notification?
 
     fun countByRecipientMemberObjectIdAndReadAtIsNull(recipientMemberObjectId: UUID): Long

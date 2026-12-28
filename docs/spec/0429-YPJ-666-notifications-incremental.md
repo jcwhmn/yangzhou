@@ -142,9 +142,16 @@ fun list(
 - 不改 schema/迁移(索引沿用 V108/V111;EXPLAIN 后确需新索引另立票)。
 - 不加 cursor 字段、不改 `NotificationDto` 形状、不改 `action`/排序/其他通知读方法。
 - 不改 web / CLI / 消费侧队列与水位记账(MIANYANG-90)。
-- 不写实现(本票当前阶段只交付本 spec)。
 
 ## 6. 开放决策(请人复核)
 
 1. **`since` 边界取 `>=`(与票面「`created_at > since`」字面不同,需确认)**:票面续拉句「since 取上一次返回的最后一条 `createdAt`,同一 `createdAt` 并列由调用方按 `notificationId` 去重」只有在含边界时才成立。严格 `>` 会在「同 `created_at` 行数 > `limit` 被截断」时永久漏掉同分剩余行(违背「一条不丢」;Windows 时钟与同事务批量写入下同分并非理论空集)。本 spec 取 `created_at >= :since`;若坚持严格 `>`,续拉需调用方回退时间或增加 cursor 字段(超出票面范围,需先拍板)。
 2. **`limit` 无 `since` 时**:非法值仍 400,合法值忽略(旧路径不变)。与票面推荐读法一致。
+
+## 7. As-built
+
+- 后端按 §3 落地:`NotificationRepository.findByRecipientSince`(created_at >= since、created_at/id ASC、LIMIT)、`NotificationService.list(since, limit)` + 私有 `toDtos`/`parseSince`/`parseLimit`、`NotificationController` 两个可选 `@RequestParam`;`unreadCount`/`markRead`/`readAll` 与无参 `list()` 行为不变。
+- 测试:单测 `NotificationServiceUnitTest.IncrementalList`(5 例,校验/默认 limit/忽略规则);集成 `NotificationApiTest` 新增 5 例(边界与同分截断续拉、>50 一次可见、limit 忽略、非法参数 400、收件人隔离);全量 `gradle build` 绿 + `gradle integrationTest` 绿(14m15s)。
+- `backend/script/api.http` 已追加三个请求(增量/无参回归/非法 since 400)。
+- EXPLAIN 实锤(test 库):`Index Scan Backward using idx_notification_recipient_created` + `Incremental Sort (created_at, id)`,无新增索引/迁移。
+- 与 spec 偏差:无;§6-1 `since >=` 边界随 spec v1 通过。
