@@ -8,6 +8,7 @@ import io.mockk.verify
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import yangzhou.api.business.member.MemberService
+import yangzhou.api.error.BadRequestException
 import yangzhou.api.error.NotFoundException
 import yangzhou.persistence.Comment
 import yangzhou.persistence.Item
@@ -320,6 +321,46 @@ class NotificationServiceUnitTest {
                 Status(id = 3L, objectId = UUID(0, 3), projectObjectId = projectObjectId, name = "Done", statusType = yangzhou.persistence.StatusType.FINAL, position = 2),
             )
             assertNull(service.list()[0].action)
+        }
+    }
+
+    @Nested
+    inner class IncrementalList {
+        @Test
+        fun `since 非法 → BadRequestException`() {
+            assertFailsWith<BadRequestException> { service.list("not-a-date", null) }
+            verify(exactly = 0) { notifications.findByRecipientSince(any(), any(), any()) }
+        }
+
+        @Test
+        fun `limit 非法或越界 → BadRequestException`() {
+            for (bad in listOf("abc", "0", "-1", "201")) {
+                assertFailsWith<BadRequestException> { service.list(null, bad) }
+            }
+            verify(exactly = 0) { notifications.findLatestForRecipient(any()) }
+        }
+
+        @Test
+        fun `since 缺省时 limit 合法也忽略并从旧窗口读`() {
+            every { notifications.findLatestForRecipient(creatorObjectId) } returns emptyList()
+            assertEquals(emptyList(), service.list(null, "5"))
+            verify(exactly = 1) { notifications.findLatestForRecipient(creatorObjectId) }
+            verify(exactly = 0) { notifications.findByRecipientSince(any(), any(), any()) }
+        }
+
+        @Test
+        fun `since 增量默认 limit 50`() {
+            val since = java.time.Instant.parse("2026-01-01T00:00:00Z")
+            every { notifications.findByRecipientSince(creatorObjectId, since, 50) } returns emptyList()
+            assertEquals(emptyList(), service.list("2026-01-01T00:00:00Z", null))
+            verify(exactly = 1) { notifications.findByRecipientSince(creatorObjectId, since, 50) }
+        }
+
+        @Test
+        fun `since 增量 limit 200 上界可用`() {
+            val since = java.time.Instant.parse("2026-01-01T00:00:00Z")
+            every { notifications.findByRecipientSince(creatorObjectId, since, 200) } returns emptyList()
+            assertEquals(emptyList(), service.list("2026-01-01T00:00:00Z", "200"))
         }
     }
 

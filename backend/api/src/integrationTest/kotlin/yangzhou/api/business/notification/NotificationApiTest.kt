@@ -1,5 +1,6 @@
 package yangzhou.api.business.notification
 
+import com.fasterxml.jackson.databind.JsonNode
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
 import yangzhou.api.AbstractApiTest
@@ -379,6 +380,165 @@ class NotificationApiTest : AbstractApiTest() {
             "select count(*) as c from notification where recipient_member_object_id = '$targetId' and kind = 'mentioned'",
         )
         assertEquals(0, (rows[0]["c"] as Number).toInt())
+    }
+
+    @Test
+    fun `增量拉取——边界含 since、同分按 id 升序、截断续拉不丢、已读未读齐返`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CHI")
+        val itemId = createItem(authed, "CHI", "x")["itemId"].asText()
+        val meId = jdbc.queryForList("select object_id from member where username = 'me'").first()["object_id"].toString()
+        createClaimNotifications(authed, itemId, meId, 5)
+        val ids = jdbc
+            .queryForList("select object_id::text as oid from notification where recipient_member_object_id = ?::uuid order by id", meId)
+            .map { it["oid"] as String }
+        val t = "2026-01-01T00:00:00Z"
+        jdbc.update("update notification set created_at = '2025-12-31T23:59:59Z'::timestamptz where object_id = ?::uuid", ids[0])
+        listOf(ids[1], ids[2], ids[3]).forEach {
+            jdbc.update("update notification set created_at = ?::timestamptz where object_id = ?::uuid", t, it)
+        }
+        jdbc.update("update notification set created_at = '2026-01-01T01:00:00Z'::timestamptz where object_id = ?::uuid", ids[4])
+        authed.put().uri("/api/notifications/${ids[3]}/read").exchange().expectStatus().isNoContent()
+        authed.put().uri("/api/notifications/${ids[4]}/read").exchange().expectStatus().isNoContent()
+
+        val first = bodyList(authed, "/api/notifications?since=$t&limit=2")
+        assertEquals(listOf(ids[1], ids[2]), first.map { it["notificationId"].asText() })
+
+        val next = bodyList(authed, "/api/notifications?since=$t&limit=200")
+        assertEquals(listOf(ids[1], ids[2], ids[3], ids[4]), next.map { it["notificationId"].asText() })
+        assertEquals(listOf(false, false, true, true), next.map { it["read"].asBoolean() })
+        assertTrue(next.zipWithNext().all { (a, b) -> a["createdAt"].asText() <= b["createdAt"].asText() })
+    }
+
+    @Test
+    fun `超过 50 条未读——增量 limit 200 一次可见,无参仍 50`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CHJ")
+        val itemId = createItem(authed, "CHJ", "x")["itemId"].asText()
+        val meId = jdbc.queryForList("select object_id from member where username = 'me'").first()["object_id"].toString()
+        createClaimNotifications(authed, itemId, meId, 60)
+        assertEquals(60, unreadCount(authed))
+
+        assertEquals(50, bodyList(authed, "/api/notifications").size)
+        assertEquals(50, bodyList(authed, "/api/notifications?since=1970-01-01T00:00:00Z").size)
+        val all = bodyList(authed, "/api/notifications?since=1970-01-01T00:00:00Z&limit=200")
+        assertEquals(60, all.size)
+        assertEquals(60, all.map { it["notificationId"].asText() }.toSet().size)
+        assertTrue(all.zipWithNext().all { (a, b) -> a["createdAt"].asText() <= b["createdAt"].asText() })
+        assertEquals(5, bodyList(authed, "/api/notifications?since=1970-01-01T00:00:00Z&limit=5").size)
+    }
+
+    @Test
+    fun `无 since 时 limit 合法也忽略——旧窗口不变`() {
+        val authed = bootstrapAndAuth()
+        createProject(authed, "CHK")
+        val itemId = createItem(authed, "CHK", "x")["itemId"].asText()
+        val meId = jdbc.queryForList("select object_id from member where username = 'me'").first()["object_id"].toString()
+        createClaimNotifications(authed, itemId, meId, 6)
+
+        val legacy = bodyList(authed, "/api/notifications")
+        val withLimit = bodyList(authed, "/api/notifications?limit=5")
+        assertEquals(6, legacy.size)
+        assertEquals(legacy.map { it["notificationId"].asText() }, withLimit.map { it["notificationId"].asText() })
+    }
+
+    @Test
+    fun `非法 since 与 limit → 400 统一错误形状`() {
+        val authed = bootstrapAndAuth()
+        listOf(
+            "/api/notifications?since=not-a-date",
+            "/api/notifications?since=not-a-date&limit=5",
+            "/api/notifications?limit=abc",
+            "/api/notifications?limit=0",
+            "/api/notifications?limit=-1",
+            "/api/notifications?limit=201",
+            "/api/notifications?limit=500",
+            "/api/notifications?since=2020-01-01T00:00:00Z&limit=abc",
+            "/api/notifications?since=2020-01-01T00:00:00Z&limit=0",
+            "/api/notifications?since=2020-01-01T00:00:00Z&limit=201",
+        ).forEach { uri ->
+            val result = authed.get().uri(uri).exchange().expectStatus().isBadRequest().expectBody(String::class.java).returnResult()
+            val body = json.readTree(result.responseBody!!)
+            assertEquals("BAD_REQUEST", body["code"].asText(), uri)
+            assertEquals("/api/notifications", body["path"].asText(), uri)
+            assertTrue(body["message"].asText().isNotBlank(), uri)
+        }
+    }
+
+    @Test
+    fun `增量拉取只返回当前用户的通知`() {
+        val authed = bootstrapAndAuth()
+        authed
+            .post()
+            .uri("/api/members")
+            .body(mapOf("displayName" to "他人"))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+        val otherId = jdbc.queryForList("select object_id from member where display_name = '他人'").first()["object_id"].toString()
+        val meId = jdbc.queryForList("select object_id from member where username = 'me'").first()["object_id"].toString()
+        createProject(authed, "CHL")
+        addPoolMember(authed, "CHL", otherId)
+        val itemId = createItem(authed, "CHL", "x")["itemId"].asText()
+        authed
+            .put()
+            .uri("/api/items/$itemId/assignee")
+            .body(mapOf("assigneeItemId" to otherId))
+            .exchange()
+            .expectStatus()
+            .isOk()
+
+        val othersIds = jdbc
+            .queryForList("select object_id::text as oid from notification where recipient_member_object_id = ?::uuid", otherId)
+            .map { it["oid"] as String }
+        val mineIds = jdbc
+            .queryForList("select object_id::text as oid from notification where recipient_member_object_id = ?::uuid", meId)
+            .map { it["oid"] as String }
+        assertTrue(othersIds.isNotEmpty())
+        val rows = bodyList(authed, "/api/notifications?since=1970-01-01T00:00:00Z&limit=200")
+        assertEquals(mineIds.toSet(), rows.map { it["notificationId"].asText() }.toSet())
+        assertTrue(rows.none { it["notificationId"].asText() in othersIds })
+    }
+
+    private fun createClaimNotifications(
+        authed: org.springframework.test.web.servlet.client.RestTestClient,
+        itemId: String,
+        meId: String,
+        count: Int,
+    ) {
+        repeat(count) {
+            authed
+                .put()
+                .uri("/api/items/$itemId/assignee")
+                .body(mapOf("assigneeItemId" to meId))
+                .exchange()
+                .expectStatus()
+                .isOk()
+            authed
+                .put()
+                .uri("/api/items/$itemId/assignee")
+                .body(mapOf("assigneeItemId" to null))
+                .exchange()
+                .expectStatus()
+                .isOk()
+        }
+    }
+
+    private fun bodyList(
+        authed: org.springframework.test.web.servlet.client.RestTestClient,
+        uri: String,
+    ): List<JsonNode> {
+        val body =
+            authed
+                .get()
+                .uri(uri)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String::class.java)
+                .returnResult()
+                .responseBody!!
+        return json.readTree(body).toList()
     }
 
     private fun unreadCount(authed: org.springframework.test.web.servlet.client.RestTestClient): Int = json
