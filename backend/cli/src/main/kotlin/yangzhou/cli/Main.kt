@@ -876,12 +876,11 @@ internal data class BranchArgs(
     val noSwitch: Boolean = false,
 )
 
-internal fun parseBranchArgs(flags: Map<String, String>): BranchArgs =
-    BranchArgs(
-        base = flags["base"]?.takeIf { it.isNotEmpty() } ?: "main",
-        alsoItems = flags["items"]?.split(',', '、')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
-        noSwitch = flags.containsKey("no-switch"),
-    )
+internal fun parseBranchArgs(flags: Map<String, String>): BranchArgs = BranchArgs(
+    base = flags["base"]?.takeIf { it.isNotEmpty() } ?: "main",
+    alsoItems = flags["items"]?.split(',', '、')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
+    noSwitch = flags.containsKey("no-switch"),
+)
 
 /** YPJ-541(spec 0321):items branch 建完远端后,当前克隆自动 fetch+switch 跟踪。失败/脏区只降级为提示,不影响命令主责(远端分支已建)。 */
 private fun checkoutLocalBranch(branch: String) {
