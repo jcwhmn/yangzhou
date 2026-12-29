@@ -60,7 +60,7 @@ private fun usage() {
           attachments rm <KEY-N|itemId> <ID|文件名>...  删附件(行 + 存储对象)
           items assign <KEY-N|itemId> <sprint名|UUID|backlog>   挂入/移出 sprint(backlog=移出)
           items label <KEY-N|itemId> <标签...>          打 label(可多个;如 mt:human 定手测分档)
-          items branch <KEY-N> <分支名> [--base <基线>] [--items YPJ-B,YPJ-C]   # 从票走补挂(主票建分支)
+          items branch <KEY-N> <分支名> [--base <基线>] [--items YPJ-B,YPJ-C] [--no-switch]   # 从票走补挂(主票建分支);--no-switch 只建远端不切当前目录
           sprints create <KEY> <名称> [--theme 主题] [--capacity 120h|5d]   建 sprint(planned 起步;主题/容量可留空到开跑)
           sprints move <KEY> <名|UUID> <planned|active|completed>   改 sprint 状态
           sprints list <KEY> [--json]                       列 sprint(id/名称/状态/起止)
@@ -742,22 +742,9 @@ private fun run(args: List<String>) {
         "items branch" -> {
             val itemId = resolveItemId(api, rest.getOrNull(0) ?: error("缺少 item ID(支持 YPJ-58 或 UUID)"))
             val name = rest.getOrNull(1) ?: error("缺少分支名,如 cwjiang/YPJ-27-yz-wrapper")
-            var base = "main"
-            var alsoItems: List<String> = emptyList()
-            var ai = 2
-            while (ai < rest.size) {
-                when (rest[ai]) {
-                    "--base" -> {
-                        base = rest.getOrNull(ai + 1) ?: error("--base 需要值")
-                        ai += 2
-                    }
-                    "--items" -> {
-                        alsoItems = (rest.getOrNull(ai + 1) ?: error("--items 需要值")).split(',', '、').map { it.trim() }.filter { it.isNotEmpty() }
-                        ai += 2
-                    }
-                    else -> error("未知参数:${rest[ai]}")
-                }
-            }
+            val args = parseBranchArgs(flags)
+            val base = args.base
+            val alsoItems = args.alsoItems
 
             // YPJ-541(spec 0321):已在同名分支 → 幂等直接返回(先于远端创建,免撞重名错误)
             val curBranch = ProcessBuilder("git", "branch", "--show-current").redirectErrorStream(true).start().inputStream.bufferedReader().readText().trim()
@@ -775,7 +762,11 @@ private fun run(args: List<String>) {
             val created = body["created"]?.takeUnless { it.isNull }?.asBoolean() ?: true
             val label = if (created) "分支已建" else "分支已存在(幂等)"
             println("$label:${body["branch"].asString()}(${body["repo"].asString()})")
-            checkoutLocalBranch(body["branch"].asString())
+            if (args.noSwitch) {
+                println("跳过本地切换(--no-switch):${body["branch"].asString()}")
+            } else {
+                checkoutLocalBranch(body["branch"].asString())
+            }
             for (extra in alsoItems) {
                 val extraId = resolveItemId(api, extra)
                 try {
@@ -877,6 +868,20 @@ private fun level1TypeKey(api: ApiClient, key: String): String {
     val hit = types.firstOrNull { !it["level"].isNull && !it["level"].isMissingNode && it["level"].asInt() == 1 }
     return hit?.get("typeKey")?.asString() ?: error("项目 $key 未配置 level-1 组类型(Web 类型管理加 level)")
 }
+
+/** YPJ-668(spec 0430):items branch 选项来自全局 flags（`--x` 被 run() 先剥走，rest 里永远看不到）。--no-switch 只建远端 + 写 gitRefs，不动当前目录。 */
+internal data class BranchArgs(
+    val base: String = "main",
+    val alsoItems: List<String> = emptyList(),
+    val noSwitch: Boolean = false,
+)
+
+internal fun parseBranchArgs(flags: Map<String, String>): BranchArgs =
+    BranchArgs(
+        base = flags["base"]?.takeIf { it.isNotEmpty() } ?: "main",
+        alsoItems = flags["items"]?.split(',', '、')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
+        noSwitch = flags.containsKey("no-switch"),
+    )
 
 /** YPJ-541(spec 0321):items branch 建完远端后,当前克隆自动 fetch+switch 跟踪。失败/脏区只降级为提示,不影响命令主责(远端分支已建)。 */
 private fun checkoutLocalBranch(branch: String) {
