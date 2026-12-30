@@ -32,6 +32,8 @@ private fun usage() {
         yz — yangzhou 命令行
         用法:yz <命令> [参数] [选项]
 
+          全局选项 --server <URL> / 环境变量 YZ_SERVER:本命令打哪个实例(优先于当前 server,不修改 ~/.yangzhou/current);当前值用 yz use 看/切
+
           login [-u 用户名] [-p 密码] [--server URL]      登录(默认 http://localhost:8080 = prod/PM 日常;dev 仅手工测试,用 --server http://localhost:8081;同端新登录会踢掉旧会话)
           use [<serverURL>]                            切换当前 server(会话分存,免重登;不带参数=列出已存会话)
           attrs create <属性> [--kind skill|label|category|custom] [--leveled] [--parent <分类>]  建词表属性
@@ -83,6 +85,12 @@ private fun usage() {
     )
 }
 
+/** YPJ-671(spec 0433):生效 server = 命令 --server > 环境 YZ_SERVER(空值视同未设);null = 跟随全局当前值。 */
+internal fun serverOverride(
+    flag: String?,
+    env: String?,
+): String? = listOfNotNull(flag, env).firstOrNull { it.isNotBlank() }?.trim()?.trimEnd('/')
+
 private fun run(args: List<String>) {
     val flags = mutableMapOf<String, String>()
     val positional = mutableListOf<String>()
@@ -126,7 +134,7 @@ private fun run(args: List<String>) {
         return
     }
 
-    val api = ApiClient.create()
+    val api = ApiClient.create(serverOverride(flags["server"], System.getenv("YZ_SERVER")))
     if (noun == "feasibility") {
         return feasibility(api, positional.getOrNull(1), flags)
     }
