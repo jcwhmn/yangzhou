@@ -373,6 +373,41 @@ describe("WorkflowEditor", () => {
     ).toHaveLength(0);
   });
 
+  it("W16:改列名后同步改迁移表旧名(PUT 重写)", async () => {
+    route({
+      ...baseHandlers(),
+      [statusUrl("st2")]: () => ({ ...STATUSES[1], name: "已完成" }),
+      "PUT /api/projects/P1/transitions": () => [],
+    });
+    setup();
+    await waitFor(() => expect(screen.getByDisplayValue("Done")).toBeTruthy());
+    const name = screen.getByDisplayValue("Done");
+    fireEvent.change(name, { target: { value: "已完成" } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(callsTo(TRANSITIONS, "PUT")).toHaveLength(1));
+    expect(
+      JSON.parse(String(callsTo(TRANSITIONS, "PUT")[0]![1]!.body)),
+    ).toEqual({
+      transitions: [{ from: "Todo", to: "已完成", function: "complete" }],
+    });
+  });
+
+  it("W17:删除列后清除牵涉该列的迁移(PUT 余下)", async () => {
+    route({
+      ...baseHandlers(),
+      [statusUrl("st2")]: () => ({ ...STATUSES[1], name: "已完成" }),
+      "DELETE /api/statuses/st2": () => undefined,
+      "PUT /api/projects/P1/transitions": () => [],
+    });
+    setup();
+    await waitFor(() => expect(screen.getByDisplayValue("Done")).toBeTruthy());
+    fireEvent.click(screen.getAllByRole("button", { name: "delete" })[1]);
+    await waitFor(() => expect(callsTo(TRANSITIONS, "PUT")).toHaveLength(1));
+    expect(
+      JSON.parse(String(callsTo(TRANSITIONS, "PUT")[0]![1]!.body)),
+    ).toEqual({ transitions: [] });
+  });
+
   it("W15:非 embedded 有标题;embedded 无", async () => {
     route(baseHandlers());
     const { unmount } = render(

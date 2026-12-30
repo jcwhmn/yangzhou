@@ -105,6 +105,8 @@ export function WorkflowEditor({
   async function patch(statusId: string, changes: Record<string, unknown>) {
     setError("");
     try {
+      // saved = 服务器快照,本地 statuses 已被 onChange 改为新名,旧名只能从这里取
+      const oldName = saved.find((s) => s.statusId === statusId)?.name;
       const updated = await api<Status>(`/api/statuses/${statusId}`, {
         method: "PATCH",
         body: JSON.stringify(changes),
@@ -115,6 +117,17 @@ export function WorkflowEditor({
       setSaved((prev) =>
         prev.map((s) => (s.statusId === statusId ? updated : s)),
       );
+      // 改名后迁移表里的旧名要跟着改(spec 0097:出边按名字引用,调用方负责整表替换)
+      if (typeof changes.name === "string" && changes.name !== oldName) {
+        const newName = changes.name;
+        const rewritten = transitions.map((tr) => ({
+          ...tr,
+          from: tr.from === oldName ? newName : tr.from,
+          to: tr.to === oldName ? newName : tr.to,
+        }));
+        if (JSON.stringify(rewritten) !== JSON.stringify(transitions))
+          await putTransitions(rewritten);
+      }
       onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "更新失败");
@@ -146,26 +159,34 @@ export function WorkflowEditor({
     }
   }
 
-  async function removeStatus(statusId: string) {
+  async function removeStatus(statusId: string, name: string) {
     setError("");
     try {
       await api(`/api/statuses/${statusId}`, { method: "DELETE" });
       setStatuses((prev) => prev.filter((s) => s.statusId !== statusId));
+      const rest = transitions.filter(
+        (tr) => tr.from !== name && tr.to !== name,
+      );
+      if (rest.length !== transitions.length) await putTransitions(rest);
       onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "删除失败(可能仍被 item 引用)");
     }
   }
 
+  async function putTransitions(list: Transition[]) {
+    setTransitions(
+      await api<Transition[]>(`/api/projects/${projectKey}/transitions`, {
+        method: "PUT",
+        body: JSON.stringify({ transitions: list }),
+      }),
+    );
+  }
+
   async function saveTransitions(list: Transition[]) {
     setError("");
     try {
-      setTransitions(
-        await api<Transition[]>(`/api/projects/${projectKey}/transitions`, {
-          method: "PUT",
-          body: JSON.stringify({ transitions: list }),
-        }),
-      );
+      await putTransitions(list);
       onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "保存失败");
@@ -285,7 +306,7 @@ export function WorkflowEditor({
               />
               <IconButton
                 size="small"
-                onClick={() => removeStatus(s.statusId)}
+                onClick={() => removeStatus(s.statusId, s.name)}
                 aria-label="delete"
               >
                 <DeleteIcon fontSize="small" />
