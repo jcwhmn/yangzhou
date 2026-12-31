@@ -115,6 +115,7 @@ DEMO-1   接入登录                ✔
 
 - 会话存 `~/.yangzhou/sessions/<host>-<port>.json`(**每 server 一份,互不覆盖**)——prod/dev/test 各登一次,来回切不用重登
 - 当前指向记在 `~/.yangzhou/current`
+- **按命令临时指定实例**:`--server <URL>` > 环境变量 `YZ_SERVER` > 当前指向——只要该 server 已登录过就能直接取会话,**不改当前指向**(适合驾驶舱采集器、报表、脚本交替看 prod/dev);未登录该 server 时照提示 `yz login --server <URL>` 一次
 - 旧版单文件 `~/.yangzhou/session.json` 首次运行自动迁移(幂等;旧文件保留作备份)
 - `yz use` 不带参数 = 看当前指向与已存会话:
 
@@ -159,6 +160,7 @@ use [<serverURL>]
 
 - login:缺省连 `http://localhost:8080`(prod/PM 日常);dev 用 `--server http://localhost:8081`;同端新登录踢旧会话(§3.2)
 - use:不带参数列出会话(§3.1);带参数切换当前实例
+- 其余命令:临时打另一台实例用 `--server <URL>` 或 `YZ_SERVER=<URL>`(优先级高于当前值,用完即弃,不改 `~/.yangzhou/current`;旁路脚本/dev 观察专用,见 §3.1)
 
 ### 4.2 attrs(词表属性)
 

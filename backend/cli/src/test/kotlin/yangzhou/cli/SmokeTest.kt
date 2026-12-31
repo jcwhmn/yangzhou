@@ -43,6 +43,15 @@ class SmokeTest {
     }
 
     @Test
+    fun `help lists server override option`() {
+        val (code, out) = run("--help")
+        assertEquals(0, code, "--help 应退出 0")
+        // YPJ-671(spec 0433):全局 --server / YZ_SERVER 出口必须在 help 可见
+        assertTrue(out.contains("--server <URL>"), "usage 缺全局 --server")
+        assertTrue(out.contains("YZ_SERVER"), "usage 缺 YZ_SERVER")
+    }
+
+    @Test
     fun `unknown command exits nonzero with hint`() {
         val (code, out) = run("nosuchcmd")
         assertTrue(code != 0, "未知命令应非 0 退出(YPJ-119 修复:原 exit 0)")

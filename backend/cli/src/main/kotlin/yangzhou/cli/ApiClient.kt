@@ -24,6 +24,8 @@ class ApiClient private constructor(
     private val http: HttpClient,
     private val mapper: ObjectMapper,
     private var session: Session?,
+    /** YPJ-671(spec 0433):本命令显式指定的 server(null = 跟随全局当前值);只用于取会话与报错文案,不写 current。 */
+    private val server: String? = null,
 ) {
     companion object {
         private val mapper = jacksonObjectMapper()
@@ -34,7 +36,15 @@ class ApiClient private constructor(
 
         fun loadSession(): Session? = store.loadCurrent()
 
-        fun create(): ApiClient = ApiClient(HttpClient.newHttpClient(), mapper, loadSession())
+        /** YPJ-671(spec 0433):server 非空时只取该 server 的已存会话(纯读,不调 setCurrent)。 */
+        fun create(
+            server: String? = null,
+            sessionStore: SessionStore = store,
+        ): ApiClient = if (server == null) {
+            ApiClient(HttpClient.newHttpClient(), mapper, sessionStore.loadCurrent())
+        } else {
+            ApiClient(HttpClient.newHttpClient(), mapper, sessionStore.load(server), server)
+        }
 
         /** bootstrap(全新服务器)或 login(已有账号),成功后保存会话。 */
         fun login(
@@ -89,7 +99,16 @@ class ApiClient private constructor(
         }
     }
 
-    fun requireSession(): Session = session ?: error("未登录,先运行:yz login --server <URL> -u <用户名> -p <密码>")
+    fun requireSession(): Session = session ?: run {
+        val target = server
+        error(
+            if (target == null) {
+                "未登录,先运行:yz login --server <URL> -u <用户名> -p <密码>"
+            } else {
+                "未登录:$target 无已存会话,先运行:yz login --server $target -u <用户名> -p <密码>"
+            },
+        )
+    }
 
     private fun request(
         method: String,
